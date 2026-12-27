@@ -37,6 +37,8 @@ import {
 } from '@/lib/followArtists'
 import { formatNumber } from '@/lib/format'
 import { focusElement } from '@/lib/returnFocus'
+import { OWN_PLACE } from '@/lib/scrollPlaces'
+import { toastsAbove } from '@/lib/toastsAbove'
 import { cn } from '@/lib/utils'
 import { NotFound } from '@/pages/ErrorPage'
 
@@ -59,11 +61,10 @@ export default function FollowArtistsPage() {
   const plays = useMyPlays()
   const match = useMatchArtists()
   const heading = useRef<HTMLHeadingElement>(null)
-  // Opened from another page: from the top, with the focus on what was opened.
+  // Opened from another page: the focus goes to what was opened.
   const opened = useNavigationType() === 'PUSH'
   useEffect(() => {
     if (!opened || !heading.current) return
-    window.scrollTo(0, 0)
     focusElement(heading.current, { quiet: true })
   }, [opened])
 
@@ -87,6 +88,7 @@ export default function FollowArtistsPage() {
       <div className="flex flex-col gap-4">
         <Link
           to="/for-you/listening"
+          state={OWN_PLACE}
           className="-ml-1 inline-flex h-11 items-center gap-1 self-start rounded-full pr-2 pl-1 text-base text-text-2 transition-colors hover:text-text"
         >
           <ChevronLeftIcon aria-hidden className="size-4" />
@@ -452,7 +454,8 @@ function Bar({
     <div
       role="region"
       aria-label={t('followArtists.bar')}
-      className="sticky bottom-18 z-20 mt-4 flex flex-col gap-2 rounded-card border border-line bg-night-2 p-3 sm:flex-row sm:p-4 sm:items-center sm:justify-between sm:gap-6 lg:bottom-4"
+      ref={toastsAbove}
+      className="sticky bottom-[calc(var(--bar-room)+var(--spacing)*4)] z-20 mt-4 flex flex-col gap-2 rounded-card border border-line bg-night-2 p-3 sm:flex-row sm:p-4 sm:items-center sm:justify-between sm:gap-6"
     >
       <div className="flex min-w-0 flex-col gap-1 text-sm text-text-2">
         <p id={`${FOLLOW_BUTTON}-terms`}>

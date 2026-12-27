@@ -47,6 +47,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
   window.matchMedia = original
   localStorage.clear()
   setShortcutsEnabled(true)
@@ -343,6 +344,21 @@ describe('the marker of the current page', () => {
 })
 
 describe('mobile tab bar', () => {
+  it('goes to the top from the active page of "More": the menu closes, focus stays quiet', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    serve(ADMIN)
+    renderWithProviders(<AppShell variant="admin" />, { path: '/admin/media/services' })
+    const more = await screen.findByRole('button', { name: 'More admin pages' })
+    const focus = vi.spyOn(more, 'focus')
+    fireEvent.keyDown(more, { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Services' }))
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ top: 0 }))
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    // Focusing would scroll the page, even to what sticks to the screen.
+    await waitFor(() => expect(focus).toHaveBeenLastCalledWith({ preventScroll: true }))
+    expect(document.activeElement).toBe(more)
+  })
+
   it('has Discover, Search, Requests, Profile, and Private only while unlocked', async () => {
     for (const me of [LOCKED_MEMBER, UNLOCKED_MEMBER]) {
       serve(me)

@@ -9,6 +9,7 @@ import type { NotificationPage } from '@/api/notifications'
 import { PRIVATE_PREFIX, privateKey } from '@/api/private'
 import { ME_KEY, useSession } from '@/auth/session'
 import { ATTENTION_KEY } from '@/lib/attention'
+import { OWN_PLACE } from '@/lib/scrollPlaces'
 
 /*
  * The private gate in the client. The server decides; the client follows `privateCategory {
@@ -169,7 +170,9 @@ export function usePrivateGate(home: string): void {
     closingByUser = false
     dropPrivateState(client)
     if (byUser) {
-      if (path.current.startsWith('/private')) void navigate(home, { replace: true })
+      if (path.current.startsWith('/private')) {
+        void navigate(home, { replace: true, state: OWN_PLACE })
+      }
       return
     }
     const idle = before.until !== null && Date.parse(before.until) <= Date.now() + IDLE_SLACK

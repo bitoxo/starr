@@ -1,0 +1,1 @@
+- **Scrolling on phones**: every tab keeps its place, a tap on the active one goes to the top. Messages no longer cover the tab bar, text fields no longer zoom. (#231)

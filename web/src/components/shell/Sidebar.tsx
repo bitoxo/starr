@@ -7,6 +7,7 @@ import { CategoryDot } from '@/components/CategoryDot'
 import { LogoMark } from '@/components/Logo'
 import { Marker } from '@/components/Marker'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { useNavTap } from '@/lib/scrollPlaces'
 import { cn } from '@/lib/utils'
 
 import { isActive, type NavEntry, type NavGroup } from './nav'
@@ -71,6 +72,7 @@ function NavItem({
   const { pathname } = useLocation()
   const descriptionId = useId()
   const active = isActive(entry, pathname)
+  const tap = useNavTap(entry.to)
   const label = t(entry.label as 'nav.discover')
   const Icon = entry.icon
   const count = badge && badge.count > 0 ? badge : null
@@ -84,7 +86,11 @@ function NavItem({
         aria-current={active ? 'page' : undefined}
         // The count is described, not part of the name: "Inbox", "3 items need you".
         aria-describedby={count ? descriptionId : undefined}
-        onClick={onNavigate}
+        state={tap.state}
+        onClick={(event) => {
+          onNavigate?.()
+          tap.onClick(event)
+        }}
         className={cn(
           itemBase,
           'h-10 text-base',
@@ -153,7 +159,7 @@ export function SidebarNav({
       aria-label={label}
       onKeyDown={onNavKeyDown}
       data-marker-row
-      className="isolate flex flex-col"
+      className="nav-hold isolate flex flex-col"
     >
       {groups.map((group, index) => {
         const headingId = `nav-group-${group.id}`
@@ -217,6 +223,7 @@ export function Sidebar({
   const toggleRef = useRef<HTMLButtonElement>(null)
   const rail = !state.expanded
   const { overlay, close } = state
+  const homeTap = useNavTap(home)
 
   // The overlay goes away on Esc (focus back to the toggle) or a click elsewhere.
   useEffect(() => {
@@ -268,6 +275,7 @@ export function Sidebar({
             <div className="flex min-w-0 items-center gap-2">
               <Link
                 to={home}
+                {...homeTap}
                 aria-label={homeLabel}
                 className="inline-flex items-center gap-2.5 rounded-control text-text"
               >

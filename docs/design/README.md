@@ -77,6 +77,7 @@ Scale (px): 12 · 13 · 15 · 18 · 21 · 28 · 40 · 52. The tokens are rem on 
 - Radius: 6 (controls), 10 (covers, cards), 16 (panels); pills for buttons, chips, search.
 - Spacing on a 4 px grid; layout with flex or grid `gap`. Tailwind's spacing unit is set to 4 CSS px (not 0.25 rem), so `*-1` is 4 px and `*-11` is 44 px whatever root font size the browser sets; spacing and touch targets do not scale with text.
 - Touch targets: every control reaches 44 × 44 px below 1024 px (`max-lg:h-11`/`max-lg:size-11`, built into `Button`, `Input` and the shared filters); small visuals (checkbox, switch, inline title links) keep their size and get a 44 px hit area through an `after:` pseudo-element.
+- Text fields: 16 px on touch devices (`pointer: coarse`, set in `index.css`), else iOS zooms into them on focus. Zooming is never disabled.
 - Rows: in list and table rows, thumbs, checkboxes, meta columns, chips and action groups are vertically centred against the row (`items-center` / `align-middle`); only multi-line text blocks stay top-aligned inside. Dialogs are bounded by the viewport (24 px margin): header and actions stay, `DialogBody` scrolls.
 - Cover formats per category: movies and series 2:3, music and podcasts 1:1, adult 16:9.
 - Covers lift 3 px and scale 1.03 on hover and keyboard focus, `--dur-2`; the 2 px Polaris ring marks **keyboard focus only**. Under reduced motion: ring only, no lift or scale.
@@ -142,6 +143,14 @@ Motion explains where something came from and where it goes. Text, form and colo
 - `aria-roledescription="carousel"` on a labelled region ("Top 10 this week"); each slide a `group` with `aria-roledescription="slide"` and the label "3 of 10: Title"; inactive slides `inert`; live region `off` while auto-advancing, `polite` after user navigation.
 - Keyboard: Tab reaches the slide's actions and the controls; Left/Right move slides while focus is in the carousel. Touch: native scroll snap, no scroll hijacking.
 - Reduced motion: no auto-advance (a quiet "Autoplay off" next to the controls), instant switch instead of the cross-fade.
+
+### Scrolling and the bottom bar
+
+- **Every page has its place** (`lib/scrollPlaces.ts`). Opened anew it starts at its top. A navigation entry and a link back (`OWN_PLACE`) return to where that page was, Back and Forward to where that history entry was, also when the content comes later. A filtered list has a place of its own.
+- **Within a page nothing scrolls by itself:** opening and closing a title, filters, typing a search, tabs (`KEEP_PLACE` where they are routes). A layer that closes gives the focus back without moving the page.
+- **A tap on the active entry** of the navigation goes to the top, smoothly, at once with reduced motion. Once there, the next tap takes the filters off. From a page below it leads to the entry's start page.
+- **Room of the bottom tab bar:** `--bar-room`, 0 from 1024 px. Everything that sticks to the lower edge is placed with it. Toasts stand 12 px above the bar, and above a selection bar while one shows (`toastsAbove`).
+- **Long press:** navigation (`nav-hold`) neither selects its text nor opens a link preview. Content does both as usual.
 
 ### People and organizations (A6)
 

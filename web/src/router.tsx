@@ -5,6 +5,7 @@ import { GuestOnly, RequireRole, TokenLink } from '@/auth/guards'
 import { AppShell } from '@/components/AppShell'
 import { LegacyRedirect } from '@/components/shell/LegacyRedirect'
 import { BootSkeleton } from '@/components/shell/ShellSkeleton'
+import { useScrollPlaces } from '@/lib/scrollPlaces'
 import { ErrorPage, NotFound } from '@/pages/ErrorPage'
 import DiscoverPage from '@/pages/member/DiscoverPage'
 import { PrivateLayout } from '@/pages/member/PrivateLayout'
@@ -42,8 +43,15 @@ const moved = (path: string): RouteObject => ({
   ),
 })
 
+/** Around every page: where each one is scrolled to. */
+function Root() {
+  useScrollPlaces()
+  return <Outlet />
+}
+
 export const routes: RouteObject[] = [
   {
+    element: <Root />,
     errorElement: <ErrorPage />,
     hydrateFallbackElement: <BootSkeleton />,
     children: [

@@ -31,14 +31,17 @@ export function firstHeading(): HTMLElement | null {
   return document.querySelector<HTMLElement>('main h1') ?? document.querySelector<HTMLElement>('h1')
 }
 
-/** Focus `opener` if it is still usable, else `fallback()`, else the first heading. */
+/**
+ * Focus `opener` if it is still usable, else `fallback()`, else the first heading. The page stays
+ * where it is: focusing would scroll it even for an opener that is only partly in view.
+ */
 export function focusBack(opener: HTMLElement | null, fallback?: () => HTMLElement | null) {
   if (focusable(opener)) {
-    opener.focus()
+    opener.focus({ preventScroll: true })
     return
   }
   const target = fallback?.() ?? firstHeading()
-  if (target) focusElement(target)
+  if (target) focusElement(target, { quiet: true })
 }
 
 /** After removing `items[index]`: the next item, else the previous, else `heading`. */
@@ -49,6 +52,15 @@ export function focusAfterRemoval(
 ) {
   const target = items[index + 1] ?? items[index - 1] ?? heading ?? firstHeading()
   if (target) focusElement(target)
+}
+
+/**
+ * `onCloseAutoFocus` of a menu or popover in a bar that sticks to the screen: its trigger gets the
+ * focus back without the scrolling browsers do for it, although it is in view all along.
+ */
+export function focusTrigger(event: Event, trigger: HTMLElement | null) {
+  event.preventDefault()
+  trigger?.focus({ preventScroll: true })
 }
 
 const CONTROL = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex="0"]'

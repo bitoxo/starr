@@ -31,6 +31,7 @@ import { useRovingFocus } from '@/lib/roving'
 import { useTitleSheet } from '@/lib/useTitleSheet'
 import { useUrlState } from '@/lib/urlState'
 import { useListName } from '@/lib/listName'
+import { OWN_PLACE } from '@/lib/scrollPlaces'
 import { useLoadMore } from '@/lib/useLoadMore'
 import { cn } from '@/lib/utils'
 import { NotFound } from '@/pages/ErrorPage'
@@ -194,6 +195,7 @@ function SeeAllGrid({ category, list }: { category: DiscoverCategory; list: Page
       <header className="flex flex-col gap-2">
         <Link
           to={`/discover/${category.category}`}
+          state={OWN_PLACE}
           aria-label={t('category.grid.backLabel', { category: name })}
           className="-ml-1 inline-flex h-8 items-center gap-1 self-start rounded-full pr-2 pl-1 text-sm text-text-2 transition-colors hover:text-text max-lg:h-11"
         >

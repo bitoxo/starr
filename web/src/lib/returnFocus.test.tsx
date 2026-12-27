@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { focusAfterRemoval, useFocusNextOnRemoval, useReturnFocus } from '@/lib/returnFocus'
@@ -39,6 +39,16 @@ describe('dialogs give focus back', () => {
     fireEvent.keyDown(dialog, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(document.activeElement).toBe(opener)
+  })
+
+  it('without moving the page', async () => {
+    render(<Page />)
+    const opener = screen.getByRole('button', { name: 'Open' })
+    act(() => opener.focus())
+    const focus = vi.spyOn(opener, 'focus')
+    fireEvent.click(opener)
+    fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' })
+    await waitFor(() => expect(focus).toHaveBeenCalledWith({ preventScroll: true }))
   })
 
   it('to the opener after a button in the dialog closes it', async () => {

@@ -115,6 +115,20 @@
     --dur-hero-fade: 600ms;
     /* One round of a loop that says "work is under way" (string of beads). */
     --dur-flow: 2400ms;
+
+    /* What the bottom tab bar takes of the screen, for everything that has to stay clear of it;
+       nothing from 1024 px, where there is none. */
+    --bar-room: 0px;
+    /* The lower edge of the toasts. */
+    --toast-bottom: calc(var(--spacing) * 6);
+  }
+  @media (width < 64rem) {
+    :root {
+      /* TabBar: its line, 4 px, the 48 px targets, and 4 px or the home line's zone. */
+      --bar-room: calc(53px + max(4px, env(safe-area-inset-bottom)));
+      /* Clear of the bar, and of a selection bar while one shows (`toastsAbove`). */
+      --toast-bottom: max(calc(var(--bar-room) + var(--spacing) * 3), var(--over-selection, 0px));
+    }
   }
 
   /* Under reduced motion only fades are left, and those last at most 120 ms. */
@@ -168,13 +182,26 @@
     outline-offset: 2px;
   }
 
+  /* iOS zooms into a focused field with text under 16 px and stays there. The small sizes grow
+     to it on touch devices, larger ones keep theirs. */
+  @media (pointer: coarse) {
+    input,
+    select,
+    textarea {
+      --text-xs: max(16px, 1rem);
+      --text-sm: var(--text-xs);
+      --text-base: var(--text-xs);
+      font-size: var(--text-base);
+    }
+  }
+
   /* Below 1024 px the top bar and the tab bar stick: focus and in-page jumps never end up
      underneath them (WCAG 2.4.11). */
   @media (width < 64rem) {
     html {
       /* Top bar, member-view strip and gate strip can stack (56 + 44 + 44 px). */
       scroll-padding-top: 152px;
-      scroll-padding-bottom: 5rem;
+      scroll-padding-bottom: calc(var(--bar-room) + var(--spacing) * 6);
     }
   }
 }
@@ -212,6 +239,13 @@
 @utility type-code {
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.08em;
+}
+
+/* Navigation: a long press neither selects its text nor opens the browser's link preview.
+   Content keeps both. */
+@utility nav-hold {
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 /* Chip: tinted background (16 %), text 82 % toward white, colour from --chip. */

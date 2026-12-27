@@ -83,7 +83,7 @@ export function DialogContent({
         }}
       >
         <HeldContent open={open}>{children}</HeldContent>
-        <DialogPrimitive.Close className="absolute top-4 right-4 cursor-pointer rounded-full p-1.5 text-text-3 transition-colors hover:bg-night-1 hover:text-text [&_svg]:size-4">
+        <DialogPrimitive.Close className="absolute top-4 right-4 cursor-pointer rounded-full p-1.5 text-text-3 transition-colors after:absolute after:-inset-2 hover:bg-night-1 hover:text-text [&_svg]:size-4">
           <XIcon aria-hidden />
           <span className="sr-only">{t('actions.close')}</span>
         </DialogPrimitive.Close>

@@ -89,7 +89,7 @@ function useFocusOnReturn(ready: boolean) {
   useEffect(() => {
     if (!ready || !from) return
     const link = document.querySelector<HTMLElement>(`h3 a[href="${from}"]`)
-    if (link) link.focus()
+    if (link) link.focus({ preventScroll: true })
     else focusHeading()
     // Once: not again after a reload.
     void navigate('.', { replace: true, state: null })
