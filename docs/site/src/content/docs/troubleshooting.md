@@ -185,7 +185,7 @@ The public MusicBrainz server allows about one request per second, and Starr kee
 
 Starr recognises an album by the MusicBrainz ID in its files, not by its name. If the files have no MusicBrainz tags, Starr doesn't know that the album is there. Tag them with a program that uses MusicBrainz, or let Lidarr do it with its setting **Tag Audio Files with Metadata**, which is off by default. Then let your music server scan the files again.
 
-**From 0.17.0**, if you use the wishlist instead of Lidarr, you can also [mark an album as arrived](/music-without-lidarr/#tag-your-files).
+**From 0.17.0**, if you use the wishlist instead of Lidarr, Starr also [matches albums on the wishlist](/music-without-lidarr/#files-without-musicbrainz-tags) whose files have no such tags, and you can mark an album as arrived yourself.
 
 ## Still stuck?
 

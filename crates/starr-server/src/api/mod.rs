@@ -5,6 +5,7 @@ mod account_writes;
 mod accounts;
 mod acquisition;
 mod admins;
+mod album_matches;
 mod album_notes;
 mod album_notes_admin;
 mod announcements;
@@ -188,8 +189,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(requests::get_request))
         .routes(routes!(requests::list_acquisitions))
         .routes(routes!(requests::list_unlisted_albums))
-        .routes(routes!(wishlist::list_wishlist))
-        .routes(routes!(wishlist::mark_arrived, wishlist::unmark_arrived))
+        .merge(waiting_album_routes())
         .merge(acquisition::routes())
         .routes(routes!(requests::retry_acquisition))
         .merge(album_note_routes())
@@ -332,6 +332,18 @@ fn private_routes() -> OpenApiRouter<AppState> {
             private_follows::create_private_follow
         ))
         .routes(routes!(private_follows::restore_private_follow))
+}
+
+/// Albums that wait for a music server, and what may be them there.
+fn waiting_album_routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(wishlist::list_wishlist))
+        .routes(routes!(wishlist::mark_arrived, wishlist::unmark_arrived))
+        .routes(routes!(album_matches::confirm_album_match))
+        .routes(routes!(
+            album_matches::refuse_album_match,
+            album_matches::unrefuse_album_match
+        ))
 }
 
 /// Albums members miss that `MusicBrainz` does not have yet.

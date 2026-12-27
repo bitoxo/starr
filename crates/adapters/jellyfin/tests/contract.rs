@@ -55,6 +55,7 @@ fn movie(id: &str, title: &str, year: Option<u32>, ids: ProviderIds) -> MediaIte
         kind: ItemKind::Movie,
         provider_ids: ids,
         title: title.to_owned(),
+        artist: None,
         year,
         units: UnitCounts::Whole,
     }
@@ -84,6 +85,7 @@ fn expected_items() -> Vec<MediaItem> {
                 ..ProviderIds::default()
             },
             title: "Breaking Bad".into(),
+            artist: None,
             year: Some(2008),
             // Season 1: episodes 1, 2 and the double episode 3–4;
             // season 2: one file, one virtual (missing) episode.
@@ -124,6 +126,7 @@ fn expected_items() -> Vec<MediaItem> {
             kind: ItemKind::Series,
             provider_ids: ProviderIds::default(),
             title: "Fresh Show".into(),
+            artist: None,
             year: Some(2026),
             units: UnitCounts::Seasons(vec![]),
         },

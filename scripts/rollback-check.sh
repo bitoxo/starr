@@ -426,6 +426,19 @@ cur.execute(
     "INSERT INTO album_match (catalog_item_id, marked_at, marked_by) VALUES (?, ?, 'admin')",
     (album, at),
 )
+# ... because of an album on a music server without a MusicBrainz ID.
+cur.execute(
+    "INSERT INTO server_album_match (catalog_item_id, service_instance_id, remote_id, state,"
+    " title, found_at, last_seen, decided_at) VALUES (?, ?, 'al-1', 'confirmed', 'Album H',"
+    " ?, ?, ?)",
+    (album, wishlist, at, at, at),
+)
+cur.execute(
+    "INSERT INTO server_album_match (catalog_item_id, service_instance_id, remote_id, state,"
+    " title, found_at, last_seen) SELECT id, ?, 'al-2', 'suggested', title, ?, ?"
+    " FROM catalog_item WHERE title = 'Album W'",
+    (wishlist, at, at),
+)
 # A service the admin runs: its key, and its report on the waiting album
 # (releases before 0.17.0 know neither).
 cur.execute(

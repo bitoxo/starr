@@ -202,6 +202,49 @@ describe('WishlistPage', () => {
     )
   })
 
+  it('shows what Starr matched on its own apart from that, with an undo', async () => {
+    const found = { service: 'Navidrome', artist: 'The Placeholders', title: 'second light' }
+    const marked = { by: 'Starr', at: '2026-11-02T12:00:00Z' }
+    serve([
+      album(1, 'First Light'),
+      album(2, 'Second Light', {
+        state: 'available',
+        marked,
+        matched: { ...found, automatic: true, year: 1997, tracks: 12 },
+      }),
+      album(3, 'Third Light', {
+        state: 'available',
+        marked: { ...marked, by: 'root' },
+        matched: { ...found, title: 'Third Light (Deluxe)', automatic: false },
+      }),
+    ])
+    api.DELETE.mockResolvedValue(ok(undefined))
+    render()
+    await screen.findByText('First Light')
+    expect(screen.queryByText('Second Light')).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: 'Matched' }))
+    await screen.findByText('Second Light')
+    expect(screen.queryByText('Third Light')).toBeNull()
+    const second = row('Second Light')
+    expect(
+      second.getByText('Recognised as “second light” on Navidrome (1997, 12 tracks)'),
+    ).toBeTruthy()
+    expect(second.queryByText(/Marked by/)).toBeNull()
+    fireEvent.click(second.getByRole('button', { name: 'Undo the match for Second Light' }))
+    await waitFor(() =>
+      expect(api.DELETE).toHaveBeenCalledWith('/api/v1/admin/wishlist/{id}/arrived', {
+        params: { path: { id: 2 } },
+      }),
+    )
+    // An admin's yes is a mark by hand.
+    fireEvent.click(screen.getByRole('radio', { name: 'By hand' }))
+    await screen.findByText('Third Light')
+    expect(
+      row('Third Light').getByText('Recognised as “Third Light (Deluxe)” on Navidrome'),
+    ).toBeTruthy()
+    expect(row('Third Light').getByText(/Marked by root/)).toBeTruthy()
+  })
+
   it('has no view for marked albums while there are none', async () => {
     serve([album(1, 'First Light')])
     render()

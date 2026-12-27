@@ -373,6 +373,10 @@ pub struct Item {
     /// ([`AlbumTracks::Recursive`]).
     #[serde(default)]
     recursive_item_count: Option<u32>,
+    /// Music albums; Jellyfin sends it without being asked, Emby is
+    /// expected to (not seen yet).
+    #[serde(default)]
+    album_artist: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -579,6 +583,7 @@ pub fn assemble(primary: Listing<Item>, episodes: Option<Listing<Item>>) -> List
                 remote_id: item.id,
                 kind,
                 title: item.name.unwrap_or_default(),
+                artist: item.album_artist.filter(|name| !name.trim().is_empty()),
                 year: item.production_year,
                 units,
             })
@@ -655,7 +660,7 @@ mod tests {
     fn music_albums_carry_their_release_group_and_track_count() {
         let primary = Listing {
             items: [
-                r#"{"Id":"a1","Name":"OK Computer","Type":"MusicAlbum","ProductionYear":1997,"ChildCount":12,"ProviderIds":{"MusicBrainzReleaseGroup":"b1392450-e666-3926-a536-22c65f834433","MusicBrainzAlbumArtist":"a74b1b7f-71a5-4011-9441-d0b5e4122711","MusicBrainzAlbum":"x"}}"#,
+                r#"{"Id":"a1","Name":"OK Computer","Type":"MusicAlbum","AlbumArtist":"Radiohead","ProductionYear":1997,"ChildCount":12,"ProviderIds":{"MusicBrainzReleaseGroup":"b1392450-e666-3926-a536-22c65f834433","MusicBrainzAlbumArtist":"a74b1b7f-71a5-4011-9441-d0b5e4122711","MusicBrainzAlbum":"x"}}"#,
                 // In two disc folders.
                 r#"{"Id":"a3","Name":"Double","Type":"MusicAlbum","ChildCount":2,"RecursiveItemCount":30,"UserData":{"PlayCount":3,"IsFavorite":true}}"#,
                 // Not tagged: listed, but without a release group.
@@ -674,6 +679,7 @@ mod tests {
         assert_eq!(ok.kind, ItemKind::Album);
         assert_eq!(ok.units, UnitCounts::Tracks(12));
         assert_eq!(ok.year, Some(1997));
+        assert_eq!(ok.artist.as_deref(), Some("Radiohead"));
         assert_eq!(
             ok.provider_ids.mb_release_group.map(|u| u.to_string()),
             Some("b1392450-e666-3926-a536-22c65f834433".to_owned())
@@ -681,6 +687,7 @@ mod tests {
         assert_eq!(listing.items[1].units, UnitCounts::Tracks(30));
         assert_eq!(listing.items[2].units, UnitCounts::Tracks(0));
         assert!(listing.items[2].provider_ids.is_empty());
+        assert_eq!(listing.items[2].artist, None);
     }
 
     /// Only Jellyfin's albums ask for user data: the count comes with it.

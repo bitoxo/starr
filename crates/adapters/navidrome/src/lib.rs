@@ -166,6 +166,8 @@ struct WireAlbum {
     #[serde(default)]
     library_id: Option<u64>,
     #[serde(default)]
+    album_artist: Option<String>,
+    #[serde(default)]
     max_year: Option<u32>,
     #[serde(default)]
     song_count: Option<u32>,
@@ -205,6 +207,7 @@ fn media_item(album: WireAlbum) -> MediaItem {
         remote_id: album.id,
         kind: ItemKind::Album,
         title: album.name,
+        artist: album.album_artist.filter(|name| !name.trim().is_empty()),
         year: album.max_year.filter(|y| *y > 0),
         units: UnitCounts::Tracks(album.song_count.unwrap_or(0)),
     }

@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 use crate::acquisition_interface::ReportRow;
 use crate::categories::{ServiceRole, keep_source_settings};
+use crate::requests::album_matches::{ListedRow, Matched, listed_columns};
 use crate::requests::{acquisition_state, mbid};
 use crate::{Database, DbError, ts};
 
@@ -49,6 +50,9 @@ pub struct WishlistEntry {
     pub last_error: Option<String>,
     /// Marked as arrived by hand, while no music server is seen to have it.
     pub marked: Option<Marked>,
+    /// With [`Self::marked`]: the album without a `MusicBrainz` ID on a
+    /// music server it was matched with, if that is why.
+    pub matched: Option<Matched>,
     /// When the first request still open for it was approved (for one
     /// nobody has a request for any more: when it was put on the list).
     pub since: DateTime<Utc>,
@@ -115,6 +119,10 @@ struct EntryRow {
     last_error: Option<String>,
     marked_by: Option<String>,
     marked_at: Option<DateTime<Utc>>,
+    matched_unasked: Option<bool>,
+    matched_on: Option<String>,
+    #[sqlx(flatten)]
+    listed: ListedRow,
     since: DateTime<Utc>,
     requests: String,
     delivered_at: Option<DateTime<Utc>>,
@@ -251,6 +259,9 @@ impl Database {
             " AS release_group, a.state, a.last_error,
                     iif(a.state = 'available', k.marked_by, NULL) AS marked_by,
                     iif(a.state = 'available', k.marked_at, NULL) AS marked_at,
+                    m.decided_by IS NULL AS matched_unasked, v.name AS matched_on, ",
+            listed_columns!(),
+            ",
                     coalesce((SELECT min(coalesce(i.decided_at, r.created_at))
                      FROM request_item i JOIN request r ON r.id = i.request_id
                      WHERE i.acquisition_id = a.id AND i.decision = 'approved'),
@@ -276,6 +287,9 @@ impl Database {
              JOIN catalog_item c ON c.id = a.catalog_item_id
              LEFT JOIN catalog_item p ON p.id = c.parent_id
              LEFT JOIN album_match k ON k.catalog_item_id = c.id
+             LEFT JOIN server_album_match m ON m.catalog_item_id = c.id
+                  AND m.state = 'confirmed' AND a.state = 'available'
+             LEFT JOIN service_instance v ON v.id = m.service_instance_id
              WHERE (",
             on_the_list!(),
             ") OR (",
@@ -407,6 +421,11 @@ fn entry(row: EntryRow) -> Result<WishlistEntry, DbError> {
             .marked_by
             .zip(row.marked_at)
             .map(|(by, at)| Marked { by, at }),
+        matched: row.listed.read().map(|album| Matched {
+            automatic: row.matched_unasked.unwrap_or_default(),
+            service: row.matched_on,
+            album,
+        }),
         since: row.since,
         requests: serde_json::from_str(&row.requests)?,
         report: row.report.read(),

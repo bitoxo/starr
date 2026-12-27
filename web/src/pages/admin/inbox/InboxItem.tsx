@@ -49,6 +49,7 @@ import { requestLabel, useApprovalFeedback } from '../approvals'
 import { ResumeWritesDialog, WritesControl } from '../WritesControl'
 import { MemberLinkEffects } from '../AccountChanges'
 import { Actions } from './Actions'
+import { AlbumMatches } from './AlbumMatches'
 import { KIND, useCategoryLabel, useItemTitle } from './items'
 import { LibraryActions } from './LibraryActions'
 
@@ -306,6 +307,8 @@ export function ItemBody({ item }: { item: AttentionItem }) {
           {t('inbox.missing.text', { count: item.albumNote?.members.length ?? 1 })}
         </p>
       )
+    case 'albums_matched':
+      return <p className="text-sm text-text-2">{t('inbox.matches.text')}</p>
     case 'albums_not_found':
       return <p className="text-sm text-text-2">{t('inbox.notFound.text')}</p>
     case 'own_service_failed':
@@ -583,6 +586,17 @@ export function ItemActions({
           </Actions>
         </>
       ) : null
+    case 'albums_matched':
+      return (
+        <>
+          <AlbumMatches
+            matches={item.albumMatches ?? []}
+            primary={primary}
+            onSettled={() => onResolved(item.id)}
+          />
+          {openLink && <Actions>{openLink}</Actions>}
+        </>
+      )
     case 'albums_not_found':
       return (
         <Actions>
