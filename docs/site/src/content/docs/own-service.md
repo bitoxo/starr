@@ -30,7 +30,7 @@ Send it with every call:
 Authorization: Bearer <key>
 ```
 
-It opens the four calls on this page and nothing else in Starr, and a login to Starr doesn't open them. Never put it in an address: addresses end up in logs. Use HTTPS unless both run on the same machine or in a network of yours.
+It opens the calls on this page and nothing else in Starr, and a login to Starr doesn't open them. Never put it in an address: addresses end up in logs. Use HTTPS unless both run on the same machine or in a network of yours.
 
 If you restore a backup of Starr, look at the list of services afterwards: keys you replaced or removed since the backup work again.
 
@@ -40,7 +40,9 @@ Each album goes to the first service in your order. The next one gets it when th
 
 - reports `not_found` or `unavailable`,
 - says nothing about the album for 24 hours, also when it never fetched it, or
-- delivered only a part of the album, a day after that.
+- delivered only a part of the album, a day after Starr saw that.
+
+A report that comes later than 24 hours still counts, unless another service has the album by then.
 
 When all had their turn, the album rests. It starts again with the first service on the same days on which Starr searches again for an album Lidarr didn't find: 1, 3, 7, 14 and 30 days after it was wanted, then every month. If no service said anything at all, it starts again at once.
 
@@ -185,7 +187,7 @@ For an album you have, this gives the order again and its editions with all thei
 - `date`, `country`, `status`, `barcode`, `format`, `recording` and `lengthMs` can be `null`.
 - `editionsComplete` is `false` when there are more editions than Starr reads, about 100 of a usual album.
 
-Starr reads this from MusicBrainz, which allows one request a second for all of Starr. So ask only for an album you are working on. All your services together can ask **10 times a minute**. Without a `releaseGroup` there are no editions.
+Starr reads this from MusicBrainz, which allows one request a second for all of Starr. So ask only for an album you are working on. One service can ask **5 times a minute**, and all of them together 10 times. Without a `releaseGroup` there are no editions.
 
 ## Report how far you are
 
@@ -215,7 +217,7 @@ The answer says where the order stands in Starr, as `{ "order": "open" }`:
 | --- | --- |
 | `open` | The report was taken. |
 | `arrived` | Your music server has the album, or an admin said so. Nothing left to do. |
-| `withdrawn` | It isn't yours, or not any more: nobody wants it, it moved to Lidarr, or another service has it. The report was not taken. Stop working on it. |
+| `withdrawn` | It isn't yours any more: nobody wants it, it moved to Lidarr, or another service has it. The report was not taken. Stop working on it. |
 
 Repeating a report does no harm. After `not_found` or `unavailable` the album is no longer yours, so a repeated one is answered `withdrawn`.
 
@@ -235,7 +237,7 @@ Starr is to get a sorter of its own that tags the files and puts them in place. 
 - Put all files of an album into the folder `incoming/<id>/`, with the `id` of the order.
 - When all of them are there and complete, add an empty file named `.done`, and only then report `delivered`.
 
-How a service learns where `incoming` is will be described here with the sorter. The interface knows its role already: a sorter gets only what was delivered. It reports `sorting` and `sorted`, or `unclear`, `rejected` and `returned` with a `code` that says why. The page doesn't offer a sorter so far.
+How a service learns where `incoming` is will be described here with the sorter. The interface knows its role already: a sorter gets only what was delivered. It reports `sorting` and `sorted`, or `unclear`, `rejected` and `returned` with a `code` that says why. It will also take files that you put into the folder of an album yourself, as long as no service has begun to load that album. The page doesn't offer a sorter so far.
 :::
 
 ## What Starr tells you
@@ -245,7 +247,7 @@ In the list of services, each one is **Connected**, **Not used yet**, **Paused**
 The Inbox has entries under **Fix**, however many albums they are about:
 
 - **A service needs you or has a problem:** it said hello with `attention`, or reported `failed`. One entry for each service, with its latest `message`. It goes away with the next hello or report, or 24 hours after `failed`.
-- **A service no longer calls:** it has used its key before, albums wait, and it hasn't called for 24 hours. If you don't use it any more, pause or remove it.
+- **A service doesn't call:** albums wait, and it hasn't called for 24 hours, or never since it got its key. If you don't use it any more, pause or remove it.
 - **Delivered albums not recognized:** an hour after `delivered`, your music server still shows nothing of them. Usually the files have no [MusicBrainz tags](/music-without-lidarr/#tag-your-files), or the server hasn't scanned them.
 
 `not_found` and `unavailable` are no fault and don't stand there.
@@ -257,7 +259,7 @@ The body is `{ "code": "…" }`.
 | Status | Meaning | `code` |
 | --- | --- | --- |
 | 401 | No key, or not a current one. | `auth.unauthenticated` |
-| 404 | Reporting: Starr never knew an order with this ID. Looking closely: you don't have it. | `acquisition.order_not_found` |
+| 404 | Reporting: you never had an order with this ID. Looking closely: you don't have it now. | `acquisition.order_not_found` |
 | 409 | Starr has no MusicBrainz to read the editions from. | `requests.category_not_ready` |
 | 413 | The body is larger than 16 KB. | `acquisition.report_too_large` |
 | 422 | `since` is not from an answer of Starr. | `acquisition.since_invalid` |
@@ -266,7 +268,7 @@ The body is `{ "code": "…" }`.
 | 422 | `progress` is not between 0 and 1. | `acquisition.progress_invalid` |
 | 422 | `message` or `version` is too long. | `acquisition.message_too_long` |
 | 422 | A sorter's `code` is missing or not a short word. | `acquisition.code_invalid` |
-| 429 | More than 120 calls a minute with one key, 10 for editions, or 30 without a valid key. Wait the seconds in `Retry-After`. | `acquisition.too_many_requests` |
+| 429 | More than 120 calls a minute with one key, 5 for editions (10 for all services together), or 30 without a valid key. Wait the seconds in `Retry-After`. | `acquisition.too_many_requests` |
 | 503 | MusicBrainz doesn't answer. Try again later. | `catalog.unavailable` |
 
 Asking once a minute is plenty: albums usually wait for a person's approval anyway.

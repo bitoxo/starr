@@ -1877,6 +1877,7 @@
       "albums_not_found": "Nicht gefunden",
       "own_service_failed": "Problem gemeldet",
       "own_service_silent": "Dienst still",
+      "own_service_paused": "Sortierer pausiert",
       "albums_not_recognised": "Nicht erkannt",
       "writes_paused": "Schreibzugriffe pausiert",
       "held": "Angehalten",
@@ -2033,11 +2034,16 @@
     },
     "ownSilent": {
       "title": "{{service}} meldet sich nicht mehr",
+      "never": "{{service}} hat sich noch nie gemeldet",
       "last": "Der letzte Aufruf war {{when}}.",
       "waiting_one": "{{count}} Album wartet.",
       "waiting_other": "{{count}} Alben warten.",
       "text": "Prüfe, ob der Dienst läuft und Starr erreicht. Wenn du ihn nicht mehr nutzt, pausiere oder entferne ihn.",
       "open": "Kategorie Musik öffnen"
+    },
+    "ownPaused": {
+      "title": "{{service}} ist pausiert",
+      "text": "Gelieferte Alben bleiben dort, bis du ihn fortsetzt."
     },
     "notRecognised": {
       "title_one": "{{count}} geliefertes Album nicht erkannt",

@@ -361,7 +361,8 @@ fn login_for(given: GivenCredential<'_>) -> Result<SecretString, ApiError> {
 pub(super) fn validate_name(raw: &str) -> Result<&str, ApiError> {
     let name = raw.trim();
     let len = name.chars().count();
-    if len == 0 || len > NAME_MAX_CHARS || name.chars().any(char::is_control) {
+    let unseen = starr_core::album_notes::line(name).is_empty();
+    if unseen || len > NAME_MAX_CHARS || name.chars().any(char::is_control) {
         return Err(ApiError::Validation("validation.service_name"));
     }
     Ok(name)

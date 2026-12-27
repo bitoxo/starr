@@ -66,6 +66,29 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/acquisition/open': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * EXPERIMENTAL. For the sorter: the orders it may take files for, also
+     *     files that no adapter brought. Those it has, and those that no adapter
+     *     has begun to load. When it reports `sorting` on one, it has the album.
+     *     Empty but for its own while it is paused. Needs the sorter's key
+     *     (`Authorization: Bearer`), not a session; at most 120 calls a minute.
+     */
+    get: operations['list_open']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/acquisition/wanted': {
     parameters: {
       query?: never
@@ -4938,7 +4961,13 @@ export interface components {
      * @enum {string}
      */
     AlbumNextStep:
-      'approve' | 'bring_files' | 'bring_the_rest' | 'choose' | 'check_server' | 'try_again'
+      | 'approve'
+      | 'bring_files'
+      | 'bring_the_rest'
+      | 'choose'
+      | 'check_server'
+      | 'resume_sorter'
+      | 'try_again'
     /** @description The artist of an album, as `MusicBrainz` has them. */
     AlbumNoteArtist: {
       /** @description MBID. */
@@ -5268,6 +5297,7 @@ export interface components {
       | 'albums_not_found'
       | 'own_service_failed'
       | 'own_service_silent'
+      | 'own_service_paused'
       | 'albums_not_recognised'
       | 'writes_paused'
       | 'held'
@@ -7855,6 +7885,17 @@ export interface components {
       /** @description The title's page in the service's web client. */
       url: string
     }
+    /** @description The orders a sorter may start on. */
+    OpenOrders: {
+      /** @description IDs of orders, whoever has them. */
+      ids: number[]
+      /**
+       * Format: int32
+       * @description The version of this interface.
+       * @example 2
+       */
+      version: number
+    }
     /**
      * @description The open requests of one category at a service, as numbers only (also for
      *     the private category). A request with several albums or seasons can count
@@ -10375,6 +10416,60 @@ export interface operations {
       }
     }
   }
+  list_open: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OpenOrders']
+        }
+      }
+      /** @description `auth.unauthenticated` (no key, or not a current one) */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden`: not the sorter */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisition.too_many_requests`; `Retry-After` says when to go on */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
   list_wanted: {
     parameters: {
       query?: {
@@ -10543,7 +10638,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `acquisition.order_not_found` */
+      /** @description `acquisition.order_not_found`: the service never had such an order */
       404: {
         headers: {
           [name: string]: unknown

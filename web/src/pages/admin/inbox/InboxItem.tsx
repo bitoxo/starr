@@ -324,6 +324,12 @@ export function ItemBody({ item }: { item: AttentionItem }) {
           {t('inbox.ownSilent.waiting', { count: item.count ?? 0 })} {t('inbox.ownSilent.text')}
         </p>
       )
+    case 'own_service_paused':
+      return (
+        <p className="text-sm text-text-2">
+          {t('inbox.ownSilent.waiting', { count: item.count ?? 0 })} {t('inbox.ownPaused.text')}
+        </p>
+      )
     case 'albums_not_recognised':
       return <p className="text-sm text-text-2">{t('inbox.notRecognised.text')}</p>
     case 'held':
@@ -613,6 +619,7 @@ export function ItemActions({
         </Actions>
       )
     case 'own_service_silent':
+    case 'own_service_paused':
       return (
         <Actions>
           <LinkButton

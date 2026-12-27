@@ -1877,6 +1877,7 @@
       "albums_not_found": "Not found",
       "own_service_failed": "Problem reported",
       "own_service_silent": "Service silent",
+      "own_service_paused": "Sorter paused",
       "albums_not_recognised": "Not recognised",
       "writes_paused": "Writes paused",
       "held": "Held",
@@ -2033,11 +2034,16 @@
     },
     "ownSilent": {
       "title": "{{service}} no longer calls",
+      "never": "{{service}} has not called yet",
       "last": "Its last call was {{when}}.",
       "waiting_one": "{{count}} album is waiting.",
       "waiting_other": "{{count}} albums are waiting.",
       "text": "Check that it is running and reaches Starr. If you don't use it any more, pause or remove it.",
       "open": "Open the music category"
+    },
+    "ownPaused": {
+      "title": "{{service}} is paused",
+      "text": "Delivered albums stay with it until you resume it."
     },
     "notRecognised": {
       "title_one": "{{count}} delivered album not recognised",

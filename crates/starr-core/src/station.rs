@@ -39,6 +39,8 @@ pub enum NextStep {
     Choose,
     /// The files are in place, and the music server does not show them.
     CheckServer,
+    /// The sorter has the files and is paused.
+    ResumeSorter,
     TryAgain,
 }
 
@@ -53,6 +55,8 @@ pub struct Whereabouts {
     pub report: Option<ReportStatus>,
     /// The sorter has it.
     pub with_sorter: bool,
+    /// The admin paused it.
+    pub sorter_paused: bool,
     /// There is an adapter that takes albums.
     pub adapters: bool,
     /// The files are in place, the libraries were read since, and no music
@@ -105,6 +109,7 @@ impl Whereabouts {
             Station::NotFound | Station::Unavailable => Some(NextStep::BringFiles),
             Station::Unclear => Some(NextStep::Choose),
             Station::WaitingForServer if self.not_recognised => Some(NextStep::CheckServer),
+            Station::Sorting if self.sorter_paused => Some(NextStep::ResumeSorter),
             Station::PartlyThere => Some(NextStep::BringTheRest),
             Station::WentWrong => Some(NextStep::TryAgain),
             Station::NotOutYet
@@ -129,6 +134,7 @@ mod tests {
         released: true,
         report: None,
         with_sorter: false,
+        sorter_paused: false,
         adapters: true,
         not_recognised: false,
     };
@@ -173,6 +179,12 @@ mod tests {
             ..ALBUM
         };
         assert_eq!(at(waiting), (Some(Station::Sorting), None));
+        let paused = Whereabouts {
+            sorter_paused: true,
+            ..waiting
+        };
+        let resume = Some(NextStep::ResumeSorter);
+        assert_eq!(at(paused), (Some(Station::Sorting), resume));
         let lost = Whereabouts {
             with_sorter: false,
             not_recognised: true,

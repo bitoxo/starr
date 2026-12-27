@@ -23,6 +23,7 @@ pub const ENDPOINTS: &[(&str, &str)] = &[
     ("POST", "/api/v1/acquisition/hello"),
     ("GET", "/api/v1/acquisition/wanted"),
     ("GET", "/api/v1/acquisition/wanted/{id}"),
+    ("GET", "/api/v1/acquisition/open"),
     ("POST", "/api/v1/acquisition/wanted/{id}/status"),
 ];
 

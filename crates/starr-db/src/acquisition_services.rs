@@ -32,10 +32,11 @@ pub struct AcquisitionService {
 }
 
 impl AcquisitionService {
-    /// It called before, and has not for [`SILENT_AFTER`].
+    /// It has not called for [`SILENT_AFTER`], or never since it got its
+    /// key.
     #[must_use]
     pub fn silent(&self, now: DateTime<Utc>) -> bool {
-        self.last_used_at.is_some_and(|at| now - at >= SILENT_AFTER)
+        now - self.last_used_at.unwrap_or(self.key_created_at) >= SILENT_AFTER
     }
 
     /// What it needs from the admin, if it said so.

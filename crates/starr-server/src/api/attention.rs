@@ -94,8 +94,12 @@ pub enum AttentionKind {
     /// each service.
     OwnServiceFailed,
     /// A service the admin runs (`ownService`) has not called for a day
-    /// (`since`: its last call) while albums wait (`count`).
+    /// (`since`: its last call; absent if there was none with its key) while
+    /// albums wait (`count`).
     OwnServiceSilent,
+    /// The sorter (`ownService`) is paused while albums wait for it
+    /// (`count`).
+    OwnServicePaused,
     /// Albums delivered an hour ago or longer (`since`: the first of
     /// them) that no music server shows (`count`). One item for all.
     AlbumsNotRecognised,
@@ -142,7 +146,9 @@ impl AttentionKind {
             | Self::OwnServiceFailed
             | Self::OwnServiceSilent
             | Self::AlbumsNotRecognised => AttentionSection::Fix,
-            Self::WritesPaused | Self::Held | Self::AccountPlanHeld => AttentionSection::Paused,
+            Self::OwnServicePaused | Self::WritesPaused | Self::Held | Self::AccountPlanHeld => {
+                AttentionSection::Paused
+            }
             Self::Setup => AttentionSection::Setup,
         }
     }
@@ -527,22 +533,26 @@ async fn own_services(state: &AppState, items: &mut Vec<AttentionItem>) -> Resul
     let number = |n: usize| Some(u32::try_from(n).unwrap_or(u32::MAX));
 
     for service in state.db.acquisition_services().await? {
-        if service.paused {
+        if service.paused && service.role == ServiceRole::Adapter {
             continue;
         }
         let its: Vec<_> = list
             .iter()
             .filter(|e| e.service.as_ref().is_some_and(|s| s.id == service.id))
             .collect();
-        if service.silent(now) {
-            // What a silent adapter had goes to the next one: any album may
-            // wait for it.
+        if service.paused || service.silent(now) {
+            // What a silent adapter had goes to the next one: any album
+            // without files in place may wait for it.
             let reported = |e: &WishlistEntry| e.report.as_ref().map(|r| r.status);
             let waiting = match service.role {
                 ServiceRole::Adapter => list
                     .iter()
-                    .filter(|e| released(e.release_date, now) && e.delivered_at.is_none())
+                    .filter(|e| released(e.release_date, now))
                     .filter(|e| e.service.as_ref().is_none_or(|s| !s.sorter))
+                    .filter(|e| {
+                        let status = reported(e);
+                        !matches!(status, Some(ReportStatus::Delivered | ReportStatus::Sorted))
+                    })
                     .count(),
                 ServiceRole::Sorter => its
                     .iter()
@@ -550,11 +560,13 @@ async fn own_services(state: &AppState, items: &mut Vec<AttentionItem>) -> Resul
                     .count(),
             };
             if waiting > 0 {
-                let mut item = AttentionItem::new(
-                    format!("own-service-silent:{}", service.id),
-                    AttentionKind::OwnServiceSilent,
-                    service.last_used_at,
-                );
+                let mut item = if service.paused {
+                    let id = format!("own-service-paused:{}", service.id);
+                    AttentionItem::new(id, AttentionKind::OwnServicePaused, None)
+                } else {
+                    let id = format!("own-service-silent:{}", service.id);
+                    AttentionItem::new(id, AttentionKind::OwnServiceSilent, service.last_used_at)
+                };
                 item.count = number(waiting);
                 item.own_service = Some(service.name);
                 items.push(item);

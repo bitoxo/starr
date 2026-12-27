@@ -372,6 +372,8 @@ describe('Inbox', () => {
       own('own_service_failed', 'Second', undefined, 'login expired'),
       own('albums_not_recognised', undefined, 2),
       own('own_service_silent', 'Third', 1),
+      { ...own('own_service_silent', 'Fourth', 2), since: null },
+      { ...own('own_service_paused', 'Fifth', 2), section: 'paused' },
     ])
     renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
     const failed = await screen.findByText('First has a problem with 3 albums')
@@ -387,7 +389,11 @@ describe('Inbox', () => {
     expect(row(needs).getByText('It says: “login expired”')).toBeTruthy()
     const silent = screen.getByText('Third no longer calls')
     expect(row(silent).getByText(/1 album is waiting\./)).toBeTruthy()
-    for (const title of [needs, silent]) {
+    const never = screen.getByText('Fourth has not called yet')
+    expect(row(never).queryByText(/Its last call/)).toBeNull()
+    const paused = screen.getByText('Fifth is paused')
+    expect(row(paused).getByText(/2 albums are waiting\. .*until you resume it/)).toBeTruthy()
+    for (const title of [needs, silent, never, paused]) {
       expect(
         row(title).getByRole('link', { name: 'Open the music category' }).getAttribute('href'),
       ).toBe('/admin/media/categories/music')

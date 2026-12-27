@@ -73,6 +73,7 @@ pub struct ServiceName {
     pub id: i64,
     pub name: String,
     pub sorter: bool,
+    pub paused: bool,
 }
 
 impl WishlistEntry {
@@ -108,6 +109,7 @@ impl WishlistEntry {
                 .filter(|r| r.counts(now))
                 .map(|r| r.status),
             with_sorter: self.service.as_ref().is_some_and(|s| s.sorter),
+            sorter_paused: self.service.as_ref().is_some_and(|s| s.sorter && s.paused),
             adapters,
             not_recognised: self.not_recognised(library_read_at, now),
         }
@@ -155,6 +157,7 @@ struct EntryRow {
     service_id: Option<i64>,
     service_name: Option<String>,
     service_sorts: Option<bool>,
+    service_paused: bool,
     next_try_at: Option<DateTime<Utc>>,
     #[sqlx(flatten)]
     report: ReportRow,
@@ -304,7 +307,8 @@ impl Database {
                      WHERE i.acquisition_id = a.id AND i.decision = 'approved') AS requests, ",
             delivered_at!(),
             " AS delivered_at, holder.id AS service_id, holder.name AS service_name,
-                    holder.role = 'sorter' AS service_sorts, offer.rest_until AS next_try_at, ",
+                    holder.role = 'sorter' AS service_sorts,
+                    holder.paused_at IS NOT NULL AS service_paused, offer.rest_until AS next_try_at, ",
             report_columns!(),
             ", ",
             tracks_columns!("c", "c.id"),
@@ -459,6 +463,7 @@ fn entry(row: EntryRow) -> Result<WishlistEntry, DbError> {
                 id,
                 name,
                 sorter: row.service_sorts == Some(true),
+                paused: row.service_paused,
             }),
         next_try_at: row.next_try_at,
     })

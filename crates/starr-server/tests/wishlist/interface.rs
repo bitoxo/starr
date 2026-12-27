@@ -80,7 +80,7 @@ impl Setup {
     }
 
     /// Everything stored about requests and acquisitions.
-    async fn stored(&self) -> Vec<(String,)> {
+    pub async fn stored(&self) -> Vec<(String,)> {
         sqlx::query_as(
             "SELECT json_array(a.state, a.progress, a.source_message, a.last_error,
                                a.available_at, a.updated_at, i.decision, i.ended_at, r.state,

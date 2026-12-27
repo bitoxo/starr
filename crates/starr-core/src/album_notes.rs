@@ -149,8 +149,11 @@ pub fn line(text: &str) -> String {
     let printable: String = text
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
-        // Marks that turn the direction of what follows.
-        .filter(|c| !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+        // Marks that turn the direction of what follows, or that nobody sees.
+        .filter(|c| {
+            !matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
+                | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
+        })
         .collect();
     printable.split_whitespace().collect::<Vec<_>>().join(" ")
 }

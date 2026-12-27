@@ -18,8 +18,8 @@ pub const REPORT_LIFETIME: TimeDelta = TimeDelta::hours(24);
 /// admins are told that it is not recognised.
 pub const RECOGNISED_WITHIN: TimeDelta = TimeDelta::hours(1);
 
-/// A service that used its key before and has not called for this long,
-/// while albums wait for it, has gone silent.
+/// A service that has not called for this long, or never in this time after
+/// it got its key, is silent.
 pub const SILENT_AFTER: TimeDelta = TimeDelta::hours(24);
 
 /// Longest text of a report, in characters.
@@ -383,6 +383,11 @@ mod tests {
         let hello = Hello::new(Some(" 1.2\n"), true, Some("login\nexpired")).unwrap();
         assert_eq!(hello.version.as_deref(), Some("1.2"));
         assert_eq!(hello.text.as_deref(), Some("login expired"));
+        // Marks nobody sees are no text, and hide nothing in one.
+        let unseen = "\u{200b}\u{200e}\u{200f}\u{61c}\u{2060}\u{feff}";
+        assert_eq!(Hello::new(Some(unseen), true, None).unwrap().version, None);
+        let hello = Hello::new(None, true, Some("lo\u{200b}gin\u{200f}")).unwrap();
+        assert_eq!(hello.text.as_deref(), Some("login"));
         // Ready is ready.
         assert_eq!(Hello::new(None, false, Some("fine")).unwrap().text, None);
         let long = "x".repeat(VERSION_MAX_CHARS + 1);

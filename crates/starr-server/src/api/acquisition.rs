@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use starr_core::adapters::AdapterError;
 use starr_core::editions::{Credit, Edition, Editions};
 use starr_core::service_report::{Again, Hello, InvalidReport, ReportStatus, ServiceReport};
+use starr_core::turns::ServiceRole;
 use starr_db::acquisition_interface::{OrderState, WantedAlbum};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
@@ -37,6 +38,8 @@ const VERSION: u32 = 2;
 /// Albums whose editions are read in a minute, for all services together:
 /// at three requests each, half of what `MusicBrainz` allows.
 const EDITION_READS_PER_MINUTE: usize = 10;
+/// Of those for one service, so that none uses up what the others need.
+const EDITION_READS_PER_SERVICE: usize = 5;
 /// Of an album that is not known at `MusicBrainz`.
 const NO_EDITIONS: Editions = Editions {
     artists: Vec::new(),
@@ -52,6 +55,7 @@ pub(super) fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(acquisition_hello).layer(DefaultBodyLimit::max(MAX_REPORT_BYTES)))
         .routes(routes!(list_wanted))
         .routes(routes!(get_wanted))
+        .routes(routes!(list_open))
         .routes(routes!(report_status).layer(DefaultBodyLimit::max(MAX_REPORT_BYTES)))
 }
 
@@ -303,6 +307,43 @@ pub async fn list_wanted(
     }))
 }
 
+/// The orders a sorter may start on.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct OpenOrders {
+    /// The version of this interface.
+    #[schema(example = 2)]
+    version: u32,
+    /// IDs of orders, whoever has them.
+    ids: Vec<i64>,
+}
+
+/// EXPERIMENTAL. For the sorter: the orders it may take files for, also
+/// files that no adapter brought. Those it has, and those that no adapter
+/// has begun to load. When it reports `sorting` on one, it has the album.
+/// Empty but for its own while it is paused. Needs the sorter's key
+/// (`Authorization: Bearer`), not a session; at most 120 calls a minute.
+#[utoipa::path(get, path = "/api/v1/acquisition/open", tag = "acquisition",
+    responses(
+        (status = 200, body = OpenOrders),
+        (status = 401, description = "`auth.unauthenticated` (no key, or not a current one)", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden`: not the sorter", body = ErrorBody),
+        (status = 429, description = "`acquisition.too_many_requests`; `Retry-After` says when to go on", body = ErrorBody),
+        (status = 500, body = ErrorBody),
+    ))]
+pub async fn list_open(
+    ServiceKey(caller): ServiceKey,
+    State(state): State<AppState>,
+) -> Result<Json<OpenOrders>, ApiError> {
+    if caller.role != ServiceRole::Sorter {
+        return Err(ApiError::Forbidden);
+    }
+    let now = state.clock.now();
+    Ok(Json(OpenOrders {
+        version: VERSION,
+        ids: state.db.sorter_may_accept(caller, now).await?,
+    }))
+}
+
 /// One artist of a credit, in the credit's order.
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = AcquisitionCredit)]
@@ -452,7 +493,7 @@ pub async fn get_wanted(
     }
     .ok_or(ApiError::NotFound("acquisition.order_not_found"))?;
     let mut found = match album.release_group {
-        Some(release_group) => read_editions(&state, release_group).await?,
+        Some(release_group) => read_editions(&state, caller.id, release_group).await?,
         None => NO_EDITIONS,
     };
     found.sort(album.tracks);
@@ -468,14 +509,23 @@ pub async fn get_wanted(
 
 /// The editions of an album, from a share of the `MusicBrainz` budget that
 /// leaves enough for members.
-async fn read_editions(state: &AppState, release_group: Uuid) -> Result<Editions, ApiError> {
-    state
-        .edition_limits
-        .spend((), 1, EDITION_READS_PER_MINUTE, state.clock.now())
-        .map_err(|retry_after| ApiError::RateLimited {
-            code: "acquisition.too_many_requests",
-            retry_after,
-        })?;
+async fn read_editions(
+    state: &AppState,
+    service: i64,
+    release_group: Uuid,
+) -> Result<Editions, ApiError> {
+    for (sender, limit) in [
+        (Some(service), EDITION_READS_PER_SERVICE),
+        (None, EDITION_READS_PER_MINUTE),
+    ] {
+        state
+            .edition_limits
+            .spend(sender, 1, limit, state.clock.now())
+            .map_err(|retry_after| ApiError::RateLimited {
+                code: "acquisition.too_many_requests",
+                retry_after,
+            })?;
+    }
     let musicbrainz = state
         .catalog
         .musicbrainz_lookups(&state.db)
@@ -608,7 +658,7 @@ pub struct ReportTaken {
     responses(
         (status = 200, body = ReportTaken),
         (status = 401, description = "`auth.unauthenticated` (no key, or not a current one)", body = ErrorBody),
-        (status = 404, description = "`acquisition.order_not_found`", body = ErrorBody),
+        (status = 404, description = "`acquisition.order_not_found`: the service never had such an order", body = ErrorBody),
         (status = 413, description = "`acquisition.report_too_large`", body = ErrorBody),
         (status = 422, description = "`acquisition.report_invalid` (not a report: unknown status or field, no JSON), `acquisition.status_of_other_role` (a status of the sorter from an adapter, or the other way round), `acquisition.progress_invalid`, `acquisition.code_invalid`, `acquisition.message_too_long`", body = ErrorBody),
         (status = 429, description = "`acquisition.too_many_requests`; `Retry-After` says when to go on", body = ErrorBody),
@@ -634,7 +684,7 @@ pub async fn report_status(
     }
     // An ID that is no number reads like any other unknown one.
     let order = match id.parse() {
-        Ok(id) => state.db.report_on_order(caller.id, id, &report).await?,
+        Ok(id) => state.db.report_on_order(caller, id, &report).await?,
         Err(_) => None,
     }
     .ok_or(ApiError::NotFound("acquisition.order_not_found"))?;

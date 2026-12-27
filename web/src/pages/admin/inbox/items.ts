@@ -47,6 +47,7 @@ export const KIND: Record<AttentionKind, { icon: LucideIcon; tone: StatusTone }>
   albums_not_found: { icon: SearchXIcon, tone: 'warn' },
   own_service_failed: { icon: OctagonXIcon, tone: 'bad' },
   own_service_silent: { icon: PlugZapIcon, tone: 'warn' },
+  own_service_paused: { icon: PauseIcon, tone: 'warn' },
   albums_not_recognised: { icon: FileQuestionMarkIcon, tone: 'warn' },
   writes_paused: { icon: PauseIcon, tone: 'warn' },
   held: { icon: PauseIcon, tone: 'warn' },
@@ -127,7 +128,11 @@ function itemTitle(item: AttentionItem, t: (key: string, o?: object) => string):
         ...(item.count ? { count: item.count } : {}),
       })
     case 'own_service_silent':
-      return t('inbox.ownSilent.title', { service: item.ownService })
+      return t(item.since ? 'inbox.ownSilent.title' : 'inbox.ownSilent.never', {
+        service: item.ownService,
+      })
+    case 'own_service_paused':
+      return t('inbox.ownPaused.title', { service: item.ownService })
     case 'albums_not_recognised':
       return t('inbox.notRecognised.title', { count: item.count ?? 0 })
     case 'held':
@@ -173,6 +178,7 @@ export function itemTopic(item: AttentionItem): AdminDocsTopic | null {
       return serviceErrorTopic(item.service?.error)
     case 'own_service_failed':
     case 'own_service_silent':
+    case 'own_service_paused':
       return 'ownService'
     case 'albums_not_recognised':
       return 'tagFiles'

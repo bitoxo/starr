@@ -9,6 +9,8 @@ use wiremock::{Mock, ResponseTemplate};
 
 /// No order.
 const NONE: [i64; 0] = [];
+const NO_ITEMS: [Value; 0] = [];
+const OPEN: &str = "/api/v1/acquisition/open";
 
 /// A service with its key.
 struct Program {
@@ -40,6 +42,23 @@ impl Setup {
     async fn too_late(&self, program: &Program, order: i64) {
         let body = json!({ "status": "downloading" });
         self.reported(&program.key, order, body, "withdrawn").await;
+    }
+
+    async fn remove(&self, program: &Program) {
+        let path = format!("{SERVICES}/{}", program.id);
+        let res = self.admin(delete(&path)).await;
+        assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    }
+
+    /// What the Inbox says of the services: kind, name, count and message.
+    async fn own_items(&self) -> Vec<Value> {
+        let res = self.admin(get("/api/v1/admin/attention")).await;
+        let items = res.body["items"].as_array().unwrap().clone();
+        items
+            .into_iter()
+            .filter(|i| i["ownService"].is_string())
+            .map(|i| json!([i["kind"], i["ownService"], i["count"], i["message"]]))
+            .collect()
     }
 
     fn pass(&self, time: TimeDelta) {
@@ -92,7 +111,6 @@ async fn an_album_goes_from_one_service_to_the_next_and_then_rests() {
     let (a, b) = tokio::join!(s.has(&first), s.has(&second));
     assert_eq!((a, b), (vec![order], NONE.to_vec()));
     s.at("wanted", Some("First"), None).await;
-    s.too_late(&second, order).await;
 
     s.says(&first, order, "searching").await;
     s.at("fetching", Some("First"), None).await;
@@ -148,8 +166,8 @@ async fn silence_passes_an_album_on_and_news_keeps_it() {
     }
     // Then silence: nobody found anything out, so the first has it again.
     s.pass(day());
-    s.too_late(&second, order).await;
     assert_eq!(s.has(&first).await, [order]);
+    s.too_late(&second, order).await;
 
     // Delivered, it stays: only the music server or an admin says more.
     s.says(&first, order, "delivered").await;
@@ -330,8 +348,6 @@ async fn a_sorter_gets_what_was_delivered_and_nothing_else() {
     let sorter = s.sorter().await;
     let start = s.wanted(&sorter.key, None).await;
     assert_eq!(ids(&start), NONE);
-    let body = json!({ "status": "sorting" });
-    s.reported(&sorter.key, order, body, "withdrawn").await;
 
     s.has(&first).await;
     s.says(&first, order, "delivered").await;
@@ -388,7 +404,7 @@ async fn a_sorter_sends_files_back() {
         page["orders"][0]["again"],
         json!({ "reason": "incomplete", "message": "2 missing" })
     );
-    let late = json!({ "status": "sorting" });
+    let late = json!({ "status": "sorted" });
     s.reported(&sorter.key, order, late, "withdrawn").await;
     s.says(&first, order, "delivered").await;
     s.reported(&sorter.key, order, back("incomplete"), "open")
@@ -406,7 +422,7 @@ async fn a_sorter_comes_and_goes() {
     assert_eq!(s.has(&sorter).await, [order]);
     s.change(sorter.id, json!({ "paused": true })).await;
     assert_eq!(s.has(&sorter).await, NONE, "not begun");
-    s.at("sorting", Some("Sorter"), None).await;
+    s.at("sorting", Some("Sorter"), Some("resume_sorter")).await;
     let path = format!("{SERVICES}/{}", sorter.id);
     assert_eq!(s.admin(delete(&path)).await.status, StatusCode::NO_CONTENT);
     s.at("waiting_for_server", Some("First"), None).await;
@@ -556,6 +572,296 @@ async fn a_service_can_need_the_admin_while_nothing_is_wanted() {
     assert!(inbox.raw.contains("login expired"), "{}", inbox.raw);
 }
 
+/// The status of every stored request and acquisition is what it was.
+#[tokio::test]
+async fn no_report_of_any_service_changes_a_request() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let before = s.stored().await;
+    s.says(&first, order, "unavailable").await;
+    assert_eq!(s.stored().await, before);
+    s.retry(order).await;
+    let before = s.stored().await;
+    let sorter = s.sorter().await;
+    s.says(&first, order, "delivered").await;
+    for report in [
+        json!({ "status": "sorting" }),
+        json!({ "status": "unclear", "code": "several_editions" }),
+        json!({ "status": "rejected", "code": "broken_file" }),
+        json!({ "status": "sorted" }),
+        json!({ "status": "returned", "code": "wrong_album" }),
+    ] {
+        s.reported(&sorter.key, order, report, "open").await;
+        assert_eq!(s.stored().await, before);
+    }
+}
+
+#[tokio::test]
+async fn files_come_back_although_their_service_was_removed() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let second = s.adapter("Second").await;
+    let sorter = s.sorter().await;
+    s.says(&first, order, "delivered").await;
+    s.remove(&first).await;
+    s.says(&sorter, order, "sorting").await;
+    let back = json!({ "status": "returned", "code": "incomplete" });
+    s.reported(&sorter.key, order, back, "open").await;
+    assert_eq!(
+        (s.has(&second).await, s.has(&sorter).await),
+        (vec![order], vec![])
+    );
+
+    // The same by an admin, with a sorter and without one.
+    let third = s.adapter("Third").await;
+    s.says(&second, order, "delivered").await;
+    s.remove(&second).await;
+    assert_eq!(s.wrong_album(order).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        (s.has(&third).await, s.has(&sorter).await),
+        (vec![order], vec![])
+    );
+    s.remove(&sorter).await;
+    let fourth = s.adapter("Fourth").await;
+    s.says(&third, order, "delivered").await;
+    s.remove(&third).await;
+    assert_eq!(s.wrong_album(order).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(s.has(&fourth).await, [order]);
+}
+
+/// The first brought a part, the second the files the admin complains
+/// about, and was removed.
+#[tokio::test]
+async fn nobody_is_blamed_for_the_files_of_another() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let second = s.adapter("Second").await;
+    let third = s.adapter("Third").await;
+    s.scan(&[(OK_COMPUTER, 5)]).await;
+    s.says(&first, order, "delivered").await;
+    s.pass(day());
+    s.says(&second, order, "delivered").await;
+    s.remove(&second).await;
+    assert_eq!(s.wrong_album(order).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        (s.has(&first).await, s.has(&third).await),
+        (vec![], vec![order])
+    );
+}
+
+#[tokio::test]
+async fn an_album_wanted_again_starts_anew() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let second = s.adapter("Second").await;
+    s.says(&first, order, "not_found").await;
+    s.says(&second, order, "delivered").await;
+    // Withdrawn and requested again before any service called.
+    s.sql(
+        "UPDATE acquisition SET submitted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+1 second')",
+    )
+    .await;
+    s.pass(TimeDelta::seconds(2));
+    assert_eq!(s.has(&first).await, [order]);
+    s.at("wanted", Some("First"), None).await;
+}
+
+#[tokio::test]
+async fn a_report_after_a_day_of_silence_still_counts() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let second = s.adapter("Second").await;
+    s.says(&first, order, "downloading").await;
+    s.pass(TimeDelta::hours(24));
+    s.says(&first, order, "downloading").await;
+    s.pass(TimeDelta::hours(30));
+    s.says(&first, order, "delivered").await;
+    s.at("waiting_for_server", Some("First"), None).await;
+    assert_eq!(s.has(&second).await, NONE);
+
+    // Unless another has it by now.
+    s.retry(order).await;
+    s.says(&first, order, "downloading").await;
+    s.pass(TimeDelta::hours(24));
+    assert_eq!(s.has(&second).await, [order]);
+    s.too_late(&first, order).await;
+}
+
+#[tokio::test]
+async fn a_part_seen_late_has_its_day_too() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let second = s.adapter("Second").await;
+    s.says(&first, order, "delivered").await;
+    s.date_back("acquisition_offer", "reported_at", TimeDelta::days(3))
+        .await;
+    s.scan(&[(OK_COMPUTER, 5)]).await;
+    assert_eq!(s.has(&second).await, NONE);
+    s.pass(TimeDelta::hours(23));
+    assert_eq!(s.has(&second).await, NONE);
+    s.pass(TimeDelta::hours(1));
+    assert_eq!(s.has(&second).await, [order]);
+}
+
+#[tokio::test]
+async fn a_clock_set_back_loses_nothing() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let second = s.adapter("Second").await;
+    s.sql("UPDATE acquisition SET submitted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
+        .await;
+    s.pass(TimeDelta::hours(-5));
+    let page = s.wanted(&first.key, None).await;
+    assert_eq!(ids(&page), [order]);
+    let page = s.wanted(&first.key, page["next"].as_str()).await;
+    assert_eq!(ids(&page), NONE, "the same as before");
+    s.says(&first, order, "downloading").await;
+    s.at("fetching", Some("First"), None).await;
+    s.pass(TimeDelta::minutes(1));
+    s.says(&first, order, "not_found").await;
+    s.pass(TimeDelta::minutes(1));
+    assert_eq!(s.has(&second).await, [order]);
+    s.says(&second, order, "delivered").await;
+    s.at("waiting_for_server", Some("Second"), None).await;
+}
+
+#[tokio::test]
+async fn only_a_service_that_had_an_order_learns_what_became_of_it() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let second = s.adapter("Second").await;
+    let sorter = s.sorter().await;
+    let report = async |program: &Program, status: &str| {
+        let res = s
+            .report(&program.key, order, json!({ "status": status }))
+            .await;
+        if res.status == StatusCode::OK {
+            res.body["order"].as_str().unwrap().to_owned()
+        } else {
+            res.code().to_owned()
+        }
+    };
+    let unknown = "acquisition.order_not_found";
+    assert_eq!(report(&second, "searching").await, unknown);
+    assert_eq!(report(&sorter, "sorted").await, unknown);
+    s.says(&first, order, "delivered").await;
+    s.scan(&[(OK_COMPUTER, 40)]).await;
+    assert_eq!(report(&first, "searching").await, "arrived");
+    assert_eq!(report(&sorter, "sorting").await, "arrived");
+    assert_eq!(report(&second, "searching").await, unknown);
+}
+
+#[tokio::test]
+async fn a_service_does_not_use_up_the_editions_of_the_others() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let sorter = s.sorter().await;
+    let look = async |program: &Program| {
+        let req = get(&format!("{WANTED}/{order}"));
+        s.send(as_service(req, &program.key)).await.status
+    };
+    let limited = StatusCode::TOO_MANY_REQUESTS;
+    for _ in 0..5 {
+        assert_ne!(look(&first).await, limited);
+    }
+    assert_eq!(look(&first).await, limited);
+    s.says(&first, order, "delivered").await;
+    assert_ne!(look(&sorter).await, limited);
+}
+
+/// The admin's own files, in the folder of the order: the sorter takes the
+/// album over from an adapter that has nothing yet.
+#[tokio::test]
+async fn a_sorter_takes_files_for_an_album_nobody_brought() {
+    let (s, order) = wanted().await;
+    let sorter = s.sorter().await;
+    let open = async |program: &Program| {
+        let res = s.send(as_service(get(OPEN), &program.key)).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        res.body
+    };
+    // Without any adapter.
+    assert_eq!(open(&sorter).await, json!({ "version": 2, "ids": [order] }));
+    assert_eq!(s.has(&sorter).await, NONE);
+    s.says(&sorter, order, "sorting").await;
+    s.at("sorting", Some("Sorter"), None).await;
+    assert_eq!(s.has(&sorter).await, [order]);
+    assert_eq!(open(&sorter).await["ids"], json!([order]), "its own");
+    // Not what was wanted: nobody else brought it.
+    let back = json!({ "status": "returned", "code": "wrong_album" });
+    s.reported(&sorter.key, order, back, "open").await;
+    s.at("wanted", None, Some("bring_files")).await;
+
+    let first = s.adapter("First").await;
+    let res = s.send(as_service(get(OPEN), &first.key)).await;
+    assert_eq!(res.code(), "auth.forbidden");
+    for status in ["", "accepted", "searching"] {
+        s.retry(order).await;
+        if !status.is_empty() {
+            s.says(&first, order, status).await;
+        }
+        assert_eq!(open(&sorter).await["ids"], json!([order]), "{status}");
+        s.says(&sorter, order, "sorting").await;
+        s.too_late(&first, order).await;
+    }
+    // Resting.
+    s.retry(order).await;
+    s.says(&first, order, "not_found").await;
+    s.says(&sorter, order, "sorting").await;
+    // Files are on their way from the adapter: not in the same folder.
+    s.retry(order).await;
+    s.says(&first, order, "downloading").await;
+    assert_eq!(open(&sorter).await["ids"], json!([]));
+    let sorting = json!({ "status": "sorting" });
+    s.reported(&sorter.key, order, sorting.clone(), "withdrawn")
+        .await;
+    assert_eq!(s.has(&first).await, [order]);
+    // A paused sorter takes nothing new.
+    s.retry(order).await;
+    s.change(sorter.id, json!({ "paused": true })).await;
+    assert_eq!(open(&sorter).await["ids"], json!([]));
+    s.reported(&sorter.key, order, sorting, "withdrawn").await;
+}
+
+/// Who holds something up is in the Inbox, also one that never called.
+#[tokio::test]
+async fn the_inbox_names_who_never_called_and_a_paused_sorter() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let sorter = s.sorter().await;
+    assert_eq!(s.own_items().await, NO_ITEMS);
+    s.pass(day());
+    let item = |kind: &str, name: &str, count: u32| json!([kind, name, count, null]);
+    let first_silent = item("own_service_silent", "First", 1);
+    assert_eq!(s.own_items().await, std::slice::from_ref(&first_silent));
+    s.says(&first, order, "delivered").await;
+    let sorter_silent = item("own_service_silent", "Sorter", 1);
+    assert_eq!(s.own_items().await, [sorter_silent]);
+
+    s.change(sorter.id, json!({ "paused": true })).await;
+    let paused = item("own_service_paused", "Sorter", 1);
+    assert_eq!(s.own_items().await, [paused]);
+    s.at("sorting", Some("Sorter"), Some("resume_sorter")).await;
+    s.change(sorter.id, json!({ "paused": false })).await;
+    s.says(&sorter, order, "sorted").await;
+    s.change(sorter.id, json!({ "paused": true })).await;
+    assert_eq!(s.own_items().await, NO_ITEMS, "nothing waits for it");
+}
+
+#[tokio::test]
+async fn a_silent_service_is_named_for_parts_too() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let second = s.adapter("Second").await;
+    s.scan(&[(OK_COMPUTER, 5)]).await;
+    s.says(&first, order, "delivered").await;
+    s.has(&second).await;
+    s.pass(day());
+    s.has(&first).await;
+    let silent = json!(["own_service_silent", "Second", 1, null]);
+    assert_eq!(s.own_items().await, [silent]);
+}
+
 #[tokio::test]
 async fn a_restored_backup_gives_everything_out_again() {
     let (s, order) = wanted().await;
@@ -570,6 +876,16 @@ async fn a_restored_backup_gives_everything_out_again() {
     let page = s.wanted(&first.key, Some("7")).await;
     assert_eq!(ids(&page).len(), 2, "from {next}");
     s.says(&first, order, "delivered").await;
+
+    // The restored counter may have passed the position a service kept
+    // from the time after the backup: the whole list, which it reads at the
+    // start and twice a day, still has everything.
+    s.sql("UPDATE acquisition_offer SET seq = seq + 10").await;
+    s.sql("UPDATE sqlite_sequence SET seq = 20 WHERE name = 'acquisition_offer'")
+        .await;
+    let page = s.wanted(&first.key, Some("19")).await;
+    assert_eq!(ids(&page), NONE);
+    assert_eq!(s.has(&first).await.len(), 1);
 }
 
 #[tokio::test]
@@ -598,15 +914,7 @@ async fn every_service_has_an_inbox_item_of_its_own() {
         s.send(as_service(req, &second.key)).await.status,
         StatusCode::OK
     );
-    let items = async || {
-        let res = s.admin(get("/api/v1/admin/attention")).await;
-        let items = res.body["items"].as_array().unwrap().clone();
-        items
-            .into_iter()
-            .filter(|i| i["ownService"].is_string())
-            .map(|i| json!([i["kind"], i["ownService"], i["count"], i["message"]]))
-            .collect::<Vec<_>>()
-    };
+    let items = async || s.own_items().await;
     let second_needs = json!(["own_service_failed", "Second", null, "login expired"]);
     assert_eq!(items().await, std::slice::from_ref(&second_needs));
     let failed = json!({ "status": "failed", "message": "disk full" });

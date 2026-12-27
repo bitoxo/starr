@@ -213,6 +213,8 @@ macro_rules! known_categories {
 pub mod account_lifecycle;
 pub mod account_writes;
 pub mod acquisition_interface;
+#[cfg(test)]
+mod acquisition_interface_tests;
 pub mod acquisition_services;
 pub mod admins;
 pub mod album_notes;
