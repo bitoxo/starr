@@ -92,7 +92,7 @@ async fn add(db: &Database, jobs: &SystemJobs, adapter_type: &str, url: &str) ->
         .secret_class
     {
         SecretClass::ServiceCredential => seal(&jobs.credentials, TOKEN),
-        SecretClass::CatalogReadToken => seal_catalog(jobs.catalog.as_deref().unwrap(), TOKEN),
+        SecretClass::CatalogReadToken => seal_catalog(jobs.catalog.get().unwrap(), TOKEN),
     };
     insert(db, adapter_type, url, &credential).await
 }
@@ -212,7 +212,7 @@ async fn musicbrainz_checks_searches_and_lists_without_a_credential() {
     let access = CatalogAccess::new(CatalogTokenKey::generate())
         .with_listenbrainz_base(&url::Url::parse(&lb.uri()).unwrap());
     let jobs = SystemJobs::new(CredentialKey::ephemeral()).with_catalog(Arc::new(access));
-    let credential = seal_catalog(jobs.catalog.as_deref().unwrap(), "");
+    let credential = seal_catalog(jobs.catalog.get().unwrap(), "");
     let id = insert(&db, "musicbrainz", &mb.uri(), &credential).await;
     let report = jobs
         .run(
@@ -578,7 +578,7 @@ async fn housekeeping_deletes_private_notifications_after_ninety_days() {
 async fn a_relabelled_service_key_is_not_moved_to_the_web_key() {
     let db = Database::open_in_memory().await.unwrap();
     let jobs = single_process_jobs();
-    jobs.catalog.as_deref().unwrap().publish(&db).await.unwrap();
+    jobs.catalog.get().unwrap().publish(&db).await.unwrap();
     let radarr_key = "0123456789abcdef0123456789abcdef";
     let forged = insert(
         &db,
@@ -601,7 +601,7 @@ async fn a_relabelled_service_key_is_not_moved_to_the_web_key() {
 async fn catalog_access_opens_catalog_tokens_only() {
     let db = Database::open_in_memory().await.unwrap();
     let jobs = single_process_jobs();
-    let web = jobs.catalog.as_deref().unwrap();
+    let web = jobs.catalog.get().unwrap();
     let radarr = add(&db, &jobs, "radarr", "http://radarr:7878").await;
     assert!(matches!(
         web.catalog(&db, radarr).await,
@@ -658,6 +658,115 @@ async fn a_worker_without_the_web_key_reports_catalog_checks_as_unavailable() {
     ));
 }
 
+/// A split-mode worker that looks for its web key in `path`.
+fn split_worker(path: &std::path::Path) -> SystemJobs {
+    SystemJobs::new(CredentialKey::ephemeral())
+        .with_web_key_file(path.to_path_buf(), CatalogAccess::new)
+}
+
+/// The code `services.check` reports for instance `id`; `None` if it worked.
+async fn check_code(jobs: &SystemJobs, db: &Database, id: i64) -> Option<String> {
+    let report = jobs
+        .run(JobKind::ServicesCheck, ctx(db, json!({ "instanceId": id })))
+        .await
+        .unwrap();
+    report.items()[0].code.clone()
+}
+
+async fn tmdb_server() -> MockServer {
+    let server = MockServer::start().await;
+    Mock::given(path("/3/authentication"))
+        .and(header("authorization", format!("Bearer {TOKEN}").as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_string(fixture("authentication.json")))
+        .mount(&server)
+        .await;
+    server
+}
+
+/// The worker started before the web side made `web.key`: the next job
+/// after that finds it and moves tokens still under the worker key too.
+#[tokio::test]
+async fn a_web_key_that_appears_later_is_found_by_the_next_job() {
+    let dir = TempDir::new("late-web-key");
+    let file = dir.0.join("web.key");
+    let db = Database::open_in_memory().await.unwrap();
+    let server = tmdb_server().await;
+    let jobs = split_worker(&file);
+    let legacy = insert(&db, "tmdb", &server.uri(), &seal(&jobs.credentials, TOKEN)).await;
+    jobs.on_lease_acquired(&db).await.unwrap();
+    jobs.run(JobKind::Noop, ctx(&db, json!({}))).await.unwrap();
+    assert!(jobs.catalog.get().is_none());
+    assert!(!file.exists(), "the worker never creates the web key");
+
+    let web = CatalogAccess::new(CatalogTokenKey::load_or_create(&file).unwrap());
+    web.publish(&db).await.unwrap();
+    let id = insert(&db, "tmdb", &server.uri(), &seal_catalog(&web, TOKEN)).await;
+
+    assert_eq!(check_code(&jobs, &db, id).await, None);
+    assert_eq!(jobs.catalog.get().unwrap().recipient(), web.recipient());
+    let conn = db.service_connection(legacy).await.unwrap().unwrap();
+    assert_eq!(conn.credential.class, SecretClass::CatalogReadToken);
+    assert_eq!(conn.credential.recipient, web.recipient());
+}
+
+#[tokio::test]
+async fn a_web_key_that_never_appears_leaves_catalog_checks_unavailable() {
+    let dir = TempDir::new("no-web-key");
+    let file = dir.0.join("web.key");
+    let db = Database::open_in_memory().await.unwrap();
+    let web = CatalogAccess::new(CatalogTokenKey::generate());
+    let id = insert(
+        &db,
+        "tmdb",
+        "http://127.0.0.1:9",
+        &seal_catalog(&web, TOKEN),
+    )
+    .await;
+    let jobs = split_worker(&file);
+    for _ in 0..2 {
+        assert_eq!(
+            check_code(&jobs, &db, id).await.as_deref(),
+            Some("catalog_key_unavailable")
+        );
+    }
+    assert!(!file.exists(), "the worker never creates the web key");
+}
+
+/// Half-written, or writable by others: refused, but the worker goes on
+/// and takes the key once the file is right.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_unusable_web_key_is_refused_until_it_is_repaired() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TempDir::new("bad-web-key");
+    let file = dir.0.join("web.key");
+    let mode = |mode| std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode));
+    let db = Database::open_in_memory().await.unwrap();
+    let server = tmdb_server().await;
+    let web = CatalogAccess::new(CatalogTokenKey::load_or_create(&file).unwrap());
+    let id = insert(&db, "tmdb", &server.uri(), &seal_catalog(&web, TOKEN)).await;
+    let whole = std::fs::read(&file).unwrap();
+
+    std::fs::write(&file, &whole[..20]).unwrap();
+    let jobs = split_worker(&file);
+    let unavailable = Some("catalog_key_unavailable".to_owned());
+    assert_eq!(check_code(&jobs, &db, id).await, unavailable);
+    std::fs::write(&file, &whole).unwrap();
+    mode(0o666).unwrap();
+    assert_eq!(check_code(&jobs, &db, id).await, unavailable);
+    mode(0o600).unwrap();
+    assert_eq!(check_code(&jobs, &db, id).await, None);
+}
+
+#[tokio::test]
+async fn a_web_key_present_at_the_start_is_used_at_once() {
+    let dir = TempDir::new("early-web-key");
+    let file = dir.0.join("web.key");
+    let web = CatalogTokenKey::load_or_create(&file).unwrap();
+    let jobs = split_worker(&file);
+    assert_eq!(jobs.catalog.get().unwrap().recipient(), web.recipient());
+}
+
 /// Existing TMDB instances (sealed with secret.key) are re-sealed to the
 /// web key by the worker; Radarr stays with the worker key; a token the
 /// worker key cannot open is marked unreadable.
@@ -691,7 +800,7 @@ async fn existing_tmdb_tokens_are_resealed_to_the_web_key() {
             waiting: 2
         }
     );
-    let web = jobs.catalog.as_deref().unwrap();
+    let web = jobs.catalog.get().unwrap();
     web.publish(&db).await.unwrap();
     assert_eq!(
         db.meta_get(CATALOG_RECIPIENT_META_KEY)

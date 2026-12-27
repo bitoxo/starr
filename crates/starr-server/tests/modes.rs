@@ -1,5 +1,5 @@
 //! Process modes, run as the real binary: `starr web` never touches the
-//! secret key, `starr worker` never touches the web key and opens no
+//! secret key, `starr worker` never creates the web key and opens no
 //! port, and a bad secret key stops the worker.
 #![allow(clippy::unwrap_used)]
 
@@ -148,4 +148,18 @@ fn worker_mode_refuses_to_start_with_an_unusable_secret_key() {
     let status = worker.child.wait().unwrap();
     assert!(!status.success());
     worker.wait_for("loading the secret key");
+}
+
+/// A web key the worker cannot use (yet) does not stop it.
+#[cfg(unix)]
+#[test]
+fn worker_mode_starts_with_an_unusable_web_key() {
+    let dir = TempDir::new("worker-bad-web-key");
+    let key = dir.0.join("web.key");
+    std::fs::write(&key, "AGE-SECRET-KEY-1HALF").unwrap();
+
+    let worker = Starr::spawn(&dir.0, &["worker"]);
+    let problem = worker.wait_for("cannot use the web key yet");
+    assert!(!problem.contains("1HALF"), "{problem}");
+    worker.wait_for("worker lease acquired");
 }

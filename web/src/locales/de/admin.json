@@ -232,7 +232,7 @@
       "validation_tmdb_base_url": "Nutze https://api.themoviedb.org ohne Pfad.",
       "validation_public_url": "Gib eine vollständige http(s)-URL ohne Zugangsdaten, Query oder Fragment ein, oder lass das Feld leer.",
       "validation_tmdb_read_token": "Das ist der API-Schlüssel von TMDB. Füge stattdessen den API Read Access Token ein (Settings → API auf themoviedb.org).",
-      "catalog_key_unavailable": "Dieser Worker hat keinen Web-Schlüssel und kann den TMDB-Token deshalb nicht öffnen. Binde web.key in den Worker-Container ein (nur lesend).",
+      "catalog_key_unavailable": "Der Worker kann den Web-Schlüssel noch nicht lesen und den TMDB-Token deshalb nicht öffnen. Er sucht weiter. Bleibt diese Meldung, binde web.key in den Worker-Container ein (nur lesend).",
       "services_stashdb_exists": "StashDB ist schon verbunden. Starr spricht nur über eine Verbindung mit StashDB, um in dessen Limit zu bleiben.",
       "validation_stashdb_not_read_only": "Dieses StashDB-Konto kann mehr als lesen. Nutze ein StashDB-Konto, das nur lesen darf.",
       "validation_api_key_refused": "Der Dienst hat diesen Schlüssel verweigert.",

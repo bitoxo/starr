@@ -143,7 +143,7 @@ async fn open(
     ctx: &JobContext,
     jobs: &SystemJobs,
 ) -> Result<Result<Search, &'static str>, JobError> {
-    let Some(access) = &jobs.catalog else {
+    let Some(access) = jobs.catalog.get() else {
         return Ok(Err(CODE_CATALOG_KEY_UNAVAILABLE));
     };
     let service = match access.musicbrainz_lookups(&ctx.db).await {
