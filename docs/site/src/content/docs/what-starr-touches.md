@@ -22,7 +22,7 @@ These writes are on from the start. To stop them, pause the service in the colum
 
 **Never:** delete a title, a file or a download, or change your profiles and folders.
 
-The optional adult category works the same way with Whisparr.
+The optional [adult category](/private-category/) works the same way with Whisparr.
 
 ## Jellyfin, Emby, Navidrome and Audiobookshelf
 
@@ -77,7 +77,7 @@ Starr has no telemetry and no update check. It contacts:
 | Your mail server, Discord, webhooks | Notifications | You set them up |
 
 - The catalogs get search words, the IDs of titles and, if a member lets Starr find the artists they play often, the names of those artists. They don't learn which member it is about. They see the IP address of your server.
-- **Notifications** about requests contain the title and, for example, the reason of a rejection. Those to admins can also name the member. Titles from the adult category are never named.
+- **[Notifications](/notifications/)** about requests contain the title and, for example, the reason of a rejection. Those to admins can also name the member. Titles from the adult category are never named.
 - **Your members' browsers** talk only to Starr, which also passes on all images. **From 0.17.0** you can [let trailers play in Starr](/categories/#let-trailers-play-in-starr); the browser then contacts YouTube once somebody starts one. This is off by default. Links to other sites open only on a click.
 
 Your services make their own connections. Radarr, for example, contacts your indexers, and Audiobookshelf the podcast feeds. Starr has no part in that.

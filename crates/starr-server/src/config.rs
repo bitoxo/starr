@@ -293,13 +293,10 @@ shows times in each viewer's browser time zone. Setting `TZ` in the container do
 
 ## Reverse proxy and the private category
 
-The private category's search sends its text in a request body (`POST /api/v1/private/search`),
-never in a URL. Its pages and images still carry catalog ids in their paths
-(`/api/v1/private/scenes/{id}`, `/api/v1/private/performers/{id}`,
-`/api/v1/private/studios/{id}`, `/api/v1/images/stashdb/{size}/{id}`), and those ids identify
-the titles. Starr never logs them; a reverse proxy in front of Starr may. Disable or filter
-its access log for `/api/v1/private` and `/api/v1/images/stashdb` (for example nginx
-`access_log off;` in a `location` for each, or a Caddy `log_skip` matcher).
+The addresses of the private category identify its titles, and one opened or reloaded in the
+browser can contain the text of a search. Starr never logs them; a reverse proxy in front of Starr
+may. [Keep it out of your proxy's log](https://bitoxo.github.io/starr/private-category/#keep-it-out-of-your-proxys-log)
+says which paths to leave out.
 ";
 
 /// The configuration reference as Markdown, generated from the clap schema.

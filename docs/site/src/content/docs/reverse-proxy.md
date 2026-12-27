@@ -206,4 +206,4 @@ Starr leaves `Strict-Transport-Security` to the proxy.
 
 ## Access logs
 
-A proxy usually writes every address it is asked for into its log. If you use the private category, read [which paths to keep out of it](/configuration/#reverse-proxy-and-the-private-category).
+A proxy usually writes every address it is asked for into its log. If you use the private category, read [which paths to keep out of it](/private-category/#keep-it-out-of-your-proxys-log).

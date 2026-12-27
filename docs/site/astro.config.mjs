@@ -44,16 +44,26 @@ export default defineConfig({
       },
       // Only pages that exist: an unknown slug fails the build.
       sidebar: [
-        { label: 'Start', items: [{ label: 'Home', slug: 'index' }, 'quick-start', 'what-starr-touches'] },
+        { label: 'Start', items: [{ label: 'Home', slug: 'index' }, 'quick-start', 'what-starr-touches', 'coming-from-seerr'] },
         {
           label: 'Run Starr',
           items: ['install', 'reverse-proxy', 'two-containers', 'backups', 'updates'],
         },
         {
           label: 'Connect your stack',
-          items: ['music', 'music-without-lidarr', 'musicbrainz-mirror'],
+          items: [
+            'movies-and-series',
+            'jellyfin-and-emby',
+            'music',
+            'music-without-lidarr',
+            'musicbrainz-mirror',
+            'podcasts',
+          ],
         },
-        { label: 'Look after it', items: ['categories', 'members', 'accounts', 'plays-and-mixes'] },
+        {
+          label: 'Look after it',
+          items: ['categories', 'members', 'accounts', 'notifications', 'plays-and-mixes', 'private-category'],
+        },
         { label: 'For members', items: ['using-starr', 'your-listening'] },
         { label: 'Reference', items: ['services', 'own-service', 'troubleshooting', 'configuration'] },
       ],

@@ -25,7 +25,7 @@ This page says which services Starr supports, which ones a category needs, and w
 
 "Any" stands for public services on the internet: there is no version for you to choose.
 
-Notifications can go out by email, to Discord or to a webhook. You set these up under **System → Notifications**, not under Services.
+Notifications can go out by email, to Discord or to a webhook. You set these up under **System → Notifications**, not under Services: see [Notifications and announcements](/notifications/).
 
 Some functions need more than the minimum:
 
@@ -59,13 +59,13 @@ Starr checks address, key and version when you add or change a service, and when
 | Podcasts | Apple Podcasts directory | Audiobookshelf |
 
 - Members can request once the category is on and allowed for them, has a catalog and a source, and you chose the source's profile and folder (for Lidarr also a metadata profile, for podcasts a library and a folder). A media server is optional: with one, Starr also shows what is already there.
-- [Music](/music/) has a guide of its own, from the first service to the first album.
+- There is a guide for each: [Movies and series](/movies-and-series/), [Music](/music/) and [Podcasts](/podcasts/).
 - **Music always needs MusicBrainz**, the public server or your own mirror, even if members search in Deezer. Requests and followed artists go by MusicBrainz IDs. Without it, the page of the category says "Music isn't ready".
 - **From 0.17.0** music works without Lidarr: approved albums then stand on a [wishlist](/music-without-lidarr/) until your music server has them. For this, a music server is required.
-- Audiobooks can't be requested. Starr shows what is there and manages who sees which of these libraries.
+- Audiobooks can't be requested. Members don't see them in Starr either; it manages [who sees which of these libraries](/podcasts/#audiobooks).
 - You can connect several servers of the same kind. Only MusicBrainz, Deezer, the Apple Podcasts directory and StashDB exist once.
 
-The adult category is off by default. It uses Whisparr 3 (version 2 is not supported) and StashDB, needs a statement from you as the operator, and you allow it member by member.
+The adult category is off by default. It uses Whisparr 3 (version 2 is not supported) and StashDB, needs a statement from you as the operator, and you allow it member by member. See [Private category](/private-category/).
 
 ## Deezer as a second music catalog
 
