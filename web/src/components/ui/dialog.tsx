@@ -44,9 +44,9 @@ export function DialogOverlay({
  * A modal dialog. Focus goes back to whatever opened it, or to the page heading if that is gone;
  * Esc closes it (only the top layer).
  *
- * Always bounded by the viewport (24 px margin top and bottom): header and footer stay in place
- * and `DialogBody` scrolls; a form wrapping all three passes the bounds through. Content without
- * a `DialogBody` scrolls as a whole, so nothing is ever out of reach.
+ * Always bounded by the screen's free area (24 px margin top and bottom): header and footer stay
+ * in place and `DialogBody` scrolls; a form wrapping all three passes the bounds through. Content
+ * without a `DialogBody` scrolls as a whole, so nothing is ever out of reach.
  *
  * On closing it stays for its animation, with the content it had (see `lib/closing.ts`).
  */
@@ -66,7 +66,9 @@ export function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-48px)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col gap-5 overflow-y-auto rounded-panel border border-line bg-night-2 p-6',
+          'fixed top-(--safe-middle-y) left-(--safe-middle-x) z-50 flex max-h-[calc(var(--safe-height)-48px)] w-[calc(var(--safe-width)-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col gap-5 overflow-y-auto rounded-panel border border-line bg-night-2 p-6',
+          // It touches no edge, so nothing in it has to keep clear of one.
+          '*:safe-none',
           '[&>form]:flex [&>form]:min-h-0 [&>form]:flex-col',
           DIALOG_MOTION,
           className,
@@ -83,7 +85,7 @@ export function DialogContent({
         }}
       >
         <HeldContent open={open}>{children}</HeldContent>
-        <DialogPrimitive.Close className="absolute top-4 right-4 cursor-pointer rounded-full p-1.5 text-text-3 transition-colors after:absolute after:-inset-2 hover:bg-night-1 hover:text-text [&_svg]:size-4">
+        <DialogPrimitive.Close className="absolute top-safe-4 right-safe-4 cursor-pointer rounded-full p-1.5 text-text-3 transition-colors after:absolute after:-inset-2 hover:bg-night-1 hover:text-text [&_svg]:size-4">
           <XIcon aria-hidden />
           <span className="sr-only">{t('actions.close')}</span>
         </DialogPrimitive.Close>

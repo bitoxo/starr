@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 
 import { NativeSelect } from '@/components/ui/native-select'
 import { LAYER_MOTION } from '@/lib/motion'
+import { useEdgePadding } from '@/lib/safeArea'
 import { cn } from '@/lib/utils'
 
 export interface MultiOption<V extends string | number> {
@@ -40,6 +41,7 @@ export function MultiSelect<V extends string | number>({
   const { t } = useTranslation('admin')
   const id = useId()
   const [open, setOpen] = useState(false)
+  const edges = useEdgePadding(0)
   const [filter, setFilter] = useState('')
   const byValue = useMemo(() => new Map(options.map((o) => [o.value, o])), [options])
   const selected = value.map((v) => byValue.get(v) ?? { value: v, label: String(v) })
@@ -93,13 +95,14 @@ export function MultiSelect<V extends string | number>({
             <Popover.Content
               align="end"
               sideOffset={6}
+              collisionPadding={edges}
               className={cn(
-                'z-50 w-72 rounded-card border border-line bg-night-2 p-1.5 text-text shadow-lg',
+                'z-50 flex max-h-(--radix-popover-content-available-height) w-72 flex-col rounded-card border border-line bg-night-2 p-1.5 text-text shadow-lg',
                 LAYER_MOTION,
                 'origin-(--radix-popover-content-transform-origin)',
               )}
             >
-              <label className="flex items-center gap-2 rounded-control border border-line bg-night-0 px-2.5">
+              <label className="flex shrink-0 items-center gap-2 rounded-control border border-line bg-night-0 px-2.5">
                 <SearchIcon aria-hidden className="size-4 text-text-3" />
                 <input
                   value={filter}
@@ -113,7 +116,7 @@ export function MultiSelect<V extends string | number>({
                 role="listbox"
                 aria-multiselectable
                 aria-label={label}
-                className="mt-1.5 max-h-72 overflow-y-auto"
+                className="mt-1.5 max-h-72 min-h-0 overflow-y-auto"
               >
                 {shown.length === 0 && (
                   <li className="px-2.5 py-2 text-sm text-text-3">{t('categories.multi.none')}</li>

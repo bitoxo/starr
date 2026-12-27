@@ -129,7 +129,7 @@ export function SceneView({ scene }: { scene: PrivateScene }) {
                 ? t('private.sceneSide')
                 : t('private.moreFrom', { name: more.name })
           }
-          className="scene-side flex min-w-0 flex-col gap-8 lg:sticky lg:top-6"
+          className="scene-side flex min-w-0 flex-col gap-8 lg:sticky lg:top-[calc(var(--header-room)+--spacing(6))]"
         >
           {wide && request}
           {more && (

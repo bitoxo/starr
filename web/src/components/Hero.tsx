@@ -39,7 +39,7 @@ const STAGE = 'lg:h-[calc(min(62vh,620px)+96px)] lg:min-h-[540px]'
  * Pulls the hero to the top edge of the content area: the member shell's top padding (`lg:py-14`),
  * search row (`h-11`) and its margin (`lg:mb-10`) in `AppShell.tsx` add up to 140 px.
  */
-const BLEED = '-mx-4 -mt-8 sm:-mx-10 lg:-mt-[140px]'
+const BLEED = 'bleed-gutter -mt-8 lg:-mt-[140px]'
 /** Below 1024 px the copy keeps one height on every slide, so nothing below jumps. */
 const COPY_MIN = 'max-lg:min-h-[18.5rem]'
 
@@ -54,13 +54,13 @@ export function HeroSkeleton() {
   return (
     <div aria-hidden data-hero-skeleton className={cn('relative', BLEED)}>
       <Skeleton className={cn('aspect-video w-full rounded-none lg:aspect-auto', STAGE)} />
-      <div className={cn('flex flex-col gap-3 px-4 pt-4 sm:px-10 lg:hidden', COPY_MIN)}>
+      <div className={cn('flex flex-col gap-3 px-gutter pt-4 lg:hidden', COPY_MIN)}>
         <Skeleton className="h-4 w-40" />
         <Skeleton className="h-8 w-3/4" />
         <Skeleton className="h-4 w-1/2" />
       </div>
       {/* Below 1024 px the top-10 strip sits under the copy: its row is reserved too. */}
-      <div className="mt-4 flex gap-2 px-4 sm:px-10 lg:hidden">
+      <div className="mt-4 flex gap-2 px-gutter lg:hidden">
         {[0, 1, 2, 3, 4].map((i) => (
           <Skeleton key={i} className="aspect-2/3 w-11 shrink-0 rounded-control" />
         ))}
@@ -258,7 +258,7 @@ function Stage({
             title: active.title,
           })}
       </p>
-      <div className="relative z-10 mt-4 flex items-center gap-2 px-4 sm:px-10 lg:absolute lg:inset-x-10 lg:bottom-6 lg:mt-0 lg:items-end lg:px-0">
+      <div className="relative z-10 mt-4 flex items-center gap-2 px-gutter lg:absolute lg:right-(--gutter-right) lg:bottom-6 lg:left-(--gutter-left) lg:mt-0 lg:items-end lg:px-0">
         <div
           ref={strip}
           role="tablist"
@@ -417,7 +417,7 @@ function Slide({
 
       <div
         className={cn(
-          'relative flex flex-col items-start px-4 pt-4 sm:px-10 lg:absolute lg:bottom-32 lg:left-10 lg:max-w-[min(620px,55%)] lg:p-0',
+          'relative flex flex-col items-start px-gutter pt-4 lg:absolute lg:bottom-32 lg:left-(--gutter-left) lg:max-w-[min(620px,55%)] lg:p-0',
           COPY_MIN,
         )}
       >

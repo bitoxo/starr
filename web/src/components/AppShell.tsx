@@ -299,11 +299,11 @@ function Frame({
   return (
     <div
       style={{ '--sidebar-width': column } as CSSProperties}
-      className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)] lg:motion-safe:transition-[grid-template-columns] lg:motion-safe:duration-(--dur-3) lg:motion-safe:ease-in-out"
+      className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[calc(var(--sidebar-width)+var(--safe-left))_minmax(0,1fr)] lg:motion-safe:transition-[grid-template-columns] lg:motion-safe:duration-(--dur-3) lg:motion-safe:ease-in-out"
     >
       <a
         href="#main"
-        className="sr-only z-50 rounded-full bg-polaris px-4 py-2 text-polaris-ink focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+        className="sr-only z-50 rounded-full bg-polaris px-4 py-2 text-polaris-ink focus:not-sr-only focus:fixed focus:top-safe-3 focus:left-safe-3"
       >
         {t('nav.skipToContent')}
       </a>
@@ -324,10 +324,11 @@ function Frame({
 
       {/* Clips what a page draws past its end (the 64 rem ambient layer behind a short page),
           so the document never scrolls into empty space. `clip`, not `hidden`: no scroll
-          container, so the sticky bars keep sticking to the viewport. */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-y-clip">
+          container, so the sticky bars keep sticking to the viewport. From 1024 px the sidebar has
+          the left edge. */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-y-clip lg:[--safe-left:0px]">
         {/* One sticky stack, so the strips never overlap each other or the top bar. */}
-        <div className="sticky top-0 z-40">
+        <div className="sticky top-0 z-40 pt-safe-0">
           {variant === 'member' && <MemberViewStrip />}
           {variant === 'member' && <AnnouncementStrip />}
           <MobileTopBar
@@ -341,13 +342,13 @@ function Frame({
         </div>
         <PrivateGateAnnouncer />
 
-        <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none lg:pb-(--safe-bottom)">
           <div
             className={cn(
-              'mx-auto w-full',
+              'mx-auto w-full px-gutter',
               variant === 'admin'
-                ? 'max-w-7xl px-4 py-6 sm:px-8'
-                : 'max-w-[96rem] px-4 py-8 sm:px-10 lg:py-14',
+                ? 'max-w-7xl gutter-4 py-6 sm:gutter-8'
+                : 'max-w-[96rem] gutter-4 py-8 sm:gutter-10 lg:py-14',
             )}
           >
             {header}

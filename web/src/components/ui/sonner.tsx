@@ -5,9 +5,13 @@ export function Toaster(props: ToasterProps) {
     <Sonner
       theme="dark"
       position="bottom-right"
-      // Clear of the tab bar and of a selection bar (`index.css`).
-      offset={{ bottom: 'var(--toast-bottom)' }}
-      mobileOffset={{ bottom: 'var(--toast-bottom)' }}
+      // Clear of the tab bar, of a selection bar and of the screen's edges (`index.css`).
+      offset={{ bottom: 'var(--toast-bottom)', right: 'calc(var(--safe-right) + 24px)' }}
+      mobileOffset={{
+        bottom: 'var(--toast-bottom)',
+        right: 'calc(var(--safe-right) + 16px)',
+        left: 'calc(var(--safe-left) + 16px)',
+      }}
       toastOptions={{
         classNames: {
           toast:

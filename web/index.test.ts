@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs'
+import { globSync, readFileSync } from 'node:fs'
 
 import { describe, expect, it } from 'vitest'
 
@@ -72,5 +72,41 @@ describe('Starr on the home screen', () => {
     expect(manifest.theme_color).toBe(ground)
     expect(manifest.background_color).toBe(ground)
     expect(html).toContain(`<meta name="theme-color" content="${ground}" />`)
+  })
+})
+
+// The page reaches below the clock and the home line; the tokens in index.css keep clear of them.
+describe('the edges of the screen', () => {
+  const sources = globSync('src/**/*.{ts,tsx,css}', { cwd: new URL('.', import.meta.url) })
+    .filter((path) => !/\.test\.tsx?$/.test(path))
+    .map((path) => ({ path, text: read(path).toString() }))
+  const using = (what: RegExp) => sources.filter(({ text }) => what.test(text)).map((s) => s.path)
+
+  it('fills the whole screen and lets people zoom', () => {
+    const viewport = /<meta name="viewport" content="([^"]*)"/.exec(html)?.[1] ?? ''
+    expect(viewport).toContain('viewport-fit=cover')
+    expect(viewport).not.toMatch(/user-scalable|maximum-scale|minimum-scale/)
+    // Leaves a strip at the bottom unpainted on current iOS, and is fixed once the icon is added.
+    expect(html).not.toContain('apple-mobile-web-app-status-bar-style')
+  })
+
+  it('reads the insets in one place', () => {
+    expect(sources.length).toBeGreaterThan(100)
+    expect(using(/safe-area-inset/)).toEqual(['src/index.css'])
+  })
+
+  it('places every layer within the free area', () => {
+    // Who uses Radix's own popover, menu or tooltip has to pass the insets on.
+    const layers = sources.filter(({ text }) =>
+      /<(Popover|DropdownMenu|Tooltip)(Primitive)?\.Content\b/.test(text),
+    )
+    expect(layers.length).toBeGreaterThan(3)
+    expect(
+      layers.filter(({ text }) => !text.includes('useEdgePadding(')).map((s) => s.path),
+    ).toEqual([])
+  })
+
+  it('never measures with the largest viewport, which is wrong in an app on the home screen', () => {
+    expect(using(/100vh|\d(lvh|lvb)\b|\b(min-|max-)?h-(screen|lvh)\b/)).toEqual([])
   })
 })

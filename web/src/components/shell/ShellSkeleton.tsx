@@ -22,14 +22,16 @@ export function ShellSkeleton({ variant }: { variant: 'member' | 'admin' }) {
       aria-busy
       className={cn(
         'flex min-h-dvh flex-col lg:grid',
-        expanded ? 'lg:grid-cols-[240px_minmax(0,1fr)]' : 'lg:grid-cols-[72px_minmax(0,1fr)]',
+        expanded
+          ? 'lg:grid-cols-[calc(240px+var(--safe-left))_minmax(0,1fr)]'
+          : 'lg:grid-cols-[calc(72px+var(--safe-left))_minmax(0,1fr)]',
       )}
     >
       <p role="status" className="sr-only">
         {t('shell.loading')}
       </p>
       <div aria-hidden className="hidden border-r border-line bg-night-1 lg:block">
-        <div className="sticky top-0 flex h-dvh flex-col gap-1 px-3 py-4">
+        <div className="sticky top-0 flex h-dvh flex-col gap-1 pt-safe-4 pr-3 pb-[max(--spacing(4),var(--safe-bottom))] pl-safe-3">
           <div className={cn(block, 'mb-5 h-10', expanded ? 'w-28' : 'w-10 self-center')} />
           {Array.from({ length: rows }, (_, i) => (
             <div key={i} className={cn(block, 'h-10', !expanded && 'w-10 self-center')} />
@@ -37,18 +39,18 @@ export function ShellSkeleton({ variant }: { variant: 'member' | 'admin' }) {
           <div className={cn(block, 'mt-auto h-12', !expanded && 'w-10 self-center')} />
         </div>
       </div>
-      <div aria-hidden className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-14 items-center gap-3 border-b border-line px-4 lg:hidden">
+      <div aria-hidden className="flex min-w-0 flex-1 flex-col lg:pt-safe-0 lg:[--safe-left:0px]">
+        <div className="flex h-(--header-room) items-center gap-3 border-b border-line pt-safe-0 pr-safe-4 pl-safe-4 lg:hidden">
           <div className={cn(block, 'h-7 w-24')} />
           <div className={cn(block, 'ml-auto size-9 rounded-full')} />
           <div className={cn(block, 'size-9 rounded-full')} />
         </div>
         <div
           className={cn(
-            'mx-auto w-full flex-1',
+            'mx-auto w-full flex-1 px-gutter',
             variant === 'admin'
-              ? 'max-w-7xl px-4 py-6 sm:px-8'
-              : 'max-w-[96rem] px-4 py-8 sm:px-10 lg:py-14',
+              ? 'max-w-7xl gutter-4 py-6 sm:gutter-8'
+              : 'max-w-[96rem] gutter-4 py-8 sm:gutter-10 lg:py-14',
           )}
         >
           {variant === 'member' ? (
@@ -70,7 +72,7 @@ export function ShellSkeleton({ variant }: { variant: 'member' | 'admin' }) {
             </>
           )}
         </div>
-        <div className="flex h-14 items-center justify-around border-t border-line bg-night-1 lg:hidden">
+        <div className="flex h-[calc(var(--safe-bottom)+56px)] items-center justify-around border-t border-line bg-night-1 pb-(--safe-bottom) lg:hidden">
           {Array.from({ length: 4 }, (_, i) => (
             <div key={i} className={cn(block, 'size-6 rounded-full')} />
           ))}

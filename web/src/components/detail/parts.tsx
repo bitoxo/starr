@@ -111,12 +111,12 @@ export function DetailHeader({
     />
   )
   const pills = bar && (
-    <div className="absolute top-3 right-18 z-20 flex gap-2 lg:top-4 lg:right-23">{bar}</div>
+    <div className="absolute top-3 right-safe-18 z-20 flex gap-2 lg:top-4 lg:right-23">{bar}</div>
   )
   const content = (
     <div
       className={cn(
-        'relative grid items-end gap-4 px-5 sm:gap-6 sm:px-10',
+        'relative grid items-end gap-4 px-gutter sm:gap-6',
         square
           ? 'grid-cols-[7rem_minmax(0,1fr)] sm:grid-cols-[11rem_minmax(0,1fr)]'
           : 'grid-cols-[6rem_minmax(0,1fr)] sm:grid-cols-[9.5rem_minmax(0,1fr)]',
@@ -163,8 +163,8 @@ export function DetailHeader({
             // Narrow layouts: the player needs more height than the backdrop, so its place opens
             // and closes smoothly and takes what is below along. The player is as high as the screen
             // allows (a phone on its side), but at least the 200 px YouTube asks for.
-            '[--player:max(12.5rem,min(100cqw*9/16,100dvh-5.5rem))]',
-            'flex justify-end pt-17 max-lg:items-start max-lg:overflow-hidden lg:pt-18 lg:pr-10 lg:pb-4',
+            '[--player:max(12.5rem,min((100cqw-var(--safe-left)-var(--safe-right))*9/16,var(--safe-height)-5.5rem))]',
+            'flex justify-end pt-17 max-lg:items-start max-lg:overflow-hidden max-lg:pr-(--safe-right) max-lg:pl-(--safe-left) lg:pt-18 lg:pr-10 lg:pb-4',
             'motion-safe:max-lg:transition-[height] motion-safe:max-lg:duration-(--dur-4) motion-safe:max-lg:ease-in-out',
             player
               ? 'max-lg:h-[calc(var(--player)+5.5rem)]'
@@ -229,7 +229,7 @@ export function CertificationBadge({ rating }: { rating: string }) {
 /** The view's body: the tabs, and beside them (above them on narrow screens) the aside. */
 export function DetailBody({ aside, children }: { aside: ReactNode; children: ReactNode }) {
   return (
-    <div className="grid gap-8 px-5 pt-6 pb-12 sm:px-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10 lg:pt-8">
+    <div className="grid gap-8 px-gutter pt-6 pb-[max(--spacing(12),var(--safe-bottom)+--spacing(4))] lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10 lg:pt-8">
       <div className="min-w-0 max-lg:order-2">{children}</div>
       <aside className="flex min-w-0 flex-col gap-3 max-lg:order-1">{aside}</aside>
     </div>
@@ -816,7 +816,7 @@ export function SelectionBar({
       tabIndex={-1}
       className={cn(
         'selection-bar -mx-1 mt-4 grid rounded-card',
-        raised && 'sticky bottom-0 z-10 max-lg:bottom-3',
+        raised && 'sticky bottom-0 z-10 max-lg:bottom-safe-3',
       )}
     >
       {raised ? (

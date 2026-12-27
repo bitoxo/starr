@@ -255,7 +255,7 @@ export function CoverLane({
           }}
           onScroll={update}
           className={cn(
-            '-mx-4 flex snap-x scroll-px-4 overflow-x-auto px-4 pt-3 pb-4 [scrollbar-width:thin] sm:-mx-10 sm:scroll-px-10 sm:px-10',
+            'lane-gutter flex snap-x overflow-x-auto pt-3 pb-4 [scrollbar-width:thin]',
             look === 'ranked' ? 'gap-5' : 'gap-4',
           )}
         >

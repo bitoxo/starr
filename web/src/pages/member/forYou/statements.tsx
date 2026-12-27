@@ -91,7 +91,7 @@ export function TrackMenu({
       <DropdownMenuContent
         align="end"
         collisionPadding={8}
-        className="max-h-(--radix-dropdown-menu-content-available-height) w-80 max-w-[calc(100vw-1rem)] overflow-y-auto"
+        className="w-80 max-w-[calc(100vw-1rem)]"
       >
         {KINDS.map((kind) =>
           others.length === 0 ? (

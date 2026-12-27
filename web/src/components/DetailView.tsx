@@ -86,14 +86,18 @@ export function DetailView({
           onCloseAutoFocus={focus.onCloseAutoFocus}
           className={cn(
             'group/detail detail-dialog fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-night-1 outline-none',
-            'lg:inset-x-6 lg:inset-y-6 lg:mx-auto lg:max-w-[70rem] lg:rounded-panel lg:border lg:border-line',
+            // The upper edge is a border: the view scrolls away there, not below the clock.
+            'border-t-(length:--safe-top) border-transparent',
+            // From 1024 px it touches no edge, so nothing in it has to keep clear of one.
+            '*:gutter-5 sm:*:gutter-10 lg:*:safe-none',
+            'lg:top-safe-6 lg:right-safe-6 lg:bottom-safe-6 lg:left-safe-6 lg:mx-auto lg:max-w-[70rem] lg:rounded-panel lg:border lg:border-line',
           )}
         >
           <DetailStageContext.Provider value={stage}>
             {/* Sticky, so the way out stays in reach however far the view scrolls; it scrolls along
                 while a trailer plays, since nothing may cover YouTube's player. */}
             <div className="sticky top-0 z-30 h-0 group-has-data-[player-place=open]/detail:relative">
-              <DialogPrimitive.Close className="absolute top-3 right-5 grid size-11 cursor-pointer place-items-center rounded-full bg-night-0/85 text-text-2 transition-colors duration-(--dur-1) hover:text-text lg:top-4 lg:right-10">
+              <DialogPrimitive.Close className="absolute top-3 right-safe-5 grid size-11 cursor-pointer place-items-center rounded-full bg-night-0/85 text-text-2 transition-colors duration-(--dur-1) hover:text-text lg:top-4 lg:right-10">
                 <XIcon aria-hidden className="size-5" />
                 <span className="sr-only">{t('actions.close')}</span>
               </DialogPrimitive.Close>

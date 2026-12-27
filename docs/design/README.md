@@ -149,8 +149,20 @@ Motion explains where something came from and where it goes. Text, form and colo
 - **Every page has its place** (`lib/scrollPlaces.ts`). Opened anew it starts at its top. A navigation entry and a link back (`OWN_PLACE`) return to where that page was, Back and Forward to where that history entry was, also when the content comes later. A filtered list has a place of its own.
 - **Within a page nothing scrolls by itself:** opening and closing a title, filters, typing a search, tabs (`KEEP_PLACE` where they are routes). A layer that closes gives the focus back without moving the page.
 - **A tap on the active entry** of the navigation goes to the top, smoothly, at once with reduced motion. Once there, the next tap takes the filters off. From a page below it leads to the entry's start page.
-- **Room of the bottom tab bar:** `--bar-room`, 0 from 1024 px. Everything that sticks to the lower edge is placed with it. Toasts stand 12 px above the bar, and above a selection bar while one shows (`toastsAbove`).
+- **Room of the bars:** `--header-room` (top bar) and `--bar-room` (bottom tab bar), each with what the screen keeps for itself there; from 1024 px, without bars, only that. Everything that sticks to the upper or lower edge is placed with them. Toasts stand 12 px above the bar, and above a selection bar while one shows (`toastsAbove`).
 - **Long press:** navigation (`nav-hold`) neither selects its text nor opens a link preview. Content does both as usual.
+
+### The screen's edges
+
+The page fills the whole screen (`viewport-fit=cover`), also below the clock, the home line and the rounded corners. Grounds and images reach the edge; text and controls never do. That holds at every width, upright and on its side, and on a screen that keeps nothing for itself nothing changes.
+
+- **Tokens** (`index.css`, the only place that reads `env()`): `--safe-top`, `--safe-right`, `--safe-bottom`, `--safe-left`; between them `--safe-width` and `--safe-height`, with the middle at `--safe-middle-x` and `--safe-middle-y`.
+- **Touching an edge:** `top-safe-3`, `pl-safe-4` and so on are that much on top of what the screen keeps. At the lower edge the larger of the two is enough: `pb-[max(--spacing(6),var(--safe-bottom))]`.
+- **Page margins:** `gutter-4 sm:gutter-10` on the page, then `px-gutter`. `bleed-gutter` goes back out to the edge, `lane-gutter` is a row that scrolls out to the edge and starts in line with the page.
+- **Who takes an edge frees what is inside:** a box that touches no edge (a dialog, the detail view from 1024 px) sets `safe-none` for its content.
+- **Scrolling away:** pages go below the ground at the clock (`body::before`), full-screen layers end there with a border as high as `--safe-top`. Nothing is ever readable behind the clock.
+- **Layers placed by script** (menus, popovers, tooltips, the preview card) take the insets from `lib/safeArea.ts`.
+- `dvh` or `inset: 0` for the height of the screen, never `100vh` or `lvh`. Zooming stays allowed.
 
 ### People and organizations (A6)
 

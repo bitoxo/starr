@@ -116,16 +116,32 @@
     /* One round of a loop that says "work is under way" (string of beads). */
     --dur-flow: 2400ms;
 
-    /* What the bottom tab bar takes of the screen, for everything that has to stay clear of it;
-       nothing from 1024 px, where there is none. */
-    --bar-room: 0px;
+    /* What the screen keeps for itself at its edges: clock, home line, rounded corners (design
+       README, "The screen's edges"). The page reaches below them (`viewport-fit=cover`), so
+       whatever touches an edge keeps clear of it with these. The only place that reads `env()`. */
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
+    /* What is left between them, and its middle: for dialogs. */
+    --safe-width: calc(100% - var(--safe-left) - var(--safe-right));
+    --safe-height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
+    --safe-middle-x: calc(50% + (var(--safe-left) - var(--safe-right)) / 2);
+    --safe-middle-y: calc(50% + (var(--safe-top) - var(--safe-bottom)) / 2);
+
+    /* What the top bar and the bottom tab bar take of the screen, edges included, for everything
+       that has to stay clear of them; only the edges from 1024 px, where there are no bars. */
+    --header-room: var(--safe-top);
+    --bar-room: var(--safe-bottom);
     /* The lower edge of the toasts. */
-    --toast-bottom: calc(var(--spacing) * 6);
+    --toast-bottom: calc(var(--bar-room) + var(--spacing) * 6);
   }
   @media (width < 64rem) {
     :root {
+      /* MobileTopBar: 56 px. */
+      --header-room: calc(var(--safe-top) + 56px);
       /* TabBar: its line, 4 px, the 48 px targets, and 4 px or the home line's zone. */
-      --bar-room: calc(53px + max(4px, env(safe-area-inset-bottom)));
+      --bar-room: calc(53px + max(4px, var(--safe-bottom)));
       /* Clear of the bar, and of a selection bar while one shows (`toastsAbove`). */
       --toast-bottom: max(calc(var(--bar-room) + var(--spacing) * 3), var(--over-selection, 0px));
     }
@@ -195,12 +211,27 @@
     }
   }
 
-  /* Below 1024 px the top bar and the tab bar stick: focus and in-page jumps never end up
-     underneath them (WCAG 2.4.11). */
+  /* Pages scroll away below the ground, not below the clock. Dialogs lie above it. */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 30;
+    height: var(--safe-top);
+    background-color: var(--color-night-0);
+    pointer-events: none;
+  }
+
+  /* Focus and in-page jumps never end up below the clock or the home line, nor, under 1024 px,
+     below the top bar and the tab bar, which stick (WCAG 2.4.11). */
+  html {
+    scroll-padding-top: var(--header-room);
+    scroll-padding-bottom: var(--bar-room);
+  }
   @media (width < 64rem) {
     html {
-      /* Top bar, member-view strip and gate strip can stack (56 + 44 + 44 px). */
-      scroll-padding-top: 152px;
+      /* Member-view strip and gate strip can stack on the top bar (44 + 44 px). */
+      scroll-padding-top: calc(var(--header-room) + 96px);
       scroll-padding-bottom: calc(var(--bar-room) + var(--spacing) * 6);
     }
   }
@@ -239,6 +270,68 @@
 @utility type-code {
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.08em;
+}
+
+/* The screen's edges (design README): `top-safe-3`, `pl-safe-4` and so on are that much, on top
+   of what the screen keeps at that edge. */
+@utility top-safe-* {
+  top: calc(var(--safe-top) + --spacing(--value(integer)));
+}
+@utility right-safe-* {
+  right: calc(var(--safe-right) + --spacing(--value(integer)));
+}
+@utility bottom-safe-* {
+  bottom: calc(var(--safe-bottom) + --spacing(--value(integer)));
+}
+@utility left-safe-* {
+  left: calc(var(--safe-left) + --spacing(--value(integer)));
+}
+@utility pt-safe-* {
+  padding-top: calc(var(--safe-top) + --spacing(--value(integer)));
+}
+@utility pr-safe-* {
+  padding-right: calc(var(--safe-right) + --spacing(--value(integer)));
+}
+@utility pl-safe-* {
+  padding-left: calc(var(--safe-left) + --spacing(--value(integer)));
+}
+/* For what lies within a box that touches no edge: there is nothing to keep clear of. */
+@utility safe-none {
+  --safe-top: 0px;
+  --safe-right: 0px;
+  --safe-bottom: 0px;
+  --safe-left: 0px;
+}
+/* Takes `safe-none` back, for a box that touches the edges after all. */
+@utility safe-inherit {
+  --safe-top: inherit;
+  --safe-right: inherit;
+  --safe-bottom: inherit;
+  --safe-left: inherit;
+}
+
+/* A page's side margins: `gutter-10` on the page says how wide, at least 16 px more than what the
+   screen keeps. `px-gutter` applies them, `bleed-gutter` goes back out to the edge, and
+   `lane-gutter` is a row that scrolls out to the edge and starts in line with the page. */
+@utility gutter-* {
+  --gutter-left: max(--spacing(--value(integer)), var(--safe-left) + --spacing(4));
+  --gutter-right: max(--spacing(--value(integer)), var(--safe-right) + --spacing(4));
+}
+@utility px-gutter {
+  padding-right: var(--gutter-right);
+  padding-left: var(--gutter-left);
+}
+@utility bleed-gutter {
+  margin-right: calc(var(--gutter-right) * -1);
+  margin-left: calc(var(--gutter-left) * -1);
+}
+@utility lane-gutter {
+  margin-right: calc(var(--gutter-right) * -1);
+  margin-left: calc(var(--gutter-left) * -1);
+  padding-right: var(--gutter-right);
+  padding-left: var(--gutter-left);
+  scroll-padding-right: var(--gutter-right);
+  scroll-padding-left: var(--gutter-left);
 }
 
 /* Navigation: a long press neither selects its text nor opens the browser's link preview.
@@ -857,7 +950,7 @@
   }
   /* Tabbing on through the list, a control never stops below the card. */
   :has(> .selection-bar > .selection-card[data-open]) :is(button, a):not(.selection-bar *) {
-    scroll-margin-block-end: calc(var(--spacing) * 40);
+    scroll-margin-block-end: calc(var(--safe-bottom) + var(--spacing) * 40);
   }
 
   /* The poster's picture, landed: below the skeleton and the cover until its own image is there. */

@@ -56,7 +56,7 @@ export default function DiscoverPage() {
     <div className="relative isolate">
       <Ambient
         src={ambient}
-        className="-inset-x-4 -top-8 h-[64rem] [mask-image:linear-gradient(#000_45%,transparent)] [mask-repeat:no-repeat] sm:-inset-x-10 lg:-top-[140px]"
+        className="-top-8 -right-(--gutter-right) -left-(--gutter-left) h-[64rem] [mask-image:linear-gradient(#000_45%,transparent)] [mask-repeat:no-repeat] lg:-top-[140px]"
       />
       <h1 className="sr-only">{t('discover.title')}</h1>
       {categories.isError && <ErrorNotice>{errorMessage(categories.error)}</ErrorNotice>}

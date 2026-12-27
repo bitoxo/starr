@@ -62,7 +62,7 @@ export function DetailLoad({
   if (error != null && isNotReady(error) && category) return <NotAvailable category={category} />
   if (error != null) {
     return (
-      <div className="flex flex-col gap-5 px-5 pt-20 pb-10 sm:px-10">
+      <div className="flex flex-col gap-5 px-gutter pt-20 pb-10">
         <DialogPrimitive.Title className="type-display text-2xl font-bold text-text">
           {t('detail.loadError')}
         </DialogPrimitive.Title>
@@ -78,7 +78,7 @@ export function NotFound() {
   const { t } = useTranslation(['member', 'common'])
   const close = useDetailClose()
   return (
-    <div className="flex min-h-[50vh] flex-col items-start justify-center gap-3 px-5 py-20 sm:px-10">
+    <div className="flex min-h-[50vh] flex-col items-start justify-center gap-3 px-gutter py-20">
       <DialogPrimitive.Title className="type-display text-3xl font-extrabold text-text">
         {t('detail.notFoundTitle')}
       </DialogPrimitive.Title>
@@ -98,7 +98,7 @@ function NotAvailable({ category }: { category: BrowseCategory }) {
   const { t } = useTranslation(['member', 'common'])
   const close = useDetailClose()
   return (
-    <div className="flex min-h-[50vh] flex-col items-start justify-center gap-3 px-5 py-20 sm:px-10">
+    <div className="flex min-h-[50vh] flex-col items-start justify-center gap-3 px-gutter py-20">
       <DialogPrimitive.Title className="type-display text-3xl font-extrabold text-text">
         {t(`discover.notAvailable.${category}`)}
       </DialogPrimitive.Title>
@@ -124,7 +124,7 @@ function DetailSkeleton({ kind }: { kind: TitleRef['kind'] }) {
       )}
       <div
         className={cn(
-          'grid items-end gap-4 px-5 sm:gap-6 sm:px-10',
+          'grid items-end gap-4 px-gutter sm:gap-6',
           music
             ? 'grid-cols-[7rem_minmax(0,1fr)] sm:grid-cols-[11rem_minmax(0,1fr)]'
             : '-mt-20 grid-cols-[6rem_minmax(0,1fr)] sm:-mt-28 sm:grid-cols-[9.5rem_minmax(0,1fr)]',
@@ -148,12 +148,12 @@ function DetailSkeleton({ kind }: { kind: TitleRef['kind'] }) {
           <Skeleton className="h-4 w-1/2" />
         </div>
       </div>
-      <div className="flex gap-3 px-5 pt-8 sm:px-10">
+      <div className="flex gap-3 px-gutter pt-8">
         <Skeleton className="h-9 w-24" />
         <Skeleton className="h-9 w-24" />
         <Skeleton className="h-9 w-24" />
       </div>
-      <div className="flex flex-col gap-2 px-5 pt-6 pb-10 sm:px-10">
+      <div className="flex flex-col gap-2 px-gutter pt-6 pb-10">
         <Skeleton className="h-4 w-full max-w-2xl" />
         <Skeleton className="h-4 w-full max-w-xl" />
         <Skeleton className="h-4 w-full max-w-lg" />

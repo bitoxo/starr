@@ -46,12 +46,14 @@ export function SheetContent({
         data-slot="sheet-content"
         className={cn(
           'fixed inset-y-0 z-50 flex h-full w-72 max-w-[85vw] flex-col border-line bg-night-1',
+          // The upper edge is a border: what scrolls in a sheet ends there, not below the clock.
+          'border-t-(length:--safe-top) border-t-transparent pb-(--safe-bottom)',
           // Slides; under reduced motion it fades like its veil.
           VEIL_MOTION,
           'motion-safe:fade-in-100 motion-safe:data-[state=closed]:fade-out-100',
           side === 'left'
             ? 'left-0 border-r motion-safe:slide-in-from-left motion-safe:data-[state=closed]:slide-out-to-left'
-            : 'right-0 border-l motion-safe:slide-in-from-right motion-safe:data-[state=closed]:slide-out-to-right',
+            : 'right-0 border-l pr-(--safe-right) motion-safe:slide-in-from-right motion-safe:data-[state=closed]:slide-out-to-right',
           className,
         )}
         {...props}
@@ -66,7 +68,7 @@ export function SheetContent({
         }}
       >
         <HeldContent open={open}>{children}</HeldContent>
-        <SheetPrimitive.Close className="absolute top-4 right-3 cursor-pointer rounded-full p-2 text-text-3 transition-colors after:absolute after:-inset-1.5 hover:bg-night-2 hover:text-text [&_svg]:size-4">
+        <SheetPrimitive.Close className="absolute top-4 right-safe-3 cursor-pointer rounded-full p-2 text-text-3 transition-colors after:absolute after:-inset-1.5 hover:bg-night-2 hover:text-text [&_svg]:size-4">
           <XIcon aria-hidden />
           <span className="sr-only">{t('actions.close')}</span>
         </SheetPrimitive.Close>

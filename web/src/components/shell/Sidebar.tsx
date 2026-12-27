@@ -261,9 +261,9 @@ export function Sidebar({
           ref={panel}
           id={SIDEBAR_ID}
           className={cn(
-            'sticky top-0 flex h-dvh flex-col py-4',
-            'px-3',
-            overlay && 'fixed top-0 left-0 z-50 w-[240px] border-r border-line bg-night-1',
+            'sticky top-0 flex h-dvh flex-col pt-safe-4 pr-3 pb-[max(--spacing(4),var(--safe-bottom))] pl-safe-3',
+            overlay &&
+              'fixed top-0 left-0 z-50 w-[calc(240px+var(--safe-left))] border-r border-line bg-night-1',
           )}
         >
           <div

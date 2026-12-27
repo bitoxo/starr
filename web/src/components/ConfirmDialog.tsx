@@ -104,7 +104,7 @@ export function ConfirmDialog({
           onCloseAutoFocus={focus.onCloseAutoFocus}
           className={cn(
             // Bounded like `DialogContent`: title and buttons stay, the middle scrolls.
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-48px)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col gap-5 overflow-y-auto rounded-panel border border-line bg-night-2 p-6',
+            'fixed top-(--safe-middle-y) left-(--safe-middle-x) z-50 flex max-h-[calc(var(--safe-height)-48px)] w-[calc(var(--safe-width)-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col gap-5 overflow-y-auto rounded-panel border border-line bg-night-2 p-6',
             DIALOG_MOTION,
           )}
         >

@@ -50,7 +50,7 @@ export function MobileTopBar({
   const navigate = useNavigate()
   const homeTap = useNavTap(home)
   return (
-    <header className="nav-hold flex h-14 items-center gap-1 border-b border-line bg-night-0 pr-2 pl-4 lg:hidden">
+    <header className="nav-hold flex h-14 items-center gap-1 border-b border-line bg-night-0 pr-safe-2 pl-safe-4 lg:hidden">
       <Link
         to={home}
         {...homeTap}
@@ -133,7 +133,7 @@ function TabBar({ label, children }: { label: string; children: ReactNode }) {
     <nav
       aria-label={label}
       data-marker-row
-      className="nav-hold sticky bottom-0 z-40 flex gap-1 border-t border-line bg-night-1 px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden"
+      className="nav-hold sticky bottom-0 z-40 flex gap-1 border-t border-line bg-night-1 pt-1 pr-[max(--spacing(2),var(--safe-right))] pb-[max(--spacing(1),var(--safe-bottom))] pl-[max(--spacing(2),var(--safe-left))] lg:hidden"
     >
       {children}
     </nav>
