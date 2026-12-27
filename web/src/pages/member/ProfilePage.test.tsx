@@ -50,6 +50,15 @@ describe('Profile', () => {
     )
   })
 
+  it('makes the phone header and menu solid on this device', () => {
+    renderAt('/profile/preferences')
+    const toggle = screen.getByRole('switch', { name: 'Less transparency' })
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    expect(localStorage.getItem('starr.transparency')).toBe('less')
+  })
+
   it('switches single-key shortcuts off for this browser (WCAG 2.1.4)', () => {
     renderAt('/profile/preferences')
     const toggle = screen.getByRole('switch', { name: 'Single-key shortcuts' })

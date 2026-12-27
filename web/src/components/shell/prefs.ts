@@ -12,6 +12,7 @@ export type SidebarMode = 'expanded' | 'rail'
 
 const SIDEBAR_KEY = 'starr.sidebar'
 const SHORTCUTS_KEY = 'starr.shortcuts'
+const TRANSPARENCY_KEY = 'starr.transparency'
 const APP_KEYS: Record<AppUse, string> = {
   watch: 'starr.app.watch',
   listen: 'starr.app.listen',
@@ -65,6 +66,21 @@ export function useShortcutsEnabled(): boolean {
 
 export function setShortcutsEnabled(enabled: boolean) {
   write(SHORTCUTS_KEY, enabled ? null : 'off')
+  for (const listener of listeners) listener()
+}
+
+const lessTransparency = () => read(TRANSPARENCY_KEY) === 'less'
+
+/**
+ * Solid surfaces instead of glass for the phone's menu and header. Safari tells no website about
+ * the same setting of the phone, so Starr has its own.
+ */
+export function useLessTransparency(): boolean {
+  return useSyncExternalStore(subscribe, lessTransparency, () => false)
+}
+
+export function setLessTransparency(less: boolean) {
+  write(TRANSPARENCY_KEY, less ? 'less' : null)
   for (const listener of listeners) listener()
 }
 

@@ -294,6 +294,9 @@
       "shortcutsHint": "Schalte sie aus, wenn einzelne Tasten dich stören, zum Beispiel bei Spracheingabe. Während du in ein Feld tippst, tun sie nie etwas.",
       "keySidebar": "Seitenleiste ein- oder ausklappen",
       "keySearch": "Zur Suche springen",
+      "display": "Darstellung",
+      "lessTransparency": "Weniger Transparenz",
+      "lessTransparencyHint": "Menü und Kopfzeile sind dann einfarbig statt aus Glas.",
       "apps": {
         "title": "Deine eigenen Apps",
         "hint": "„Öffnen“ führt dann in deine App statt auf die Webseite, nur auf diesem Gerät. Ob eine App installiert ist, kann Starr nicht erkennen; „Im Browser“ bleibt gleich daneben.",

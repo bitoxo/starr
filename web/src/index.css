@@ -77,6 +77,7 @@
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-playful: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease-lens: cubic-bezier(0.3, 1.25, 0.5, 1);
 }
 
 /* What `transition-*`, `animate-in` and `animate-out` do without a duration of their own:
@@ -129,7 +130,7 @@
     --safe-middle-x: calc(50% + (var(--safe-left) - var(--safe-right)) / 2);
     --safe-middle-y: calc(50% + (var(--safe-top) - var(--safe-bottom)) / 2);
 
-    /* What the top bar and the bottom tab bar take of the screen, edges included, for everything
+    /* What the header and the menu of phones take of the screen, edges included, for everything
        that has to stay clear of them; only the edges from 1024 px, where there are no bars. */
     --header-room: var(--safe-top);
     --bar-room: var(--safe-bottom);
@@ -140,10 +141,19 @@
     :root {
       /* MobileTopBar: 56 px. */
       --header-room: calc(var(--safe-top) + 56px);
-      /* TabBar: its line, 4 px, the 48 px targets, and 4 px or the home line's zone. */
-      --bar-room: calc(53px + max(4px, var(--safe-bottom)));
-      /* Clear of the bar, and of a selection bar while one shows (`toastsAbove`). */
+      /* GlassMenu: it floats 12 px above the edge, or as far into the home line's zone. */
+      --menu-height: 60px;
+      --menu-gap: max(12px, calc(var(--safe-bottom) - 12px));
+      --bar-room: calc(var(--menu-gap) + var(--menu-height));
+      /* Clear of the menu, and of a selection bar while one shows (`toastsAbove`). */
       --toast-bottom: max(calc(var(--bar-room) + var(--spacing) * 3), var(--over-selection, 0px));
+    }
+  }
+  /* A phone on its side: every line counts. */
+  @media (width < 64rem) and (height <= 30rem) {
+    :root {
+      --menu-height: 48px;
+      --menu-gap: max(8px, calc(var(--safe-bottom) - 8px));
     }
   }
 
@@ -223,17 +233,34 @@
   }
 
   /* Focus and in-page jumps never end up below the clock or the home line, nor, under 1024 px,
-     below the top bar and the tab bar, which stick (WCAG 2.4.11). */
+     below the header and the menu, which float (WCAG 2.4.11). */
   html {
     scroll-padding-top: var(--header-room);
     scroll-padding-bottom: var(--bar-room);
   }
   @media (width < 64rem) {
     html {
-      /* Member-view strip and gate strip can stack on the top bar (44 + 44 px). */
+      /* Member-view strip and gate strip can stack above the header (44 + 44 px). */
       scroll-padding-top: calc(var(--header-room) + 96px);
       scroll-padding-bottom: calc(var(--bar-room) + var(--spacing) * 6);
     }
+  }
+}
+
+/* A phone on its side: icon beside label, lower menu. */
+@custom-variant phone-flat (@media (width < 64rem) and (height <= 30rem));
+
+/* No glass: the member's own switch, the system's settings (Safari has only the first of them)
+   and browsers that cannot blur what is behind. */
+@custom-variant solid {
+  [data-solid] & {
+    @slot;
+  }
+  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+    @slot;
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    @slot;
   }
 }
 
@@ -341,9 +368,10 @@
   -webkit-touch-callout: none;
 }
 
-/* Chip: tinted background (16 %), text 82 % toward white, colour from --chip. */
+/* Chip: tinted background (16 %), text 82 % toward white, colour from --chip. On glass it lies on
+   a ground of its own (`--chip-ground`). */
 @utility chip {
-  background-color: color-mix(in oklab, var(--chip) 16%, transparent);
+  background-color: color-mix(in oklab, var(--chip) 16%, var(--chip-ground, transparent));
   color: color-mix(in oklab, var(--chip) 18%, white);
 }
 
@@ -544,6 +572,471 @@
        blocks stagger, and the side column (request card, "More from") rises as one block. */
     .scene-side {
       animation: detail-rise var(--dur-4) var(--ease-out) 80ms both;
+    }
+  }
+}
+
+/* Glass (design README, "Glass"): the phone's header and menu, and nothing else. What is behind
+   shows through blurred, more colourful and at about half its brightness, over a darker middle.
+   Contrast is a hard rule here: at least 4.5:1 for every label and icon over any page, pure white
+   included, measured on the pixels. Less shade, more sheen or a brighter lens breaks it.
+   The surface is a layer of its own (`::before`), so nothing on the glass lies in a filter. */
+@layer components {
+  .glass {
+    --glass-shade: 26%;
+    --glass-sheen: 8%;
+    --glass-ink: color-mix(in srgb, var(--color-night-0) 70%, transparent);
+    --chip-ground: color-mix(in oklab, var(--color-warn) 24%, var(--color-night-1));
+    position: relative;
+    z-index: 0;
+    border-radius: 99px;
+    color: var(--color-text);
+    box-shadow:
+      0 14px 36px rgb(0 0 0 / 0.36),
+      0 2px 8px rgb(0 0 0 / 0.2);
+    text-shadow:
+      0 0 6px var(--glass-ink),
+      0 1px 1px var(--glass-ink);
+  }
+  .glass::before,
+  .glass::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  .glass::before {
+    -webkit-backdrop-filter: blur(9px) saturate(1.9) brightness(0.52);
+    backdrop-filter: blur(9px) saturate(1.9) brightness(0.52);
+    background:
+      linear-gradient(
+        rgb(255 255 255 / var(--glass-sheen)),
+        transparent 34%,
+        transparent 82%,
+        rgb(255 255 255 / calc(var(--glass-sheen) / 2))
+      ),
+      color-mix(in srgb, var(--color-night-0) var(--glass-shade), transparent);
+    box-shadow:
+      inset 0 0 9px 1px rgb(255 255 255 / 0.14),
+      inset 0 9px 12px -9px rgb(255 255 255 / 0.3);
+  }
+  /* The light rim: a gradient, cut out to 1.3 px. */
+  .glass::after {
+    padding: 1.3px;
+    background: linear-gradient(
+      165deg,
+      rgb(255 255 255 / 0.6),
+      rgb(255 255 255 / 0.1) 32%,
+      rgb(255 255 255 / 0.04) 58%,
+      rgb(255 255 255 / 0.28)
+    );
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+  }
+
+  /* Content fades into the ground below the header and the menu: calm ends, no lines. Above the
+     header's fade everything is the ground, so nothing can be read behind the clock. */
+  .edge-top,
+  .edge-bottom {
+    pointer-events: none;
+  }
+  .edge-top {
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 56px;
+    background: linear-gradient(
+      var(--color-night-0),
+      color-mix(in srgb, var(--color-night-0) 50%, transparent) 30%,
+      transparent
+    );
+  }
+  .edge-bottom {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 30;
+    height: calc(var(--bar-room) + 16px);
+    background: linear-gradient(
+      transparent,
+      color-mix(in srgb, var(--color-night-0) 8%, transparent) 45%,
+      color-mix(in srgb, var(--color-night-0) 60%, transparent)
+    );
+  }
+
+  .glass-menu {
+    --menu-pad: 4px;
+    position: fixed;
+    bottom: var(--menu-gap);
+    left: max(var(--spacing) * 4, var(--safe-left));
+    right: max(var(--spacing) * 4, var(--safe-right));
+    z-index: 40;
+    display: flex;
+    gap: 8px;
+    height: var(--menu-height);
+    max-width: 460px;
+    margin-inline: auto;
+    font-size: var(--text-xs);
+  }
+  /* Room for the keyboard: out of sight, still there for the Tab key. Moved, not faded: under an
+     opacity the glass would lose what is behind it. */
+  .glass-menu[data-away] {
+    translate: 0 calc(100% + var(--menu-gap) + 24px);
+    pointer-events: none;
+  }
+
+  .menu-capsule {
+    flex: 1;
+    min-width: 0;
+    padding: var(--menu-pad);
+    /* The page still scrolls and zooms from here; sideways is the lens's. */
+    touch-action: pan-y pinch-zoom;
+  }
+  .menu-capsule[data-dragging] {
+    translate: calc(var(--pull, 0) * 7px) 0;
+    scale: calc(1 + var(--stretch, 0) * 0.03) 1;
+  }
+
+  .menu-face {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    min-width: 0;
+    line-height: 1.3;
+    font-stretch: 88%;
+    white-space: nowrap;
+  }
+  .menu-face[data-chosen] {
+    color: white;
+    font-weight: 600;
+  }
+  .menu-face svg {
+    filter: drop-shadow(0 0 3px var(--glass-ink));
+  }
+  .menu-badge {
+    position: absolute;
+    top: -4px;
+    left: 14px;
+    min-width: 17px;
+    padding-inline: 4px;
+    border-radius: 9px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 17px;
+    text-align: center;
+  }
+  [data-word]::before {
+    content: attr(data-word);
+  }
+
+  /* The lens. `--at` is its place, in items from the first one (`shell/lens.ts`); each layer
+     moves by its own share of it. At rest a pill lies behind the chosen item. Lifted, the row is
+     drawn by copies, because no iPhone bends what is behind an element: one enlarged in the lens,
+     two beside it that end where it begins. Both looks change over at once, at the same size. */
+  .lens-rest,
+  .lens {
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    width: calc(100% / var(--count));
+    translate: calc(var(--at, 0) * 100%) 0;
+    border-radius: 99px;
+    pointer-events: none;
+  }
+  .lens-rest {
+    /* Greyer rather than lighter, so the label keeps its contrast over a white page. */
+    background:
+      linear-gradient(170deg, rgb(255 255 255 / 0.12), transparent 40%, rgb(255 255 255 / 0.04)),
+      rgb(104 108 114 / 0.42);
+    box-shadow:
+      inset 0 0 0 0.7px rgb(255 255 255 / 0.22),
+      inset 0 1px 1px rgb(255 255 255 / 0.42),
+      0 3px 10px rgb(0 0 0 / 0.18);
+  }
+  .lens-lifted {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .lens {
+    overflow: hidden;
+    /* WebKit cuts moving content at round corners only within a stacking context. */
+    isolation: isolate;
+    background:
+      linear-gradient(170deg, rgb(255 255 255 / 0.06), transparent 36%, rgb(255 255 255 / 0.05)),
+      rgb(84 88 94 / 0.5);
+    box-shadow: 0 8px 22px rgb(0 0 0 / 0.32);
+  }
+  .lens::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.34),
+      inset 0 2px 3px rgb(255 255 255 / 0.55),
+      inset 0 -1px 3px rgb(255 255 255 / 0.22);
+  }
+  .lens-enlarged {
+    position: absolute;
+    inset: 0;
+  }
+  .lens-strip {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .lens .lens-strip {
+    right: auto;
+    width: calc(var(--count) * 100%);
+    translate: calc(var(--at, 0) / var(--count) * -100%) 0;
+  }
+  .lens-beside {
+    /* The lens is a little wider than an item once it is lifted. */
+    --edge: 0.05;
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+  .lens-beside[data-side='before'] {
+    --shift: calc(((var(--at, 0) + var(--edge)) / var(--count) - 1) * 100%);
+  }
+  .lens-beside[data-side='after'] {
+    --shift: calc((var(--at, 0) + 1 - var(--edge)) / var(--count) * 100%);
+  }
+  .lens-beside {
+    translate: var(--shift) 0;
+  }
+  .lens-beside .lens-strip {
+    translate: calc(var(--shift) * -1) 0;
+  }
+  .menu-glow {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: inherit;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .menu-glow::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle 90px, rgb(255 255 255 / 0.14), transparent);
+    translate: calc((var(--finger, 0.5) - 0.5) * 100%) 0;
+  }
+  [data-held] > .menu-glow {
+    opacity: 1;
+  }
+
+  [data-off] .lens-rest {
+    opacity: 0;
+  }
+  [data-lifted] {
+    .lens-lifted {
+      visibility: visible;
+    }
+    .lens-rest,
+    [data-item] .menu-face {
+      opacity: 0;
+    }
+    /* Only for the moment: layers of their own, moved without painting. */
+    .lens,
+    .lens-beside,
+    .lens-strip {
+      will-change: transform, translate, scale;
+    }
+  }
+  /* A fine colour fringe, as at the edge of real glass. */
+  .lens .menu-word {
+    text-shadow:
+      -0.7px 0 color-mix(in srgb, var(--color-bad) 60%, transparent),
+      0.7px 0 color-mix(in srgb, var(--color-info) 70%, transparent),
+      0 0 6px var(--glass-ink);
+  }
+  .lens svg {
+    filter: drop-shadow(-0.7px 0 color-mix(in srgb, var(--color-bad) 55%, transparent))
+      drop-shadow(0.7px 0 color-mix(in srgb, var(--color-info) 65%, transparent));
+  }
+
+  .menu-search {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--menu-height);
+    touch-action: manipulation;
+  }
+  .menu-search-mark {
+    position: absolute;
+    inset: var(--menu-pad);
+    border-radius: inherit;
+    background: rgb(104 108 114 / 0.42);
+    box-shadow: inset 0 0 0 0.7px rgb(255 255 255 / 0.22);
+    opacity: 0;
+  }
+  .menu-search-mark[data-chosen] {
+    opacity: 1;
+  }
+
+  /* A tap on the search: its field has the focus before its page is there (`AppShell`). */
+  .search-row[data-opening] {
+    /* Over the utilities that hide the row on every other page: what is hidden takes no focus. */
+    position: fixed !important;
+    top: 0;
+    display: flex !important;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  @media (width < 64rem) and (height <= 30rem) {
+    .glass-menu {
+      --menu-pad: 2px;
+      max-width: 560px;
+    }
+    .menu-face {
+      flex-direction: row;
+      gap: 7px;
+    }
+  }
+  @media (width < 22rem) {
+    .glass-menu {
+      left: max(var(--spacing) * 2, var(--safe-left));
+      right: max(var(--spacing) * 2, var(--safe-right));
+      gap: 6px;
+    }
+    .menu-face {
+      font-stretch: 76%;
+      letter-spacing: -0.01em;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .glass-menu {
+      transition: translate var(--dur-3) var(--ease-out);
+    }
+    .lens-rest,
+    .lens,
+    .lens-beside,
+    .lens-strip {
+      transition: translate var(--dur-4) var(--ease-lens);
+    }
+    /* Lowered first, then back to the real row. */
+    .lens-lifted,
+    [data-item] .menu-face {
+      transition:
+        visibility 0s var(--dur-2),
+        opacity 0s var(--dur-2);
+    }
+    /* Comes back while the lens goes down, so nothing blinks. */
+    .lens-rest {
+      transition:
+        translate var(--dur-4) var(--ease-lens),
+        opacity var(--dur-2) var(--ease-out);
+    }
+    .lens,
+    .lens-enlarged {
+      transition:
+        translate var(--dur-4) var(--ease-lens),
+        scale var(--dur-2) var(--ease-playful);
+    }
+    [data-lifted] {
+      .lens-lifted,
+      .lens-rest,
+      [data-item] .menu-face {
+        transition-delay: 0s;
+      }
+      .lens {
+        scale: calc(1.1 + var(--squash, 0) * 0.16) calc(1.22 - var(--squash, 0) * 0.14);
+      }
+      /* With the lens itself about 1.25 times in both directions. */
+      .lens-enlarged {
+        scale: 1.13 1.04;
+      }
+    }
+    .menu-capsule {
+      transition:
+        translate var(--dur-3) var(--ease-playful),
+        scale var(--dur-3) var(--ease-playful);
+    }
+    .menu-capsule[data-dragging] {
+      transition-duration: 0s;
+    }
+    /* With the finger, not behind it; only the way to it is a glide. */
+    [data-dragging] :is(.lens, .lens-rest, .lens-beside, .lens-strip) {
+      transition-duration: 0s, var(--dur-1);
+    }
+    [data-dragging='catching-up'] :is(.lens, .lens-rest, .lens-beside, .lens-strip) {
+      transition-duration: var(--dur-1);
+      transition-timing-function: linear;
+    }
+    .menu-glow,
+    .menu-search-mark {
+      transition: opacity var(--dur-3) var(--ease-out);
+    }
+    .menu-search {
+      transition: scale var(--dur-3) var(--ease-playful);
+    }
+    .menu-search:active {
+      scale: 1.06;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .menu-capsule[data-dragging] {
+      translate: none;
+      scale: none;
+    }
+  }
+
+  .glass::before {
+    @variant solid {
+      background: var(--color-night-2);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      box-shadow: inset 0 0 0 1px var(--color-line);
+    }
+  }
+  /* Each on its own: in a list the variant loses the pseudo-element. */
+  .glass::after {
+    @variant solid {
+      display: none;
+    }
+  }
+  .menu-glow {
+    @variant solid {
+      display: none;
+    }
+  }
+  .glass::before,
+  [data-solid] .glass::before {
+    @media (prefers-contrast: more) {
+      box-shadow: inset 0 0 0 1px var(--color-text-3);
+    }
+  }
+  .lens-rest,
+  .menu-search-mark {
+    @variant solid {
+      background: color-mix(in srgb, var(--color-text) 14%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text) 30%, transparent);
+    }
+  }
+  .lens {
+    @variant solid {
+      background: color-mix(in srgb, var(--color-text) 14%, var(--color-night-2));
+    }
+  }
+  /* Forced colours drop backgrounds and shadows. */
+  @media (forced-colors: active) {
+    .glass {
+      border: 1px solid CanvasText;
+      background: Canvas;
     }
   }
 }

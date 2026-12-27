@@ -3,18 +3,15 @@ import {
   EllipsisIcon,
   InboxIcon,
   LockOpenIcon,
-  SearchIcon,
   UserIcon,
   UsersIcon,
   ClapperboardIcon,
-  type LucideIcon,
 } from 'lucide-react'
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { Link, useLocation } from 'react-router'
 
 import { Logo } from '@/components/Logo'
-import { Marker } from '@/components/Marker'
 import { NotificationBell } from '@/components/NotificationBell'
 import {
   DropdownMenu,
@@ -26,52 +23,42 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { focusTrigger } from '@/lib/returnFocus'
 import { useNavTap } from '@/lib/scrollPlaces'
-import { cn } from '@/lib/utils'
 
 import { AccountMenu, type ShellVariant } from './AccountMenu'
-import { type AdminExtras, adminNav, FOCUS_SEARCH, FOR_YOU, isActive, type NavEntry } from './nav'
+import { GlassMenu, type MenuItem, type MenuSearch } from './GlassMenu'
+import { type AdminExtras, adminNav, FOR_YOU, isActive, type NavEntry } from './nav'
 
-/** Below 1024 px: wordmark, search (members), bell and the account menu. No drawer. */
+/**
+ * Below 1024 px, over the page: the wordmark, and the bell with the account menu, each on glass.
+ * No bar: what is between them is the page, which fades out above.
+ */
 export function MobileTopBar({
   variant,
   home,
   homeLabel,
   tag,
-  searchTo = '/search',
 }: {
   variant: ShellVariant
   home: string
   homeLabel: string
   tag?: ReactNode
-  /** The search page the button opens (the private area's own inside it). */
-  searchTo?: string
 }) {
-  const { t } = useTranslation()
-  const navigate = useNavigate()
   const homeTap = useNavTap(home)
   return (
-    <header className="nav-hold flex h-14 items-center gap-1 border-b border-line bg-night-0 pr-safe-2 pl-safe-4 lg:hidden">
-      <Link
-        to={home}
-        {...homeTap}
-        draggable={false}
-        aria-label={homeLabel}
-        className="flex h-11 items-center rounded-control"
-      >
-        <Logo markClassName="size-6" className="[&>span:last-child]:text-xl" />
-      </Link>
-      {tag}
-      <div className="ml-auto flex items-center">
-        {variant === 'member' && (
-          <button
-            type="button"
-            onClick={() => void navigate(searchTo, { state: FOCUS_SEARCH })}
-            aria-label={t('nav.openSearch')}
-            className="grid size-11 cursor-pointer place-items-center rounded-full text-text-2 transition-colors hover:bg-night-2 hover:text-text"
-          >
-            <SearchIcon aria-hidden className="size-5" strokeWidth={1.75} />
-          </button>
-        )}
+    <header className="nav-hold pointer-events-none absolute inset-x-0 top-full flex h-14 items-center justify-between pr-[max(--spacing(3),var(--safe-right))] pl-[max(--spacing(3),var(--safe-left))] *:pointer-events-auto lg:hidden">
+      <div className="glass flex items-center rounded-full">
+        <Link
+          to={home}
+          {...homeTap}
+          draggable={false}
+          aria-label={homeLabel}
+          className={tag ? 'rounded-full pr-2.5 pl-3' : 'rounded-full pr-4 pl-3'}
+        >
+          <Logo markClassName="size-6" className="h-11 gap-2 [&>span:last-child]:text-xl" />
+        </Link>
+        {tag && <span className="pr-3.5">{tag}</span>}
+      </div>
+      <div className="glass flex items-center rounded-full">
         <NotificationBell scope={variant} />
         <AccountMenu variant={variant} layout="icon" />
       </div>
@@ -79,83 +66,29 @@ export function MobileTopBar({
   )
 }
 
-interface Tab {
-  to: string
-  icon: LucideIcon
-  label: string
-  active: boolean
-  badge?: string | null
-  /** What the count means, as the link's description (the name stays the label). */
-  badgeLabel?: string
-}
-
-function TabLink({ tab }: { tab: Tab }) {
-  const Icon = tab.icon
-  const descriptionId = useId()
-  const tap = useNavTap(tab.to)
-  return (
-    <Link
-      to={tab.to}
-      {...tap}
-      draggable={false}
-      aria-current={tab.active ? 'page' : undefined}
-      aria-describedby={tab.badge ? descriptionId : undefined}
-      className={cn(
-        'relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-card text-xs transition-colors',
-        tab.active ? 'text-text' : 'text-text-3 hover:text-text',
-      )}
-    >
-      <span className="relative grid h-7 w-12 place-items-center rounded-full">
-        {tab.active && <Marker />}
-        <Icon aria-hidden className="size-5" strokeWidth={1.75} />
-        {tab.badge && (
-          <span
-            aria-hidden
-            className="chip type-data absolute -top-1 left-7 min-w-4 rounded-full px-1 text-center text-[10px] leading-4 font-semibold [--chip:var(--color-warn)]"
-          >
-            {tab.badge}
-          </span>
-        )}
-      </span>
-      {tab.label}
-      {tab.badge && tab.badgeLabel && (
-        <span id={descriptionId} hidden>
-          {tab.badgeLabel}
-        </span>
-      )}
-    </Link>
-  )
-}
-
-/** Its height is `--bar-room` in `index.css`: what sticks to the lower edge stands above it. */
-function TabBar({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <nav
-      aria-label={label}
-      data-marker-row
-      className="nav-hold sticky bottom-0 z-40 flex gap-1 border-t border-line bg-night-1 pt-1 pr-[max(--spacing(2),var(--safe-right))] pb-[max(--spacing(1),var(--safe-bottom))] pl-[max(--spacing(2),var(--safe-left))] lg:hidden"
-    >
-      {children}
-    </nav>
-  )
-}
-
 /**
- * The member tab bar below 1024 px: Discover (also on the category pages), Search, For you (only
- * when there is something on it), Requests, Profile (with My services), and Private only while the session
- * has unlocked it — absent otherwise.
+ * The member menu below 1024 px: Discover (also on the category pages), For you (only when there
+ * is something on it), Requests, Profile (with My services), and Private only while the session
+ * has unlocked it — absent otherwise. The search is the round button beside them.
  */
-export function MemberTabBar({ forYou, privateOpen }: { forYou: boolean; privateOpen: boolean }) {
+export function MemberMenu({
+  forYou,
+  privateOpen,
+  search,
+}: {
+  forYou: boolean
+  privateOpen: boolean
+  search: MenuSearch
+}) {
   const { t } = useTranslation()
   const { pathname } = useLocation()
-  const tabs: Tab[] = [
+  const items: MenuItem[] = [
     {
       to: '/',
       icon: CompassIcon,
       label: t('nav.discover'),
       active: pathname === '/' || pathname.startsWith('/discover/'),
     },
-    { to: '/search', icon: SearchIcon, label: t('nav.search'), active: pathname === '/search' },
     ...(forYou
       ? [
           {
@@ -180,23 +113,17 @@ export function MemberTabBar({ forYou, privateOpen }: { forYou: boolean; private
     },
   ]
   if (privateOpen) {
-    tabs.push({
+    items.push({
       to: '/private',
       icon: LockOpenIcon,
       label: t('nav.private'),
       active: pathname === '/private' || pathname.startsWith('/private/'),
     })
   }
-  return (
-    <TabBar label={t('nav.member')}>
-      {tabs.map((tab) => (
-        <TabLink key={tab.to} tab={tab} />
-      ))}
-    </TabBar>
-  )
+  return <GlassMenu label={t('nav.member')} items={items} search={search} />
 }
 
-/** Admin pages with a tab of their own; the others are in the More menu. */
+/** Admin pages with an item of their own; the others are in the More menu. */
 const TABBED = ['/admin/inbox', '/admin/requests', '/admin/people/members']
 const inMore = (entry: NavEntry) => !TABBED.includes(entry.to)
 
@@ -234,13 +161,13 @@ function MoreItem({
 }
 
 /**
- * The admin tab bar below 1024 px: Inbox with its count, Requests, People, and More, a menu
+ * The admin menu below 1024 px: Inbox with its count, Requests, People, and More, a menu
  * with every other admin page.
  */
-export function AdminTabBar({ inbox, extras }: { inbox: number; extras: AdminExtras }) {
+export function AdminMenu({ inbox, extras }: { inbox: number; extras: AdminExtras }) {
   const { t } = useTranslation()
   const { pathname } = useLocation()
-  const tabs: Tab[] = [
+  const items: MenuItem[] = [
     {
       to: '/admin/inbox',
       icon: InboxIcon,
@@ -268,29 +195,33 @@ export function AdminTabBar({ inbox, extras }: { inbox: number; extras: AdminExt
     .map((group) => ({ ...group, items: group.items.filter(inMore) }))
     .filter((group) => group.items.length > 0)
   const moreActive = groups.some((g) => g.items.some((entry) => isActive(entry, pathname)))
-  return (
-    <TabBar label={t('nav.admin')}>
-      {tabs.map((tab) => (
-        <TabLink key={tab.to} tab={tab} />
-      ))}
-      <DropdownMenu open={moreOpen} onOpenChange={setMoreOpen}>
+  items.push({
+    to: 'more',
+    icon: EllipsisIcon,
+    label: t('nav.more'),
+    active: moreActive,
+    open: moreOpen,
+    control: (face, className) => (
+      <DropdownMenu key="more" open={moreOpen} onOpenChange={setMoreOpen}>
         <DropdownMenuTrigger
           ref={more}
+          data-item="more"
           aria-label={t('nav.moreLabel')}
-          className={cn(
-            'flex min-h-12 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-card text-xs transition-colors data-[state=open]:text-text',
-            moreActive ? 'text-text' : 'text-text-3 hover:text-text',
-          )}
+          aria-current={moreActive ? 'true' : undefined}
+          // On the click, not on the first touch: that may become a drag.
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={() => setMoreOpen(true)}
+          className={className}
         >
-          <span className="relative grid h-7 w-12 place-items-center rounded-full">
-            {moreActive && <Marker />}
-            <EllipsisIcon aria-hidden className="size-5" strokeWidth={1.75} />
+          <span aria-hidden className="contents">
+            {face}
           </span>
-          <span aria-hidden>{t('nav.more')}</span>
         </DropdownMenuTrigger>
         <DropdownMenuContent
           side="top"
           align="end"
+          // Clear of the capsule around the item.
+          sideOffset={24}
           onCloseAutoFocus={(event) => focusTrigger(event, more.current)}
           className="nav-hold w-60"
         >
@@ -312,6 +243,7 @@ export function AdminTabBar({ inbox, extras }: { inbox: number; extras: AdminExt
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-    </TabBar>
-  )
+    ),
+  })
+  return <GlassMenu label={t('nav.admin')} items={items} />
 }

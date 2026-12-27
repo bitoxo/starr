@@ -28,7 +28,7 @@ import { cn } from '@/lib/utils'
 /*
  * Hero "Bühne" (A4, A5): the mixed top 10 of trending movies and series, one full-bleed backdrop at
  * a time. At ≥ 1024 px the slides cross-fade in one place and the copy sits on the image's scrim;
- * below, the copy sits under a 16:9 image and the slides are a native scroll-snap row for swiping
+ * below, the copy sits under the image and the slides are a native scroll-snap row for swiping
  * (no scroll hijacking). The hero pulls itself up under the shell's search row, so the image starts
  * at the top of the page.
  */
@@ -37,9 +37,12 @@ import { cn } from '@/lib/utils'
 const STAGE = 'lg:h-[calc(min(62vh,620px)+96px)] lg:min-h-[540px]'
 /**
  * Pulls the hero to the top edge of the content area: the member shell's top padding (`lg:py-14`),
- * search row (`h-11`) and its margin (`lg:mb-10`) in `AppShell.tsx` add up to 140 px.
+ * search row (`h-11`) and its margin (`lg:mb-10`) in `AppShell.tsx` add up to 140 px. Below
+ * 1024 px it is the top padding and the room of the header, which floats on the image: 88 px.
  */
-const BLEED = 'bleed-gutter -mt-8 lg:-mt-[140px]'
+const BLEED = 'bleed-gutter -mt-22 lg:-mt-[140px]'
+/** The image below 1024 px: higher on a phone, where the header takes some of it. */
+const IMAGE = 'aspect-4/3 max-h-[70svh] w-full sm:aspect-video lg:max-h-none lg:aspect-auto'
 /** Below 1024 px the copy keeps one height on every slide, so nothing below jumps. */
 const COPY_MIN = 'max-lg:min-h-[18.5rem]'
 
@@ -53,7 +56,7 @@ const FACTS_STALE = 10 * 60_000
 export function HeroSkeleton() {
   return (
     <div aria-hidden data-hero-skeleton className={cn('relative', BLEED)}>
-      <Skeleton className={cn('aspect-video w-full rounded-none lg:aspect-auto', STAGE)} />
+      <Skeleton className={cn('rounded-none', IMAGE, STAGE)} />
       <div className={cn('flex flex-col gap-3 px-gutter pt-4 lg:hidden', COPY_MIN)}>
         <Skeleton className="h-4 w-40" />
         <Skeleton className="h-8 w-3/4" />
@@ -394,7 +397,12 @@ function Slide({
         active ? 'lg:opacity-100' : 'lg:opacity-0',
       )}
     >
-      <div className="hero-mask relative aspect-video w-full overflow-hidden bg-night-1 lg:absolute lg:inset-0 lg:aspect-auto">
+      <div
+        className={cn(
+          'hero-mask relative overflow-hidden bg-night-1 lg:absolute lg:inset-0',
+          IMAGE,
+        )}
+      >
         {item.backdrop && loadImage && (
           <picture className="contents">
             <source media="(min-width: 1024px)" srcSet={tmdbImage(item.backdrop, 'w1280')} />
