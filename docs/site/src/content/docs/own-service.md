@@ -127,7 +127,7 @@ Pass `next` of the last answer as `since` to get only the albums you got after i
 So that you miss nothing:
 
 - Keep `next` only once you have stored the albums of that answer.
-- Ask without `since` when your service starts, and about once a day.
+- Ask without `since` when your service starts, and about twice a day.
 - Go by `id`, since an album can come more than once.
 
 Albums you no longer have are not announced, and neither is a change to a field: the whole list has the current values. You learn it from the answer to your next report, or because the whole list no longer has the album.

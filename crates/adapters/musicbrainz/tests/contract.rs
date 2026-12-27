@@ -3020,5 +3020,5 @@ async fn editions_are_read_page_by_page_and_no_further() {
         (tracks[0].length_ms, tracks[1].length_ms),
         (None, Some(1000))
     );
-    assert!(first.media[1].tracks.is_empty());
+    assert_eq!(first.media[1].tracks, []);
 }

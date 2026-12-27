@@ -451,9 +451,22 @@ async fn send_back(
     .bind(id)
     .fetch_optional(&mut *conn)
     .await?;
+    // Only a part of the album is meant, and the next adapter is at work
+    // already.
+    let (at_work,): (bool,) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM acquisition_offer WHERE acquisition_id = ?
+                        AND status IS NOT NULL AND rest_until IS NULL AND delivered_by IS NULL)",
+    )
+    .bind(id)
+    .fetch_one(&mut *conn)
+    .await?;
     not_in_place(conn, id).await?;
     let Some((by, before)) = by else {
-        return take_away(conn, id).await;
+        return if at_work {
+            Ok(())
+        } else {
+            take_away(conn, id).await
+        };
     };
     sqlx::query(
         "INSERT INTO acquisition_again (acquisition_id, service_id, reason, message, at)
@@ -468,10 +481,18 @@ async fn send_back(
     .bind(ts(now))
     .execute(&mut *conn)
     .await?;
+    if at_work {
+        return Ok(());
+    }
     if before {
         return pass_on(conn, id, by, Pass::Returned, text, now).await;
     }
     take_away(conn, id).await?;
+    sqlx::query("DELETE FROM acquisition_pass WHERE acquisition_id = ? AND service_id = ?")
+        .bind(id)
+        .bind(by)
+        .execute(&mut *conn)
+        .await?;
     offer(conn, id, by, now).await
 }
 
@@ -523,6 +544,14 @@ pub(crate) async fn sorter_removed(
     id: i64,
     now: DateTime<Utc>,
 ) -> Result<(), DbError> {
+    // What it sorted is with nobody: another sorter has no use for it.
+    sqlx::query(
+        "UPDATE acquisition_offer SET service_id = NULL
+         WHERE status = 'sorted' AND service_id = ?",
+    )
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
     let orders: Vec<i64> = sqlx::query_scalar(
         "UPDATE acquisition_offer SET service_id = delivered_by, status = 'delivered',
              code = NULL, message = NULL
@@ -564,7 +593,7 @@ pub(crate) async fn give_out(
         ),
         // Its service was removed before it delivered.
         "DELETE FROM acquisition_offer WHERE service_id IS NULL AND rest_until IS NULL
-             AND coalesce(status, '') <> 'delivered'",
+             AND coalesce(status, '') NOT IN ('delivered', 'sorted')",
         // Not begun, and its service was paused since.
         "DELETE FROM acquisition_offer WHERE status IS NULL AND service_id IN
              (SELECT id FROM acquisition_service WHERE role = 'adapter' AND paused_at IS NOT NULL)",
@@ -578,7 +607,8 @@ pub(crate) async fn give_out(
 }
 
 /// Take albums from adapters that said nothing for a day, and those whose
-/// files, in place for a day, are only a part of the album.
+/// files, in place for a day, are only a part of the album. What waits for
+/// the sorter is not in place yet.
 async fn take_back(conn: &mut SqliteConnection, now: DateTime<Utc>) -> Result<(), DbError> {
     let day_ago = ts(now - REPORT_LIFETIME);
     let silent: Vec<(i64, i64)> = sqlx::query_as(
@@ -596,8 +626,9 @@ async fn take_back(conn: &mut SqliteConnection, now: DateTime<Utc>) -> Result<()
     let partial: Vec<(i64, Option<i64>)> = sqlx::query_as(
         "SELECT o.acquisition_id, o.delivered_by FROM acquisition_offer o
          JOIN acquisition a ON a.id = o.acquisition_id
-         WHERE o.status IN ('delivered', 'sorted') AND a.state = 'partially_available'
-           AND o.reported_at <= ?",
+         WHERE (o.status = 'sorted'
+                OR o.status = 'delivered' AND (o.service_id IS NULL OR o.service_id = o.delivered_by))
+           AND a.state = 'partially_available' AND o.reported_at <= ?",
     )
     .bind(&day_ago)
     .fetch_all(&mut *conn)
@@ -625,21 +656,50 @@ async fn to_the_sorter(conn: &mut SqliteConnection) -> Result<(), DbError> {
     .fetch_all(&mut *conn)
     .await?;
     for id in delivered {
-        // A later position: a sorter that continues from the last one finds
-        // it.
         sqlx::query(
             "UPDATE acquisition_offer SET
-                 seq = (SELECT seq + 1 FROM sqlite_sequence WHERE name = 'acquisition_offer'),
                  service_id = (SELECT id FROM acquisition_service WHERE role = 'sorter')
              WHERE acquisition_id = ?",
         )
         .bind(id)
         .execute(&mut *conn)
         .await?;
-        sqlx::query("UPDATE sqlite_sequence SET seq = seq + 1 WHERE name = 'acquisition_offer'")
-            .execute(&mut *conn)
-            .await?;
+        to_the_end(conn, id).await?;
         not_in_place(conn, id).await?;
+    }
+    Ok(())
+}
+
+/// Give order `id` a later position than any other: a service that continues
+/// from the last one it got finds it.
+async fn to_the_end(conn: &mut SqliteConnection, id: i64) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE acquisition_offer SET
+             seq = (SELECT seq + 1 FROM sqlite_sequence WHERE name = 'acquisition_offer')
+         WHERE acquisition_id = ?",
+    )
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query("UPDATE sqlite_sequence SET seq = seq + 1 WHERE name = 'acquisition_offer'")
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Service `id` goes on after a pause: what waited for the sorter was not in
+/// its list meanwhile, though later albums may have been.
+pub(crate) async fn resumed(conn: &mut SqliteConnection, id: i64) -> Result<(), DbError> {
+    let waiting: Vec<i64> = sqlx::query_scalar(
+        "SELECT acquisition_id FROM acquisition_offer
+         WHERE status = 'delivered' AND service_id = ? AND service_id IS NOT delivered_by
+         ORDER BY seq",
+    )
+    .bind(id)
+    .fetch_all(&mut *conn)
+    .await?;
+    for order in waiting {
+        to_the_end(conn, order).await?;
     }
     Ok(())
 }
@@ -709,21 +769,39 @@ async fn hand_to_adapters(conn: &mut SqliteConnection, now: DateTime<Utc>) -> Re
     if homeless.is_empty() {
         return Ok(());
     }
-    let passed: Vec<(i64, i64, String)> =
-        sqlx::query_as("SELECT acquisition_id, service_id, how FROM acquisition_pass")
+    let passed: Vec<(i64, i64, String, DateTime<Utc>)> =
+        sqlx::query_as("SELECT acquisition_id, service_id, how, at FROM acquisition_pass")
             .fetch_all(&mut *conn)
             .await?;
     // A way of a newer release still means that the adapter had it.
-    let passed: HashMap<(i64, i64), Pass> = passed
+    let passed: HashMap<(i64, i64), (Pass, DateTime<Utc>)> = passed
         .into_iter()
-        .map(|(id, service, how)| ((id, service), Pass::parse(&how).unwrap_or(Pass::NotFound)))
+        .map(|(id, service, how, at)| {
+            let how = Pass::parse(&how).unwrap_or(Pass::NotFound);
+            ((id, service), (how, at))
+        })
         .collect();
     for album in homeless {
         let had: Vec<_> = adapters
             .iter()
             .map(|service| (*service, passed.get(&(album.id, *service)).copied()))
             .collect();
-        match next_turn(&had) {
+        let ways: Vec<_> = had
+            .iter()
+            .map(|(s, how)| (*s, how.map(|(p, _)| p)))
+            .collect();
+        // It rests from the last turn on, also when all were paused since.
+        let released = album.release_date.and_then(|d| d.parse().ok());
+        let last = had
+            .iter()
+            .filter_map(|(_, how)| how.map(|(_, at)| at))
+            .max();
+        let until = rest_until(album.submitted_at, released, last.unwrap_or(now));
+        let turn = match next_turn(&ways) {
+            Turn::Rest { .. } if until <= now => Turn::StartOver(adapters[0]),
+            turn => turn,
+        };
+        match turn {
             Turn::Offer(service) => offer(conn, album.id, service, now).await?,
             Turn::StartOver(service) => {
                 sqlx::query("DELETE FROM acquisition_pass WHERE acquisition_id = ?")
@@ -738,8 +816,6 @@ async fn hand_to_adapters(conn: &mut SqliteConnection, now: DateTime<Utc>) -> Re
                 } else {
                     ReportStatus::NotFound
                 };
-                let released = album.release_date.and_then(|d| d.parse().ok());
-                let until = rest_until(album.submitted_at, released, now);
                 sqlx::query(
                     "INSERT INTO acquisition_offer
                          (acquisition_id, status, message, reported_at, rest_until)

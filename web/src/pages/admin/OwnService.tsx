@@ -275,8 +275,11 @@ function Row({
   ].filter(Boolean)
   const paused = state === 'paused'
   return (
-    <li aria-label={name} className="flex items-center gap-1 py-2 pr-1.5 pl-3">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+    <li
+      aria-label={name}
+      className="flex items-center justify-end gap-x-1 py-2 pr-1.5 pl-3 max-sm:flex-wrap"
+    >
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5 max-sm:basis-full">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="min-w-0 font-medium break-words text-text">{name}</span>
           <StatusChip tone={TONE[state]}>{t(`ownService.state.${state}`)}</StatusChip>
@@ -349,23 +352,24 @@ function Quality() {
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{t('ownService.quality.label')}</Label>
-      <NativeSelect
-        id={id}
-        className="sm:max-w-xs"
-        value={value}
-        aria-describedby={`${id}-hint`}
-        onChange={(event) =>
-          set.mutate(event.target.value as MusicQuality, {
-            onError: (error) => toast.error(errorMessage(error)),
-          })
-        }
-      >
-        {QUALITIES.map((q) => (
-          <option key={q} value={q}>
-            {t(`ownService.quality.${q}`)}
-          </option>
-        ))}
-      </NativeSelect>
+      <div className="grid sm:max-w-xs">
+        <NativeSelect
+          id={id}
+          value={value}
+          aria-describedby={`${id}-hint`}
+          onChange={(event) =>
+            set.mutate(event.target.value as MusicQuality, {
+              onError: (error) => toast.error(errorMessage(error)),
+            })
+          }
+        >
+          {QUALITIES.map((q) => (
+            <option key={q} value={q}>
+              {t(`ownService.quality.${q}`)}
+            </option>
+          ))}
+        </NativeSelect>
+      </div>
       <p id={`${id}-hint`} className="max-w-prose text-sm text-text-3">
         {t('ownService.quality.hint')}
       </p>

@@ -7,7 +7,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use starr_core::service_report::{Hello, SILENT_AFTER};
 use starr_core::turns::ServiceRole;
 
-use crate::acquisition_interface::{give_out, sorter_removed};
+use crate::acquisition_interface::{give_out, resumed, sorter_removed};
 use crate::services::name_conflict;
 use crate::{Database, DbError, ts, unknown};
 
@@ -209,6 +209,9 @@ impl Database {
         .fetch_optional(&mut *tx)
         .await
         .map_err(name_conflict)?;
+        if change.paused == Some(false) {
+            resumed(&mut tx, id).await?;
+        }
         give_out(&mut tx, now).await?;
         tx.commit().await?;
         Ok(row.map(|(name,)| name))

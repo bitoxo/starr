@@ -24,6 +24,7 @@ use starr_core::service_report::ReportStatus;
 use starr_core::turns::ServiceRole;
 use starr_db::members::MemberFilter;
 use starr_db::requests::RequestFilter;
+use starr_db::wishlist::WishlistEntry;
 use starr_worker::adapters;
 use utoipa::ToSchema;
 
@@ -40,6 +41,7 @@ use super::requests::{
     AcquisitionDto, AdminRequest, UnlistedAlbumDto, admin_requests, source_target, unlisted_albums,
 };
 use super::services::{HeldAcquisitions, held_acquisitions};
+use super::wishlist::released;
 use super::writes::WritesKind;
 use crate::AppState;
 use crate::auth::{AdminSession, Session};
@@ -522,9 +524,6 @@ async fn own_services(state: &AppState, items: &mut Vec<AttentionItem>) -> Resul
     let mut list = state.db.wishlist().await?;
     // Marked as arrived by hand: nothing waits for them.
     list.retain(|e| e.state != AcquisitionState::Available);
-    if list.is_empty() {
-        return Ok(());
-    }
     let number = |n: usize| Some(u32::try_from(n).unwrap_or(u32::MAX));
 
     for service in state.db.acquisition_services().await? {
@@ -538,9 +537,17 @@ async fn own_services(state: &AppState, items: &mut Vec<AttentionItem>) -> Resul
         if service.silent(now) {
             // What a silent adapter had goes to the next one: any album may
             // wait for it.
+            let reported = |e: &WishlistEntry| e.report.as_ref().map(|r| r.status);
             let waiting = match service.role {
-                ServiceRole::Adapter => list.len(),
-                ServiceRole::Sorter => its.len(),
+                ServiceRole::Adapter => list
+                    .iter()
+                    .filter(|e| released(e.release_date, now) && e.delivered_at.is_none())
+                    .filter(|e| e.service.as_ref().is_none_or(|s| !s.sorter))
+                    .count(),
+                ServiceRole::Sorter => its
+                    .iter()
+                    .filter(|e| reported(e) != Some(ReportStatus::Sorted))
+                    .count(),
             };
             if waiting > 0 {
                 let mut item = AttentionItem::new(

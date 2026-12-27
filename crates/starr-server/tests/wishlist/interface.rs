@@ -112,16 +112,15 @@ fn titles(page: &Value) -> Vec<&str> {
 }
 
 #[tokio::test]
-async fn an_admin_manages_services_and_their_keys() {
+async fn a_key_needs_a_fresh_login_and_is_shown_once() {
     let s = setup().await;
     let list = async || s.admin(get(SERVICES)).await.body;
     assert_eq!(list().await, json!([]));
-
     // Opening Starr to a program needs a fresh login.
     let new = |name: &str, role: &str| post(SERVICES, json!({ "name": name, "role": role }));
     let res = s.admin(new("First", "adapter")).await;
     assert_eq!(res.code(), "auth.elevation_required");
-    let (first, key) = s.new_service("First", "adapter").await;
+    let (_, key) = s.new_service("First", "adapter").await;
     assert!(key.len() >= 43, "256 bits");
     let shown = s.admin(get(SERVICES)).await;
     assert!(!shown.raw.contains(&key), "shown only once");
@@ -145,6 +144,14 @@ async fn an_admin_manages_services_and_their_keys() {
     let service = &list().await[0];
     assert!(service["lastUsedAt"].is_string());
     assert_eq!(service["state"], "connected");
+}
+
+#[tokio::test]
+async fn an_admin_manages_services_and_their_keys() {
+    let s = setup().await;
+    let list = async || s.admin(get(SERVICES)).await.body;
+    let new = |name: &str, role: &str| post(SERVICES, json!({ "name": name, "role": role }));
+    let (first, key) = s.new_service("First", "adapter").await;
 
     // Names are single lines and used once; there is one sorter.
     for bad in ["", "  ", "two\nlines", &"x".repeat(65)] {

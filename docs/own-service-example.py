@@ -21,7 +21,7 @@ KEY = os.environ["STARR_KEY"]
 STATUS = os.environ.get("STARR_STATUS", "accepted")
 VERSION = 2
 EVERY = 60  # seconds
-FULL_EVERY = 24 * 60 * 60
+FULL_EVERY = 12 * 60 * 60  # twice a day: without news for one, an album goes to the next service
 
 
 def call(url, body=None):
@@ -72,7 +72,7 @@ def main():
             if not greeted:
                 hello()
                 greeted = True
-            # The whole list at the start and once a day, else what is new.
+            # The whole list at the start and twice a day, else what is new.
             if time.monotonic() - full_at >= FULL_EVERY:
                 since, full_at = None, time.monotonic()
             found, following = orders(since)

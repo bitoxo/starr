@@ -14,6 +14,7 @@ use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
+use starr_core::adapters::AdapterError;
 use starr_core::editions::{Credit, Edition, Editions};
 use starr_core::service_report::{Again, Hello, InvalidReport, ReportStatus, ServiceReport};
 use starr_db::acquisition_interface::{OrderState, WantedAlbum};
@@ -36,6 +37,12 @@ const VERSION: u32 = 2;
 /// Albums whose editions are read in a minute, for all services together:
 /// at three requests each, half of what `MusicBrainz` allows.
 const EDITION_READS_PER_MINUTE: usize = 10;
+/// Of an album that is not known at `MusicBrainz`.
+const NO_EDITIONS: Editions = Editions {
+    artists: Vec::new(),
+    editions: Vec::new(),
+    complete: true,
+};
 
 /// A report with the longest text stays far below.
 const MAX_REPORT_BYTES: usize = 16 * 1024;
@@ -446,11 +453,7 @@ pub async fn get_wanted(
     .ok_or(ApiError::NotFound("acquisition.order_not_found"))?;
     let mut found = match album.release_group {
         Some(release_group) => read_editions(&state, release_group).await?,
-        None => Editions {
-            artists: Vec::new(),
-            editions: Vec::new(),
-            complete: true,
-        },
+        None => NO_EDITIONS,
     };
     found.sort(album.tracks);
     let quality = state.db.music_quality().await?.into();
@@ -478,11 +481,11 @@ async fn read_editions(state: &AppState, release_group: Uuid) -> Result<Editions
         .musicbrainz_lookups(&state.db)
         .await
         .map_err(|err| open_error(None, err))?;
-    musicbrainz
-        .catalog
-        .editions(release_group)
-        .await
-        .map_err(|err| adapter_error(&err))
+    match musicbrainz.catalog.editions(release_group).await {
+        // Gone at `MusicBrainz` since it was requested.
+        Err(AdapterError::NotFound(_)) => Ok(NO_EDITIONS),
+        found => found.map_err(|err| adapter_error(&err)),
+    }
 }
 
 /// How far a service is with an album. Nothing here ends a request: the

@@ -43,6 +43,7 @@ pub enum NextStep {
 }
 
 /// What the station of an album is read from.
+#[allow(clippy::struct_excessive_bools)] // independent facts about one album
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Whereabouts {
     pub state: AcquisitionState,

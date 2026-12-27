@@ -102,8 +102,7 @@ impl MusicBrainz {
         let artists = releases
             .iter()
             .find_map(|r| r.group.as_ref())
-            .map(|group| credits(&group.artist_credit))
-            .unwrap_or_default();
+            .map_or_else(Vec::new, |group| credits(&group.artist_credit));
         Ok(Editions {
             editions: releases
                 .into_iter()

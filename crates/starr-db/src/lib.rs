@@ -932,6 +932,7 @@ mod tests {
     /// was at, and what it did not find counts as passed on.
     #[tokio::test]
     async fn the_one_key_becomes_the_first_service() {
+        type Offer = (i64, Option<i64>, Option<String>, Option<i64>, bool);
         const SERVICES: i64 = 20_261_227_210_415;
         let dir = TempDir::new();
         let before = Migrator::with_migrations(
@@ -982,7 +983,7 @@ mod tests {
             "u".into(),
         );
         assert_eq!(service, expected);
-        let has: Vec<(i64, Option<i64>, Option<String>, Option<i64>, bool)> = sqlx::query_as(
+        let has: Vec<Offer> = sqlx::query_as(
             "SELECT acquisition_id, service_id, status, delivered_by, offered_at IS NOT NULL
              FROM acquisition_offer ORDER BY seq",
         )

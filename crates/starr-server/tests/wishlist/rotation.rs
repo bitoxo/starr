@@ -424,6 +424,139 @@ async fn the_rest_of_an_album_goes_through_the_sorter_too() {
 }
 
 #[tokio::test]
+async fn a_part_waits_for_the_sorter_and_then_goes_on() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let second = s.adapter("Second").await;
+    let sorter = s.sorter().await;
+    s.scan(&[(OK_COMPUTER, 5)]).await;
+    s.says(&first, order, "delivered").await;
+    s.pass(day());
+    assert_eq!(s.has(&second).await, NONE);
+    assert_eq!(s.has(&sorter).await, [order], "however long it takes");
+    s.says(&sorter, order, "sorted").await;
+    s.pass(day());
+    assert_eq!(s.has(&second).await, [order], "still a part");
+}
+
+#[tokio::test]
+async fn saying_wrong_album_twice_changes_nothing_more() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let second = s.adapter("Second").await;
+    s.scan(&[(OK_COMPUTER, 5)]).await;
+    s.says(&first, order, "delivered").await;
+    s.pass(day());
+    assert_eq!(s.has(&second).await, [order]);
+    assert_eq!(s.wrong_album(order).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(s.has(&first).await, [order]);
+    let again = s.wrong_album(order).await;
+    assert_eq!(again.code(), "acquisitions.nothing_delivered");
+    assert_eq!(s.has(&first).await, [order]);
+}
+
+#[tokio::test]
+async fn a_wrong_part_takes_nothing_from_who_loads_the_rest() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let second = s.adapter("Second").await;
+    s.scan(&[(OK_COMPUTER, 5)]).await;
+    s.says(&first, order, "delivered").await;
+    s.pass(day());
+    s.says(&second, order, "downloading").await;
+    assert_eq!(s.wrong_album(order).await.status, StatusCode::NO_CONTENT);
+    s.says(&second, order, "downloading").await;
+    s.change(first.id, json!({ "paused": true })).await;
+    assert_eq!(s.wrong_album(order).await.status, StatusCode::NO_CONTENT);
+    s.says(&second, order, "downloading").await;
+    s.change(first.id, json!({ "paused": false })).await;
+    s.says(&second, order, "not_found").await;
+    s.retry(order).await;
+    assert_eq!(s.has(&first).await, [order]);
+}
+
+#[tokio::test]
+async fn a_pause_does_not_make_an_album_rest_longer() {
+    let (s, order) = wanted().await;
+    let only = s.adapter("Only").await;
+    s.says(&only, order, "not_found").await;
+    s.pass(TimeDelta::days(4));
+    s.change(only.id, json!({ "paused": true })).await;
+    s.at("wanted", None, Some("bring_files")).await;
+    s.change(only.id, json!({ "paused": false })).await;
+    assert_eq!(s.has(&only).await, NONE, "its day has not come");
+    s.change(only.id, json!({ "paused": true })).await;
+    s.pass(TimeDelta::days(3));
+    s.change(only.id, json!({ "paused": false })).await;
+    assert_eq!(s.has(&only).await, [order]);
+}
+
+#[tokio::test]
+async fn a_resumed_sorter_misses_nothing() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let sorter = s.sorter().await;
+    s.waits(MOON_SHAPED_POOL).await;
+    let begun = s.order("A Moon Shaped Pool").await;
+    s.says(&first, order, "delivered").await;
+    s.says(&first, begun, "delivered").await;
+    s.says(&sorter, begun, "sorting").await;
+    s.change(sorter.id, json!({ "paused": true })).await;
+    let page = s.wanted(&sorter.key, None).await;
+    assert_eq!(ids(&page), [begun]);
+    s.change(sorter.id, json!({ "paused": false })).await;
+    let page = s.wanted(&sorter.key, page["next"].as_str()).await;
+    assert_eq!(ids(&page), [order]);
+}
+
+#[tokio::test]
+async fn a_removed_sorter_leaves_what_it_sorted() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let sorter = s.sorter().await;
+    s.waits(MOON_SHAPED_POOL).await;
+    let begun = s.order("A Moon Shaped Pool").await;
+    s.says(&first, order, "delivered").await;
+    s.says(&first, begun, "delivered").await;
+    s.says(&sorter, order, "sorted").await;
+    s.says(&sorter, begun, "sorting").await;
+    let path = format!("{SERVICES}/{}", sorter.id);
+    assert_eq!(s.admin(delete(&path)).await.status, StatusCode::NO_CONTENT);
+    s.at("waiting_for_server", None, None).await;
+    assert_eq!(s.has(&first).await, NONE);
+    let (_, key) = s.new_service("Another sorter", "sorter").await;
+    assert_eq!(ids(&s.wanted(&key, None).await), [begun]);
+    s.pass(TimeDelta::days(3));
+    let check = Some("check_server");
+    s.at("waiting_for_server", None, check).await;
+}
+
+#[tokio::test]
+async fn files_sent_back_to_a_paused_service_go_to_the_next() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let second = s.adapter("Second").await;
+    let sorter = s.sorter().await;
+    s.says(&first, order, "delivered").await;
+    s.change(first.id, json!({ "paused": true })).await;
+    let back = json!({ "status": "returned", "code": "incomplete" });
+    s.reported(&sorter.key, order, back, "open").await;
+    assert_eq!(s.has(&second).await, [order]);
+}
+
+#[tokio::test]
+async fn a_service_can_need_the_admin_while_nothing_is_wanted() {
+    let s = interface::setup().await;
+    let first = s.adapter("First").await;
+    let hello = json!({ "state": "attention", "message": "login expired" });
+    let req = post("/api/v1/acquisition/hello", hello);
+    let res = s.send(as_service(req, &first.key)).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    let inbox = s.admin(get("/api/v1/admin/attention")).await;
+    assert!(inbox.raw.contains("login expired"), "{}", inbox.raw);
+}
+
+#[tokio::test]
 async fn a_restored_backup_gives_everything_out_again() {
     let (s, order) = wanted().await;
     let first = s.adapter("First").await;

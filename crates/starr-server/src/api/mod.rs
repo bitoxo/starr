@@ -189,10 +189,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(requests::get_request))
         .routes(routes!(requests::list_acquisitions))
         .routes(routes!(requests::list_unlisted_albums))
-        .routes(routes!(wishlist::list_wishlist))
-        .routes(routes!(wishlist::mark_arrived, wishlist::unmark_arrived))
-        .merge(acquisition::routes())
-        .merge(acquisition_services::routes())
+        .merge(own_service_routes())
         .routes(routes!(requests::retry_acquisition))
         .routes(routes!(requests::report_wrong_album))
         .merge(album_note_routes())
@@ -207,6 +204,16 @@ pub fn router() -> OpenApiRouter<AppState> {
         .merge(discover_routes())
         .merge(sign_in_page_routes())
         .merge(private_routes())
+}
+
+/// Albums without a download service, and the services the admin runs for
+/// them.
+fn own_service_routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(wishlist::list_wishlist))
+        .routes(routes!(wishlist::mark_arrived, wishlist::unmark_arrived))
+        .merge(acquisition::routes())
+        .merge(acquisition_services::routes())
 }
 
 /// The member's own music plays and the mixes made of them (`me`).
