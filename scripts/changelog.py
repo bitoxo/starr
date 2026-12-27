@@ -56,7 +56,7 @@ def style_problem(entry):
     if (words := count_words(entry)) > MAX_WORDS:
         return (
             f"an entry has at most {MAX_WORDS} words, this one has {words}; "
-            "leave details to the pull request or the README"
+            "leave details to the pull request or the documentation"
         )
     if re.search(r"(?<![\w/])#\d", ISSUES.sub("", entry)):
         return "issue numbers go at the very end, written like this: '… different. (#80, #81)'"

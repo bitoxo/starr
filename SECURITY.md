@@ -56,7 +56,7 @@ Moving a service to another server (a different scheme, host or port) needs its 
 
 Every response carries a strict `Content-Security-Policy` (scripts, styles, fonts, images and requests from Starr's own origin only, no framing via `frame-ancestors 'none'`; only while [trailers](README.md#trailers) play in Starr (from 0.17.0), a page may hold a frame of `www.youtube-nocookie.com`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Cross-Origin-Opener-Policy: same-origin` and a restrictive `Permissions-Policy`. HSTS is left to your TLS proxy.
 
-With `STARR_BEHIND_PROXY=true` Starr reads `X-Forwarded-For` and `X-Forwarded-Proto` only from a loopback or private peer address (a proxy on the host or in a Docker network); from any other peer they are ignored. Publish port 7979 only to the proxy, as the [README](README.md#reverse-proxy) shows.
+With `STARR_BEHIND_PROXY=true` Starr reads `X-Forwarded-For` and `X-Forwarded-Proto` only from a loopback or private peer address (a proxy on the host or in a Docker network); from any other peer they are ignored. Publish port 7979 only to the proxy, as [the documentation](https://bitoxo.github.io/starr/reverse-proxy/) shows.
 
 `starr.db` with its WAL files, the pre-migration backups, the image cache and members' uploads are created readable by Starr's user only (0600, directories 0700); files from older versions keep their permissions.
 

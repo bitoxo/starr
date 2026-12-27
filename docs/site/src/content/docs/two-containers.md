@@ -15,6 +15,10 @@ It is worth it if Starr is open to the internet and creates accounts on your med
 
 It costs a second container and two more folders to back up.
 
+## Start with two containers right away
+
+If you have no Starr yet, take [`compose.split.example.yaml`](https://github.com/bitoxo/starr/blob/main/compose.split.example.yaml), save it as `compose.yaml` and enter your address in both places. Create the folders as the comment at its top says, run `docker compose up -d` and go on with [the setup token](/quick-start/#4-copy-the-setup-token), which is in the log of `starr-web`. The rest of this page is for a Starr that already runs.
+
 ## Switch from one container to two
 
 You need the Compose setup from the [quick start](/quick-start/). Run everything in the folder with `compose.yaml`.
@@ -119,7 +123,8 @@ docker logs starr-worker
 - The setup token and everything about sign-in are in the log of `starr-web`; jobs and your services are in that of `starr-worker`.
 - Commands go to the web container: `docker exec starr-web starr admin recover admin`.
 - A [backup](/backups/#make-a-backup) needs the folders `worker-key` and `web-key` too.
-- Always update both together, to the same version.
+- Always update both together, to the same version. They may start at the same moment: the database is changed only once.
+- Only one worker runs jobs at a time. If you start a second one, it waits, and takes over within about 15 seconds when the first stops, or a little over a minute after a crash.
 - Keep backups that contain `secret.key` out of `config`, because the web container can read everything in there.
 
 ## Switch back to one container

@@ -150,7 +150,7 @@ docker logs starr 2>&1 | grep STARR_
 
 **You see** nothing. A line about `STARR_BEHIND_PROXY` or `STARR_PUBLIC_URL` says what doesn't fit; [Troubleshooting](/troubleshooting/#sign-in-fails-behind-a-reverse-proxy) explains each of them.
 
-To watch Starr from outside, ask `https://starr.example.com/api/v1/health`: it answers 200, or 503 when the database doesn't respond.
+To watch Starr from outside, ask `https://starr.example.com/api/v1/health`: it answers 200, or 503 when the database doesn't respond. Docker's own health check runs inside the container and needs no published port.
 
 ## What Starr trusts
 

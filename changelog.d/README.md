@@ -16,7 +16,7 @@ Every change users or admins notice adds one small file here instead of a line i
 ```
 
 - The name comes first and is what readers scan for: the feature, page or job, as the UI calls it.
-- **At most 30 words**, one or two sentences. Say what readers can do now or what no longer goes wrong. How it is built, API fields, migrations and edge cases belong in the pull request; how to set it up belongs in the README, linked by its full address (`https://github.com/bitoxo/starr#backups`).
+- **At most 30 words**, one or two sentences. Say what readers can do now or what no longer goes wrong. How it is built, API fields, migrations and edge cases belong in the pull request; how to set it up belongs on the [documentation site](https://bitoxo.github.io/starr/), linked by its full address (`https://bitoxo.github.io/starr/backups/`). A topic that has no page there yet stays in the README (`https://github.com/bitoxo/starr#wishlist`).
 - The issue goes at the very end, if there is one that fits; several as `(#80, #81)`. Leave out the pull request: its number is added at release time.
 
 Good, `request-sorting.added.md`:

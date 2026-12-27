@@ -101,7 +101,7 @@ docker exec starr starr admin recover admin --reset-totp
 
 This signs the admin out everywhere, and only the new link lets them back in.
 
-"no admin account" means that the username is wrong. With `--create` and an unused username, the command creates another admin.
+"no admin account" means that the username is wrong. With `--create` and an unused username, the command creates another admin. The name of a removed admin stays taken. Every use of the command is in the audit log.
 
 ## Connecting services
 
@@ -159,6 +159,21 @@ Look at the request under **Requests → Requests** in the admin menu:
 - **Failed**: Radarr refused it. The **Inbox** says "Radarr could not take it." and gives the reason under **Technical details**, for example a root folder that no longer exists. Fix that in Radarr, then select **Submit again**.
 - **Searching**: the movie stands in Radarr, and Radarr hasn't found it yet. From here on Radarr decides. Open the movie there and check that an indexer and a download client are set up, and that the movie is already released: unless you change **Minimum availability** in the tab **Source**, Radarr waits for that.
 - **Held – Radarr paused**: somebody paused writing to Radarr. The **Inbox** lists it under **Paused**, where you can resume.
+
+## Music
+
+### Music pages are slow
+
+The public MusicBrainz server allows about one request per second, and Starr keeps to that. An artist page or a search that nobody opened before takes a second or two; after that it comes from Starr's cache, as Discover does. Two things make it faster:
+
+- Add [Deezer as a second music catalog](/services/#deezer-as-a-second-music-catalog) and give it priority 1.
+- Run [your own MusicBrainz mirror](https://github.com/bitoxo/starr/blob/main/docs/musicbrainz-mirror.md). Starr then lifts the limit.
+
+### An album I have can still be requested
+
+Starr recognises an album by the MusicBrainz ID in its files, not by its name. If the files have no MusicBrainz tags, Starr doesn't know that the album is there. Tag them with a program that uses MusicBrainz, or let Lidarr do it with its setting **Tag Audio Files with Metadata**, which is off by default. Then let your music server scan the files again.
+
+**From 0.17.0**, if you use the wishlist instead of Lidarr, you can also [mark an album as arrived](https://github.com/bitoxo/starr#wishlist).
 
 ## Still stuck?
 
