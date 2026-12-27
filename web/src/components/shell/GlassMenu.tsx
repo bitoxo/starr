@@ -15,6 +15,7 @@ import { useNavTap } from '@/lib/scrollPlaces'
 import { useTyping } from '@/lib/typing'
 
 import { useLens } from './lens'
+import { useMenuPlaceTaken } from './menuPlace'
 import { FOCUS_SEARCH } from './nav'
 
 /** What an item of the menu shows. */
@@ -125,7 +126,7 @@ export interface MenuSearch {
 /**
  * The menu below 1024 px: a glass capsule that floats above the page's lower edge, with a lens on
  * the chosen item, and the search beside it. It stays where it is while the page scrolls and makes
- * room while someone types. The room it takes is `--bar-room` in `index.css`.
+ * room while someone types or has selected something. The room it takes is `--bar-room` in `index.css`.
  */
 export function GlassMenu({
   label,
@@ -137,6 +138,7 @@ export function GlassMenu({
   search?: MenuSearch
 }) {
   const typing = useTyping(useLocation().key)
+  const taken = useMenuPlaceTaken()
   const [aimed, aim] = useAimed()
   const here = items.find((item) => item.open) ?? items.find((item) => item.active)
   const chosen = aimed ?? (search?.active ? search : here)?.to
@@ -155,7 +157,9 @@ export function GlassMenu({
   return (
     <nav
       aria-label={label}
-      data-away={typing || undefined}
+      data-away={typing || taken || undefined}
+      // While someone types it can still be reached with the Tab key, not behind a selection's bar.
+      inert={taken || undefined}
       onClick={onClick}
       className="glass-menu nav-hold lg:hidden"
     >

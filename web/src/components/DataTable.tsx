@@ -3,6 +3,7 @@ import { type ReactNode, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { QueryError } from '@/components/QueryError'
+import { SelectionBar } from '@/components/SelectionBar'
 import { Skeleton } from '@/components/Skeleton'
 import { Checkbox } from '@/components/ui/checkbox'
 import { compareText, formatNumber } from '@/lib/format'
@@ -31,8 +32,8 @@ export type Sort = { column: string; direction: 'asc' | 'desc' } | null
 
 /**
  * Rows the user can choose for bulk actions: a narrow column of its own before the first one, with
- * a checkbox in each selectable row and "select all" in its header, and `bar` (the actions for what
- * is chosen) sticky above the table while something is. Only shown rows count as chosen, so a
+ * a checkbox in each selectable row and "select all" in its header, and a `SelectionBar` with `bar`
+ * (the actions for what is chosen) while something is. Only shown rows count as chosen, so a
  * filter change never acts on rows the user no longer sees.
  */
 export type TableSelection<T> = {
@@ -42,7 +43,8 @@ export type TableSelection<T> = {
   /** The checkbox's name, e.g. "Select Inception". */
   rowLabel: (row: T) => string
   allLabel: string
-  /** Rendered while something is chosen; gets the chosen rows. */
+  clearLabel: string
+  /** The actions, while something is chosen; gets the chosen rows. */
   bar: (chosen: T[]) => ReactNode
 }
 
@@ -205,19 +207,17 @@ export function DataTable<T>({
               })}
         </p>
       )}
-      {selection && chosen.length > 0 && (
-        <div
-          role="region"
-          aria-label={t('table.selected', { count: chosen.length })}
-          className="sticky top-(--header-room) z-20 flex flex-wrap items-center gap-3 rounded-card border border-line bg-night-2 px-4 py-2.5 lg:top-[calc(var(--header-room)+--spacing(2))]"
+      {selection && (
+        <SelectionBar
+          open={chosen.length > 0}
+          label={t('table.selected', { count: chosen.length })}
+          count={chosen.length}
+          clearLabel={selection.clearLabel}
+          onClear={() => selection.onChange(new Set())}
+          className="rounded-card"
         >
-          <span className="text-sm font-medium text-text" aria-live="polite">
-            {t('table.selected', { count: chosen.length })}
-          </span>
-          <div className="ml-auto flex flex-wrap gap-2 max-md:grid max-md:w-full max-md:grid-cols-2 max-md:[&>*]:h-11">
-            {selection.bar(chosen)}
-          </div>
-        </div>
+          {chosen.length > 0 && selection.bar(chosen)}
+        </SelectionBar>
       )}
       {!busy && shown.length === 0 ? (
         <p className="rounded-card border border-dashed border-line px-5 py-8 text-base text-text-2">

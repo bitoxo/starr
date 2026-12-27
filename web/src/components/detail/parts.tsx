@@ -40,12 +40,14 @@ import { IconSwap } from '@/components/IconSwap'
 import { FadeImage, FramedImage } from '@/components/FadeImage'
 import { StateChip } from '@/components/StateChip'
 import { JourneyCard } from '@/components/StatusJourney'
+import { DESKTOP } from '@/components/shell/useSidebar'
 import { Button } from '@/components/ui/button'
 import { HeldContent } from '@/components/ui/held-content'
 import { Switch } from '@/components/ui/switch'
 import { withdrawables } from '@/lib/detail'
 import { RESULT_IN } from '@/lib/result'
 import { scrollBehavior, useGlide, useMoving } from '@/lib/motion'
+import { matchesMedia } from '@/lib/media'
 import { focusElement } from '@/lib/returnFocus'
 import { formatDay, formatNumber } from '@/lib/format'
 import { followBrings } from '@/lib/follows'
@@ -147,7 +149,8 @@ export function DetailHeader({
   // free, so nothing below moves when it opens or closes.
   return (
     <header className="@container relative grid grid-cols-[minmax(0,1fr)]">
-      <div className="detail-backdrop absolute top-0 left-0 w-full aspect-[21/8] min-h-56 overflow-hidden lg:rounded-t-panel">
+      {/* As high as `aspect-[21/8] min-h-56`, which Safari makes too wide in an absolute box. */}
+      <div className="detail-backdrop absolute top-0 left-0 w-full h-[max(14rem,100cqw*8/21)] overflow-hidden lg:rounded-t-panel">
         {image}
       </div>
       {pills}
@@ -203,10 +206,10 @@ export function DetailTitle({ children, note }: { children: ReactNode; note?: st
   )
 }
 
-/** Header facts in one row, numbers in tabular figures. */
+/** Header facts in one row, numbers in tabular figures. One longer than a line wraps. */
 export function Facts({ children }: { children: ReactNode }) {
   return (
-    <p className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-text-2 [&>*]:shrink-0">
+    <p className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-text-2 [&>*]:max-w-full [&>*]:shrink-0">
       {children}
     </p>
   )
@@ -258,7 +261,9 @@ export function DetailTabs({
     const active = document.activeElement
     // On the dialog itself, or lost with the view it was in (a discography tile): the first tab.
     if (dialog && (active === dialog || active === document.body || !dialog.contains(active))) {
-      list.current?.querySelector<HTMLElement>('[role="tab"][data-state="active"]')?.focus()
+      const tab = list.current?.querySelector<HTMLElement>('[role="tab"][data-state="active"]')
+      // On phones without scrolling to it: the tabs may be below the fold.
+      if (tab) focusElement(tab, { quiet: !matchesMedia(DESKTOP) })
     }
   }, [])
   return (

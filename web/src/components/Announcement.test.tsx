@@ -98,6 +98,8 @@ describe('AnnouncementStrip', () => {
       fireEvent.click(screen.getByRole('link', { name: 'Next page' }))
       expect(lies(screen.getByRole('region'))).toBe(false)
       expect(place(container)).not.toBeNull()
+      // Below 1024 px it scrolls away with the page: the bell has it.
+      expect(place(container)?.closest('.sticky, .fixed') ?? null).toBeNull()
     })
 
     it('lies over the page as well when the first answer takes long', async () => {

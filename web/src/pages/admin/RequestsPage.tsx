@@ -452,6 +452,7 @@ function RequestsView() {
           isSelectable: (r) => !r.redacted && (pending(r) || r.canRevoke),
           rowLabel: (r) => t('requests.select', { title: r.title }),
           allLabel: t('requests.selectAll'),
+          clearLabel: t('requests.clearSelection'),
           bar: (chosen) => {
             const waiting = chosen.filter(pending)
             const open = chosen.filter((r) => r.canRevoke)
@@ -488,9 +489,6 @@ function RequestsView() {
                     {t('requests.revokeSelectedCount', { count: open.length })}
                   </Button>
                 )}
-                <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
-                  {t('requests.clearSelection')}
-                </Button>
               </>
             )
           },

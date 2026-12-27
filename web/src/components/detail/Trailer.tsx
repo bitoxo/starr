@@ -9,7 +9,7 @@ type Trailer = NonNullable<TitleDetails['trailer']>
 
 /** The look of the dialog's close button, for what stands beside it. */
 const PILL =
-  'inline-flex h-11 cursor-pointer items-center gap-2 rounded-full bg-night-0/85 px-4 text-sm font-medium whitespace-nowrap text-text transition-colors duration-(--dur-1) hover:bg-night-0 max-sm:gap-1.5 max-sm:px-3'
+  'glass over-image inline-flex h-11 cursor-pointer items-center gap-2 rounded-full px-4 text-sm font-medium whitespace-nowrap text-text transition-colors duration-(--dur-1) max-sm:gap-1.5 max-sm:px-3 lg:bg-night-0/85 lg:hover:bg-night-0'
 
 /**
  * The trailer's place in the header's bar. Where trailers play here, one button starts and ends
@@ -31,7 +31,7 @@ export function TrailerBar({
       <YouTubeLink trailer={trailer}>
         <PlayIcon aria-hidden className="size-4 fill-current" />
         {t('trailer.play')}{' '}
-        <span className="font-normal text-text-2">{t('common:youtube.name')}</span>
+        <span className="font-normal lg:text-text-2">{t('common:youtube.name')}</span>
       </YouTubeLink>
     )
   }
@@ -48,7 +48,7 @@ export function TrailerBar({
           <>
             <PlayIcon aria-hidden className="size-4 fill-current" />
             {t('trailer.play')}{' '}
-            <span className="font-normal text-text-2">{t('common:youtube.name')}</span>
+            <span className="font-normal lg:text-text-2">{t('common:youtube.name')}</span>
           </>
         )}
       </button>
@@ -67,7 +67,7 @@ function YouTubeLink({ trailer, children }: { trailer: Trailer; children: ReactN
       className={PILL}
     >
       {children}
-      <ExternalLinkIcon aria-hidden className="size-4 text-text-2" />
+      <ExternalLinkIcon aria-hidden className="size-4 lg:text-text-2" />
     </a>
   )
 }

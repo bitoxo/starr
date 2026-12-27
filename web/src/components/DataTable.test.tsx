@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { type Column, DataTable } from './DataTable'
+import { setWidth } from '@/test/width'
 
 type Member = { id: number; name: string; requests: number }
 
@@ -147,8 +148,10 @@ describe('DataTable', () => {
       isSelectable: (m: Member) => m.id !== 2,
       rowLabel: (m: Member) => `Select ${m.name}`,
       allLabel: 'Select all',
+      clearLabel: 'Clear selection',
       bar,
     }
+    setWidth(1440)
     const chosen = (call: number) => Array.from((onChange.mock.calls[call] ?? [new Set()])[0])
     const { rerender } = table({ selection })
     expect(screen.queryByRole('checkbox', { name: 'Select anna' })).toBeNull()
@@ -185,6 +188,7 @@ describe('DataTable', () => {
       isSelectable: (m: Member) => m.id !== 2,
       rowLabel: (m: Member) => `Select ${m.name}`,
       allLabel: 'Select all',
+      clearLabel: 'Clear selection',
       bar: () => null,
     }
     const { rerender } = table({ selection })

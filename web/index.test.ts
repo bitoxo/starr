@@ -111,15 +111,37 @@ describe('the edges of the screen', () => {
   })
 })
 
-// Glass is for the phone's header and menu alone, and has a solid twin (docs/design, "Glass").
+// Safari turns the least height of an absolute box with a ratio into a width, even beside
+// `w-full`: 588 px on a phone of 390, and the view around it scrolls sideways. jsdom has no layout,
+// so this looks at the class names, those that stand in one string.
+describe('absolute boxes', () => {
+  it('take no height limit beside an aspect ratio', () => {
+    const sources = globSync('src/**/*.tsx', { cwd: new URL('.', import.meta.url) }).filter(
+      (path) => !path.endsWith('.test.tsx'),
+    )
+    expect(sources.length).toBeGreaterThan(100)
+    const strings = /(['"`])[^'"`\n]*\baspect-[^'"`\n]*\1/g
+    const wide = sources.filter((path) =>
+      (read(path).toString().match(strings) ?? []).some(
+        (names) => /\babsolute\b/.test(names) && /\b(min|max)-h-/.test(names),
+      ),
+    )
+    expect(wide).toEqual([])
+  })
+})
+
+// Glass is for the phone's header and menu, and for what has their place, and has a solid twin (docs/design, "Glass").
 describe('glass', () => {
   const css = read('src/index.css').toString()
 
   it('is made in one place and used for navigation only', () => {
     const using = globSync('src/**/*.tsx', { cwd: new URL('.', import.meta.url) })
       .filter((path) => !path.endsWith('.test.tsx'))
-      .filter((path) => /className=(\{cn\(\s*)?['"]glass /.test(read(path).toString()))
+      .filter((path) => /['"]glass /.test(read(path).toString()))
     expect(using.sort()).toEqual([
+      'src/components/DetailView.tsx',
+      'src/components/SelectionBar.tsx',
+      'src/components/detail/Trailer.tsx',
       'src/components/shell/GlassMenu.tsx',
       'src/components/shell/MobileNav.tsx',
     ])

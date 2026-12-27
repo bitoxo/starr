@@ -15,6 +15,7 @@ import { PrivateSearchPill } from '@/components/private/PrivateSearchPill'
 import { Toaster } from '@/components/ui/sonner'
 import { NotFound } from '@/pages/ErrorPage'
 import { fail, LOCKED_MEMBER, ok, renderWithProviders, UNLOCKED_MEMBER } from '@/test/render'
+import { setWidth } from '@/test/width'
 
 import { PrivateLayout } from './PrivateLayout'
 import {
@@ -405,6 +406,7 @@ describe('private area', () => {
   })
 
   it('selects scenes with the checkbox or Space, says "n / 20", Esc clears, and requests them together', async () => {
+    setWidth(1440)
     const scenes = [
       CARD,
       { ...CARD, id: SCENE_B, title: 'Scene B' },
@@ -801,7 +803,7 @@ describe('private scene page', () => {
     vi.stubGlobal(
       'matchMedia',
       vi.fn((query: string) => ({
-        matches: desktop && query === '(min-width: 1024px)',
+        matches: desktop && query === '(min-width: 64rem)',
         media: query,
         addEventListener: () => {},
         removeEventListener: () => {},
@@ -904,7 +906,7 @@ describe('private scene page', () => {
       'matchMedia',
       vi.fn((query: string) => ({
         get matches() {
-          return desktop && query === '(min-width: 1024px)'
+          return desktop && query === '(min-width: 64rem)'
         },
         media: query,
         addEventListener: (_: string, fn: () => void) => listeners.add(fn),

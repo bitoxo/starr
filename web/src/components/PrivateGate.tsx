@@ -6,10 +6,10 @@ import { useLocation, useNavigate } from 'react-router'
 import { useSetPrivateUnlock } from '@/api/privacy'
 import { useSession } from '@/auth/session'
 import { ActionButton } from '@/components/ActionButton'
+import { ModePill, PILL_ACTION } from '@/components/shell/ModePill'
 import { Button } from '@/components/ui/button'
 import { formatTime } from '@/lib/format'
 import { gateClosedOf } from '@/lib/privateGate'
-import { cn } from '@/lib/utils'
 
 /*
  * The private gate in the shell: a quiet indicator "Private open until 21:14" with "Close" while
@@ -25,26 +25,18 @@ function useUnlockedUntil(): string | null {
 
 /**
  * "Private open until 21:14 · Close". `bar` sits beside the search in the header (≥ 1024 px),
- * `strip` is a line under the mobile top bar, which sticks with it.
+ * `pill` floats under the phone's header.
  */
-export function PrivateGateIndicator({ layout }: { layout: 'bar' | 'strip' }) {
+export function PrivateGateIndicator({ layout }: { layout: 'bar' | 'pill' }) {
   const { t } = useTranslation()
   const until = useUnlockedUntil()
   const lock = useSetPrivateUnlock()
   if (until === null) return null
-  return (
-    <div
-      data-private-gate
-      className={cn(
-        'flex items-center gap-2.5 text-sm whitespace-nowrap text-text-2',
-        layout === 'bar'
-          ? 'h-10 rounded-full border border-line bg-night-1 pr-1 pl-4'
-          : 'justify-between border-b border-line bg-night-1 py-1.5 pr-safe-2 pl-safe-4 lg:hidden',
-      )}
-    >
-      <span className="flex items-center gap-2">
+  const content = (
+    <>
+      <span className="flex min-w-0 items-center gap-2">
         <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-cat-adult" />
-        <span>
+        <span className="truncate">
           <span className="font-semibold text-text">{t('privateGate.label')}</span>{' '}
           {t('privateGate.openUntil')}{' '}
           <time dateTime={until} className="type-data text-text">
@@ -65,11 +57,20 @@ export function PrivateGateIndicator({ layout }: { layout: 'bar' | 'strip' }) {
             () => undefined,
           )
         }
-        className={layout === 'strip' ? 'h-11' : undefined}
+        className={layout === 'pill' ? PILL_ACTION : undefined}
         icon={<LockIcon aria-hidden />}
       >
         {t('privateGate.close')}
       </ActionButton>
+    </>
+  )
+  if (layout === 'pill') return <ModePill data-private-gate>{content}</ModePill>
+  return (
+    <div
+      data-private-gate
+      className="flex h-10 items-center gap-2.5 rounded-full border border-line bg-night-1 pr-1 pl-4 text-sm whitespace-nowrap text-text-2"
+    >
+      {content}
     </div>
   )
 }

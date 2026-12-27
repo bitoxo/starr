@@ -26,9 +26,10 @@ import { CategoryDot } from '@/components/CategoryDot'
 import { EmptyState } from '@/components/EmptyState'
 import { MotionRow } from '@/components/MotionRow'
 import { QueryError } from '@/components/QueryError'
+import { SelectionBar } from '@/components/SelectionBar'
 import { Skeleton } from '@/components/Skeleton'
 import { JourneyCard } from '@/components/StatusJourney'
-import { useMediaQuery, WIDE } from '@/components/shell/useSidebar'
+import { DESKTOP, useMediaQuery, WIDE } from '@/components/shell/useSidebar'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { bySection, inboxLink, nextAfter, SECTIONS } from '@/lib/attention'
@@ -380,7 +381,7 @@ function Section({
             </h2>
             <p className="text-sm text-text-3">{t(`inbox.sectionHint.${section}`)}</p>
           </div>
-          {chosen.length > 0 && (
+          {section === 'decide' && (
             <BulkBar
               items={chosen}
               onClear={() => setSelected(new Set())}
@@ -426,7 +427,7 @@ function Section({
   )
 }
 
-/** The bar over the Decide rows while some are chosen; it stays in view. */
+/** What to do with the chosen Decide rows, while some are. */
 function BulkBar({
   items,
   onClear,
@@ -437,23 +438,34 @@ function BulkBar({
   onResolved: (ids: string[]) => void
 }) {
   const { t } = useTranslation('admin')
+  const wide = useMediaQuery(DESKTOP)
   const approve = useApproveRequests()
   const feedback = useApprovalFeedback()
   const errorMessage = useApiErrorMessage()
   const [error, setError] = useState<string | null>(null)
   const [declining, setDeclining] = useState<AdminRequest[] | null>(null)
   const requests = items.flatMap((i) => (i.request ? [i.request] : []))
+  const count = items.length
   const idOf = (requestId: number) => `approval:${requestId}`
+  // The error belongs to the selection it came with.
+  if (error && count === 0) setError(null)
   return (
-    <div
-      role="region"
-      aria-label={t('inbox.selected', { count: items.length })}
-      className="sticky top-(--header-room) z-20 mb-3 flex flex-wrap items-center gap-3 rounded-panel border border-line bg-night-2 px-4 py-2.5 lg:top-[calc(var(--header-room)+--spacing(2))]"
-    >
-      <span className="text-sm font-medium text-text" aria-live="polite">
-        {t('inbox.selected', { count: items.length })}
-      </span>
-      <div className="ml-auto flex flex-wrap gap-2 max-md:grid max-md:w-full max-md:grid-cols-2 max-md:[&>*]:h-11">
+    <>
+      <SelectionBar
+        open={count > 0}
+        label={t('inbox.selected', { count })}
+        count={count}
+        clearLabel={t('inbox.clearSelection')}
+        onClear={onClear}
+        className="mb-3 rounded-panel"
+        note={
+          error && (
+            <p role="alert" className="text-sm text-bad">
+              {t('inbox.rowError', { message: error })}
+            </p>
+          )
+        }
+      >
         <ActionButton
           size="sm"
           variant="ghost"
@@ -470,21 +482,13 @@ function BulkBar({
           }}
           icon={<CheckIcon aria-hidden className="text-ok" />}
         >
-          {t('inbox.approveSelected')}
+          {wide ? t('inbox.approveSelected') : t('requests.approveSelected', { count })}
         </ActionButton>
         <Button size="sm" variant="ghost" onClick={() => setDeclining(requests)}>
           <XIcon aria-hidden />
-          {t('inbox.declineSelected')}
+          {wide ? t('inbox.declineSelected') : t('requests.declineSelected', { count })}
         </Button>
-        <Button size="sm" variant="ghost" className="max-md:col-span-2" onClick={onClear}>
-          {t('inbox.clearSelection')}
-        </Button>
-      </div>
-      {error && (
-        <p role="alert" className="basis-full text-sm text-bad">
-          {t('inbox.rowError', { message: error })}
-        </p>
-      )}
+      </SelectionBar>
       <ReasonDialog
         action="reject"
         requests={declining}
@@ -494,7 +498,7 @@ function BulkBar({
           if (declined) onResolved(done.map((r) => idOf(r.id)))
         }}
       />
-    </div>
+    </>
   )
 }
 

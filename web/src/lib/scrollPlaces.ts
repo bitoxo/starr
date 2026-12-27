@@ -41,6 +41,8 @@ function pageId({ pathname, search }: Location): string {
   return `${pathname}?${params.toString()}`
 }
 
+/** A layer with an entry of its own (`useLayerEntry`). */
+const layerOf = ({ state }: Location) => (state as { layer?: unknown } | null)?.layer
 const titleOf = ({ search }: Location) => new URLSearchParams(search).get('title')
 
 export function forgetPlaces() {
@@ -158,6 +160,8 @@ function arrive(next: Location, type: NavigationType) {
       y = window.scrollY
     }
     if (type !== 'POP' || titleOf(from) !== titleOf(next)) return
+    // A layer that closes: the page below may be on its way to the top.
+    if (layerOf(from) !== layerOf(next)) return
     // An anchor just followed is there already; one that Back returns to is not.
     if (next.hash && next.hash !== from.hash) toAnchor(next.hash)
     else goTo(entries.get(entryId(next)) ?? y)

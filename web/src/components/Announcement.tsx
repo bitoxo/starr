@@ -93,7 +93,7 @@ export function AnnouncementStripView({
   return (
     <section
       aria-label={t('announcement.label')}
-      className="flex items-center gap-2 border-b border-line bg-night-2 py-1 pr-safe-2 pl-safe-4 text-sm"
+      className="flex items-center gap-2 border-b border-line bg-night-2 py-1 pr-safe-2 pl-safe-4 text-sm max-lg:rounded-card max-lg:border max-lg:pr-1 max-lg:pl-3"
     >
       <MessageSquareTextIcon
         aria-hidden
@@ -118,6 +118,10 @@ export function AnnouncementStripView({
   )
 }
 
+/** A card on the page, with the page's margins. */
+const ON_PHONE =
+  'max-lg:pt-2 max-lg:pr-[max(--spacing(3),var(--safe-right))] max-lg:pl-[max(--spacing(3),var(--safe-left))]'
+
 /** How long a page counts as still loading: an announcement then has its place at once. */
 const LOADING_MS = 1500
 
@@ -126,9 +130,10 @@ const LOADING_MS = 1500
  * admin takes it back. Lives in the shell, so screen readers hear it once when it comes, not again
  * on every page.
  *
- * It never moves a page somebody is reading: one that comes later lies over the page's upper edge,
- * seen at once, and takes a place of its own on the next page; the place of one that ends stays
- * empty until then. Needs a positioned parent, whose lower edge it goes to.
+ * It never moves a page somebody is reading: one that comes later lies over the page's upper edge
+ * and takes a place of its own on the next page; the place of one that ends stays empty until then.
+ * From 1024 px it sticks, so it is seen at once; below it scrolls away with the page, and the bell
+ * has it. Needs a positioned parent, whose lower edge it goes to.
  */
 export function AnnouncementStrip() {
   const { t } = useTranslation()
@@ -178,8 +183,7 @@ export function AnnouncementStrip() {
         {announcement && t('announcement.announced', { title: announcement.title })}
       </p>
       {!announcement && place.kept && (
-        // Not see-through: on phones the page scrolls behind it.
-        <div aria-hidden className="max-lg:bg-night-0">
+        <div aria-hidden className={ON_PHONE}>
           <div className="invisible">
             <AnnouncementStripView title="" />
           </div>
@@ -188,9 +192,10 @@ export function AnnouncementStrip() {
       {announcement && (
         <div
           className={cn(
+            ON_PHONE,
             !place.kept &&
               // Below the phone's header, which floats there.
-              'absolute inset-x-0 top-full max-lg:mt-14 motion-safe:animate-in motion-safe:duration-(--dur-2) motion-safe:fade-in',
+              'absolute inset-x-0 top-full max-lg:pt-(--header-room) max-lg:-mt-(--safe-top) motion-safe:animate-in motion-safe:duration-(--dur-2) motion-safe:fade-in',
           )}
         >
           <AnnouncementStripView

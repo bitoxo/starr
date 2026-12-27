@@ -695,7 +695,8 @@
     "countFiltered_other": "{{shown}} von {{total}} Einträgen",
     "empty": "Hier ist noch nichts.",
     "selected_one": "{{count}} ausgewählt",
-    "selected_other": "{{count}} ausgewählt"
+    "selected_other": "{{count}} ausgewählt",
+    "selectedWord": "ausgewählt"
   },
   "confirm": {
     "typeToConfirm": "Gib zur Bestätigung {{phrase}} ein"
@@ -712,7 +713,8 @@
     "label": "Mitgliederansicht",
     "title": "Mitgliederansicht",
     "description": "Du siehst Starr so, wie es dein Mitgliederprofil sieht.",
-    "back": "Zurück zum Admin-Bereich"
+    "back": "Zurück zum Admin-Bereich",
+    "backShort": "Zurück"
   },
   "announcement": {
     "label": "Mitteilung",

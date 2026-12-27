@@ -38,9 +38,10 @@ const STAGE = 'lg:h-[calc(min(62vh,620px)+96px)] lg:min-h-[540px]'
 /**
  * Pulls the hero to the top edge of the content area: the member shell's top padding (`lg:py-14`),
  * search row (`h-11`) and its margin (`lg:mb-10`) in `AppShell.tsx` add up to 140 px. Below
- * 1024 px it is the top padding and the room of the header, which floats on the image: 88 px.
+ * 1024 px it is the top padding and the room of the header, which floats on the image: 88 px, and its
+ * pills.
  */
-const BLEED = 'bleed-gutter -mt-22 lg:-mt-[140px]'
+const BLEED = 'bleed-gutter -mt-[calc(var(--pill-room)+--spacing(22))] lg:-mt-[140px]'
 /** The image below 1024 px: higher on a phone, where the header takes some of it. */
 const IMAGE = 'aspect-4/3 max-h-[70svh] w-full sm:aspect-video lg:max-h-none lg:aspect-auto'
 /** Below 1024 px the copy keeps one height on every slide, so nothing below jumps. */

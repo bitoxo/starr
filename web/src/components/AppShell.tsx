@@ -27,6 +27,7 @@ import { PrivateSearchPill } from '@/components/private/PrivateSearchPill'
 import { SearchPill } from '@/components/SearchPill'
 import { AccountMenu, type ShellVariant } from '@/components/shell/AccountMenu'
 import { MemberViewStrip } from '@/components/shell/MemberViewStrip'
+import { MenuPlaceProvider, MenuPlaceSlot } from '@/components/shell/menuPlace'
 import { AdminMenu, MemberMenu, MobileTopBar } from '@/components/shell/MobileNav'
 import {
   ADMIN_INBOX,
@@ -219,7 +220,9 @@ function AdminSidebarNav({
 }
 
 export function AppShell({ variant }: { variant: ShellVariant }) {
-  return variant === 'admin' ? <AdminShell /> : <MemberShell />
+  return (
+    <MenuPlaceProvider>{variant === 'admin' ? <AdminShell /> : <MemberShell />}</MenuPlaceProvider>
+  )
 }
 
 function MemberShell() {
@@ -290,7 +293,7 @@ function AdminShell() {
 
 /**
  * The shell: collapsible sidebar at ≥ 1024 px, a floating header and menu below, the private gate's
- * indicator and notice, the member-view strip, and per-route `document.title`.
+ * indicator and notice, the member view's, and per-route `document.title`.
  */
 function Frame({
   variant,
@@ -309,6 +312,11 @@ function Frame({
   const { t } = useTranslation()
   const sidebar = useSidebar()
   const solid = useLessTransparency()
+  // On the root: the detail view is not inside the shell.
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute('data-solid', solid)
+    return () => document.documentElement.removeAttribute('data-solid')
+  }, [solid])
   const home = homePath(variant)
   const homeLabel = variant === 'admin' ? t('app.adminHome') : t('app.home')
   usePrivateGate(home)
@@ -321,7 +329,6 @@ function Frame({
   return (
     <div
       style={{ '--sidebar-width': column } as CSSProperties}
-      data-solid={solid || undefined}
       className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[calc(var(--sidebar-width)+var(--safe-left))_minmax(0,1fr)] lg:motion-safe:transition-[grid-template-columns] lg:motion-safe:duration-(--dur-3) lg:motion-safe:ease-in-out"
     >
       <a
@@ -350,26 +357,31 @@ function Frame({
           container, so the sticky bars keep sticking to the viewport. From 1024 px the sidebar has
           the left edge. */}
       <div className="flex min-w-0 flex-1 flex-col overflow-y-clip lg:[--safe-left:0px]">
-        {/* One sticky stack, so the strips never overlap each other or the header. That floats
-            below them, over the page. */}
-        <div className="sticky top-0 z-40 pt-safe-0">
-          {variant === 'member' && <MemberViewStrip />}
+        {/* From 1024 px one sticky stack, so the strips never overlap. Below, the announcement is
+            the first thing on the page and scrolls away with it. */}
+        <div className="relative z-39 pt-safe-0 lg:sticky lg:top-0 lg:z-40">
+          {variant === 'member' && <MemberViewStrip layout="strip" />}
           {variant === 'member' && <AnnouncementStrip />}
-          <PrivateGateIndicator layout="strip" />
-          <div aria-hidden className="edge-top lg:hidden" />
+        </div>
+        {/* Below 1024 px the header floats over the page and stays there. */}
+        <div className="sticky top-safe-0 z-40 h-0 lg:hidden">
+          <div aria-hidden className="edge-top" />
           <MobileTopBar
             variant={variant}
             home={home}
             homeLabel={homeLabel}
             tag={variant === 'admin' ? <AdminTag /> : undefined}
-          />
+          >
+            {variant === 'member' && <MemberViewStrip layout="pill" />}
+            <PrivateGateIndicator layout="pill" />
+          </MobileTopBar>
         </div>
         <PrivateGateAnnouncer />
 
         <main
           id="main"
           tabIndex={-1}
-          className="min-w-0 flex-1 pt-14 pb-(--bar-room) outline-none lg:pt-0"
+          className="min-w-0 flex-1 pt-[calc(var(--header-room)-var(--safe-top))] pb-(--bar-room) outline-none lg:pt-0"
         >
           <div
             className={cn(
@@ -386,6 +398,7 @@ function Frame({
         </main>
         <div aria-hidden className="edge-bottom lg:hidden" />
         {menu}
+        <MenuPlaceSlot />
       </div>
       {variant === 'member' && <LazyDetailView />}
     </div>

@@ -19,7 +19,8 @@ export function useMediaQuery(query: string): boolean {
   )
 }
 
-export const DESKTOP = '(min-width: 1024px)'
+/** The same as `lg:`, also with a larger font size in the browser. */
+export const DESKTOP = '(min-width: 64rem)'
 export const WIDE = '(min-width: 1280px)'
 
 export interface SidebarState {
