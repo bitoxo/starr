@@ -89,6 +89,8 @@ export function DetailView({
           onCloseAutoFocus={focus.onCloseAutoFocus}
           className={cn(
             'group/detail detail-dialog fixed inset-0 z-50 overflow-y-auto overscroll-contain bg-night-1 outline-none',
+            // It never moves sideways; rows inside it do.
+            'max-lg:overflow-x-hidden',
             // The upper edge is a border: the view scrolls away there, not below the clock.
             'border-t-(length:--safe-top) border-transparent',
             // From 1024 px it touches no edge, so nothing in it has to keep clear of one.
