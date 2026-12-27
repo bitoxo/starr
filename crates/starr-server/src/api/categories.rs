@@ -10,6 +10,7 @@
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use starr_core::catalog::{Catalog, Relevance};
@@ -157,6 +158,8 @@ pub struct ConsumerRoleDto {
     /// mapped yet; availability then counts every library not mapped to
     /// another category, and members get no library here.
     libraries: Vec<MappedLibraryDto>,
+    /// When Starr last read what the instance has; absent until it did.
+    library_read_at: Option<DateTime<Utc>>,
 }
 
 /// The libraries of a consume instance that belong to the category.
@@ -393,6 +396,7 @@ async fn settings_of(state: &AppState, category: Category) -> Result<CategorySet
                     service_id: role.service_instance_id,
                     service_name: role.service_name.clone(),
                     adapter_type: role.adapter_type.clone(),
+                    library_read_at: state.db.library_read_at(role.service_instance_id).await?,
                     libraries: role
                         .consume_settings()?
                         .libraries

@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
+import { ATTENTION_KEY } from '@/lib/attention'
+
 import type { CategoryName, CategorySettings } from './categories'
 import { api } from './client'
 import { unwrap } from './errors'
@@ -121,4 +123,38 @@ export function useRescanLibraries() {
       return data.jobId
     },
   })
+}
+
+/** Have Starr read the libraries of these servers now; how queueing each went, in the same order. */
+export function useReadLibraries() {
+  return useMutation({
+    mutationFn: (serviceIds: number[]) =>
+      Promise.allSettled(
+        serviceIds.map(async (instanceId) => {
+          const data = await unwrap(
+            api.POST('/api/v1/jobs/{kind}/trigger', {
+              params: { path: { kind: 'inventory.sync' }, query: { instanceId } },
+            }),
+          )
+          return data.jobId
+        }),
+      ),
+  })
+}
+
+/**
+ * After such a read: when it was, and what it changed for the requests. Those follow in a job of
+ * their own right after it, so everything is asked for once more a little later.
+ */
+export function useLibrariesRead() {
+  const client = useQueryClient()
+  const refresh = () => {
+    for (const queryKey of [['categories'], ['requests'], ATTENTION_KEY]) {
+      void client.invalidateQueries({ queryKey })
+    }
+  }
+  return () => {
+    refresh()
+    setTimeout(refresh, 4000)
+  }
 }

@@ -24,13 +24,14 @@ use super::catalog::{ReleaseTypeDto, SecondaryTypeDto};
 use super::common;
 use super::discover::DatePrecisionDto;
 use super::error::{ApiError, ErrorBody};
+use super::wishlist::released;
 use crate::AppState;
 use crate::auth::AdminSession;
 use crate::auth::crypto::{hash_token, new_token};
 use crate::auth::service_key::ServiceKey;
 
 /// The version of the interface, in every list. It goes up when something
-/// a service relies on changes.
+/// a service relies on changes; a new field alone does not raise it.
 const VERSION: u32 = 1;
 
 /// A report with the longest text stays far below.
@@ -184,10 +185,15 @@ pub struct WantedOrder {
     /// Barcodes (EAN/UPC) of its editions as far as Starr knows them; may
     /// be empty.
     barcodes: Vec<String>,
+    /// `false` only when it is known to come out later.
+    released: bool,
+    /// How many of its tracks the music server has already (with several
+    /// servers, the one with the most).
+    tracks_on_server: u32,
 }
 
-impl From<WantedAlbum> for WantedOrder {
-    fn from(a: WantedAlbum) -> Self {
+impl WantedOrder {
+    fn new(a: WantedAlbum, now: DateTime<Utc>) -> Self {
         Self {
             id: a.id,
             release_group: a.release_group.map(|rg| rg.to_string()),
@@ -199,6 +205,8 @@ impl From<WantedAlbum> for WantedOrder {
             release_date_precision: DatePrecisionDto::of(a.date_precision),
             // Starr stores none yet.
             barcodes: Vec::new(),
+            released: released(a.release_date, now),
+            tracks_on_server: a.tracks_on_server,
         }
     }
 }
@@ -231,10 +239,15 @@ pub async fn list_wanted(
             .ok_or(INVALID)?,
         None => 0,
     };
-    let page = state.db.wanted_albums(since, state.clock.now()).await?;
+    let now = state.clock.now();
+    let page = state.db.wanted_albums(since, now).await?;
     Ok(Json(WantedPage {
         version: VERSION,
-        orders: page.albums.into_iter().map(Into::into).collect(),
+        orders: page
+            .albums
+            .into_iter()
+            .map(|a| WantedOrder::new(a, now))
+            .collect(),
         next: page.next.to_string(),
         more: page.more,
     }))
@@ -366,6 +379,13 @@ pub async fn report_status(
         Err(_) => None,
     }
     .ok_or(ApiError::NotFound("acquisition.order_not_found"))?;
+    if order == OrderState::Open && report.status == ReportStatus::Delivered {
+        // The report is taken: that Starr looks later is no failure of it.
+        match starr_worker::look_for_delivered(&state.db, state.clock.now()).await {
+            Ok(()) => state.wake.notify_one(),
+            Err(err) => tracing::warn!(error = %err, "asking for an early inventory.sync failed"),
+        }
+    }
     Ok(Json(ReportTaken {
         order: match order {
             OrderState::Open => OrderStateDto::Open,

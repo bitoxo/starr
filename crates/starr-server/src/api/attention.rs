@@ -4,6 +4,7 @@
 //!
 //! `GET /api/v1/admin/attention` composes what the other admin endpoints
 //! already know: requests waiting for approval, failed and stuck downloads,
+//! what a service the admin runs left undone on the wishlist,
 //! categories that take no requests, account provisioning that needs a
 //! hand, services that do not work or are not checked, libraries and albums nobody maps,
 //! writes that are paused (with what they hold back) and the first-run
@@ -19,6 +20,7 @@ use starr_core::categories::{RoleKind, has_request_flow, is_private};
 use starr_core::members::Category;
 use starr_core::provisioning::WritesMode;
 use starr_core::requests::AcquisitionState;
+use starr_core::service_report::{ReportStatus, SILENT_AFTER};
 use starr_db::members::MemberFilter;
 use starr_db::requests::RequestFilter;
 use starr_worker::adapters;
@@ -83,6 +85,15 @@ pub enum AttentionKind {
     /// Albums the music source has not found for a week or longer (`count`
     /// says how many; `since`: the first of them). One item for all.
     AlbumsNotFound,
+    /// The service the admin runs reports a problem with albums of the
+    /// wishlist (`count`; `message`: its latest words). One item for all.
+    OwnServiceFailed,
+    /// The service the admin runs has not called for a day (`since`: its
+    /// last call) while albums wait for it (`count`).
+    OwnServiceSilent,
+    /// Albums it delivered an hour ago or longer (`since`: the first of
+    /// them) that no music server shows (`count`). One item for all.
+    AlbumsNotRecognised,
     /// Writes to a service are paused (`writes`), with nothing held back
     /// (sources) or with account changes waiting (media servers).
     WritesPaused,
@@ -122,7 +133,10 @@ impl AttentionKind {
             | Self::LibraryUnmapped
             | Self::LibraryStale
             | Self::AlbumUnlisted
-            | Self::AlbumsNotFound => AttentionSection::Fix,
+            | Self::AlbumsNotFound
+            | Self::OwnServiceFailed
+            | Self::OwnServiceSilent
+            | Self::AlbumsNotRecognised => AttentionSection::Fix,
             Self::WritesPaused | Self::Held | Self::AccountPlanHeld => AttentionSection::Paused,
             Self::Setup => AttentionSection::Setup,
         }
@@ -252,9 +266,13 @@ pub struct AttentionItem {
     /// Without a title when it would have to be read from Deezer.
     #[serde(skip_serializing_if = "Option::is_none")]
     album_note: Option<AdminAlbumNote>,
-    /// How many `albums_not_found` stands for.
+    /// How many albums the item stands for, where it is one for all of
+    /// them.
     #[serde(skip_serializing_if = "Option::is_none")]
     count: Option<u32>,
+    /// What the service the admin runs said, one line of plain text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    message: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     writes: Option<PausedWrites>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -284,6 +302,7 @@ impl AttentionItem {
             album: None,
             album_note: None,
             count: None,
+            message: None,
             writes: None,
             plan: None,
             setup: None,
@@ -342,6 +361,7 @@ pub async fn admin_attention(
     let mut items = Vec::new();
     approvals(&state, &session, &mut items).await?;
     downloads(&state, &session, &mut items).await?;
+    own_service(&state, &mut items).await?;
     closed_categories(&state, &mut items).await?;
     services(&state, &session, &mut items).await?;
     accounts(&state, &mut items).await?;
@@ -483,6 +503,76 @@ async fn downloads(
         );
         item.count = Some(u32::try_from(not_found.len()).unwrap_or(u32::MAX));
         items.push(item);
+    }
+    Ok(())
+}
+
+/// What a service the admin runs left undone on the wishlist, each thing
+/// once for all albums: problems it reports, files Starr does not
+/// recognise, and that it does not call any more.
+async fn own_service(state: &AppState, items: &mut Vec<AttentionItem>) -> Result<(), ApiError> {
+    let now = state.clock.now();
+    let mut list = state.db.wishlist().await?;
+    // Marked as arrived by hand: nothing waits for them.
+    list.retain(|e| e.state != AcquisitionState::Available);
+    if list.is_empty() {
+        return Ok(());
+    }
+    let mut push = |id: &str, kind, since, count: usize, message| {
+        let mut item = AttentionItem::new(id.to_owned(), kind, since);
+        item.count = Some(u32::try_from(count).unwrap_or(u32::MAX));
+        item.message = message;
+        items.push(item);
+    };
+
+    let failed: Vec<_> = list
+        .iter()
+        .filter_map(|e| e.report.as_ref())
+        .filter(|r| r.status == ReportStatus::Failed && r.counts(now))
+        .collect();
+    if !failed.is_empty() {
+        push(
+            "own-service-failed",
+            AttentionKind::OwnServiceFailed,
+            failed.iter().map(|r| r.at).min(),
+            failed.len(),
+            failed
+                .iter()
+                .filter(|r| r.text.is_some())
+                .max_by_key(|r| r.at)
+                .and_then(|r| r.text.clone()),
+        );
+    }
+
+    let read_at = state.db.category_library_read_at(Category::Music).await?;
+    let delivered: Vec<_> = list
+        .iter()
+        .filter(|e| e.not_recognised(read_at, now))
+        .filter_map(|e| e.delivered_at)
+        .collect();
+    if !delivered.is_empty() {
+        push(
+            "albums-not-recognised",
+            AttentionKind::AlbumsNotRecognised,
+            delivered.iter().min().copied(),
+            delivered.len(),
+            None,
+        );
+    }
+
+    let last_call = state
+        .db
+        .acquisition_key()
+        .await?
+        .and_then(|k| k.last_used_at);
+    if last_call.is_some_and(|at| now - at >= SILENT_AFTER) {
+        push(
+            "own-service-silent",
+            AttentionKind::OwnServiceSilent,
+            last_call,
+            list.len(),
+            None,
+        );
     }
     Ok(())
 }

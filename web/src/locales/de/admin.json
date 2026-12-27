@@ -1847,6 +1847,9 @@
       "library_stale": "Bibliothek verschwunden",
       "album_unlisted": "Album nicht aufgeführt",
       "albums_not_found": "Nicht gefunden",
+      "own_service_failed": "Problem gemeldet",
+      "own_service_silent": "Dienst still",
+      "albums_not_recognised": "Nicht erkannt",
       "writes_paused": "Schreibzugriffe pausiert",
       "held": "Angehalten",
       "account_plan_held": "Plan wartet",
@@ -1993,6 +1996,26 @@
       "text": "Öffne ein Album, um zu sehen, wie oft danach gesucht wurde und wann Starr das nächste Mal sucht.",
       "open": "Alben anzeigen"
     },
+    "ownFailed": {
+      "title_one": "Dein Dienst hat ein Problem mit {{count}} Album",
+      "title_other": "Dein Dienst hat ein Problem mit {{count}} Alben",
+      "says_one": "Er meldet: „{{message}}“",
+      "says_other": "Seine letzte Meldung: „{{message}}“",
+      "text": "Die Alben bleiben auf der Wunschliste. Der Eintrag verschwindet, sobald dein Dienst etwas anderes meldet oder 24\u00a0Stunden lang nichts mehr dazu."
+    },
+    "ownSilent": {
+      "title": "Dein eigener Dienst meldet sich nicht mehr",
+      "last": "Zuletzt hat er sich {{when}} gemeldet.",
+      "waiting_one": "{{count}} Album wartet auf ihn.",
+      "waiting_other": "{{count}} Alben warten auf ihn.",
+      "text": "Prüfe, ob er läuft und Starr erreicht. Wenn du ihn nicht mehr nutzt, widerrufe seinen Schlüssel.",
+      "open": "Kategorie Musik öffnen"
+    },
+    "notRecognised": {
+      "title_one": "{{count}} geliefertes Album nicht erkannt",
+      "title_other": "{{count}} gelieferte Alben nicht erkannt",
+      "text": "Dein Dienst hat die Dateien geliefert, aber Starr findet die Musik nicht auf deinem Musikserver. Meistens haben die Dateien keine MusicBrainz-Tags, oder der Server hat sie noch nicht gescannt."
+    },
     "missing": {
       "title": "{{artist}} – {{album}}",
       "untitled": "Fehlendes Album von {{artist}}",
@@ -2135,6 +2158,8 @@
       "all": "Alle",
       "released": "Erschienen",
       "upcoming": "Noch nicht erschienen",
+      "not_found": "Nichts gefunden",
+      "attention": "Braucht Aufmerksamkeit",
       "marked": "Von Hand"
     },
     "openRequest": "Anfrage von {{name}} öffnen",
@@ -2151,8 +2176,17 @@
     "markedBy": "Markiert von {{name}}, {{when}}",
     "report": {
       "at": "Gemeldet {{when}}",
+      "accepted": "Dein Dienst hat es übernommen",
       "not_found": "Nichts gefunden",
       "failed": "Dein Dienst hat ein Problem"
+    },
+    "notRecognised": "Geliefert {{when}}, auf deinem Musikserver aber nicht erkannt. Prüfe die MusicBrainz-Tags und ob der Server die Dateien gescannt hat.",
+    "library": {
+      "last": "Bibliothek zuletzt gelesen {{when}}",
+      "never": "Bibliothek noch nicht gelesen",
+      "check": "Jetzt prüfen",
+      "done": "Die Bibliothek wurde gelesen.",
+      "failed": "{{service}} ließ sich nicht vollständig lesen. Sieh unter Dienste nach."
     },
     "putBack": "Zurück auf die Liste",
     "putBackLabel": "{{title}} zurück auf die Liste setzen",

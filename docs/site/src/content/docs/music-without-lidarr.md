@@ -22,12 +22,13 @@ You need a music server that Starr supports: Navidrome, Jellyfin or Emby. Starr 
 
 ## Work through the list
 
-**Requests → Wishlist** shows each approved album with its release date, who asked for it and a link to MusicBrainz. You can filter by **Released** and **Not out yet**.
+**Requests → Wishlist** shows each approved album with its release date, who asked for it and a link to MusicBrainz. You can filter by **Released** and **Not out yet**. Filters for albums that need you, such as **Needs attention**, appear while there are any.
 
 1. Tag the files of the album (see below) and put them where your music server looks for music.
 2. Let the music server scan.
+3. Select **Check now**, or wait: Starr reads your libraries every hour. Beside the button you see when it last did.
 
-**You see** the album leave the list. Starr reads your libraries every hour; whoever asked for the album is told. If only some of the tracks are there, the album stays on the list as partly available.
+**You see** the album leave the list; whoever asked for the album is told. If only some of the tracks are there, the album stays on the list as partly available.
 
 **Export** saves the albums the page shows as a CSV or text file, or copies them. It doesn't include the names of members.
 
@@ -40,6 +41,7 @@ Starr recognizes an album by its **MusicBrainz release group ID**, never by its 
 If an album is on your music server and still on the list, it is usually one of these:
 
 - **The files have no MusicBrainz tags.** Tag them and scan again.
+- **The music server hasn't scanned the files yet.** Start a scan there, then select **Check now**.
 - **It is another edition, with fewer tracks** than MusicBrainz counts. Select **Mark arrived** on the wishlist.
 
 After **Mark arrived** the album counts as available until you take that back, and whoever asked for it is told. The filter **By hand** shows these albums. **Put back on the list** takes it back, as long as Starr doesn't recognize the album.

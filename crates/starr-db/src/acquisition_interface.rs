@@ -41,6 +41,8 @@ pub struct WantedAlbum {
     pub secondary_types: Vec<SecondaryType>,
     pub release_date: Option<NaiveDate>,
     pub date_precision: DatePrecision,
+    /// The most tracks a music server has of it already.
+    pub tracks_on_server: u32,
 }
 
 /// Up to [`PAGE_SIZE`] albums.
@@ -75,6 +77,20 @@ struct WantedRow {
     secondary_types: Option<String>,
     release_date: Option<String>,
     date_precision: Option<String>,
+    tracks_on_server: u32,
+}
+
+/// SQL: the acquisitions the service is told about.
+macro_rules! wanted_ids {
+    () => {
+        concat!(
+            "(SELECT a.id FROM acquisition a
+              JOIN service_instance s ON s.id = a.service_instance_id
+              WHERE a.category = 'music' AND ",
+            on_the_list!(),
+            ")"
+        )
+    };
 }
 
 /// The last report on an acquisition, read along with it
@@ -187,7 +203,9 @@ impl Database {
                     json_extract(c.metadata, '$.primaryType') AS primary_type,
                     json_extract(c.metadata, '$.secondaryTypes') AS secondary_types,
                     json_extract(c.metadata, '$.releaseDate') AS release_date,
-                    json_extract(c.metadata, '$.datePrecision') AS date_precision
+                    json_extract(c.metadata, '$.datePrecision') AS date_precision, ",
+            tracks_there!(),
+            " AS tracks_on_server
              FROM acquisition_offer o
              JOIN acquisition a ON a.id = o.acquisition_id
              JOIN catalog_item c ON c.id = a.catalog_item_id
@@ -209,9 +227,9 @@ impl Database {
         })
     }
 
-    /// Take a report on order `id`. Nothing but the report is stored, and
-    /// only while the album is wanted. `None` for anything that never stood
-    /// on the wishlist.
+    /// Take a report on order `id`. Nothing but the report, and since when
+    /// the files are in place, is stored, and only while the album is wanted.
+    /// `None` for anything that never stood on the wishlist.
     pub async fn report_on_order(
         &self,
         id: i64,
@@ -246,6 +264,7 @@ impl Database {
             .bind(ts(report.at))
             .execute(&mut *tx)
             .await?;
+            record_delivery(&mut tx, id, report).await?;
         } else {
             // Told so now: wanted again, it is offered anew.
             sqlx::query("DELETE FROM acquisition_offer WHERE acquisition_id = ?")
@@ -262,19 +281,69 @@ impl Database {
     }
 }
 
+impl Database {
+    /// Whether the service delivered an album after `since` that still
+    /// stands on the wishlist.
+    pub async fn delivered_since(&self, since: DateTime<Utc>) -> Result<bool, DbError> {
+        let (any,): (bool,) = sqlx::query_as(concat!(
+            "SELECT EXISTS (SELECT 1 FROM acquisition a
+                 JOIN service_instance s ON s.id = a.service_instance_id
+                 WHERE ",
+            on_the_list!(),
+            " AND ",
+            delivered_at!(),
+            " > ?)"
+        ))
+        .bind(ts(since))
+        .fetch_one(self.pool())
+        .await?;
+        Ok(any)
+    }
+}
+
+/// Keep since when the files of order `id` are in place: from the first
+/// time the service said so, until it begins anew.
+async fn record_delivery(
+    conn: &mut SqliteConnection,
+    id: i64,
+    report: &ServiceReport,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "DELETE FROM acquisition_delivery WHERE acquisition_id = ?1
+             AND (?2 OR delivered_at < (SELECT submitted_at FROM acquisition WHERE id = ?1))",
+    )
+    .bind(id)
+    .bind(report.status.starts_over())
+    .execute(&mut *conn)
+    .await?;
+    if report.status == ReportStatus::Delivered {
+        sqlx::query(
+            "INSERT INTO acquisition_delivery (acquisition_id, delivered_at) VALUES (?, ?)
+             ON CONFLICT (acquisition_id) DO NOTHING",
+        )
+        .bind(id)
+        .bind(ts(report.at))
+        .execute(conn)
+        .await?;
+    }
+    Ok(())
+}
+
 /// Bring what the service is told in line with the wishlist: albums that
 /// left it and reports without news go, and whatever stands on it without
 /// a position gets the next one.
 async fn update_offers(conn: &mut SqliteConnection, now: DateTime<Utc>) -> Result<(), DbError> {
     sqlx::query(concat!(
-        "DELETE FROM acquisition_offer WHERE reported_at <= ? OR acquisition_id NOT IN
-             (SELECT a.id FROM acquisition a
-              JOIN service_instance s ON s.id = a.service_instance_id
-              WHERE a.category = 'music' AND ",
-        on_the_list!(),
-        ")"
+        "DELETE FROM acquisition_offer WHERE reported_at <= ? OR acquisition_id NOT IN ",
+        wanted_ids!()
     ))
     .bind(ts(now - REPORT_LIFETIME))
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(concat!(
+        "DELETE FROM acquisition_delivery WHERE acquisition_id NOT IN ",
+        wanted_ids!()
+    ))
     .execute(&mut *conn)
     .await?;
     sqlx::query(concat!(
@@ -310,5 +379,6 @@ fn wanted_album(row: WantedRow) -> WantedAlbum {
             .date_precision
             .and_then(|p| serde_json::from_value(p.into()).ok())
             .unwrap_or_default(),
+        tracks_on_server: row.tracks_on_server,
     }
 }

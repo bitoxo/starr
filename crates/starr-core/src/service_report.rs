@@ -12,6 +12,14 @@ use crate::album_notes::line;
 /// no longer shown, and the album is offered anew.
 pub const REPORT_LIFETIME: TimeDelta = TimeDelta::hours(24);
 
+/// How long after a delivery Starr goes on looking for the album before the
+/// admins are told that it is not recognised.
+pub const RECOGNISED_WITHIN: TimeDelta = TimeDelta::hours(1);
+
+/// A service that used its key before and has not called for this long,
+/// while albums wait for it, has gone silent.
+pub const SILENT_AFTER: TimeDelta = TimeDelta::hours(24);
+
 /// Longest text of a report, in characters.
 pub const REPORT_TEXT_MAX_CHARS: usize = 200;
 
@@ -52,6 +60,17 @@ impl ReportStatus {
             Self::NotFound => "not_found",
             Self::Failed => "failed",
         }
+    }
+
+    /// Whether the service begins anew with the album: what it delivered
+    /// before no longer counts. Taking it on again does not say so, nor
+    /// does finding nothing.
+    #[must_use]
+    pub const fn starts_over(self) -> bool {
+        matches!(
+            self,
+            Self::Searching | Self::Downloading | Self::Importing | Self::Failed
+        )
     }
 
     #[must_use]
@@ -114,6 +133,19 @@ impl ServiceReport {
     }
 }
 
+/// Whether an album delivered at `delivered_at`, of which no music server
+/// shows anything, counts as not recognised: it had its time
+/// ([`RECOGNISED_WITHIN`]), and the libraries were read since (last at
+/// `library_read_at`).
+#[must_use]
+pub fn not_recognised(
+    delivered_at: DateTime<Utc>,
+    library_read_at: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
+) -> bool {
+    now - delivered_at >= RECOGNISED_WITHIN && library_read_at.is_some_and(|at| at > delivered_at)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -158,6 +190,16 @@ mod tests {
         let at = DateTime::UNIX_EPOCH;
         let importing = ServiceReport::new(ReportStatus::Importing, Some(0.4), None, at).unwrap();
         assert_eq!(importing.progress, None);
+    }
+
+    #[test]
+    fn a_delivery_has_an_hour_and_a_look_to_be_recognised() {
+        let delivered = DateTime::UNIX_EPOCH;
+        let after = |minutes| delivered + TimeDelta::minutes(minutes);
+        assert!(!not_recognised(delivered, Some(after(30)), after(59)));
+        assert!(not_recognised(delivered, Some(after(30)), after(60)));
+        assert!(!not_recognised(delivered, Some(delivered), after(600)));
+        assert!(!not_recognised(delivered, None, after(600)));
     }
 
     #[test]

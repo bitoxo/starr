@@ -9,6 +9,8 @@ mod common;
 
 #[path = "wishlist/by_hand.rs"]
 mod by_hand;
+#[path = "wishlist/feedback.rs"]
+mod feedback;
 #[path = "wishlist/interface.rs"]
 mod interface;
 #[path = "wishlist/moves.rs"]

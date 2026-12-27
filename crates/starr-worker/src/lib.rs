@@ -63,6 +63,7 @@ use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 pub use handlers::{DEFAULT_IMAGE_CACHE_BYTES, SystemJobs};
+pub use requests::look_for_delivered;
 pub use services::{CODE_KEY_NOT_ADMIN, CODE_KEY_RIGHTS_MISSING, check_key};
 pub use tracks::{enqueue as enqueue_track_sync, services as track_services};
 

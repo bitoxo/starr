@@ -19,6 +19,7 @@ function album(artist: string, title: string, over: Partial<WishlistAlbum> = {})
     released: true,
     state: 'submitted',
     since: '2026-11-01T12:00:00Z',
+    notRecognised: false,
     requests: [
       { id: 7, member: { id: 1, username: 'mia', displayName: 'Mia Example' }, otherAlbums: 0 },
     ],

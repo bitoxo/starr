@@ -1847,6 +1847,9 @@
       "library_stale": "Library gone",
       "album_unlisted": "Album not listed",
       "albums_not_found": "Not found",
+      "own_service_failed": "Problem reported",
+      "own_service_silent": "Service silent",
+      "albums_not_recognised": "Not recognised",
       "writes_paused": "Writes paused",
       "held": "Held",
       "account_plan_held": "Plan waits",
@@ -1993,6 +1996,26 @@
       "text": "Open an album to see how often it was searched and when Starr searches next.",
       "open": "Show albums"
     },
+    "ownFailed": {
+      "title_one": "Your service has a problem with {{count}} album",
+      "title_other": "Your service has a problem with {{count}} albums",
+      "says_one": "It says: “{{message}}”",
+      "says_other": "Its latest message: “{{message}}”",
+      "text": "The albums stay on the wishlist. This goes away once your service reports something else, or nothing about them for 24 hours."
+    },
+    "ownSilent": {
+      "title": "The service you run no longer calls",
+      "last": "It last called {{when}}.",
+      "waiting_one": "{{count}} album waits for it.",
+      "waiting_other": "{{count}} albums wait for it.",
+      "text": "Check that it is running and reaches Starr. If you don't use it any more, revoke its key.",
+      "open": "Open the music category"
+    },
+    "notRecognised": {
+      "title_one": "{{count}} delivered album not recognised",
+      "title_other": "{{count}} delivered albums not recognised",
+      "text": "Your service delivered the files, but Starr doesn't find the music on your music server. Usually the files have no MusicBrainz tags, or the server hasn't scanned them yet."
+    },
     "missing": {
       "title": "{{artist}} – {{album}}",
       "untitled": "Missing album by {{artist}}",
@@ -2135,6 +2158,8 @@
       "all": "All",
       "released": "Released",
       "upcoming": "Not out yet",
+      "not_found": "Nothing found",
+      "attention": "Needs attention",
       "marked": "By hand"
     },
     "openRequest": "Open {{name}}'s request",
@@ -2151,8 +2176,17 @@
     "markedBy": "Marked by {{name}}, {{when}}",
     "report": {
       "at": "Reported {{when}}",
+      "accepted": "Your service has taken it on",
       "not_found": "Nothing found",
       "failed": "Your service has a problem"
+    },
+    "notRecognised": "Delivered {{when}}, but not recognised on your music server. Check the MusicBrainz tags, and that the server has scanned the files.",
+    "library": {
+      "last": "Library last read {{when}}",
+      "never": "Library not read yet",
+      "check": "Check now",
+      "done": "The library was read.",
+      "failed": "{{service}} couldn't be read completely. Check it under Services."
     },
     "putBack": "Put back on the list",
     "putBackLabel": "Put {{title}} back on the list",
