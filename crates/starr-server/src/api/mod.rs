@@ -60,6 +60,7 @@ mod source_move;
 mod system;
 mod title_facts;
 mod totp;
+mod watched_artists;
 mod wishlist;
 mod writes;
 
@@ -367,6 +368,9 @@ fn service_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(services::discard_candidate))
         .routes(routes!(services::set_writes_paused))
         .routes(routes!(services::held))
+        .routes(routes!(watched_artists::list_watched_artists))
+        .routes(routes!(watched_artists::refresh_watched_artists))
+        .routes(routes!(watched_artists::follow_watched_artists))
         .routes(routes!(
             audio_analysis::get_audio_analysis,
             audio_analysis::set_audio_analysis

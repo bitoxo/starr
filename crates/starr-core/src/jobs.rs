@@ -20,7 +20,9 @@ pub enum JobKind {
     /// (empty payload).
     ServicesCheck,
     /// Reads quality profiles and root folders of one source instance
-    /// (payload `{"instanceId": n}`) for the category settings.
+    /// (payload `{"instanceId": n}`) for the category settings; or, with
+    /// `"watchedArtists": true` in it, only the artists the source looks
+    /// for new albums of.
     SourcesLists,
     /// Reads the libraries of consume services (Jellyfin, Emby) and updates
     /// the inventory by provider IDs: one instance (payload `{"instanceId":

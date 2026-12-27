@@ -3852,6 +3852,72 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/services/{id}/watched-artists': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The artists a service (Lidarr) looks for new albums of by itself, as last
+     *     read, with how many members follow each in Starr. Artists that are in the
+     *     service only because of a request are left out: it does not look for new
+     *     albums of those. Before the first read the list is empty and `fetchedAt`
+     *     absent: `POST …/watched-artists/refresh` reads it.
+     */
+    get: operations['list_watched_artists']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/services/{id}/watched-artists/follows': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Follow artists the service watches for one member, from today on: what is
+     *     first released today or later is asked for in the member's name with their
+     *     request mode, nothing released before. The service itself stays as it is.
+     *     No catalog is read here; the background jobs read the artists bit by bit.
+     *     Repeating it is safe: who is followed already stays followed as before.
+     */
+    post: operations['follow_watched_artists']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/services/{id}/watched-artists/refresh': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Read the artists the service looks for new albums of again (in the
+     *     worker, one request to the service); follow the job, then fetch the list.
+     */
+    post: operations['refresh_watched_artists']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/services/{id}/writes-paused': {
     parameters: {
       query?: never
@@ -5724,7 +5790,8 @@ export interface components {
        *     for, of the category's release types. A label: the day following
        *     started. An artist: the day before the 30 days that end on the day
        *     following started (an artist follow from an earlier release: that
-       *     day). Absent for series.
+       *     day; one an admin took over from a source that watched the artist:
+       *     the day before it). Absent for series.
        */
       knownThrough?: string | null
       /**
@@ -5760,6 +5827,16 @@ export interface components {
     FollowHeardArtists: {
       /** @description The `mbid` of listed artists that are `matched`. */
       mbids: string[]
+    }
+    /** @description Which artists to follow, and for whom. */
+    FollowWatchedArtists: {
+      /** @description The `mbid` of listed artists. */
+      mbids: string[]
+      /**
+       * Format: int64
+       * @description The member who follows them from now on.
+       */
+      memberId: number
     }
     /** @description One account the service listed. */
     ForeignAccount: {
@@ -9605,6 +9682,54 @@ export interface components {
       logo?: string | null
       name: string
       region: string
+    }
+    /** @description An artist the service looks for new albums of. */
+    WatchedArtistDto: {
+      /**
+       * Format: int32
+       * @description How many active members follow the artist in Starr.
+       */
+      followers: number
+      /** @description The `MusicBrainz` artist ID; absent when the service has none. */
+      mbid?: string | null
+      name: string
+      obstacle?: components['schemas']['WatchedArtistObstacle'] | null
+    }
+    /**
+     * @description Why an artist cannot be followed instead.
+     * @enum {string}
+     */
+    WatchedArtistObstacle: 'noMusicbrainzId' | 'variousArtists' | 'notListed' | 'notStored'
+    /**
+     * @description What came of following one artist.
+     * @enum {string}
+     */
+    WatchedArtistOutcome: 'followed' | 'alreadyFollowing' | 'notPossible'
+    WatchedArtistResult: {
+      mbid: string
+      obstacle?: components['schemas']['WatchedArtistObstacle'] | null
+      outcome: components['schemas']['WatchedArtistOutcome']
+    }
+    /** @description The artists a service looks for new albums of, as last read. */
+    WatchedArtistsDto: {
+      /** @description By name. */
+      artists: components['schemas']['WatchedArtistDto'][]
+      /** Format: date-time */
+      attemptedAt?: string | null
+      /**
+       * @description Error code of the last read, if it failed; `artists` are then those
+       *     of the last successful one.
+       */
+      error?: string | null
+      /**
+       * Format: date-time
+       * @description Last successful read; absent if there was none yet.
+       */
+      fetchedAt?: string | null
+    }
+    WatchedArtistsFollowed: {
+      /** @description One for each artist asked for, in that order, repeated ones once. */
+      results: components['schemas']['WatchedArtistResult'][]
     }
     /** @description An album on the wishlist. */
     WishlistAlbum: {
@@ -22242,6 +22367,218 @@ export interface operations {
         }
       }
       /** @description `sources.not_a_source` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  list_watched_artists: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Service id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['WatchedArtistsDto']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `services.not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `services.watches_no_artists` (not Lidarr) */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  follow_watched_artists: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Service id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['FollowWatchedArtists']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['WatchedArtistsFollowed']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `services.not_found`, `member.not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `member.not_active`, `requests.category_not_ready` (music takes no requests now) */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `services.watches_no_artists` (not Lidarr), `requests.not_entitled` (the member may not request music); no artist is followed */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  refresh_watched_artists: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Service id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Queued; if a read is already pending, that job */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ListsQueued']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `services.not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `services.watches_no_artists` (not Lidarr) */
       422: {
         headers: {
           [name: string]: unknown

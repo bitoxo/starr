@@ -877,3 +877,28 @@ async fn a_file_is_sent_as_a_form() {
     ));
     assert_eq!(server.received_requests().await.unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn a_large_list_has_its_own_time_and_size_limit() {
+    let server = MockServer::start().await;
+    Mock::given(path("/all"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(["an item"])
+                .set_delay(Duration::from_millis(400)),
+        )
+        .mount(&server)
+        .await;
+    let client = bearer(&server.uri());
+    let read = async |max_body, timeout| {
+        client
+            .get_json_large::<Vec<String>>("all", max_body, timeout)
+            .await
+    };
+    let long = Duration::from_secs(20);
+    assert_eq!(read(1024, long).await, Ok(vec!["an item".to_owned()]));
+    let slow = read(1024, Duration::from_millis(50)).await;
+    assert!(matches!(slow, Err(AdapterError::Transient(_))), "{slow:?}");
+    let large = read(4, long).await;
+    assert!(large.is_err(), "{large:?}");
+}

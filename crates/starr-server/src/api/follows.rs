@@ -94,7 +94,8 @@ pub struct Follow {
     /// for, of the category's release types. A label: the day following
     /// started. An artist: the day before the 30 days that end on the day
     /// following started (an artist follow from an earlier release: that
-    /// day). Absent for series.
+    /// day; one an admin took over from a source that watched the artist:
+    /// the day before it). Absent for series.
     known_through: Option<NaiveDate>,
     created_at: DateTime<Utc>,
     /// The last daily check of this follow.
@@ -455,7 +456,7 @@ pub(crate) async fn follow_starter_artists(
     let mut followed = 0;
     let mut record = false;
     for artist in artists {
-        match follow_quietly(state, member_id, artist).await {
+        match follow_quietly(state, member_id, artist, artist_cutoff(state)).await {
             Ok((_, wanted)) => {
                 followed += 1;
                 record |= wanted;
@@ -486,7 +487,7 @@ pub(crate) async fn follow_heard_artists(
     let mut record = false;
     let mut stopped = Ok(());
     for artist in artists {
-        match follow_quietly(state, session.subject.id, artist).await {
+        match follow_quietly(state, session.subject.id, artist, artist_cutoff(state)).await {
             Ok((new, wanted)) => {
                 created += usize::from(new);
                 record |= wanted;
@@ -503,6 +504,39 @@ pub(crate) async fn follow_heard_artists(
         audit_session(state, session, "follow.create_heard", None, Some(detail)).await?;
     }
     stopped.map(|()| created)
+}
+
+/// Follow artists a source watched so far for member `member_id`, for an
+/// admin: from today on ([`takeover_cutoff`]) and not from the last 30 days,
+/// which the source has seen to. No catalog read here; read and checked in
+/// the background, artist by artist. One follow that cannot be stored leaves
+/// out only itself: returns for each artist whether it is new, `None` when it
+/// could not be stored. The caller's audit entry counts them.
+pub(crate) async fn follow_watched_artists(
+    state: &AppState,
+    member_id: i64,
+    artists: &[PresetArtist],
+) -> Vec<Option<bool>> {
+    let mut followed = Vec::with_capacity(artists.len());
+    let mut record = false;
+    for artist in artists {
+        match follow_quietly(state, member_id, artist, takeover_cutoff(state)).await {
+            Ok((new, wanted)) => {
+                followed.push(Some(new));
+                record |= wanted;
+            }
+            Err(err) => {
+                tracing::error!(
+                    member = member_id,
+                    code = err.code(),
+                    "an artist a source watched is not followed"
+                );
+                followed.push(None);
+            }
+        }
+    }
+    enqueue_for_many(state, record, followed.contains(&Some(true))).await;
+    followed
 }
 
 /// Enqueue `follows.record` and `follows.check` after several follows, as
@@ -529,6 +563,7 @@ async fn follow_quietly(
     state: &AppState,
     member_id: i64,
     artist: &PresetArtist,
+    cutoff: Cutoff,
 ) -> Result<(bool, bool), ApiError> {
     let title_ref = title_ref_or_404(MediaKind::Artist, &artist.mbid)?;
     let title = music_title(state, &title_ref, artist.name.as_deref()).await?;
@@ -538,7 +573,7 @@ async fn follow_quietly(
             member_id,
             title.id,
             Category::Music,
-            artist_cutoff(state),
+            cutoff,
             state.clock.now(),
         )
         .await?;
@@ -580,6 +615,14 @@ pub(crate) fn artist_cutoff(state: &AppState) -> Cutoff {
 /// Where a label follow starting now starts: today.
 fn label_cutoff(state: &AppState) -> Cutoff {
     Cutoff::Date(state.clock.now().date_naive())
+}
+
+/// Where a follow starts that an admin takes over from a source that watched
+/// the artist: yesterday, so what comes out on the day of the change is asked
+/// for by one of the two (what is in the library already is left out).
+fn takeover_cutoff(state: &AppState) -> Cutoff {
+    let today = state.clock.now().date_naive();
+    Cutoff::Date(today.pred_opt().unwrap_or(today))
 }
 
 async fn follow_title(

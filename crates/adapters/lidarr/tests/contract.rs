@@ -31,6 +31,7 @@ use starr_core::adapters::{AdapterError, Listing, Probe, Version};
 use starr_core::source::{
     AddOutcome, AddRequest, Deviation, FileState, Files, Lookup, MetadataProfile, MonitorScope,
     NaturalKey, QualityProfile, QueueEntry, QueueState, RootFolder, Source, UnitId, UnitProgress,
+    WatchedArtist,
 };
 use url::Url;
 use uuid::Uuid;
@@ -1594,5 +1595,81 @@ async fn movies_series_and_whole_item_scopes_are_refused_without_a_request() {
     assert_eq!(
         server.received_requests().await.unwrap_or_default().len(),
         0
+    );
+}
+
+// --- watched artists --------------------------------------------------------
+
+/// A Lidarr of `version` that answers `GET /artist` with `body` and nothing
+/// else.
+async fn with_artists(version: &str, body: String) -> MockServer {
+    let server = MockServer::start().await;
+    mount_get(&server, "/api/v1/system/status", None, status_body(version)).await;
+    mount_get(&server, "/api/v1/artist", None, body).await;
+    server
+}
+
+#[tokio::test]
+async fn watched_are_the_monitored_artists_whose_new_albums_lidarr_monitors() {
+    for version in [SUPPORTED, UNSUPPORTED] {
+        let server = with_artists(version, derived("artists.json")).await;
+        let watched = Lidarr::new(client(&server)).watched_artists().await;
+        let artist = |name: &str, mbid: Option<u128>| WatchedArtist {
+            name: name.to_owned(),
+            mbid: mbid.map(|n| Uuid::from_u128(0x4000_8000_0000_0000_0000 + n)),
+        };
+        // Not the one Starr added for a request (`none`), nor the one that is
+        // switched off: Lidarr fetches nothing of an unmonitored artist.
+        assert_eq!(
+            watched,
+            Ok(vec![
+                artist("Example Quartet", Some(1)),
+                artist("another example", Some(2)),
+                artist("Without ID", None),
+                artist("Foreign ID", None),
+            ]),
+            "reading works below the minimum version too"
+        );
+        let requests = server.received_requests().await.unwrap_or_default();
+        assert_eq!(requests.len(), 1, "one request for all: {requests:?}");
+        assert_eq!(requests[0].method, wiremock::http::Method::GET);
+    }
+}
+
+#[tokio::test]
+async fn an_artist_starr_added_is_not_watched() {
+    let fake = start_fake(false, SUPPORTED).await;
+    adapter(&fake).add(&add_request()).await.unwrap();
+    let added = lock(&fake.state).artist.clone().unwrap();
+    assert_eq!(added["monitored"], json!(true));
+    let server = with_artists(SUPPORTED, json!([added]).to_string()).await;
+    let watched = Lidarr::new(client(&server)).watched_artists().await;
+    assert_eq!(watched, Ok(vec![]));
+}
+
+/// A library of thousands of artists answers with more than other lists may
+/// have.
+#[tokio::test]
+async fn a_large_library_is_read_whole() {
+    let overview = "x".repeat(17 * 1024);
+    let artists: Vec<Value> = (1..=1000_u32)
+        .map(|n| {
+            json!({ "id": n, "artistName": format!("Artist {n}"), "overview": overview,
+                "foreignArtistId": Uuid::from_u128(u128::from(n)).to_string(), "monitored": true,
+                "monitorNewItems": "all" })
+        })
+        .collect();
+    let server = with_artists(SUPPORTED, Value::Array(artists).to_string()).await;
+    let watched = Lidarr::new(client(&server)).watched_artists().await;
+    assert_eq!(watched.map(|w| w.len()), Ok(1000));
+}
+
+#[tokio::test]
+async fn an_answer_that_is_no_artist_list_is_an_error() {
+    let server = with_artists(SUPPORTED, r#"{"message": "nope"}"#.to_owned()).await;
+    let watched = Lidarr::new(client(&server)).watched_artists().await;
+    assert!(
+        matches!(watched, Err(AdapterError::Unknown(_))),
+        "{watched:?}"
     );
 }
