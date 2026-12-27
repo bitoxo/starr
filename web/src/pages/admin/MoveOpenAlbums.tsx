@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router'
 import { toast } from 'sonner'
 
 import { type SourceMove, useMoveOpenAlbums, useSourceMove } from '@/api/categories'
 import { useApiErrorMessage } from '@/api/errors'
 import { ActionButton } from '@/components/ActionButton'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { OPEN_ALBUMS } from '@/lib/services'
 
 /** Reasons Starr has a sentence for; the others show what the service said. */
 const REASONS = [
@@ -38,9 +40,16 @@ export function MoveOpenAlbums() {
   const offer = useSourceMove().data
   const move = useMoveOpenAlbums()
   const [asking, setAsking] = useState(false)
-  if (!offer?.to) return null
+  const block = useRef<HTMLElement>(null)
+  const { hash } = useLocation()
+  const shown =
+    offer?.to != null && (offer.albums > 0 || offer.moving > 0 || offer.notMoved.length > 0)
+  // The block comes after the page: a link to it finds it only now.
+  useEffect(() => {
+    if (shown && hash === OPEN_ALBUMS.hash) block.current?.scrollIntoView?.({ block: 'center' })
+  }, [shown, hash])
+  if (!offer?.to || !shown) return null
   const { albums, staying, moving, notMoved, ready, to } = offer
-  if (albums === 0 && moving === 0 && notMoved.length === 0) return null
   const context = to
   // One reason mostly holds for many albums.
   const stayed = new Map<string, string[]>()
@@ -62,6 +71,8 @@ export function MoveOpenAlbums() {
 
   return (
     <section
+      ref={block}
+      id={OPEN_ALBUMS.hash.slice(1)}
       aria-label={t('categories.move.title')}
       className="flex flex-col gap-3 rounded-card border border-line px-4 py-3"
     >

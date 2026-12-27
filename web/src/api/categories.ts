@@ -14,6 +14,7 @@ import { unwrap } from './errors'
 import type { components } from './schema'
 
 export type CategorySettings = components['schemas']['CategorySettings']
+export type Consumer = components['schemas']['ConsumerRoleDto']
 export type CategoryName = components['schemas']['Category']
 export type RoleKind = components['schemas']['RoleKind']
 export type Relevance = components['schemas']['Relevance']
@@ -93,9 +94,11 @@ export function squareImage(kind: MediaKind, ref: string, size: CoverSize) {
   return kind === 'podcast' ? itunesImage(ref, size) : coverImage(ref, size)
 }
 
-export function useCategories() {
+/** `poll`: again every minute, for a page that shows when a library was read. */
+export function useCategories({ poll = false }: { poll?: boolean } = {}) {
   return useQuery({
     queryKey: CATEGORIES,
+    refetchInterval: poll ? 60_000 : false,
     queryFn: () => unwrap(api.GET('/api/v1/categories')),
   })
 }

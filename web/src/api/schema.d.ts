@@ -3795,6 +3795,23 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/services/{id}/removal': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** What removing a service would do to open requests. Changes nothing. */
+    get: operations['preview_removal']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/services/{id}/source-lists': {
     parameters: {
       query?: never
@@ -4819,7 +4836,8 @@ export interface components {
       conflict?: components['schemas']['AccountConflict'] | null
       /**
        * Format: int32
-       * @description How many `albums_not_found` stands for.
+       * @description How many albums the item stands for, where it is one for all of
+       *     them.
        */
       count?: number | null
       deviation?: components['schemas']['AccountDeviation'] | null
@@ -4830,6 +4848,8 @@ export interface components {
       id: string
       kind: components['schemas']['AttentionKind']
       library?: components['schemas']['UnmappedLibrary'] | null
+      /** @description What the service the admin runs said, one line of plain text. */
+      message?: string | null
       plan?: components['schemas']['HeldPlan'] | null
       /**
        * @description About the private category while this session has not unlocked it:
@@ -4869,6 +4889,9 @@ export interface components {
       | 'library_stale'
       | 'album_unlisted'
       | 'albums_not_found'
+      | 'own_service_failed'
+      | 'own_service_silent'
+      | 'albums_not_recognised'
       | 'writes_paused'
       | 'held'
       | 'account_plan_held'
@@ -5160,6 +5183,11 @@ export interface components {
        *     another category, and members get no library here.
        */
       libraries: components['schemas']['MappedLibraryDto'][]
+      /**
+       * Format: date-time
+       * @description When Starr last read what the instance has; absent until it did.
+       */
+      libraryReadAt?: string | null
       /** Format: int64 */
       serviceId: number
       serviceName: string
@@ -7425,6 +7453,26 @@ export interface components {
       /** @description The title's page in the service's web client. */
       url: string
     }
+    /**
+     * @description The open requests of one category at a service, as numbers only (also for
+     *     the private category). A request with several albums or seasons can count
+     *     as both `waiting` and `underWay`.
+     */
+    OpenRequests: {
+      category: components['schemas']['Category']
+      /** Format: int32 */
+      requests: number
+      /**
+       * Format: int32
+       * @description Requests with something that is loading or partly there.
+       */
+      underWay: number
+      /**
+       * Format: int32
+       * @description Requests with something the service has nothing of yet.
+       */
+      waiting: number
+    }
     /** @description The operator statement of the adult category: who confirmed it, when. */
     OperatorStatementDto: {
       /** Format: date-time */
@@ -8607,6 +8655,14 @@ export interface components {
       /** Format: int64 */
       serviceId: number
     }
+    /** @description What removing a service from Starr would do to requests. */
+    ServiceRemoval: {
+      /**
+       * @description Requests still open at the service, per category; empty without any.
+       *     They fail when it is removed.
+       */
+      open: components['schemas']['OpenRequests'][]
+    }
     /** @description An adapter type this Starr build can connect. */
     ServiceType: {
       capabilities: string[]
@@ -9509,8 +9565,16 @@ export interface components {
        *     there.
        */
       releaseGroup?: string | null
+      /** @description `false` only when it is known to come out later. */
+      released: boolean
       secondaryTypes: components['schemas']['SecondaryType'][]
       title: string
+      /**
+       * Format: int32
+       * @description How many of its tracks the music server has already (with several
+       *     servers, the one with the most).
+       */
+      tracksOnServer: number
     }
     /** @description Albums on the wishlist, up to 100. */
     WantedPage: {
@@ -9547,6 +9611,12 @@ export interface components {
       artist: string
       /** @description Reference for `/api/v1/images/caa/{size}/{ref}`. */
       cover?: string | null
+      /**
+       * Format: date-time
+       * @description Since when that service says that the files are in place. Outlives
+       *     `report`; absent once it begins anew with the album.
+       */
+      deliveredAt?: string | null
       /** Format: int64 */
       id: number
       /** @description Failed: why it could not be put on the list. */
@@ -9554,6 +9624,12 @@ export interface components {
       marked?: components['schemas']['WishlistMark'] | null
       /** @description The album at `MusicBrainz`; absent when it is not known there. */
       musicbrainzUrl?: string | null
+      /**
+       * @description Delivered an hour ago or longer, and no music server shows any of it
+       *     though its libraries were read since: usually the files have no
+       *     `MusicBrainz` tags, or the server did not scan them.
+       */
+      notRecognised: boolean
       primaryType?: components['schemas']['ReleaseType'] | null
       /** Format: date */
       releaseDate?: string | null
@@ -21977,6 +22053,63 @@ export interface operations {
       }
       /** @description `libraries.unsupported` (the service has no libraries) */
       422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  preview_removal: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Service id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ServiceRemoval']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `services.not_found` */
+      404: {
         headers: {
           [name: string]: unknown
         }

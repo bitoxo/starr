@@ -5,6 +5,7 @@ import {
   ContactIcon,
   DiscAlbumIcon,
   DiscIcon,
+  FileQuestionMarkIcon,
   HourglassIcon,
   KeyRoundIcon,
   LibraryIcon,
@@ -12,6 +13,7 @@ import {
   type LucideIcon,
   OctagonXIcon,
   PauseIcon,
+  PlugZapIcon,
   SearchXIcon,
   ShieldAlertIcon,
   UnplugIcon,
@@ -43,6 +45,9 @@ export const KIND: Record<AttentionKind, { icon: LucideIcon; tone: StatusTone }>
   library_stale: { icon: LibraryIcon, tone: 'warn' },
   album_unlisted: { icon: DiscIcon, tone: 'warn' },
   albums_not_found: { icon: SearchXIcon, tone: 'warn' },
+  own_service_failed: { icon: OctagonXIcon, tone: 'bad' },
+  own_service_silent: { icon: PlugZapIcon, tone: 'warn' },
+  albums_not_recognised: { icon: FileQuestionMarkIcon, tone: 'warn' },
   writes_paused: { icon: PauseIcon, tone: 'warn' },
   held: { icon: PauseIcon, tone: 'warn' },
   account_plan_held: { icon: ContactIcon, tone: 'warn' },
@@ -116,6 +121,12 @@ function itemTitle(item: AttentionItem, t: (key: string, o?: object) => string):
         : t('inbox.missing.untitled', { artist: item.albumNote?.artist })
     case 'albums_not_found':
       return t('inbox.notFound.title', { count: item.count ?? 0 })
+    case 'own_service_failed':
+      return t('inbox.ownFailed.title', { count: item.count ?? 0 })
+    case 'own_service_silent':
+      return t('inbox.ownSilent.title')
+    case 'albums_not_recognised':
+      return t('inbox.notRecognised.title', { count: item.count ?? 0 })
     case 'held':
     case 'writes_paused':
       return t(`inbox.writes.${w?.kind ?? 'source'}Title`, { service: w?.serviceName })
@@ -157,6 +168,11 @@ export function itemTopic(item: AttentionItem): AdminDocsTopic | null {
       return 'requestsClosed'
     case 'service_failing':
       return serviceErrorTopic(item.service?.error)
+    case 'own_service_failed':
+    case 'own_service_silent':
+      return 'ownService'
+    case 'albums_not_recognised':
+      return 'tagFiles'
     case 'account_plan_held':
       return 'planWaits'
     default:

@@ -53,7 +53,9 @@ GET /api/v1/acquisition/wanted?since=<next>
       "secondaryTypes": [],
       "releaseDate": "1997-05-21",
       "releaseDatePrecision": null,
-      "barcodes": []
+      "barcodes": [],
+      "released": true,
+      "tracksOnServer": 0
     }
   ],
   "next": "17",
@@ -68,6 +70,10 @@ GET /api/v1/acquisition/wanted?since=<next>
 | `primaryType`, `secondaryTypes` | `album`, `single`, `ep`, `broadcast`, `other` or `null`, and for example `live` or `compilation`. |
 | `releaseDate`, `releaseDatePrecision` | May be `null`, and may be in the future. With the precision `month` or `year` only that part is known. |
 | `barcodes` | Barcodes of its editions, as far as Starr knows them. Always empty in version 1. |
+| `released` | `false` only if the album is known to come out later. Then there is nothing to find yet. |
+| `tracksOnServer` | How many of its tracks your music server has already. More than 0 means that only a part is missing, or that yours is another edition. |
+
+Starr can add fields without a new version, so ignore those you don't know.
 
 ### Ask only for what changed
 
@@ -81,7 +87,7 @@ So that you miss nothing:
 - Ask without `since` when your service starts, and about once a day.
 - Go by `id`, since an album can come more than once.
 
-Albums that left the list are not announced. You learn it from the answer to your next report, or because the whole list no longer has them.
+Albums that left the list are not announced, and neither is a change to `released` or `tracksOnServer`: the whole list has their current values. You learn that an album is no longer wanted from the answer to your next report, or because the whole list no longer has it.
 
 ## Report how far you are
 
@@ -114,7 +120,19 @@ The answer says where the order stands in Starr, as `{ "order": "open" }`:
 
 The last report counts, whatever came before, and repeating one does no harm.
 
+After `delivered` Starr reads your libraries early, at most every 5 minutes and for an hour, instead of once an hour. Report it only when the files are complete and in place, and let your music server scan them: Starr doesn't start its scan. Repeating `delivered` doesn't start a new hour: if you bring new files, report `downloading` or `importing` first.
+
 **Without news for 24 hours an album counts as open again**: the report is no longer shown, and the list offers the album once more. So repeat your report during long work. If an album comes back after `delivered`, the files are probably there already but your music server or Starr doesn't recognize them. Check their tags before you do anything else.
+
+## What the Inbox tells you
+
+Under **Fix**, one entry each, however many albums it is about:
+
+- **Your service has a problem:** it reported `failed`. The entry shows its latest `message`, and goes away with the next other report or after 24 hours without one.
+- **Delivered albums not recognized:** an hour after `delivered`, your music server still shows nothing of them. Usually the files have no [MusicBrainz tags](/music-without-lidarr/#tag-your-files), or the server hasn't scanned them. The entry stays when the report runs out after 24 hours.
+- **The service you run no longer calls:** it has used its key before, albums wait for it, and it hasn't called for 24 hours. If you don't use it any more, revoke the key.
+
+`not_found` is no fault and doesn't stand there. On the wishlist, the filter **Nothing found** shows these albums, and **Needs attention** those of the first two entries, and albums that couldn't be put on the list.
 
 ## Errors
 

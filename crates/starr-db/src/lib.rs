@@ -182,6 +182,16 @@ macro_rules! on_the_list {
     };
 }
 
+/// SQL: since when a service the admin runs says that the files of
+/// acquisition `a` are in place, unless that was before `a` was last put on
+/// the wishlist.
+macro_rules! delivered_at {
+    () => {
+        "(SELECT d.delivered_at FROM acquisition_delivery d
+          WHERE d.acquisition_id = a.id AND d.delivered_at >= coalesce(a.submitted_at, ''))"
+    };
+}
+
 /// SQL: the columns of an [`acquisition_interface::ReportRow`] from
 /// `acquisition_offer offer`.
 macro_rules! report_columns {

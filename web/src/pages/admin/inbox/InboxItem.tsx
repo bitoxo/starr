@@ -308,6 +308,26 @@ export function ItemBody({ item }: { item: AttentionItem }) {
       )
     case 'albums_not_found':
       return <p className="text-sm text-text-2">{t('inbox.notFound.text')}</p>
+    case 'own_service_failed':
+      return (
+        <div className="text-sm text-text-2">
+          {item.message && (
+            <p className="break-words">
+              {t('inbox.ownFailed.says', { count: item.count ?? 1, message: item.message })}
+            </p>
+          )}
+          <p>{t('inbox.ownFailed.text')}</p>
+        </div>
+      )
+    case 'own_service_silent':
+      return (
+        <p className="text-sm text-text-2">
+          {item.since && t('inbox.ownSilent.last', { when: formatRelative(item.since) })}{' '}
+          {t('inbox.ownSilent.waiting', { count: item.count ?? 0 })} {t('inbox.ownSilent.text')}
+        </p>
+      )
+    case 'albums_not_recognised':
+      return <p className="text-sm text-text-2">{t('inbox.notRecognised.text')}</p>
     case 'held':
     case 'writes_paused':
       return item.writes ? <WritesBody writes={item.writes} /> : null
@@ -574,6 +594,29 @@ export function ItemActions({
           {openLink}
         </Actions>
       )
+    case 'own_service_failed':
+    case 'albums_not_recognised':
+      return (
+        <Actions>
+          <LinkButton
+            to="/admin/wishlist?show=attention"
+            variant={main}
+            label="inbox.notFound.open"
+          />
+          {openLink}
+        </Actions>
+      )
+    case 'own_service_silent':
+      return (
+        <Actions>
+          <LinkButton
+            to="/admin/media/categories/music"
+            variant={main}
+            label="inbox.ownSilent.open"
+          />
+          {openLink}
+        </Actions>
+      )
     case 'held':
     case 'writes_paused':
       return item.writes ? (
@@ -649,6 +692,7 @@ function LinkButton({
     | 'inbox.service.open'
     | 'inbox.stale.remap'
     | 'inbox.notFound.open'
+    | 'inbox.ownSilent.open'
     | 'inbox.missing.open'
     | 'inbox.plan.review'
 }) {

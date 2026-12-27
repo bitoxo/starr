@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { WishlistAlbum } from '@/api/requests'
+import { Toaster } from '@/components/ui/sonner'
 import { docsLinks } from '@/test/docs'
 import { ok, renderWithProviders } from '@/test/render'
 
@@ -26,16 +27,30 @@ function album(id: number, title: string, over: Partial<WishlistAlbum> = {}): Wi
     state: 'submitted',
     since: '2026-11-01T12:00:00Z',
     requests: [{ id: 10 + id, member: mia, otherAlbums: 0 }],
+    notRecognised: false,
     musicbrainzUrl: `https://musicbrainz.org/release-group/${id}`,
     ...over,
   }
 }
 
-function serve(albums: WishlistAlbum[], adapterType = 'wishlist') {
+const server = (serviceId: number, serviceName: string, libraryReadAt: string | null) => ({
+  id: serviceId,
+  serviceId,
+  serviceName,
+  adapterType: 'navidrome',
+  libraries: [],
+  libraryReadAt,
+})
+
+function serve(
+  albums: WishlistAlbum[],
+  adapterType = 'wishlist',
+  consumers: ReturnType<typeof server>[] = [],
+) {
   api.GET.mockImplementation((path: string) => {
     if (path === '/api/v1/admin/wishlist') return Promise.resolve(ok(albums))
     if (path === '/api/v1/categories')
-      return Promise.resolve(ok([{ category: 'music', source: { adapterType } }]))
+      return Promise.resolve(ok([{ category: 'music', source: { adapterType }, consumers }]))
     throw new Error(`unexpected GET ${path}`)
   })
 }
@@ -221,8 +236,12 @@ describe('WishlistPage', () => {
       }),
       album(2, 'Nowhere', { report: { status: 'not_found', at } }),
       album(3, 'Stuck', { report: { status: 'failed', message: 'disk full', at } }),
-      // What the music server has says more.
-      album(4, 'Partly', { state: 'partially_available', report: { status: 'searching', at } }),
+      // Beside what the music server has.
+      album(4, 'Partly', {
+        state: 'partially_available',
+        report: { status: 'failed', message: 'login expired', at },
+      }),
+      album(5, 'Half', { state: 'partially_available', report: { status: 'accepted', at } }),
     ])
     render()
     await screen.findByText('On Its Way')
@@ -234,6 +253,130 @@ describe('WishlistPage', () => {
     expect(row('Stuck').getByText('Needs attention')).toBeTruthy()
     expect(row('Stuck').getByText('disk full')).toBeTruthy()
     expect(row('Partly').getByText('Partly available')).toBeTruthy()
-    expect(row('Partly').queryByText(/^Reported /)).toBeNull()
+    expect(row('Partly').getByText('Needs attention')).toBeTruthy()
+    expect(row('Partly').getByText('login expired')).toBeTruthy()
+    // "On the list" would contradict it.
+    expect(row('Half').getByText('Your service has taken it on')).toBeTruthy()
+    expect(row('Half').queryByText('On the list')).toBeNull()
+  })
+
+  it('finds the albums nothing was found for and those that need the admin', async () => {
+    const at = '2026-11-02T12:00:00Z'
+    serve([
+      album(1, 'Fine'),
+      album(2, 'Nowhere', { report: { status: 'not_found', at } }),
+      album(3, 'Stuck', { report: { status: 'failed', at } }),
+      album(4, 'Untagged', {
+        deliveredAt: at,
+        notRecognised: true,
+        report: { status: 'not_found', at },
+      }),
+    ])
+    render('/admin/wishlist?show=attention')
+    await screen.findByText('Stuck')
+    expect(row('Untagged').getByText(/^Delivered .* not recognised.*MusicBrainz tags/)).toBeTruthy()
+    expect(screen.queryByText('Nowhere')).toBeNull()
+    expect(screen.queryByText('Fine')).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: 'Nothing found' }))
+    await screen.findByText('Nowhere')
+    expect(screen.queryByText('Stuck')).toBeNull()
+    // The files are there: that nothing was found the next time is beside the point.
+    expect(screen.queryByText('Untagged')).toBeNull()
+  })
+
+  it('offers those filters only while they show something', async () => {
+    serve([album(1, 'Fine')])
+    render()
+    await screen.findByText('Fine')
+    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual([
+      'All',
+      'Released',
+      'Not out yet',
+    ])
+  })
+
+  it('has every music server read, once at a time, and says how it went', async () => {
+    const servers = [
+      server(7, 'Navidrome', '2026-11-02T12:00:00Z'),
+      server(8, 'Jellyfin', '2026-11-01T12:00:00Z'),
+    ]
+    serve([album(1, 'First Light')], 'wishlist', servers)
+    const lists = api.GET.getMockImplementation()!
+    let state = 'running'
+    api.GET.mockImplementation(
+      (path: string, options?: { params: { query: { jobId: number } } }) =>
+        path === '/api/v1/runs'
+          ? Promise.resolve(
+              ok({
+                runs: [
+                  { state, expectation: options?.params.query.jobId === 108 ? 'unmet' : 'met' },
+                ],
+              }),
+            )
+          : (lists(path) as unknown),
+    )
+    api.POST.mockImplementation((_: string, o: { params: { query: { instanceId: number } } }) =>
+      Promise.resolve(ok({ jobId: 100 + o.params.query.instanceId })),
+    )
+    renderWithProviders(
+      <>
+        <WishlistPage />
+        <Toaster />
+      </>,
+      { path: '/admin/wishlist' },
+    )
+    const button = await screen.findByRole('button', { name: 'Check now' })
+    // The one read longest ago counts.
+    expect(screen.getByText(/^Library last read/).getAttribute('datetime')).toBe(
+      '2026-11-01T12:00:00Z',
+    )
+    fireEvent.click(button)
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'))
+    fireEvent.click(button)
+    await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(2))
+    expect(api.POST.mock.calls.map((c) => c[1].params)).toEqual([
+      { path: { kind: 'inventory.sync' }, query: { instanceId: 7 } },
+      { path: { kind: 'inventory.sync' }, query: { instanceId: 8 } },
+    ])
+    state = 'succeeded'
+    await waitFor(() => expect(button.getAttribute('aria-busy')).toBeNull(), { timeout: 3000 })
+    expect(await screen.findByText(/^Jellyfin couldn't be read completely/)).toBeTruthy()
+    expect(screen.queryByText(/^Navidrome couldn't/)).toBeNull()
+  })
+
+  it('watches the servers it could ask when another refuses', async () => {
+    serve([album(1, 'First Light')], 'wishlist', [
+      server(7, 'Navidrome', null),
+      server(8, 'Jellyfin', null),
+    ])
+    const lists = api.GET.getMockImplementation()!
+    api.GET.mockImplementation((path: string) =>
+      path === '/api/v1/runs'
+        ? Promise.resolve(ok({ runs: [{ state: 'running' }] }))
+        : (lists(path) as unknown),
+    )
+    api.POST.mockImplementation((_: string, o: { params: { query: { instanceId: number } } }) =>
+      o.params.query.instanceId === 8
+        ? Promise.reject(new Error('gone'))
+        : Promise.resolve(ok({ jobId: 107 })),
+    )
+    render()
+    const button = await screen.findByRole('button', { name: 'Check now' })
+    expect(screen.getByText('Library not read yet')).toBeTruthy()
+    fireEvent.click(button)
+    await waitFor(() =>
+      expect(api.GET).toHaveBeenCalledWith(
+        '/api/v1/runs',
+        expect.objectContaining({ params: { query: expect.objectContaining({ jobId: 107 }) } }),
+      ),
+    )
+    expect(button.getAttribute('aria-busy')).toBe('true')
+  })
+
+  it('has nothing to check without a music server', async () => {
+    serve([album(1, 'First Light')])
+    render()
+    await screen.findByText('First Light')
+    expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull()
   })
 })

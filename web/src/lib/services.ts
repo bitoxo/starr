@@ -140,6 +140,12 @@ export function serviceDependencies(
   return out
 }
 
+/** Where open albums move between Lidarr and the wishlist (`MoveOpenAlbums`). */
+export const OPEN_ALBUMS = {
+  pathname: '/admin/media/categories/music',
+  hash: '#open-albums',
+} as const
+
 /** An admin-set address as a link target, only for `http(s)` (never `javascript:` and co). */
 export function safeHttpUrl(raw: string): string | null {
   try {

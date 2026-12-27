@@ -95,4 +95,6 @@ So treat `config` and every [backup](/backups/) of it like a password. The full 
 
 ## If you remove a service, or Starr
 
-When you remove a service under **Media stack → Services**, Starr forgets the connection and its key. Nothing changes in the service itself: titles, accounts and playlists stay. The same is true if you stop using Starr. Then delete the API keys you made for it in your services.
+When you remove a service under **Media stack → Services**, Starr forgets the connection and its key. Nothing changes in the service itself: titles, accounts and playlists stay. It also goes on looking for what Starr gave it. In Starr, requests still open there fail, and the members who made them usually get a message; **from 0.17.0** Starr says before how many there are. For music, [move the open albums first](/music-without-lidarr/#leave-lidarr-for-good).
+
+The service also stays as it is if you stop using Starr. Then delete the API keys you made for it in your services.

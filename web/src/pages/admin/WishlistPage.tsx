@@ -22,6 +22,7 @@ import { formatDateTime, formatReleaseDay, formatRelative } from '@/lib/format'
 import { reportState } from '@/lib/states'
 import { useUrlSort, useUrlState } from '@/lib/urlState'
 
+import { LibraryCheck } from './LibraryCheck'
 import { MarkArrivedDialog } from './MarkArrivedDialog'
 import { ReasonDialog } from './ReasonDialog'
 import { WishlistExport } from './WishlistExport'
@@ -32,20 +33,45 @@ import { WishlistExport } from './WishlistExport'
  * the admin says so. Those marked by hand have a view of their own, to take that back.
  */
 
-const SHOW = ['all', 'released', 'upcoming', 'marked'] as const
+const SHOW = ['all', 'released', 'upcoming', 'not_found', 'attention', 'marked'] as const
 type Show = (typeof SHOW)[number]
+/** Views that are offered only while there is something in them (or a link asks for them). */
+const ON_DEMAND: readonly Show[] = ['not_found', 'attention', 'marked']
 
 function shownIn(show: Show, album: WishlistAlbum): boolean {
   if (show === 'marked' || album.marked) return show === 'marked' && album.marked != null
-  return show === 'all' || album.released === (show === 'released')
+  switch (show) {
+    case 'all':
+      return true
+    case 'not_found':
+      // Delivered before: that says more, and is what needs doing.
+      return album.report?.status === 'not_found' && !album.notRecognised
+    case 'attention':
+      return album.notRecognised || album.report?.status === 'failed' || album.state === 'failed'
+    default:
+      return album.released === (show === 'released')
+  }
 }
 
-/** What a service the admin runs says about an album: its state, its own words, and when. */
-function Reported({ report }: { report: NonNullable<WishlistAlbum['report']> }) {
+/**
+ * What a service the admin runs says about an album: its state, its own words, and when. `beside`
+ * the album's own state, where "on the list" would contradict it.
+ */
+function Reported({
+  report,
+  beside = false,
+}: {
+  report: NonNullable<WishlistAlbum['report']>
+  beside?: boolean
+}) {
   const { t } = useTranslation('admin')
   return (
     <>
-      <StateChip state={reportState(report)} />
+      {beside && report.status === 'accepted' ? (
+        <span className="text-sm text-text-2">{t('wishlist.report.accepted')}</span>
+      ) : (
+        <StateChip state={reportState(report)} />
+      )}
       {(report.status === 'not_found' || report.status === 'failed') && (
         <span className="text-sm text-text-2">{t(`wishlist.report.${report.status}`)}</span>
       )}
@@ -63,7 +89,7 @@ export default function WishlistPage() {
   const { t } = useTranslation(['admin', 'common', 'member'])
   const errorMessage = useApiErrorMessage()
   const wishlist = useWishlist()
-  const categories = useCategories()
+  const categories = useCategories({ poll: true })
   const [show, setShow] = useUrlState<Show>('show', z.enum(SHOW), 'all')
   const [sort, setSort] = useUrlSort()
   const [query, setQuery] = useUrlState('q', z.string(), '')
@@ -73,7 +99,6 @@ export default function WishlistPage() {
   const music = categories.data?.find((c) => c.category === 'music')
   const notChosen = music !== undefined && music.source?.adapterType !== 'wishlist'
   const list = wishlist.data?.filter((a) => shownIn(show, a))
-  const anyMarked = wishlist.data?.some((a) => a.marked) ?? false
   const types = (a: Pick<WishlistAlbum, 'primaryType' | 'secondaryTypes'>) =>
     [
       a.primaryType && t(`member:music.types.${a.primaryType}`),
@@ -175,10 +200,16 @@ export default function WishlistPage() {
       className: 'w-44',
       cell: (a) => (
         <StateCell>
-          {a.report && a.state === 'submitted' ? (
-            <Reported report={a.report} />
-          ) : (
+          {(a.state !== 'submitted' || !a.report) && (
             <AcquisitionStateChip state={a.state} wishlist tracks={a.tracks} />
+          )}
+          {a.report && !a.marked && !(a.notRecognised && a.report.status === 'not_found') && (
+            <Reported report={a.report} beside={a.state !== 'submitted'} />
+          )}
+          {a.notRecognised && a.deliveredAt && (
+            <span className="text-sm text-warn">
+              {t('wishlist.notRecognised', { when: formatRelative(a.deliveredAt) })}
+            </span>
           )}
           {a.marked && (
             <span className="text-sm text-text-2">
@@ -215,7 +246,7 @@ export default function WishlistPage() {
                 rel="noreferrer"
                 aria-label={t('wishlist.musicbrainzLabel', { title: a.title })}
               >
-                <span className="md:sr-only">{t('wishlist.musicbrainz')}</span>
+                <span className="md:hidden">{t('wishlist.musicbrainz')}</span>
                 <ExternalLinkIcon aria-hidden />
               </a>
             </Button>
@@ -260,6 +291,7 @@ export default function WishlistPage() {
         variant="admin"
         title={t('wishlist.title')}
         description={t('wishlist.description')}
+        actions={<LibraryCheck servers={music?.consumers ?? []} />}
       />
       {notChosen && (
         <div role="note" className="mb-5 flex flex-wrap items-center gap-3">
@@ -295,8 +327,12 @@ export default function WishlistPage() {
         filters={
           <Segmented<Show>
             label={t('wishlist.filters.label')}
-            // The marked ones only while there are any (or a link asks for them).
-            options={SHOW.filter((s) => s !== 'marked' || anyMarked || show === s)}
+            options={SHOW.filter(
+              (s) =>
+                !ON_DEMAND.includes(s) ||
+                show === s ||
+                wishlist.data?.some((album) => shownIn(s, album)),
+            )}
             value={show}
             onChange={setShow}
             render={(s) => t(`wishlist.filters.${s}`)}

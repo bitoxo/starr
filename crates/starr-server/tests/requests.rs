@@ -422,8 +422,21 @@ async fn admin_overview_filters_and_acquisition_retry() {
 #[tokio::test]
 async fn removing_the_source_fails_shared_requests_visibly() {
     let s = setup().await;
-    let mia = s.request_movie(&s.noah).await;
-    assert_eq!(mia.status, StatusCode::CREATED, "{}", mia.raw);
+    let removal = format!("/api/v1/services/{}/removal", s.radarr);
+    let res = s.admin(get(&removal)).await;
+    assert_eq!(res.body["open"], json!([]), "{}", res.raw);
+    // One that waits for approval is at no source yet.
+    let waits = s.request_movie(&s.mia).await;
+    assert_eq!(waits.body["request"]["state"], "pending_approval");
+    let noah = s.request_movie(&s.noah).await;
+    assert_eq!(noah.status, StatusCode::CREATED, "{}", noah.raw);
+    let res = s.admin(get(&removal)).await;
+    assert_eq!(
+        res.body["open"],
+        json!([{ "category": "movies", "requests": 1, "waiting": 1, "underWay": 0 }])
+    );
+    let res = s.as_member(&s.mia, get(&removal)).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN);
     let res = s
         .admin(delete(&format!("/api/v1/services/{}", s.radarr)))
         .await;

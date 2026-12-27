@@ -15,7 +15,7 @@ use starr_core::catalog::{DatePrecision, ReleaseType, SecondaryType};
 use starr_core::categories::WISHLIST;
 use starr_core::members::Category;
 use starr_core::requests::{AcquisitionState, TracksThere};
-use starr_core::service_report::ServiceReport;
+use starr_core::service_report::{ServiceReport, not_recognised};
 use uuid::Uuid;
 
 use crate::acquisition_interface::ReportRow;
@@ -59,6 +59,25 @@ pub struct WishlistEntry {
     pub report: Option<ServiceReport>,
     /// Partly available: how much of it is there, if known.
     pub tracks: Option<TracksThere>,
+    /// Since when that service says that the files are in place. Outlives
+    /// the report.
+    pub delivered_at: Option<DateTime<Utc>>,
+}
+
+impl WishlistEntry {
+    /// Whether it was delivered and no music server shows any of it, though
+    /// the libraries were read since (last at `library_read_at`).
+    #[must_use]
+    pub fn not_recognised(
+        &self,
+        library_read_at: Option<DateTime<Utc>>,
+        now: DateTime<Utc>,
+    ) -> bool {
+        self.state == AcquisitionState::Submitted
+            && self
+                .delivered_at
+                .is_some_and(|at| not_recognised(at, library_read_at, now))
+    }
 }
 
 /// Which admin marked an album as arrived, and when.
@@ -98,6 +117,7 @@ struct EntryRow {
     marked_at: Option<DateTime<Utc>>,
     since: DateTime<Utc>,
     requests: String,
+    delivered_at: Option<DateTime<Utc>>,
     #[sqlx(flatten)]
     report: ReportRow,
     tracks_have: Option<i64>,
@@ -205,6 +225,19 @@ impl Database {
         Ok(used)
     }
 
+    /// Whether an album on the wishlist waits for the music server to have it.
+    pub async fn wishlist_waits(&self) -> Result<bool, DbError> {
+        let (any,): (bool,) = sqlx::query_as(concat!(
+            "SELECT EXISTS (SELECT 1 FROM acquisition a
+                 JOIN service_instance s ON s.id = a.service_instance_id WHERE ",
+            on_the_list!(),
+            ")"
+        ))
+        .fetch_one(self.pool())
+        .await?;
+        Ok(any)
+    }
+
     /// The albums on the wishlist, those waiting longest first, with those
     /// an admin marked as arrived and no music server is seen to have.
     pub async fn wishlist(&self) -> Result<Vec<WishlistEntry>, DbError> {
@@ -231,6 +264,8 @@ impl Database {
                      FROM request_item i JOIN request r ON r.id = i.request_id
                      JOIN member m ON m.id = r.member_id
                      WHERE i.acquisition_id = a.id AND i.decision = 'approved') AS requests, ",
+            delivered_at!(),
+            " AS delivered_at, ",
             report_columns!(),
             ", ",
             tracks_columns!("c", "c.id"),
@@ -376,6 +411,7 @@ fn entry(row: EntryRow) -> Result<WishlistEntry, DbError> {
         requests: serde_json::from_str(&row.requests)?,
         report: row.report.read(),
         tracks: TracksThere::partly(row.tracks_have, row.tracks_total),
+        delivered_at: row.delivered_at,
     })
 }
 

@@ -7,6 +7,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::Serialize;
+use starr_core::members::Category;
 use starr_db::requests::by_hand::Unmarked;
 use starr_db::wishlist::WishlistEntry;
 use utoipa::ToSchema;
@@ -58,6 +59,13 @@ pub struct WishlistAlbum {
     /// What a service the admin runs reported last, for 24 hours. It says
     /// nothing about `state`.
     report: Option<WishlistReport>,
+    /// Since when that service says that the files are in place. Outlives
+    /// `report`; absent once it begins anew with the album.
+    delivered_at: Option<DateTime<Utc>>,
+    /// Delivered an hour ago or longer, and no music server shows any of it
+    /// though its libraries were read since: usually the files have no
+    /// `MusicBrainz` tags, or the server did not scan them.
+    not_recognised: bool,
     /// Its release-group ID at `MusicBrainz`.
     release_group: Option<String>,
     /// The album at `MusicBrainz`; absent when it is not known there.
@@ -98,9 +106,17 @@ pub struct WishlistRequestDto {
     other_albums: u32,
 }
 
+/// `false` only for an album known to come out later.
+pub(super) fn released(date: Option<NaiveDate>, now: DateTime<Utc>) -> bool {
+    date.is_none_or(|d| d <= now.date_naive())
+}
+
 impl WishlistAlbum {
-    fn new(e: WishlistEntry, now: DateTime<Utc>) -> Self {
+    /// `library_read_at`: when a music server was last read.
+    fn new(e: WishlistEntry, library_read_at: Option<DateTime<Utc>>, now: DateTime<Utc>) -> Self {
         Self {
+            not_recognised: e.not_recognised(library_read_at, now),
+            delivered_at: e.delivered_at,
             id: e.id,
             artist: e.artist,
             title: e.title,
@@ -109,7 +125,7 @@ impl WishlistAlbum {
             secondary_types: e.secondary_types.into_iter().map(Into::into).collect(),
             release_date: e.release_date,
             release_date_precision: DatePrecisionDto::of(e.date_precision),
-            released: e.release_date.is_none_or(|d| d <= now.date_naive()),
+            released: released(e.release_date, now),
             state: e.state.into(),
             last_error: e.last_error,
             marked: e.marked.map(|m| MarkedDto { by: m.by, at: m.at }),
@@ -159,13 +175,14 @@ pub async fn list_wishlist(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<WishlistAlbum>>, ApiError> {
     let now = state.clock.now();
+    let read_at = state.db.category_library_read_at(Category::Music).await?;
     Ok(Json(
         state
             .db
             .wishlist()
             .await?
             .into_iter()
-            .map(|e| WishlistAlbum::new(e, now))
+            .map(|e| WishlistAlbum::new(e, read_at, now))
             .collect(),
     ))
 }

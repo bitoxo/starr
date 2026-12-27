@@ -22,12 +22,13 @@ You need a music server that Starr supports: Navidrome, Jellyfin or Emby. Starr 
 
 ## Work through the list
 
-**Requests → Wishlist** shows each approved album with its release date, who asked for it and a link to MusicBrainz. You can filter by **Released** and **Not out yet**.
+**Requests → Wishlist** shows each approved album with its release date, who asked for it and a link to MusicBrainz. You can filter by **Released** and **Not out yet**. Filters for albums that need you, such as **Needs attention**, appear while there are any.
 
 1. Tag the files of the album (see below) and put them where your music server looks for music.
 2. Let the music server scan.
+3. Select **Check now**, or wait: Starr reads your libraries every hour. Beside the button you see when it last did.
 
-**You see** the album leave the list. Starr reads your libraries every hour; whoever asked for the album is told. If only some of the tracks are there, the album stays on the list and shows how many, for example "11 of 12 tracks". Starr expects as many tracks as most releases of the album have at MusicBrainz.
+**You see** the album leave the list; whoever asked for the album is told. If only some of the tracks are there, the album stays on the list and shows how many, for example "11 of 12 tracks". Starr expects as many tracks as most releases of the album have at MusicBrainz.
 
 **Export** saves the albums the page shows as a CSV or text file, or copies them. It doesn't include the names of members.
 
@@ -40,6 +41,7 @@ Starr recognizes an album by its **MusicBrainz release group ID**, never by its 
 If an album is on your music server and still on the list, it is usually one of these:
 
 - **The files have no MusicBrainz tags.** Tag them and scan again.
+- **The music server hasn't scanned the files yet.** Start a scan there, then select **Check now**.
 - **It is an edition with fewer tracks** than most releases of the album have. Select **Mark arrived** on the wishlist.
 
 After **Mark arrived** the album counts as available until you take that back, and whoever asked for it is told. The filter **By hand** shows these albums. **Put back on the list** takes it back, as long as Starr doesn't recognize the album.
@@ -54,6 +56,21 @@ Open requests stay with the source they started with; only later ones go to the 
 - **To Lidarr:** choose quality profile, metadata profile and root folder first. Albums that are partly there stay on the wishlist.
 
 While you use the wishlist, you can't remove the last music server from the category.
+
+## Leave Lidarr for good
+
+Do it in this order, so that no request fails:
+
+1. **Switch.** Select **Use the wishlist**, as above. From now on, new requests go there.
+2. **Move the open albums.** Select **Move … albums** in the block **Open albums**. If albums stay with Lidarr, the block says why.
+3. **Wait for what is still loading.** Albums that are loading or partly there can't move. Under **Requests → Downloads** you see what is still with Lidarr. If an album is complete there but never arrives, its files probably have no MusicBrainz tags: [tag them](#tag-your-files) and let your music server scan again.
+4. **Remove Lidarr** under **Media stack → Services**. Starr first says how many requests are still open there. It should say nothing of them now.
+
+If you remove Lidarr earlier, the requests still open there fail. The members who made them see that and usually get a message. You can still repair it: while you use the wishlist, the block **Open albums** offers to move them. That is also the way out for an album that never gets done; on the wishlist you can then select **Mark arrived**.
+
+Removing Lidarr from Starr changes nothing in Lidarr. It keeps looking for what it monitors, also for albums you move only afterwards, until you turn that off there or stop Lidarr.
+
+The files Lidarr sorted stay where they are, and Starr keeps working with them. But Navidrome shows Starr only albums whose files carry MusicBrainz tags, and Lidarr doesn't write them by default. Albums without them don't show as available. Before you leave, you can let [Lidarr tag all files](/music/#6-let-lidarr-tag-the-files); afterwards, [tag them yourself](#tag-your-files). Then let Navidrome scan again.
 
 ## Albums MusicBrainz doesn't have yet
 

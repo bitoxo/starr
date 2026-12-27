@@ -18,6 +18,7 @@ use starr_core::jobs::{JobKind, Trigger};
 use starr_db::account_writes::PlaylistsPause;
 use starr_db::audit::{ActorKind, AuditEntry};
 use starr_db::jobs::NewJob;
+use starr_db::requests::OpenAtService;
 use starr_db::services::{
     Candidate, CandidateState, NewServiceInstance, ServiceInstance, ServiceUpdate, StoredCredential,
 };
@@ -991,6 +992,62 @@ pub async fn discard_candidate(
         .await?;
     }
     Ok(Json(dto(&state, load(&state, id).await?).await?))
+}
+
+/// What removing a service from Starr would do to requests.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ServiceRemoval {
+    /// Requests still open at the service, per category; empty without any.
+    /// They fail when it is removed.
+    open: Vec<OpenRequests>,
+}
+
+/// The open requests of one category at a service, as numbers only (also for
+/// the private category). A request with several albums or seasons can count
+/// as both `waiting` and `underWay`.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenRequests {
+    category: CategoryDto,
+    requests: u32,
+    /// Requests with something the service has nothing of yet.
+    waiting: u32,
+    /// Requests with something that is loading or partly there.
+    under_way: u32,
+}
+
+impl From<OpenAtService> for OpenRequests {
+    fn from(o: OpenAtService) -> Self {
+        Self {
+            category: o.category.into(),
+            requests: o.requests,
+            waiting: o.waiting,
+            under_way: o.under_way,
+        }
+    }
+}
+
+/// What removing a service would do to open requests. Changes nothing.
+#[utoipa::path(get, path = "/api/v1/services/{id}/removal", tag = "services",
+    params(("id" = i64, Path, description = "Service id")),
+    responses(
+        (status = 200, body = ServiceRemoval),
+        (status = 404, body = ErrorBody, description = "`services.not_found`"),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
+        (status = 500, body = ErrorBody),
+    ))]
+pub async fn preview_removal(
+    _admin: AdminSession,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Json<ServiceRemoval>, ApiError> {
+    load(&state, id).await?;
+    let open = state.db.open_at_service(id).await?;
+    Ok(Json(ServiceRemoval {
+        open: open.into_iter().map(Into::into).collect(),
+    }))
 }
 
 /// Remove a service from Starr. The service itself is not touched.

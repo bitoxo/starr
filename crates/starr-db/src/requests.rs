@@ -762,6 +762,18 @@ pub const FOUND_BY_PRIVATE_FOLLOW: &str = "new scene of a followed performer or 
 /// [`FOUND_BY_FOLLOW`] for an album the member had noted as missing.
 pub const FOUND_BY_NOTE: &str = "an album they had noted as missing";
 
+/// The open requests of one category at a service. One with several albums or
+/// seasons can count as both `waiting` and `under_way`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OpenAtService {
+    pub category: Category,
+    pub requests: u32,
+    /// Requests with something the service has nothing of yet.
+    pub waiting: u32,
+    /// Requests with something that is loading or partly there.
+    pub under_way: u32,
+}
+
 /// Error code of acquisitions failed because their source was removed.
 pub const CODE_SOURCE_REMOVED: &str = "source_removed";
 
@@ -2921,6 +2933,36 @@ impl Database {
         .fetch_all(self.pool())
         .await?;
         Ok(rows.into_iter().map(|(id,)| id).collect())
+    }
+
+    /// What is open at service instance `id`, per category: the requests
+    /// that fail when it is removed from Starr.
+    pub async fn open_at_service(&self, id: i64) -> Result<Vec<OpenAtService>, DbError> {
+        let rows: Vec<(String, i64, i64, i64)> = sqlx::query_as(concat!(
+            "SELECT a.category, count(DISTINCT i.request_id),
+                    count(DISTINCT iif(a.state IN ('pending', 'submitted'), i.request_id, NULL)),
+                    count(DISTINCT iif(a.state IN ('downloading', 'partially_available'),
+                                       i.request_id, NULL))
+             FROM request_item i JOIN acquisition a ON a.id = i.acquisition_id
+             WHERE a.service_instance_id = ? AND i.decision = 'approved'
+               AND a.state NOT IN ('available', 'failed', 'cancelled')
+               AND a.category IN ",
+            known_categories!(),
+            " GROUP BY a.category ORDER BY a.category"
+        ))
+        .bind(id)
+        .fetch_all(self.pool())
+        .await?;
+        rows.into_iter()
+            .map(|(raw, requests, waiting, under_way)| {
+                Ok(OpenAtService {
+                    category: category(&raw)?,
+                    requests: count(requests),
+                    waiting: count(waiting),
+                    under_way: count(under_way),
+                })
+            })
+            .collect()
     }
 
     /// How many approved requests wait to be handed to source `instance_id`:

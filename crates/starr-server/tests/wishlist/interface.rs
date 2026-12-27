@@ -16,7 +16,7 @@ const UNAUTHENTICATED: &str = "auth.unauthenticated";
 const NONE: [i64; 0] = [];
 
 /// The wishlist at the wall clock: the journeys read it.
-async fn setup() -> Setup {
+pub async fn setup() -> Setup {
     let m = music_at_wall_clock(Some(json!({}))).await;
     with_wishlist(without_source_in(m).await).await
 }
@@ -32,7 +32,7 @@ fn status_path(id: i64) -> String {
 }
 
 impl Setup {
-    async fn new_key(&self) -> String {
+    pub async fn new_key(&self) -> String {
         elevate_in_place(&self.m.env.app, &self.m.env.admin).await;
         let res = self.admin(post(KEY, json!({}))).await;
         assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
@@ -43,7 +43,7 @@ impl Setup {
         req.send(&self.m.env.app).await
     }
 
-    async fn wanted(&self, key: &str, since: Option<&str>) -> Value {
+    pub async fn wanted(&self, key: &str, since: Option<&str>) -> Value {
         let path = since.map_or_else(|| WANTED.to_owned(), |s| format!("{WANTED}?since={s}"));
         let res = self.send(as_service(get(&path), key)).await;
         assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
@@ -56,7 +56,7 @@ impl Setup {
     }
 
     /// Reports and expects the order to stand at `order`.
-    async fn reported(&self, key: &str, id: i64, body: Value, order: &str) {
+    pub async fn reported(&self, key: &str, id: i64, body: Value, order: &str) {
         let res = self.report(key, id, body).await;
         assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
         assert_eq!(res.body, json!({ "order": order }));
@@ -76,12 +76,12 @@ impl Setup {
         .unwrap()
     }
 
-    async fn journey(&self, who: &Member) -> Value {
+    pub async fn journey(&self, who: &Member) -> Value {
         self.my_requests(who).await[0]["items"][0].clone()
     }
 }
 
-fn ids(page: &Value) -> Vec<i64> {
+pub fn ids(page: &Value) -> Vec<i64> {
     let orders = page["orders"].as_array().unwrap();
     orders.iter().map(|o| o["id"].as_i64().unwrap()).collect()
 }
@@ -238,6 +238,8 @@ async fn the_list_names_albums_and_nobody() {
             "releaseDate": "1997-05-21",
             "releaseDatePrecision": null,
             "barcodes": [],
+            "released": true,
+            "tracksOnServer": 0,
         }])
     );
     let raw = page.to_string();
