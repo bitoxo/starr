@@ -16,7 +16,17 @@ Starr ships **dark only** in v1. All colors are tokens so a light theme can be a
 
 Star trails around Polaris: a long exposure where all stars circle the one fixed star, much like Starr is the fixed point the services revolve around. It is deliberately not a four-pointed sparkle, which today reads as "AI".
 
-- Files: `logo/starr-mark.svg` (on dark), `logo/starr-mark-on-light.svg`, `logo/starr-app-icon.svg` (with background), `web/public/favicon.svg`.
+- Files: `logo/starr-mark.svg` (on dark), `logo/starr-mark-on-light.svg`, `logo/starr-app-icon.svg` (with background), `logo/starr-home-icon.svg` (home screen), `web/public/favicon.svg`.
+- Home screen icon: the mark at 86 % on a square, opaque ground, because phones cut the corners themselves; it stays inside the circle Android may cut (80 % of the width). After a change to `starr-home-icon.svg` or `favicon.svg`, render the files in `web/public/` again from the repo root with ImageMagick 7:
+
+  ```sh
+  for icon in apple-touch-icon:180 icon-192:192 icon-512:512 icon-maskable-1024:1024; do
+    magick -density 192 docs/design/logo/starr-home-icon.svg -resize "${icon#*:}" \
+      -alpha off -depth 8 -strip -colors 32 "PNG8:web/public/${icon%:*}.png"
+  done
+  magick -background none -density 1536 web/public/favicon.svg -resize 32 web/public/favicon.ico
+  ```
+
 - Wordmark: "starr" in lowercase, Bricolage Grotesque 800, `wdth` 78, letter-spacing −0.035em. Set as text, not an image.
 - Minimum size 16 px. Never recolor the trails in a category color; Polaris stays gold.
 

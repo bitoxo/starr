@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Large coordinates on purpose: ImageMagick draws small arcs with corners. -->
+  <rect width="1024" height="1024" fill="#0E141D"/>
+  <g fill="none" stroke="#E9EDF2" stroke-width="66.0" stroke-linecap="round">
+    <path d="M374.8 448.0A151.4 151.4 0 0 1 662.8 498.8"/>
+    <path d="M424.9 751.1A254.6 254.6 0 1 1 720.5 366.0"/>
+    <path d="M389.7 175.8A357.8 357.8 0 0 1 868.4 543.2"/>
+  </g>
+  <circle cx="512" cy="512" r="66.0" fill="#F3C46B"/>
+</svg>

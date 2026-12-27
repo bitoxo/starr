@@ -1,0 +1,1 @@
+- **Home screen**: Starr has its own icon and name there. If it is on your home screen already, remove it and add it again. (#231)

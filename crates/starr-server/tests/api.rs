@@ -55,6 +55,34 @@ async fn client_routes_fall_back_to_ui() {
     assert!(res.raw.contains("<title>"), "{}", res.raw);
 }
 
+/// Phones and browsers ask for these on their own, before anyone signs in.
+/// CI builds the server without the UI, so a missing file is fine here; the
+/// UI's page in its place is not.
+#[tokio::test]
+async fn icons_and_manifest_are_never_answered_with_the_ui() {
+    let app = test_app().await;
+    for (path, mime) in [
+        ("/apple-touch-icon.png", "image/png"),
+        ("/apple-touch-icon-precomposed.png", "image/png"),
+        ("/favicon.ico", "image/x-icon"),
+        ("/manifest.webmanifest", "application/manifest+json"),
+    ] {
+        let res = get(path).send(&app).await;
+        if res.status == StatusCode::OK {
+            assert_eq!(res.headers["content-type"], mime, "{path}");
+        } else {
+            assert_eq!(res.status, StatusCode::NOT_FOUND, "{path}");
+            assert!(res.raw.is_empty(), "{path}: {}", res.raw);
+        }
+        // Without a directive of its own the manifest falls under
+        // `default-src`; icons have theirs.
+        let csp = res.headers["content-security-policy"].to_str().unwrap();
+        assert!(csp.contains("default-src 'self'"), "{path}: {csp}");
+        assert!(!csp.contains("manifest-src"), "{path}: {csp}");
+        assert!(csp.contains("img-src 'self'"), "{path}: {csp}");
+    }
+}
+
 #[tokio::test]
 async fn every_response_carries_the_security_headers() {
     let app = test_app().await;

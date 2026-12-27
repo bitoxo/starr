@@ -49,3 +49,26 @@ fn asset_response(path: &str, data: &[u8]) -> Response {
     )
         .into_response()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::asset_response;
+    use axum::http::header;
+
+    /// What a phone or browser fetches for the home screen and the tab. The
+    /// names carry no hash, so none of it may be kept without asking again.
+    #[test]
+    fn icons_and_manifest_have_their_type_and_are_revalidated() {
+        for (path, mime) in [
+            ("apple-touch-icon.png", "image/png"),
+            ("icon-maskable-1024.png", "image/png"),
+            ("favicon.ico", "image/x-icon"),
+            ("favicon.svg", "image/svg+xml"),
+            ("manifest.webmanifest", "application/manifest+json"),
+        ] {
+            let res = asset_response(path, b"");
+            assert_eq!(res.headers()[header::CONTENT_TYPE], mime, "{path}");
+            assert_eq!(res.headers()[header::CACHE_CONTROL], "no-cache", "{path}");
+        }
+    }
+}
