@@ -78,7 +78,7 @@ Request the album in Starr, and approve it if it waits for that. The sample look
 
 **You see** the artist, the title and "delivered" in the terminal. In `incoming` is a folder named with a number, the `id` of the order. It holds the files and an empty file `.done`. In Starr, the album under **Requests → Wishlist** is waiting for your music server.
 
-**If it goes wrong:** "not found" means that the names of the two folders in `music` are not those in Starr. Capitals and punctuation don't matter, everything else does. Correct them, revoke the album on the wishlist and request it again. By itself it comes back 1, 3, 7, 14 and 30 days after it was wanted, then every month.
+**If it goes wrong:** "not found" means that the names of the two folders in `music` are not those in Starr. The sample finds only a folder with the same letters and digits: capitals, spaces and punctuation don't matter, everything else does. It doesn't find `OK Computer (Deluxe)` for "OK Computer", or `Bjork` for "Björk". Correct the names, then [start the album over](/music-without-lidarr/#call-starrs-api), or revoke it on the wishlist and request it again. By itself it comes back 1, 3, 7, 14 and 30 days after it was wanted, then every month.
 
 Stop the adapter with Ctrl+C.
 

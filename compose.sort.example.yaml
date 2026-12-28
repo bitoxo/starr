@@ -9,7 +9,8 @@
 #
 # Before the first start:
 #   mkdir -p config incoming music-bin && sudo chown 1000:1000 config incoming music-bin
-#   save the sorter's key as sorter.key, readable for user 1000 only
+#   put your address into STARR_PUBLIC_URL, then: docker compose up -d starr
+#   create the sorter's key in Starr, save it as sorter.key, readable for user 1000 only
 #   docker compose run --rm starr-sort sort --set-up
 services:
   starr:

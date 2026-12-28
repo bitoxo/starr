@@ -94,3 +94,85 @@ Programs you run can get the albums from Starr and report how far they are. You 
 What they bring, Starr's sorter can tag, name and put into your music folder: see [Let Starr sort the files](/sorter/). It does the same with [files you bring yourself](/sorter/#sort-files-of-your-own).
 
 Both are experimental.
+
+## Call Starr's API
+
+**From 0.17.0.** A few steps with [the sorter](/sorter/) and on [the way out of Lidarr](/leaving-lidarr/) have no page yet. Until they do, an admin can take them in a terminal with `curl`.
+
+### Sign in
+
+Paste this into `bash` or `zsh`, with the address at which you open Starr, without a slash at the end:
+
+```sh
+STARR=http://192.168.1.10:7979
+COOKIES=$(mktemp)
+starr() {
+  curl -sS -w '%{stderr}\n%{http_code}\n' -b "$COOKIES" -c "$COOKIES" \
+    -H "Origin: $STARR" -H 'Content-Type: application/json' "$STARR$1" "${@:2}"
+}
+ask() {
+  printf '%s: ' "$1" >&2; IFS= read -rs answer; echo >&2
+  printf '%s' "$answer" | sed 's/[\\"]/\\&/g'
+}
+```
+
+`starr` calls Starr and shows the answer and its status. It sends the header `Origin`, without which Starr refuses every change. `ask` asks for a secret, so that it is neither on the screen nor in the history of your shell.
+
+Then sign in, with your username instead of `admin`:
+
+```sh
+printf '{"username":"admin","password":"%s"}' "$(ask Password)" | starr /api/v1/auth/login -d @-
+```
+
+**You see** `200`. With two-step verification it is `202` and a `pendingToken`; copy that and go on with
+
+```sh
+printf '{"pendingToken":"%s","code":"%s"}' "$(ask pendingToken)" "$(ask Code)" | starr /api/v1/auth/login/totp -d @-
+```
+
+**If it goes wrong:** `auth.origin_mismatch` means that the address isn't the one in `STARR_PUBLIC_URL`. `auth.invalid_credentials` is a wrong username or password, `auth.invalid_code` a wrong or used code. After `auth.login_expired`, begin again with the password.
+
+### The calls
+
+Put your own numbers in place of `42`, the album, and `3`, Lidarr. The number of an album is the last column of the [export](#work-through-the-list), that of Lidarr its `id` in `starr /api/v1/services`. `200`, `201` and `204` mean that it worked, `202` that Starr does it in the background.
+
+**What the sorter asks,** as described in [Choose the edition](/sorter/#choose-the-edition) and [Replace old files](/sorter/#replace-old-files). Read the question, then give one of the two answers. `question` is the `id` of the question, `edition` the `id` of the edition you choose:
+
+```sh
+starr /api/v1/admin/acquisitions/42/sorting
+starr /api/v1/admin/acquisitions/42/sorting/edition -X PUT -d '{"question":"…","edition":"…"}'
+starr /api/v1/admin/acquisitions/42/sorting/replace -X POST -d '{"question":"…"}'
+```
+
+**Start an album over,** if it failed or nobody found it and you have removed the cause. You need not revoke it and request it again. The first of your services that isn't paused gets it at once, even if another one has it or has delivered it already:
+
+```sh
+starr /api/v1/admin/acquisitions/42/retry -X POST
+```
+
+**Leaving Lidarr:** [how far you are](/leaving-lidarr/#see-how-far-you-are), and [the artists](/leaving-lidarr/#6-take-over-the-artists). Let Starr read them first, then list them. The last call says that you are done with them:
+
+```sh
+starr /api/v1/admin/leaving-lidarr
+starr /api/v1/services/3/watched-artists/refresh -X POST
+starr /api/v1/services/3/watched-artists
+starr /api/v1/services/3/watched-artists/settled -X PUT -d '{"settled":true}'
+```
+
+**[The sorter's key](/sorter/#1-create-its-key)** needs your password once more, at most 5 minutes before you create it. Without two-step verification, leave the code empty; with it, wait for a new code, because each works only once:
+
+```sh
+printf '{"password":"%s","code":"%s"}' "$(ask Password)" "$(ask Code)" | starr /api/v1/auth/elevate -d @-
+```
+
+**You see** `200`. Then create the key:
+
+```sh
+starr /api/v1/admin/acquisition-services -d '{"name":"Sorter","role":"sorter"}'
+```
+
+When you are done, sign out:
+
+```sh
+starr /api/v1/auth/logout -X POST; rm "$COOKIES"
+```
