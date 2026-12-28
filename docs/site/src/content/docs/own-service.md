@@ -7,7 +7,7 @@ description: The experimental interface with which programs of yours get the alb
 This interface can change in any release until this page says otherwise. Every answer with albums carries the version of the interface, which is `2` in 0.17.0. Let your program stop when it reads another one.
 :::
 
-With the [wishlist](/music-without-lidarr/) as the source of music, approved albums wait until your music server has them. A service you run, a small script for example, can get these albums from Starr, bring the files and report how far it is. You can run several, and Starr asks them one after the other. This page is all you need to write one.
+With the [wishlist](/music-without-lidarr/) as the source of music, approved albums wait until your music server has them. A service you run, a small script for example, can get these albums from Starr, bring the files and report how far it is. You can run several, and Starr asks them one after the other. This page describes all of the interface; [Build your own adapter](/build-an-adapter/) is the quicker way in.
 
 - Your service calls Starr. Starr never calls your service, needs no address of it, and learns nothing about how it works.
 - Starr says what the album is, and never who wants it or how many do.
@@ -278,9 +278,9 @@ The body is `{ "code": "…" }`.
 
 Asking once a minute is plenty: albums usually wait for a person's approval anyway.
 
-## An example
+## A sample and a check
 
-[own-service-example.py](https://github.com/bitoxo/starr/blob/main/docs/own-service-example.py) needs only Python. It says hello, prints each album it gets and reports `accepted` for it. It gets no music: that part is yours. The first lines of the file say how to start it with your address and key.
+[Build your own adapter](/build-an-adapter/) takes you to a first delivered album in about 15 minutes. It comes with a sample adapter that delivers from a folder of your own files, and with a program that plays Starr and tells you what yours does wrong.
 
 ## The role of the sorter
 

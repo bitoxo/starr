@@ -1,0 +1,1 @@
+- **Build your own adapter**: a sample to start from, and a program that plays Starr and says what yours does wrong. Experimental. [Guide](https://bitoxo.github.io/starr/build-an-adapter/).
