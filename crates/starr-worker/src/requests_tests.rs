@@ -507,6 +507,92 @@ async fn an_existing_series_only_gets_the_season_monitored() {
     );
 }
 
+/// An approval while the Discover lists are refreshed goes out after the
+/// refresh's current run, not after the whole refresh.
+#[tokio::test]
+async fn an_approval_during_a_list_refresh_is_submitted_before_the_refresh_ends() {
+    use crate::catalog::CatalogAccess;
+    use crate::catalog_tests::{insert, mount_listenbrainz_lanes, music_on, seal_catalog};
+    use std::time::Duration;
+
+    let mut env = env().await;
+    let fake = FakeServarr::new("radarr");
+    let server = fake.start().await;
+    let radarr = env.instance("radarr", &server.uri()).await;
+    let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+    mount_listenbrainz_lanes(&lb).await;
+    Mock::given(wiremock::matchers::path("/ws/2/release-group"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string(r#"{"count":0,"offset":0,"release-groups":[]}"#)
+                .set_delay(Duration::from_secs(2)),
+        )
+        .mount(&mb)
+        .await;
+    let access = Arc::new(
+        CatalogAccess::new(starr_secrets::CatalogTokenKey::generate())
+            .with_listenbrainz_base(&url::Url::parse(&lb.uri()).unwrap()),
+    );
+    let music = insert(
+        &env.db,
+        "musicbrainz",
+        &mb.uri(),
+        &seal_catalog(&access, ""),
+    )
+    .await;
+    music_on(&env.db, music).await;
+    let jobs = std::mem::replace(&mut env.jobs, SystemJobs::new(CredentialKey::ephemeral()))
+        .with_catalog(access)
+        .with_list_runs_of(Duration::ZERO);
+    let worker = Worker::new(
+        env.db.clone(),
+        jobs,
+        Arc::new(tokio::sync::Notify::new()),
+        WorkerConfig::default(),
+    );
+    let enqueue = async |kind: JobKind, run_after| {
+        let job = NewJob {
+            kind: kind.name(),
+            payload: "{}",
+            unique_key: Some(&kind.unique_key()),
+            trigger: Trigger::Manual,
+            run_after,
+            max_attempts: kind.spec().max_attempts,
+        };
+        env.db.enqueue_job(&job, Utc::now()).await.unwrap();
+    };
+    // Before everything the scheduler finds due.
+    let first = Utc::now() - chrono::TimeDelta::hours(1);
+    enqueue(JobKind::CatalogRefreshLists, first).await;
+    let stop = CancellationToken::new();
+    let approval = async {
+        while mb.received_requests().await.unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let request = env.request_matrix(radarr).await;
+        enqueue(JobKind::RequestsSubmit, Utc::now()).await;
+        request
+    };
+    let (ran, request) = tokio::join!(worker.tick(&stop), approval);
+    assert!(ran.unwrap());
+    let refreshing = JobKind::CatalogRefreshLists.unique_key();
+    while env.state(request).await != RequestState::Submitted {
+        assert!(
+            env.db.job_queued(&refreshing).await.unwrap(),
+            "the refresh ended first"
+        );
+        assert!(worker.tick(&stop).await.unwrap());
+    }
+    assert!(env.db.job_queued(&refreshing).await.unwrap());
+    // One run of the refresh came before it. (The service check asks
+    // MusicBrainz too, for an artist.)
+    let asked = mb.received_requests().await.unwrap();
+    let searches = asked
+        .iter()
+        .filter(|r| r.url.path() == "/ws/2/release-group");
+    assert_eq!(searches.count(), 1);
+}
+
 #[tokio::test]
 async fn transient_failures_are_retried_later_permanent_ones_fail_with_the_reason() {
     let env = env().await;
