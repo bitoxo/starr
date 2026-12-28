@@ -640,6 +640,13 @@ fn loading(queue: &[QueueEntry]) -> bool {
     })
 }
 
+/// No queue entry loads, waits for its import or needs attention: what is
+/// still listed (imported, but seeding) changes no files any more.
+#[must_use]
+pub fn at_rest<'a>(queue: impl IntoIterator<Item = &'a QueueEntry>) -> bool {
+    queue.into_iter().all(|e| e.state == QueueState::Other)
+}
+
 fn queue_progress(queue: &[QueueEntry]) -> Option<f64> {
     let size: u64 = queue.iter().map(|e| e.size_bytes).sum();
     if size == 0 {

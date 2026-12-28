@@ -10,21 +10,26 @@
 //! nor searched again, and `requests.submit` works the rows off: stop,
 //! then move and delete the row in one transaction. A run that dies in
 //! between leaves the row, and the next one finds nothing left to stop.
+//!
+//! An album the source has every track of, but which no music server shows
+//! under its ID, would stay "arriving" there for good. It moves too, as
+//! one whose files are in place: nobody loads it a second time, and
+//! it waits for the music server, or for an admin who matches it.
 
 use std::collections::BTreeSet;
 
 use super::{
-    AcquisitionState, Actor, EventTrigger, RESTART, SourceTarget, StopUnit, SubmitRow,
-    acquisition_state, category, count, ensure_acquisition, mbid, note, podcast_id, refresh_linked,
-    requests_wanting, season, take_stop_back, unsigned,
+    Actor, EventTrigger, RESTART, SourceTarget, StopUnit, SubmitRow, category, count,
+    ensure_acquisition, mbid, note, podcast_id, refresh_linked, requests_wanting, season,
+    take_stop_back, unsigned,
 };
 use crate::{Database, DbError, ts};
 use chrono::{DateTime, Utc};
 use sqlx::SqliteConnection;
 use starr_core::requests::RequestState;
 
-/// Error code of an album that stays with its source because it is there
-/// (partly), or on its way.
+/// Error code of an album that stays with its source because it is partly
+/// there, or on its way.
 pub const CODE_IN_PROGRESS: &str = "in_progress";
 
 /// How the histories and the web side call the wishlist.
@@ -47,13 +52,44 @@ pub struct Movable {
 }
 
 /// An album that could not move to the wishlist.
-#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NotMoved {
     pub artist: String,
     pub title: String,
+    pub stayed: Stayed,
+}
+
+/// Why the last attempt left an album where it was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stayed {
     pub code: String,
     pub detail: Option<String>,
     pub at: DateTime<Utc>,
+}
+
+/// An open album that stands somewhere else than on the wishlist.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Elsewhere {
+    pub artist: String,
+    pub title: String,
+    /// `None` when its service was removed from Starr.
+    pub service: Option<String>,
+    pub standing: Standing,
+    /// The service has every track of it.
+    pub complete: bool,
+    pub stayed: Option<Stayed>,
+}
+
+/// Whether an open album could leave its source for the wishlist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    CanMove,
+    /// It is on its way to the wishlist.
+    Moving,
+    /// The source is loading it, or has a part of it.
+    Loading,
+    /// The music server shows a part of it.
+    PartlyThere,
 }
 
 /// An album about to move to the wishlist.
@@ -93,6 +129,18 @@ macro_rules! listed {
                      WHERE w.acquisition_id = a.id AND w.decision = 'approved')"
     };
 }
+
+/// SQL: album acquisition `a`, wanted at another source, can move to the
+/// wishlist: the source has nothing of it yet, or all of it and no music
+/// server shows it.
+macro_rules! can_move {
+    () => {
+        "(a.state IN ('pending', 'submitted', 'failed')
+          OR a.state = 'downloading' AND a.download_stage IS 'arriving'
+             AND a.source_tracks IS NOT NULL)"
+    };
+}
+pub(super) use can_move;
 
 /// Music has another source from now on: moves still waiting are called off
 /// and the reasons of failed ones are of no use any more. An album whose
@@ -159,13 +207,13 @@ async fn hand_over(
     from: i64,
     target: &SourceTarget,
     now: DateTime<Utc>,
-) -> Result<(Vec<i64>, i64, AcquisitionState), DbError> {
+) -> Result<(Vec<i64>, i64), DbError> {
     let requests = requests_wanting(conn, from).await?;
     let (album,): (i64,) = sqlx::query_as("SELECT catalog_item_id FROM acquisition WHERE id = ?")
         .bind(from)
         .fetch_one(&mut *conn)
         .await?;
-    let (to, state) = ensure_acquisition(conn, album, target, now).await?;
+    let (to, _) = ensure_acquisition(conn, album, target, now).await?;
     take_stop_back(conn, to).await?;
     sqlx::query(
         "UPDATE request_item SET acquisition_id = ? WHERE acquisition_id = ? AND decision = 'approved'",
@@ -179,12 +227,113 @@ async fn hand_over(
     // afresh.
     sqlx::query(
         "UPDATE acquisition SET starr_added = 0, starr_monitored = 0, stopped_at = NULL,
-             error_code = NULL, last_error = NULL WHERE id = ?",
+             source_tracks = NULL, error_code = NULL, last_error = NULL WHERE id = ?",
     )
     .bind(from)
     .execute(&mut *conn)
     .await?;
-    Ok((requests, to, state))
+    Ok((requests, to))
+}
+
+/// Later than any day an order could be taken back for: the files of one
+/// that a source had in place are never "only a part" for the turns of the
+/// services, however slowly the music server takes them in.
+const NEVER_A_PART: &str = "9999-12-31T23:59:59.999Z";
+
+/// Acquisition `to` on the wishlist is one of an album whose former source
+/// has all of its `tracks` on disk: they are in place, by nobody's service,
+/// so that none is given the album, and it waits for the music server.
+/// Files a service brought since it is on the list count as before.
+///
+/// The number of tracks stays with the order (`source_tracks`): it is there
+/// with that many, whatever the usual edition has.
+pub(super) async fn files_in_place(
+    conn: &mut SqliteConnection,
+    to: i64,
+    tracks: u32,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    sqlx::query("UPDATE acquisition SET source_tracks = ? WHERE id = ?")
+        .bind(tracks)
+        .bind(to)
+        .execute(&mut *conn)
+        .await?;
+    // Not before it was put on the list, or it would count as from before.
+    let placed = sqlx::query(
+        "INSERT INTO acquisition_offer
+             (acquisition_id, status, reported_at, offered_at, part_since)
+         SELECT id, 'sorted', max(?2, coalesce(submitted_at, '')),
+                max(?2, coalesce(submitted_at, '')), ?3
+         FROM acquisition WHERE id = ?1
+         ON CONFLICT (acquisition_id) DO UPDATE SET
+             service_id = NULL, status = excluded.status, progress = NULL, message = NULL,
+             reported_at = excluded.reported_at, offered_at = excluded.offered_at, code = NULL,
+             rest_until = NULL, part_since = excluded.part_since, delivered_by = NULL
+         WHERE delivered_by IS NULL AND coalesce(status, '') NOT IN ('delivered', 'sorted')
+            OR offered_at < (SELECT submitted_at FROM acquisition WHERE id = ?1)",
+    )
+    .bind(to)
+    .bind(ts(now))
+    .bind(NEVER_A_PART)
+    .execute(&mut *conn)
+    .await?;
+    if placed.rows_affected() > 0 {
+        sqlx::query(
+            "INSERT INTO acquisition_delivery (acquisition_id, delivered_at)
+             SELECT acquisition_id, offered_at FROM acquisition_offer WHERE acquisition_id = ?
+             ON CONFLICT (acquisition_id) DO UPDATE SET delivered_at = excluded.delivered_at",
+        )
+        .bind(to)
+        .execute(conn)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Acquisition `id` is on the wishlist now (or again). If a source is known
+/// to have every track of the album, by this order or by one that is still
+/// open there, its files are in place ([`files_in_place`]). A failed one
+/// nobody wants any more is no news of any files.
+pub(super) async fn known_files_in_place(
+    conn: &mut SqliteConnection,
+    id: i64,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    let tracks: Option<Option<u32>> = sqlx::query_scalar(
+        "SELECT coalesce(a.source_tracks,
+                    (SELECT max(o.source_tracks) FROM acquisition o
+                     WHERE o.catalog_item_id = a.catalog_item_id AND o.id <> a.id
+                       AND o.state NOT IN ('available', 'cancelled')
+                       AND (o.state <> 'failed' OR EXISTS (
+                           SELECT 1 FROM request_item w
+                           WHERE w.acquisition_id = o.id AND w.decision = 'approved'))))
+         FROM acquisition a JOIN service_instance s ON s.id = a.service_instance_id
+         WHERE a.id = ? AND s.adapter_type = 'wishlist'",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    match tracks.flatten() {
+        Some(tracks) => files_in_place(conn, id, tracks, now).await,
+        None => Ok(()),
+    }
+}
+
+/// Nothing is sent for the wishlist: acquisition `id` is on it at once.
+pub(super) async fn on_the_list(
+    conn: &mut SqliteConnection,
+    id: i64,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE acquisition SET state = 'submitted', submitted_at = ?1, updated_at = ?1
+         WHERE id = ?2 AND state = 'pending'",
+    )
+    .bind(ts(now))
+    .bind(id)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 /// Where the acquisitions `ids` stand, as their histories call it.
@@ -245,7 +394,7 @@ async fn album_title(conn: &mut SqliteConnection, id: i64) -> Result<String, DbE
 }
 
 /// Whether the wishlist is the source of music.
-async fn wishlist_is_source(conn: &mut SqliteConnection) -> Result<bool, DbError> {
+pub(super) async fn wishlist_is_source(conn: &mut SqliteConnection) -> Result<bool, DbError> {
     let (wishlist,): (bool,) = sqlx::query_as(
         "SELECT EXISTS (SELECT 1 FROM service_role r
              JOIN service_instance s ON s.id = r.service_instance_id
@@ -269,46 +418,86 @@ async fn is_source(conn: &mut SqliteConnection, id: i64) -> Result<bool, DbError
 }
 
 impl Database {
-    /// The open albums that stand at another source than the wishlist.
-    pub async fn movable_to_wishlist(&self) -> Result<Movable, DbError> {
-        let (albums, staying, moving, services): (i64, i64, i64, Option<String>) =
-            sqlx::query_as(concat!(
-                "SELECT coalesce(sum(a.state IN ('pending', 'submitted', 'failed')
-                                     AND NOT ",
-                moving!("a.id"),
-                "), 0),
-                        coalesce(sum(a.state IN ('downloading', 'partially_available')), 0),
-                        coalesce(sum(a.state IN ('pending', 'submitted', 'failed') AND ",
-                moving!("a.id"),
-                "), 0),
-                        group_concat(DISTINCT s.name)
-                 FROM acquisition a LEFT JOIN service_instance s ON s.id = a.service_instance_id
-                 WHERE a.state NOT IN ('available', 'cancelled') AND ",
-                elsewhere!()
-            ))
-            .fetch_one(self.pool())
-            .await?;
-        let not_moved = sqlx::query_as(concat!(
-            "SELECT coalesce(p.title, c.title) AS artist, c.title, m.error_code AS code,
-                    m.last_error AS detail, m.failed_at AS at
-             FROM acquisition_move m JOIN acquisition a ON a.id = m.acquisition_id
+    /// The open albums that stand at another source than the wishlist, by
+    /// artist and title.
+    pub async fn open_elsewhere(&self) -> Result<Vec<Elsewhere>, DbError> {
+        #[derive(sqlx::FromRow)]
+        struct Row {
+            artist: String,
+            title: String,
+            service: Option<String>,
+            can_move: bool,
+            moving: bool,
+            state: String,
+            complete: bool,
+            code: Option<String>,
+            detail: Option<String>,
+            at: Option<DateTime<Utc>>,
+        }
+        let rows: Vec<Row> = sqlx::query_as(concat!(
+            "SELECT coalesce(p.title, c.title) AS artist, c.title, s.name AS service, ",
+            can_move!(),
+            " AS can_move, ",
+            moving!("a.id"),
+            " AS moving, a.state,
+                    a.source_tracks IS NOT NULL AS complete,
+                    m.error_code AS code, m.last_error AS detail, m.failed_at AS at
+             FROM acquisition a
              LEFT JOIN service_instance s ON s.id = a.service_instance_id
+             LEFT JOIN acquisition_move m ON m.acquisition_id = a.id
              JOIN catalog_item c ON c.id = a.catalog_item_id
              LEFT JOIN catalog_item p ON p.id = c.parent_id
-             WHERE m.failed_at IS NOT NULL AND m.error_code IS NOT NULL
-               AND a.state NOT IN ('available', 'cancelled') AND ",
+             WHERE a.state NOT IN ('available', 'cancelled') AND ",
             elsewhere!(),
             " ORDER BY artist, c.title, a.id"
         ))
         .fetch_all(self.pool())
         .await?;
-        Ok(Movable {
-            albums: count(albums),
-            staying: count(staying),
-            moving: count(moving),
-            services: services.map(|names| names.replace(',', " / ")),
-            not_moved,
-        })
+        Ok(rows
+            .into_iter()
+            .map(|r| Elsewhere {
+                artist: r.artist,
+                title: r.title,
+                service: r.service,
+                standing: match (r.can_move, r.moving) {
+                    (true, true) => Standing::Moving,
+                    (true, false) => Standing::CanMove,
+                    (false, _) if r.state == "partially_available" => Standing::PartlyThere,
+                    (false, _) => Standing::Loading,
+                },
+                complete: r.complete,
+                stayed: r.code.zip(r.at).map(|(code, at)| Stayed {
+                    code,
+                    detail: r.detail,
+                    at,
+                }),
+            })
+            .collect())
+    }
+
+    /// The open albums that stand at another source than the wishlist, as
+    /// numbers.
+    pub async fn movable_to_wishlist(&self) -> Result<Movable, DbError> {
+        let mut found = Movable::default();
+        let mut services = BTreeSet::new();
+        for album in self.open_elsewhere().await? {
+            match album.standing {
+                Standing::CanMove => found.albums += 1,
+                Standing::Moving => found.moving += 1,
+                Standing::Loading | Standing::PartlyThere => found.staying += 1,
+            }
+            services.extend(album.service);
+            found.not_moved.extend(album.stayed.map(|stayed| NotMoved {
+                artist: album.artist,
+                title: album.title,
+                stayed,
+            }));
+        }
+        if !services.is_empty() {
+            let names: Vec<String> = services.into_iter().collect();
+            found.services = Some(names.join(" / "));
+        }
+        Ok(found)
     }
 
     /// The open albums that stand on the wishlist.
@@ -339,8 +528,9 @@ impl Database {
             "INSERT INTO acquisition_move (acquisition_id, requested_at, requested_by)
              SELECT a.id, ?1, ?2 FROM acquisition a
              LEFT JOIN service_instance s ON s.id = a.service_instance_id
-             WHERE a.state IN ('pending', 'submitted', 'failed')
-               AND EXISTS (SELECT 1 FROM service_role r
+             WHERE ",
+            can_move!(),
+            " AND EXISTS (SELECT 1 FROM service_role r
                            JOIN service_instance l ON l.id = r.service_instance_id
                            WHERE r.category = 'music' AND r.kind = 'source'
                              AND l.adapter_type = 'wishlist')
@@ -371,11 +561,14 @@ impl Database {
             // Another release, which does not know moves, changed the source.
             forget_moves(&mut tx, now).await?;
         }
-        sqlx::query(
+        sqlx::query(concat!(
             "UPDATE acquisition_move SET failed_at = ?1, error_code = ?2, last_error = NULL
              WHERE failed_at IS NULL AND acquisition_id IN
-                 (SELECT id FROM acquisition WHERE state IN ('downloading', 'partially_available'))",
-        )
+                 (SELECT a.id FROM acquisition a
+                  WHERE a.state IN ('downloading', 'partially_available') AND NOT ",
+            can_move!(),
+            ")"
+        ))
         .bind(ts(now))
         .bind(CODE_IN_PROGRESS)
         .execute(&mut *tx)
@@ -446,6 +639,90 @@ impl Database {
         Ok(res.rows_affected() > 0)
     }
 
+    /// The source of open album acquisition `id` has files for all `tracks`
+    /// it wants of the album, or not (`None`). Unless `monitored`, a source
+    /// wants no more than it has: then only the number it had before counts.
+    /// Returns what is known now. The wishlist's own orders keep theirs.
+    pub async fn record_source_tracks(
+        &self,
+        id: i64,
+        tracks: Option<u32>,
+        monitored: bool,
+    ) -> Result<Option<u32>, DbError> {
+        let known: Option<Option<u32>> = sqlx::query_scalar(
+            "UPDATE acquisition SET source_tracks = iif(?2 OR source_tracks = ?1, ?1, NULL)
+             WHERE id = ?3 AND state NOT IN ('available', 'cancelled')
+               AND service_instance_id NOT IN
+                   (SELECT id FROM service_instance WHERE adapter_type = 'wishlist')
+             RETURNING source_tracks",
+        )
+        .bind(tracks)
+        .bind(monitored)
+        .bind(id)
+        .fetch_optional(self.pool())
+        .await?;
+        Ok(known.flatten())
+    }
+
+    /// How many tracks the source had of acquisition `id`, if all of them.
+    pub async fn source_tracks(&self, id: i64) -> Result<Option<u32>, DbError> {
+        let known: Option<Option<u32>> =
+            sqlx::query_scalar("SELECT source_tracks FROM acquisition WHERE id = ?")
+                .bind(id)
+                .fetch_optional(self.pool())
+                .await?;
+        Ok(known.flatten())
+    }
+
+    /// The source has nothing of acquisition `id` any more, which was
+    /// "arriving": it is searched again, as the next sync would find.
+    /// So is an order on the wishlist that was put there by those files.
+    pub async fn record_files_gone(&self, id: i64, now: DateTime<Utc>) -> Result<(), DbError> {
+        let mut tx = self.begin_write().await?;
+        let elsewhere: Vec<(i64,)> = sqlx::query_as(
+            "UPDATE acquisition AS w SET source_tracks = NULL
+             WHERE w.source_tracks IS NOT NULL AND w.state NOT IN ('available', 'cancelled')
+               AND w.catalog_item_id = (SELECT catalog_item_id FROM acquisition WHERE id = ?)
+               AND w.service_instance_id IN
+                   (SELECT id FROM service_instance WHERE adapter_type = 'wishlist')
+             RETURNING id",
+        )
+        .bind(id)
+        .fetch_all(&mut *tx)
+        .await?;
+        for (order,) in elsewhere {
+            sqlx::query(
+                "DELETE FROM acquisition_offer WHERE acquisition_id = ? AND part_since = ?",
+            )
+            .bind(order)
+            .bind(NEVER_A_PART)
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query(
+                "DELETE FROM acquisition_delivery WHERE acquisition_id = ?1 AND NOT EXISTS
+                     (SELECT 1 FROM acquisition_offer WHERE acquisition_id = ?1)",
+            )
+            .bind(order)
+            .execute(&mut *tx)
+            .await?;
+        }
+        let searching = sqlx::query(
+            "UPDATE acquisition SET state = 'submitted', progress = NULL, source_message = NULL,
+                 download_stage = NULL, download_stage_since = NULL, source_tracks = NULL,
+                 updated_at = ?1
+             WHERE id = ?2 AND state = 'downloading' AND download_stage = 'arriving'",
+        )
+        .bind(ts(now))
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        if searching.rows_affected() > 0 {
+            refresh_linked(&mut tx, id, RESTART, None, now).await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// Acquisition `id` stays with its source, for the reason `code` and
     /// `detail` give. The admin asks again; nothing repeats it by itself.
     pub async fn record_not_moved(
@@ -486,17 +763,19 @@ impl Database {
         let to_wishlist = wishlist_is_source(&mut tx).await?
             && is_source(&mut tx, target.service_instance_id).await?;
         for &id in ids {
-            let row: Option<(String, String)> = sqlx::query_as(
-                "SELECT m.requested_by, a.state FROM acquisition_move m
+            let row: Option<(String, bool, Option<u32>)> = sqlx::query_as(concat!(
+                "SELECT m.requested_by, ",
+                can_move!(),
+                ", a.source_tracks FROM acquisition_move m
                  JOIN acquisition a ON a.id = m.acquisition_id
                  WHERE m.acquisition_id = ? AND m.failed_at IS NULL",
-            )
+            ))
             .bind(id)
             .fetch_optional(&mut *tx)
             .await?;
             // Called off meanwhile: whoever did that saw to it that the
             // source goes on.
-            let Some((requested_by, state)) = row.filter(|_| to_wishlist) else {
+            let Some((requested_by, can_move, tracks)) = row.filter(|_| to_wishlist) else {
                 outcomes.push(Moved::Stays);
                 continue;
             };
@@ -509,10 +788,7 @@ impl Database {
                 outcomes.push(Moved::Unwanted);
                 continue;
             }
-            if !matches!(
-                acquisition_state(&state)?,
-                AcquisitionState::Pending | AcquisitionState::Submitted | AcquisitionState::Failed
-            ) {
+            if !can_move {
                 sqlx::query(
                     "UPDATE acquisition_move SET failed_at = ?, error_code = ?
                      WHERE acquisition_id = ?",
@@ -526,17 +802,10 @@ impl Database {
                 continue;
             }
             let title = album_title(&mut tx, id).await?;
-            let (requests, to, state) = hand_over(&mut tx, id, target, now).await?;
-            if state == AcquisitionState::Pending {
-                // Nothing is sent for the wishlist: on it at once.
-                sqlx::query(
-                    "UPDATE acquisition SET state = 'submitted', submitted_at = ?1,
-                         updated_at = ?1 WHERE id = ?2",
-                )
-                .bind(ts(now))
-                .bind(to)
-                .execute(&mut *tx)
-                .await?;
+            let (requests, to) = hand_over(&mut tx, id, target, now).await?;
+            on_the_list(&mut tx, to, now).await?;
+            if let Some(tracks) = tracks {
+                files_in_place(&mut tx, to, tracks, now).await?;
             }
             sqlx::query("DELETE FROM acquisition_move WHERE acquisition_id = ?")
                 .bind(id)
@@ -591,7 +860,7 @@ impl Database {
         let mut shared = Vec::new();
         for &(id,) in &ids {
             let title = album_title(&mut tx, id).await?;
-            let (requests, to, _) = hand_over(&mut tx, id, target, now).await?;
+            let (requests, to) = hand_over(&mut tx, id, target, now).await?;
             moved.extend(requests.into_iter().map(|r| (r, title.clone())));
             shared.push(to);
         }

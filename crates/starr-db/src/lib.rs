@@ -153,21 +153,27 @@ macro_rules! tracks_columns {
             $item,
             ".kind = 'album', ",
             tracks_there!($id),
-            ", NULL) AS tracks_have, json_extract(",
+            ", NULL) AS tracks_have, coalesce(a.source_tracks, json_extract(",
             $item,
-            ".metadata, '$.trackCount') AS tracks_total"
+            ".metadata, '$.trackCount')) AS tracks_total"
         )
     };
 }
 
 /// SQL: a music server has all of album `c` (any of it, when nobody told how
-/// many tracks it has): Starr recognises it there by itself.
+/// many tracks it has): Starr recognises it there by itself. Of one whose
+/// files another source had, that edition is all of it.
 macro_rules! recognised {
     () => {
         concat!(
             "(",
             tracks_there!("c.id"),
-            " >= max(1, coalesce(json_extract(c.metadata, '$.trackCount'), 1)))"
+            " >= max(1, coalesce(
+                 (SELECT w.source_tracks FROM acquisition w
+                  JOIN service_instance ws ON ws.id = w.service_instance_id
+                       AND ws.adapter_type = 'wishlist'
+                  WHERE w.catalog_item_id = c.id),
+                 json_extract(c.metadata, '$.trackCount'), 1)))"
         )
     };
 }

@@ -176,7 +176,7 @@ macro_rules! ordered_columns {
             " AS artist_id, c.title,
               json_extract(c.metadata, '$.secondaryTypes') AS secondary_types,
               CAST(substr(json_extract(c.metadata, '$.releaseDate'), 1, 4) AS INTEGER) AS year,
-              json_extract(c.metadata, '$.trackCount') AS track_count,
+              coalesce(a.source_tracks, json_extract(c.metadata, '$.trackCount')) AS track_count,
               NOT EXISTS (SELECT 1 FROM server_album_match r
                           WHERE r.catalog_item_id = c.id AND r.state = 'refused')
               AND NOT EXISTS (SELECT 1 FROM inventory ti

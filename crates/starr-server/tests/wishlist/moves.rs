@@ -1,7 +1,10 @@
 //! Open albums an admin moves between Lidarr and the wishlist after the
 //! source of music changed.
 
+use chrono::TimeDelta;
+
 use super::*;
+use crate::common::music::music_at_wall_clock;
 
 const MOVE: &str = "/api/v1/categories/music/source/move";
 
@@ -25,7 +28,7 @@ impl Setup {
         self.offer().await
     }
 
-    async fn use_wishlist(&self) {
+    pub async fn use_wishlist(&self) {
         let res = self
             .admin(put(&format!("{WISHLIST}?confirm=true"), json!({})))
             .await;
@@ -60,17 +63,20 @@ impl Setup {
     }
 }
 
-struct AtLidarr {
-    s: Setup,
-    lidarr: common::lidarr::FakeLidarr,
-    lidarr_id: i64,
+pub struct AtLidarr {
+    pub s: Setup,
+    pub lidarr: common::lidarr::FakeLidarr,
+    pub lidarr_id: i64,
     server: MockServer,
 }
 
 /// Lidarr (fake) as the source, with these albums of Noah's (and OK
 /// Computer of Mia's too) searching there, then the wishlist chosen.
-async fn at_lidarr(albums: &[&str]) -> AtLidarr {
-    let s = without_source().await;
+pub async fn at_lidarr(albums: &[&str]) -> AtLidarr {
+    at_lidarr_in(without_source().await, albums).await
+}
+
+async fn at_lidarr_in(s: Setup, albums: &[&str]) -> AtLidarr {
     let (lidarr, server) = fake_lidarr().await;
     let lidarr_id = s.add_lidarr(&server.uri()).await;
     s.lidarr_as_source(lidarr_id).await;
@@ -166,6 +172,400 @@ async fn from_lidarr_to_the_wishlist_the_monitoring_stops_first() {
     // And it arrives as any album on the list.
     s.scan(&[(OK_COMPUTER, 14), (MOON_SHAPED_POOL, 14)]).await;
     assert_eq!(s.my_requests(&s.m.mia).await[0]["state"], "available");
+}
+
+/// Lidarr has every track of OK Computer and Starr has seen it: without
+/// `MusicBrainz` tags the music server never shows it under its ID. At the wall
+/// clock, which the services of the admin's go by.
+pub async fn complete_but_not_shown() -> AtLidarr {
+    let m = music_at_wall_clock(Some(json!({}))).await;
+    let l = at_lidarr_in(without_source_in(m).await, &[OK_COMPUTER]).await;
+    l.lidarr.state().complete(OK_COMPUTER, 11);
+    l.s.run("acquisitions.sync").await;
+    assert_eq!(
+        l.s.count("SELECT count(*) FROM acquisition WHERE download_stage = 'arriving'")
+            .await,
+        1
+    );
+    l
+}
+
+/// It would stay "arriving" at Lidarr for good. It moves, nobody is told to
+/// load it again, and an admin finds its files.
+#[tokio::test]
+async fn an_album_complete_at_lidarr_moves_without_being_loaded_again() {
+    let l = complete_but_not_shown().await;
+    let s = &l.s;
+    let (_, key) = s.new_service("Fetcher", "adapter").await;
+    let (_, sorter) = s.new_service("Sorter", "sorter").await;
+    let offer = s.offer().await;
+    assert_eq!(
+        (&offer["albums"], &offer["staying"]),
+        (&json!(1), &json!(0)),
+        "{offer}"
+    );
+    let told = s.kinds(&s.noah).await;
+    let offer = s.move_all().await;
+    assert_eq!(
+        (&offer["albums"], &offer["notMoved"]),
+        (&json!(0), &json!([])),
+        "{offer}"
+    );
+    assert!(!l.monitored(OK_COMPUTER));
+    l.one_order_each().await;
+    assert_eq!(
+        s.entry("OK Computer").await["whereabouts"]["station"],
+        "waiting_for_server"
+    );
+    for key in [&key, &sorter] {
+        assert_eq!(s.wanted(key, None).await["orders"], json!([]));
+    }
+    assert_eq!(s.kinds(&s.noah).await, told);
+    // An hour later the Inbox says so, days later still nobody loads it.
+    s.date_back("acquisition", "submitted_at", TimeDelta::days(9))
+        .await;
+    s.date_back("acquisition_delivery", "delivered_at", TimeDelta::hours(2))
+        .await;
+    s.run("inventory.sync").await;
+    assert!(s.inbox("albums_not_recognised").await.is_some());
+    s.date_back("acquisition_offer", "offered_at", TimeDelta::days(8))
+        .await;
+    s.date_back("acquisition_offer", "reported_at", TimeDelta::days(8))
+        .await;
+    assert_eq!(s.wanted(&key, None).await["orders"], json!([]));
+    // The files are found by name, by the edition Lidarr had.
+    s.navidrome.state().scan("nd-1", "OK Computer", None, 11);
+    s.run("inventory.sync").await;
+    assert_eq!(s.my_requests(&s.noah).await[0]["state"], "available");
+}
+
+/// A smaller edition than the usual one is there once the server has what
+/// Lidarr had; it is not "partly there" and loaded a second time.
+#[tokio::test]
+async fn the_edition_lidarr_had_is_the_whole_album() {
+    let l = complete_but_not_shown().await;
+    let s = &l.s;
+    s.move_all().await;
+    s.scan(&[(OK_COMPUTER, 11)]).await;
+    assert_eq!(s.my_requests(&s.noah).await[0]["state"], "available");
+}
+
+/// The music server takes the files in bit by bit, and `MusicBrainz` counts
+/// another edition: still nobody loads the album.
+#[tokio::test]
+async fn a_slow_scan_does_not_have_it_loaded_again() {
+    let l = complete_but_not_shown().await;
+    let s = &l.s;
+    let (_, key) = s.new_service("Fetcher", "adapter").await;
+    s.move_all().await;
+    s.date_back("acquisition", "submitted_at", TimeDelta::days(9))
+        .await;
+    s.scan(&[(OK_COMPUTER, 10)]).await;
+    s.run("acquisitions.sync").await;
+    assert_eq!(
+        s.my_requests(&s.noah).await[0]["state"],
+        "partially_available"
+    );
+    for _ in 0..2 {
+        assert_eq!(s.wanted(&key, None).await["orders"], json!([]));
+        s.date_back("acquisition_offer", "offered_at", TimeDelta::days(3))
+            .await;
+        s.date_back("acquisition_offer", "reported_at", TimeDelta::days(3))
+            .await;
+        // Seen as a part for days, had anybody noted it.
+        s.sql(
+            "UPDATE acquisition_offer SET part_since = '2026-01-01T00:00:00.000Z'
+             WHERE part_since < '9'",
+        )
+        .await;
+    }
+    s.scan(&[(OK_COMPUTER, 11)]).await;
+    assert_eq!(s.my_requests(&s.noah).await[0]["state"], "available");
+}
+
+/// Asked for once more after the switch and before the move: Lidarr still
+/// has the files.
+#[tokio::test]
+async fn a_new_request_for_it_is_not_loaded_either() {
+    let l = complete_but_not_shown().await;
+    let s = &l.s;
+    let (_, key) = s.new_service("Fetcher", "adapter").await;
+    let olga = member(
+        &s.m.env,
+        "olga",
+        json!([{ "category": "music", "enabled": true, "requestMode": "auto" }]),
+    )
+    .await;
+    s.listed(&olga, OK_COMPUTER).await;
+    assert_eq!(s.wanted(&key, None).await["orders"], json!([]));
+    s.move_all().await;
+    assert_eq!(s.wanted(&key, None).await["orders"], json!([]));
+    l.one_order_each().await;
+}
+
+/// Marked by hand and taken back: its files are where they were.
+#[tokio::test]
+async fn put_back_on_the_list_it_is_not_loaded_either() {
+    let l = complete_but_not_shown().await;
+    let s = &l.s;
+    let (_, key) = s.new_service("Fetcher", "adapter").await;
+    s.move_all().await;
+    let id = s.order("OK Computer").await;
+    let path = format!("/api/v1/admin/wishlist/{id}/arrived");
+    let res = s.admin(post(&path, json!({}))).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    let res = s.admin(delete(&path)).await;
+    assert!(res.status.is_success(), "{}", res.raw);
+    assert_eq!(
+        s.entry("OK Computer").await["whereabouts"]["station"],
+        "waiting_for_server"
+    );
+    assert_eq!(s.wanted(&key, None).await["orders"], json!([]));
+}
+
+/// Of an album nobody monitors there, Lidarr wants no more than it has:
+/// three tracks of fifteen are not the album.
+#[tokio::test]
+async fn a_part_lidarr_no_longer_monitors_is_not_the_album() {
+    let l = at_lidarr(&[OK_COMPUTER]).await;
+    let s = &l.s;
+    {
+        let mut state = l.lidarr.state();
+        let album = state.album(OK_COMPUTER);
+        album["monitored"] = json!(false);
+        album["statistics"] =
+            json!({ "trackFileCount": 3, "trackCount": 3, "totalTrackCount": 15 });
+    }
+    for _ in 0..2 {
+        let offer = s.move_all().await;
+        assert_eq!(offer["notMoved"][0]["code"], "in_progress", "{offer}");
+        assert_eq!(s.wishlist().await.len(), 0);
+        s.run("acquisitions.sync").await;
+        assert_eq!(s.offer().await["staying"], 1);
+    }
+}
+
+/// A better version was loading when the admin asked, nobody monitors the
+/// album, and Lidarr goes before it is asked again: it had the files.
+#[tokio::test]
+async fn an_upgrade_does_not_make_lidarrs_files_forgotten() {
+    let l = complete_but_not_shown().await;
+    let s = &l.s;
+    let (_, key) = s.new_service("Fetcher", "adapter").await;
+    l.lidarr.state().album(OK_COMPUTER)["monitored"] = json!(false);
+    let album = l.lidarr.state().album(OK_COMPUTER)["id"].clone();
+    l.lidarr.state().queue = vec![json!({
+        "id": 77, "artistId": 1, "albumId": album, "title": "Placeholder",
+        "size": 1000, "sizeleft": 500, "status": "downloading",
+        "trackedDownloadStatus": "ok", "trackedDownloadState": "downloading",
+    })];
+    s.move_all().await;
+    s.run("acquisitions.sync").await;
+    l.lidarr.state().queue.clear();
+    s.run("acquisitions.sync").await;
+    assert_eq!(s.offer().await["albums"], 1);
+    let path = format!("/api/v1/services/{}?confirm=true", l.lidarr_id);
+    assert!(s.admin(delete(&path)).await.status.is_success());
+    s.move_all().await;
+    assert_eq!(s.wishlist().await.len(), 1);
+    assert_eq!(s.wanted(&key, None).await["orders"], json!([]));
+}
+
+/// Imported long ago, but the download is still listed: nothing is loading,
+/// so the album is complete, also once Lidarr is gone.
+#[tokio::test]
+async fn a_download_still_listed_after_its_import_holds_nothing_back() {
+    let l = complete_but_not_shown().await;
+    let s = &l.s;
+    let (_, key) = s.new_service("Fetcher", "adapter").await;
+    s.sql("UPDATE acquisition SET source_tracks = NULL").await;
+    let album = l.lidarr.state().album(OK_COMPUTER)["id"].clone();
+    l.lidarr.state().queue = vec![json!({
+        "id": 77, "artistId": 1, "albumId": album, "title": "Placeholder",
+        "size": 1000, "sizeleft": 0, "status": "completed",
+        "trackedDownloadStatus": "ok", "trackedDownloadState": "imported",
+    })];
+    s.run("acquisitions.sync").await;
+    assert_eq!(s.offer().await["albums"], 1);
+    s.move_all().await;
+    assert_eq!(s.wishlist().await.len(), 1);
+    assert_eq!(s.wanted(&key, None).await["orders"], json!([]));
+}
+
+/// The artist was taken out of Lidarr, which says nothing of the files: they
+/// count as there, whether a sync noticed first or not.
+#[tokio::test]
+async fn an_artist_taken_out_of_lidarr_leaves_the_files() {
+    for synced in [false, true] {
+        let l = complete_but_not_shown().await;
+        let s = &l.s;
+        let (_, key) = s.new_service("Fetcher", "adapter").await;
+        {
+            let mut state = l.lidarr.state();
+            state.artist = None;
+            state.albums.clear();
+        }
+        if synced {
+            s.run("acquisitions.sync").await;
+        }
+        s.move_all().await;
+        assert_eq!(s.wishlist().await.len(), 1, "synced: {synced}");
+        assert_eq!(s.wanted(&key, None).await["orders"], json!([]));
+    }
+}
+
+/// Revoked at Lidarr, Lidarr removed: whoever asks later gets the album
+/// brought, for nobody knows of those files any more.
+#[tokio::test]
+async fn an_order_nobody_wants_says_nothing_of_files() {
+    let l = complete_but_not_shown().await;
+    let s = &l.s;
+    let (_, key) = s.new_service("Fetcher", "adapter").await;
+    for who in [&s.noah, &s.m.mia] {
+        let id = s.my_requests(who).await[0]["id"].as_i64().unwrap();
+        let res = s
+            .admin(post(
+                "/api/v1/admin/requests/revoke",
+                json!({ "requests": [{ "id": id, "memberId": who.id }], "reason": "no" }),
+            ))
+            .await;
+        assert_eq!(res.body["revoked"], json!([id]), "{}", res.raw);
+    }
+    let path = format!("/api/v1/services/{}?confirm=true", l.lidarr_id);
+    assert!(s.admin(delete(&path)).await.status.is_success());
+    s.m.env.drain().await;
+    let olga = member(
+        &s.m.env,
+        "olga",
+        json!([{ "category": "music", "enabled": true, "requestMode": "auto" }]),
+    )
+    .await;
+    s.listed(&olga, OK_COMPUTER).await;
+    let orders = s.wanted(&key, None).await["orders"].clone();
+    assert_eq!(orders.as_array().unwrap().len(), 1, "{orders}");
+}
+
+/// Matched without its ID, then tagged: the edition Lidarr had is all of it,
+/// although the usual one has more tracks, so the match has done its work.
+#[tokio::test]
+async fn once_tagged_the_edition_lidarr_had_is_recognised() {
+    let l = complete_but_not_shown().await;
+    let s = &l.s;
+    s.sql(
+        "UPDATE catalog_item SET metadata = json_set(metadata, '$.trackCount', 14)
+         WHERE title = 'OK Computer'",
+    )
+    .await;
+    s.move_all().await;
+    s.navidrome.state().scan("nd-1", "OK Computer", None, 11);
+    s.run("inventory.sync").await;
+    let matches = "SELECT count(*) FROM server_album_match WHERE state = 'confirmed'";
+    assert_eq!(s.count(matches).await, 1);
+    s.navidrome
+        .state()
+        .scan("nd-1", "OK Computer", Some(OK_COMPUTER), 11);
+    s.run("inventory.sync").await;
+    assert_eq!(s.count(matches).await, 0);
+    assert_eq!(s.my_requests(&s.noah).await[0]["state"], "available");
+}
+
+/// The files were deleted at Lidarr since the last sync: it moves as one that
+/// is searched, and a service gets it.
+#[tokio::test]
+async fn files_that_are_gone_are_loaded() {
+    let l = complete_but_not_shown().await;
+    let s = &l.s;
+    let (_, key) = s.new_service("Fetcher", "adapter").await;
+    // Somebody asked for it on the wishlist while they were there.
+    let olga = member(
+        &s.m.env,
+        "olga",
+        json!([{ "category": "music", "enabled": true, "requestMode": "auto" }]),
+    )
+    .await;
+    s.listed(&olga, OK_COMPUTER).await;
+    l.lidarr.state().album(OK_COMPUTER)["statistics"] =
+        json!({ "trackFileCount": 0, "trackCount": 11, "totalTrackCount": 11 });
+    let offer = s.move_all().await;
+    assert_eq!(offer["notMoved"], json!([]), "{offer}");
+    assert_eq!(
+        s.wanted(&key, None).await["orders"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+/// While Lidarr loads a better version, the album stays.
+#[tokio::test]
+async fn a_complete_album_lidarr_is_loading_again_stays() {
+    let l = complete_but_not_shown().await;
+    let s = &l.s;
+    let album = l.lidarr.state().album(OK_COMPUTER)["id"].clone();
+    l.lidarr.state().queue = vec![json!({
+        "id": 77, "artistId": 1, "albumId": album, "title": "Placeholder",
+        "size": 1000, "sizeleft": 500, "status": "downloading",
+        "trackedDownloadStatus": "ok", "trackedDownloadState": "downloading",
+    })];
+    let offer = s.move_all().await;
+    assert_eq!(offer["notMoved"][0]["code"], "in_progress", "{offer}");
+    assert_eq!(s.wishlist().await.len(), 0);
+    s.run("acquisitions.sync").await;
+    let path = format!("/api/v1/services/{}/removal", l.lidarr_id);
+    let open = s.admin(get(&path)).await.body["open"][0].clone();
+    assert_eq!(
+        (&open["waiting"], &open["underWay"]),
+        (&json!(0), &json!(2)),
+        "{open}"
+    );
+}
+
+/// Its monitoring is not Starr's, but there is nothing left to search.
+#[tokio::test]
+async fn a_complete_album_moves_whoever_monitors_it() {
+    let l = complete_but_not_shown().await;
+    let s = &l.s;
+    s.sql("UPDATE acquisition SET starr_added = 0, starr_monitored = 0")
+        .await;
+    l.lidarr.state().writes.clear();
+    let offer = s.move_all().await;
+    assert_eq!(offer["notMoved"], json!([]), "{offer}");
+    assert_eq!(s.wishlist().await.len(), 1);
+    assert_eq!(l.lidarr.state().writes, vec![]);
+}
+
+/// Lidarr was removed first: neither the move nor a retry loads again what
+/// it had.
+#[tokio::test]
+async fn after_lidarr_is_gone_a_complete_album_is_not_loaded_again() {
+    for retry in [false, true] {
+        let l = complete_but_not_shown().await;
+        let s = &l.s;
+        let (_, key) = s.new_service("Fetcher", "adapter").await;
+        let path = format!("/api/v1/services/{}?confirm=true", l.lidarr_id);
+        let res = s.admin(delete(&path)).await;
+        assert!(res.status.is_success(), "{}", res.raw);
+        s.m.env.drain().await;
+        assert_eq!(s.my_requests(&s.noah).await[0]["state"], "failed");
+        if retry {
+            let failed = s
+                .count("SELECT id FROM acquisition WHERE state = 'failed'")
+                .await;
+            let path = format!("/api/v1/admin/acquisitions/{failed}/retry");
+            let res = s.admin(post(&path, json!({}))).await;
+            assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+            s.m.env.drain().await;
+        } else {
+            assert_eq!(s.move_all().await["albums"], 0);
+        }
+        l.one_order_each().await;
+        assert_eq!(
+            s.entry("OK Computer").await["whereabouts"]["station"],
+            "waiting_for_server"
+        );
+        assert_eq!(s.wanted(&key, None).await["orders"], json!([]));
+    }
 }
 
 /// What the last sync did not know yet is looked up before anything stops.

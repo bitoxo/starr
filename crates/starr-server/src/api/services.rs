@@ -1012,7 +1012,8 @@ pub struct ServiceRemoval {
 pub struct OpenRequests {
     category: CategoryDto,
     requests: u32,
-    /// Requests with something the service has nothing of yet.
+    /// Requests with something the service has nothing of yet, or an album
+    /// it has all of and no music server shows: both can go elsewhere.
     waiting: u32,
     /// Requests with something that is loading or partly there.
     under_way: u32,

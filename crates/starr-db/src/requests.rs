@@ -689,7 +689,8 @@ async fn remove_available(
     let res = sqlx::query(
         "UPDATE acquisition SET state = 'cancelled', progress = NULL, source_message = NULL,
              download_stage = NULL, download_stage_since = NULL, stop_requested_at = NULL,
-             next_attempt_at = NULL, file_missing_since = NULL, synced_at = ?1, updated_at = ?1
+             next_attempt_at = NULL, file_missing_since = NULL, source_tracks = NULL,
+             synced_at = ?1, updated_at = ?1
          WHERE id = ?2 AND state = 'available'",
     )
     .bind(ts(now))
@@ -768,7 +769,8 @@ pub const FOUND_BY_NOTE: &str = "an album they had noted as missing";
 pub struct OpenAtService {
     pub category: Category,
     pub requests: u32,
-    /// Requests with something the service has nothing of yet.
+    /// Requests with something the service has nothing of yet, or an album
+    /// it has all of and no music server shows: what could go elsewhere.
     pub waiting: u32,
     /// Requests with something that is loading or partly there.
     pub under_way: u32,
@@ -1030,7 +1032,8 @@ async fn cancel_acquisition(
     sqlx::query(
         "UPDATE acquisition SET state = 'cancelled', next_attempt_at = NULL,
              stop_requested_at = NULL, progress = NULL, source_message = NULL,
-             download_stage = NULL, download_stage_since = NULL, updated_at = ?1
+             download_stage = NULL, download_stage_since = NULL, source_tracks = NULL,
+             updated_at = ?1
          WHERE id = ?2",
     )
     .bind(ts(now))
@@ -1351,7 +1354,7 @@ async fn ensure_acquisition(
              metadata_wait_since = NULL, error_code = NULL, last_error = NULL, progress = NULL, source_message = NULL, download_stage = NULL, download_stage_since = NULL,
              starr_added = 0, starr_monitored = 0, stop_requested_at = NULL,
              stopped_at = iif(category = 'podcasts', stopped_at, NULL),
-             file_missing_since = NULL,
+             file_missing_since = NULL, source_tracks = NULL,
              quality_profile_id = excluded.quality_profile_id,
              root_folder_path = excluded.root_folder_path,
              minimum_availability = excluded.minimum_availability,
@@ -2820,7 +2823,9 @@ impl Database {
     /// Start a failed acquisition over: pending, fresh attempts, due now.
     /// One whose source was removed moves to `source` (the category's
     /// current source); if that source has an acquisition of the unit
-    /// already, the items move there instead.
+    /// already, the items move there instead. An album the removed source had
+    /// all files of is not loaded again by the wishlist
+    /// ([`moves::files_in_place`]).
     #[allow(clippy::single_match_else)] // the three cases read clearer as matches
     pub async fn retry_acquisition(
         &self,
@@ -2829,16 +2834,18 @@ impl Database {
         actor: Actor<'_>,
         now: DateTime<Utc>,
     ) -> Result<RetryOutcome, DbError> {
+        type Row = (String, Option<i64>, i64, String, Option<u32>);
         let mut tx = self.begin_write().await?;
-        let row: Option<(String, Option<i64>, i64, String)> = sqlx::query_as(concat!(
-            "SELECT state, service_instance_id, catalog_item_id, category FROM acquisition
+        let row: Option<Row> = sqlx::query_as(concat!(
+            "SELECT state, service_instance_id, catalog_item_id, category, source_tracks
+             FROM acquisition
              WHERE id = ? AND category IN ",
             known_categories!()
         ))
         .bind(id)
         .fetch_optional(&mut *tx)
         .await?;
-        let Some((state, instance, unit, raw_category)) = row else {
+        let Some((state, instance, unit, raw_category, tracks)) = row else {
             return Ok(RetryOutcome::NotFailed);
         };
         if acquisition_state(&state)? != AcquisitionState::Failed {
@@ -2863,7 +2870,9 @@ impl Database {
                 let Some(source) = source.filter(|s| s.category == cat) else {
                     return Ok(RetryOutcome::NoSource);
                 };
-                match existing_acquisition(&mut tx, unit, source.service_instance_id).await? {
+                let target = match existing_acquisition(&mut tx, unit, source.service_instance_id)
+                    .await?
+                {
                     Some((other, _)) => {
                         sqlx::query(
                             "UPDATE request_item SET acquisition_id = ? WHERE acquisition_id = ?",
@@ -2890,6 +2899,7 @@ impl Database {
                                  metadata_wait_since = NULL,
                                  last_error = NULL, progress = NULL, source_message = NULL, download_stage = NULL, download_stage_since = NULL,
                                  remote_id = NULL, starr_added = 0, starr_monitored = 0,
+                                 source_tracks = NULL,
                                  updated_at = ?5
                              WHERE id = ?6",
                         )
@@ -2904,7 +2914,14 @@ impl Database {
                         .await?;
                         id
                     }
+                };
+                if let Some(tracks) = tracks
+                    && moves::wishlist_is_source(&mut tx).await?
+                {
+                    moves::on_the_list(&mut tx, target, now).await?;
+                    moves::files_in_place(&mut tx, target, tracks, now).await?;
                 }
+                target
             }
         };
         refresh_linked(&mut tx, target, actor, Some("acquisition retried"), now).await?;
@@ -2940,9 +2957,12 @@ impl Database {
     pub async fn open_at_service(&self, id: i64) -> Result<Vec<OpenAtService>, DbError> {
         let rows: Vec<(String, i64, i64, i64)> = sqlx::query_as(concat!(
             "SELECT a.category, count(DISTINCT i.request_id),
-                    count(DISTINCT iif(a.state IN ('pending', 'submitted'), i.request_id, NULL)),
-                    count(DISTINCT iif(a.state IN ('downloading', 'partially_available'),
-                                       i.request_id, NULL))
+                    count(DISTINCT iif(",
+            moves::can_move!(),
+            ", i.request_id, NULL)),
+                    count(DISTINCT iif(NOT ",
+            moves::can_move!(),
+            ", i.request_id, NULL))
              FROM request_item i JOIN acquisition a ON a.id = i.acquisition_id
              WHERE a.service_instance_id = ? AND i.decision = 'approved'
                AND a.state NOT IN ('available', 'failed', 'cancelled')
@@ -3393,6 +3413,7 @@ impl Database {
             }
             return Ok(false);
         }
+        moves::known_files_in_place(&mut tx, id, now).await?;
         refresh_linked(&mut tx, id, actor, None, now).await?;
         tx.commit().await?;
         Ok(true)
@@ -3628,7 +3649,8 @@ impl Database {
     /// failed with `reason`, or cancelled without telling anyone if nobody
     /// wants it any more. `false` if it was not followed. What Starr had
     /// changed there is gone with the title: should it come back, it is not
-    /// Starr's to stop.
+    /// Starr's to stop. That it had all files of an album stays known: a
+    /// title is taken out of a source without them as well.
     pub async fn fail_acquisition(
         &self,
         id: i64,
@@ -3655,7 +3677,8 @@ impl Database {
         }
         let res = sqlx::query(
             "UPDATE acquisition SET state = 'failed', error_code = ?1, last_error = ?2,
-                 starr_added = 0, starr_monitored = 0, updated_at = ?3, synced_at = ?3
+                 starr_added = 0, starr_monitored = 0,
+                 updated_at = ?3, synced_at = ?3
              WHERE id = ?4 AND state IN ('submitted', 'downloading', 'partially_available')",
         )
         .bind(code)

@@ -370,7 +370,8 @@ impl Database {
     }
 
     /// The albums of the artist whose album acquisition `id` is for, by
-    /// release group, with their tracks as far as the catalog told.
+    /// release group, with their tracks as far as the catalog told; of one
+    /// whose files another source had, as many as it had.
     pub async fn artist_track_counts(
         &self,
         id: i64,
@@ -378,7 +379,10 @@ impl Database {
         let rows: Vec<(Option<String>, Option<i64>)> = sqlx::query_as(concat!(
             "SELECT ",
             mb_release_group_key!("c.id"),
-            ", json_extract(c.metadata, '$.trackCount')
+            ", coalesce((SELECT w.source_tracks FROM acquisition w
+                         WHERE w.catalog_item_id = c.id
+                           AND w.service_instance_id = a.service_instance_id),
+                        json_extract(c.metadata, '$.trackCount'))
              FROM acquisition a JOIN catalog_item u ON u.id = a.catalog_item_id
              JOIN catalog_item c ON c.id = u.id OR c.parent_id = u.parent_id
              WHERE a.id = ? AND c.kind = 'album'"
@@ -400,7 +404,8 @@ impl Database {
 
 impl Database {
     /// The albums that wait at the same source under the same artist as
-    /// album acquisition `id`.
+    /// album acquisition `id`, without those whose number of tracks another
+    /// source has settled.
     pub async fn waiting_albums(&self, id: i64) -> Result<Vec<Uuid>, DbError> {
         let rows: Vec<(Option<String>,)> = sqlx::query_as(concat!(
             "SELECT DISTINCT ",
@@ -410,6 +415,7 @@ impl Database {
              JOIN acquisition w ON w.catalog_item_id = c.id
                   AND w.service_instance_id = a.service_instance_id
                   AND w.state NOT IN ('available', 'cancelled')
+                  AND w.source_tracks IS NULL
              WHERE a.id = ? AND c.kind = 'album'"
         ))
         .bind(id)
