@@ -19,7 +19,7 @@ You need the wishlist and three folders:
 
 | Folder | In the container | What it is for |
 | --- | --- | --- |
-| Incoming | `/incoming` | Your services, or you, put albums here. Services need the same folder. |
+| Incoming | `/incoming` | Your services put albums here, and you do in its folder `own`. Services need the same folder. |
 | Music | `/music` | What your music server reads. |
 | Bin | `/music-bin` | For files the sorter replaces, kept for 30 days. So far it replaces none, but it needs the folder. **Not inside the music folder**, or your music server shows it. |
 
@@ -51,7 +51,7 @@ docker compose run --rm starr-sort sort --set-up
 
 **You see** "The folders are set up."
 
-This puts a folder `.starr-sort` into the music folder, `starr-bin` into the bin and `.starr-returned` into the incoming folder. By them the sorter knows that your disks are really mounted. If one is missing one day, it stops instead of filling an empty folder. So run this only while everything is mounted.
+This puts a folder `.starr-sort` into the music folder, `starr-bin` into the bin, and `own` and `.starr-returned` into the incoming folder. By them the sorter knows that your disks are really mounted. If one is missing one day, it stops instead of filling an empty folder. So run this only while everything is mounted.
 
 ### 4. Start it
 
@@ -89,16 +89,18 @@ You can stop or restart the sorter at any time. It finishes the album it works o
 For an album on the wishlist you can bring the files yourself. They need no MusicBrainz tags, but names with number and title, such as `01 - Airbag.flac`.
 
 1. Find the number of the album: **Requests → Wishlist → Export** saves a CSV file, with the number in the last column, `order_id`. The page itself doesn't show it yet.
-2. Make a folder with that number in the incoming folder, for example `incoming/42`, and copy the files into it. The sorter's user must be allowed to write there.
+2. Make a folder with that number in `incoming/own`, for example `incoming/own/42`, and copy the files into it. The sorter's user must be allowed to write there.
 3. When all of them are there, make the mark:
 
    ```sh
-   touch incoming/42/.done
+   touch incoming/own/42/.done
    ```
 
-The sorter waits two minutes, in case it was one of your services, and then takes the album over. If a service is already loading that album, or the album isn't on the wishlist, it leaves your folder alone.
+The sorter then takes the album over, even if one of your services has been asked for it. If a service is already loading the album, your folder waits until the files of both are there, and then yours count. If the album isn't on the wishlist, your folder stays as it is.
 
-If they turn out to be the wrong files, they stay where they are, and the album shows **Needs attention**. If you delete the folder `42`, your services get the album again after an hour.
+If they turn out to be the wrong files, they stay where they are, and the album shows **Needs attention**. If you delete the folder `42`, your services get the album again after an hour. If the sorter was restarted in between, it no longer knows that, and the album waits for you.
+
+**Nothing in `incoming/own` is ever moved away or deleted**, except the files that are in your music folder afterwards. Don't put your files directly into `incoming/42`: that folder is for your services, and the sorter looks at it only once a service has reported it.
 
 A folder with any other name stays untouched, whatever is in it. Starr doesn't guess which album it may be.
 
@@ -114,7 +116,7 @@ A folder with any other name stays untouched, whatever is in it. Starr doesn't g
 
 Such albums show **Needs attention** under **Requests → Wishlist**, with a message from the sorter. The code is in the sorter's log, `docker logs starr-sort`.
 
-After you have changed something in `incoming/<id>/`, delete the file `.done` there and, a minute later, make it again: `touch incoming/<id>/.done`. The sorter then tries once more. It also does so after a restart, and twice a day.
+After you have changed something in `incoming/<id>/` or `incoming/own/<id>/`, delete the file `.done` there and make it again: `touch incoming/<id>/.done`. The sorter then tries once more, and these files stay where they are if they still aren't right. It also tries again after a restart, and twice a day.
 
 To do it by hand, tag the files yourself, put them into your music folder and delete the folder in `incoming`.
 
@@ -143,7 +145,15 @@ To do it by hand, tag the files yourself, put them into your music folder and de
 | `library_unreadable` | A file of this album in your music folder can't be read. | Look at that file. The sorter doesn't touch it. |
 | `name_taken` | A file with that name is there already and is no part of the album. | Rename it or move it away. |
 | `tagging_failed` | The tags could not be written, or not read back. | Try another file, or tag it yourself. |
-| `wrong_album`, `incomplete` | Files you put there yourself are another album, are damaged, or hold no music Starr can sort. | Replace them, or delete the folder. |
+| `wrong_album`, `incomplete` | Files you put there or changed yourself are another album, are damaged, or hold no music Starr can sort. | Replace them, or delete the folder. |
+
+### You reported the wrong album
+
+An album you or the sorter found wrong comes again. If the wrong files are in your music folder, they carry the tags of the right album by now, so the sorter takes them for it. **Remove the wrong album from the music folder first.** If you didn't, you see:
+
+| Code | What it means | What you can do |
+| --- | --- | --- |
+| `already_there` | Another album was brought before, and the music folder has all of the new tracks already. | If those are the wrong ones, remove the album there and make `.done` again. If they are right, let your music server scan. |
 
 ### It goes back to your service
 
@@ -154,11 +164,11 @@ The service then hears why, and brings something else. You have nothing to do.
 | `wrong_album` | The files are another album. |
 | `incomplete` | There is no music in the folder that Starr can sort, or files are damaged. |
 
-What was returned lies in `incoming/.starr-returned` for 30 days and is then deleted.
+Only what a service delivered goes back. What was returned lies in `incoming/.starr-returned` for 30 days and is then deleted.
 
 ## When the sorter needs you
 
-If the disk is full, a folder isn't mounted or can't be written to, no album is at fault. Then the sorter itself shows **Needs attention** under **Services you run**, with the reason, and the Inbox has an entry. It tries again by itself, after one minute at first and every 30 minutes later.
+If the disk is full, a folder isn't mounted or can't be written to, no album is at fault. Then the sorter itself shows **Needs attention** under **Services you run**, with the reason, and the Inbox has an entry. The same happens if files keep changing although `.done` is there. It tries again by itself, after one minute at first and every 30 minutes later.
 
 ### When it doesn't start
 
@@ -171,7 +181,7 @@ It writes one line that says why and ends with a code:
 | 4 | A folder is missing, isn't mounted, lies inside another, can't be written to, or was never set up. |
 | 5 | Starr and the sorter are not the same version, or `STARR_SORT_URL` leads somewhere else. |
 
-If you start a second sorter on the same folders by mistake, it waits until the first one ends. Some network shares can't lock folders; the log says so then. The two still never work on the music folder at the same moment, but stop one of them.
+If you start a second sorter on the same folders by mistake, it waits until the first one ends. Some network shares can't lock folders; the log says so at the start. Then nothing keeps two sorters apart, and both could work on the same album. So make sure that there is only one.
 
 ## Going back
 

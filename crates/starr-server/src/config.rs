@@ -157,6 +157,8 @@ pub enum Command {
     Admin(AdminCommand),
 }
 
+pub const SORT_KEY: &str = "STARR_SORT_KEY";
+
 /// All that `starr sort` needs. It reads none of the settings above but
 /// `STARR_LOG`.
 #[derive(Debug, Clone, Args)]
@@ -166,9 +168,8 @@ pub struct SortSettings {
     #[arg(long = "url", env = "STARR_SORT_URL", value_parser = parse_public_url)]
     pub url: Option<Url>,
 
-    /// The sorter's key, which Starr shows once when the sorter is added.
-    /// Required, unless `STARR_SORT_KEY_FILE` is set.
-    #[arg(long = "key", env = "STARR_SORT_KEY", hide_env_values = true, value_parser = parse_secret)]
+    /// From [`SORT_KEY`] only: everybody on the machine can read arguments.
+    #[arg(skip = std::env::var(SORT_KEY).ok().map(SecretString::from))]
     pub key: Option<SecretString>,
 
     /// File that holds the sorter's key, e.g. a Docker secret. Takes the
@@ -292,12 +293,6 @@ fn parse_log_filter(value: &str) -> Result<String, String> {
         .map_err(|e| format!("not a valid log filter ({e}); expected e.g. `info,starr=debug`"))
 }
 
-/// Never says what is wrong with a secret: the message would quote it.
-#[allow(clippy::unnecessary_wraps)] // what clap calls
-fn parse_secret(value: &str) -> Result<SecretString, std::convert::Infallible> {
-    Ok(SecretString::from(value))
-}
-
 fn parse_public_url(value: &str) -> Result<Url, String> {
     let url = Url::parse(value).map_err(|e| {
         format!("not an absolute URL ({e}); expected e.g. `https://starr.example.com`")
@@ -349,6 +344,10 @@ reads only these variables and `STARR_LOG`.
 |---|---|---|
 ";
 
+/// No argument, so the list cannot have it.
+const DOCS_SORT_KEY: &str = "| `STARR_SORT_KEY` | – | The sorter's key, which Starr shows once when the sorter is added. Required, unless `STARR_SORT_KEY_FILE` is set. There is no command-line flag for it. |
+";
+
 const DOCS_FOOTER: &str = "
 ## Time zone
 
@@ -372,6 +371,7 @@ pub fn config_docs_markdown() -> String {
     if let Some(sort) = command.find_subcommand("sort") {
         out.push_str(DOCS_SORT);
         list_settings(sort, &mut out);
+        out.push_str(DOCS_SORT_KEY);
     }
     out.push_str(DOCS_FOOTER);
     out
@@ -570,9 +570,11 @@ mod tests {
         assert_eq!(sort.bin, Path::new("/music-bin"));
         assert!(!sort.set_up && !sort.healthcheck);
 
-        let sort = settings(&["sort", "--url", "http://starr:7979", "--key", "tell-nobody"]);
+        let sort = settings(&["sort", "--url", "http://starr:7979"]);
         assert_eq!(sort.url.as_ref().unwrap().as_str(), "http://starr:7979/");
-        assert!(!format!("{sort:?}").contains("tell-nobody"));
+        // Everybody on the machine can read the arguments of a program.
+        assert!(parse(&["sort", "--key", "tell-nobody"]).is_err());
+        assert!(parse(&["sort", "tell-nobody"]).is_err());
         assert!(parse(&["sort", "--url", "starr:7979"]).is_err());
         assert!(parse(&["sort", "--set-up", "--healthcheck"]).is_err());
     }

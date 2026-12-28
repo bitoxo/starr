@@ -82,6 +82,7 @@ fn sorts_an_album_with_the_real_child() {
     let mut order = Order {
         id: Uuid::from_u128(1),
         folder: "1".to_owned(),
+        delivery: String::new(),
         album: Album {
             complete: true,
             id: Uuid::from_u128(2),

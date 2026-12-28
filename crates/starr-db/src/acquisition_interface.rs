@@ -44,7 +44,8 @@ pub struct WantedAlbum {
     pub tracks_on_server: u32,
     /// What was last reported on it while the service had it.
     pub status: Option<ReportStatus>,
-    /// What the service delivered before was not it, and why.
+    /// What the service delivered before was not it, and why. For a sorter:
+    /// what any service delivered.
     pub again: Option<(Again, Option<String>)>,
 }
 
@@ -423,7 +424,7 @@ async fn orders(
              JOIN catalog_item c ON c.id = a.catalog_item_id
              LEFT JOIN catalog_item p ON p.id = c.parent_id
              LEFT JOIN acquisition_again n ON n.acquisition_id = a.id
-                  AND n.service_id = o.service_id
+                  AND (n.service_id = o.service_id OR ?7)
              WHERE o.service_id = ?1 AND o.seq > ?2
                AND coalesce(o.status, '') <> ?3
                AND (?6 IS NULL OR a.id = ?6)
@@ -436,6 +437,7 @@ async fn orders(
     .bind(caller.paused)
     .bind(PAGE_SIZE + 1)
     .bind(id)
+    .bind(caller.role == ServiceRole::Sorter)
     .fetch_all(conn)
     .await?;
     Ok(rows)

@@ -107,7 +107,6 @@ async fn an_album_goes_through_starrs_sorter_into_the_music_folder() {
     let timing = Timing {
         poll: Duration::ZERO,
         settle: Duration::ZERO,
-        own: Duration::ZERO,
         details: Duration::ZERO,
         missing: Duration::ZERO,
         ..Timing::default()
@@ -122,14 +121,16 @@ async fn an_album_goes_through_starrs_sorter_into_the_music_folder() {
 
     // The admin's own files, but of another album: they stay, and the admin
     // hears why. Taken away, the album is with the adapter again.
-    let folder = folders.incoming.join(order.to_string());
-    bring(&folder, |n| format!("0{n} - Something else {n}.flac"));
+    let own = folders.incoming.join("own").join(order.to_string());
+    bring(&own, |n| format!("0{n} - Something else {n}.flac"));
     rounds(&mut sorter).await;
     let entry = s.entry("OK Computer").await;
     assert_eq!(entry["whereabouts"]["station"], "went_wrong", "{entry}");
     assert_eq!(entry["report"]["code"], "wrong_album");
-    fs::remove_dir_all(&folder).unwrap();
+    fs::remove_dir_all(&own).unwrap();
     rounds(&mut sorter).await;
+
+    let folder = folders.incoming.join(order.to_string());
 
     // Another album first: it goes back to the adapter, which hears why.
     assert_eq!(ids(&s.wanted(&adapter, None).await), [order]);
@@ -157,6 +158,20 @@ async fn an_album_goes_through_starrs_sorter_into_the_music_folder() {
     let res = s.send(as_service(get(&path), &adapter)).await;
     assert_eq!(res.status, StatusCode::NOT_FOUND);
 
+    // The admin says it is the wrong one after all: other files for it are
+    // not called sorted while its tracks are there.
+    let wrong = post(
+        &format!("/api/v1/admin/acquisitions/{order}/wrong-album"),
+        json!({}),
+    );
+    let res = s.admin(wrong).await;
+    assert!(res.status.is_success(), "{}", res.raw);
+    bring(&own, |n| format!("0{n} - Tone {n}x.flac"));
+    rounds(&mut sorter).await;
+    assert_eq!(
+        s.entry("OK Computer").await["report"]["code"],
+        "already_there"
+    );
     // Only the music server ends the request.
     assert_eq!(s.journey(&s.noah).await["state"], "submitted");
     s.scan(&[(OK_COMPUTER, 40)]).await;

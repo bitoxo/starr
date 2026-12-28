@@ -236,7 +236,11 @@ pub fn is_below(below: &str) -> bool {
 }
 
 fn open_folder(root: &Path, below: &str) -> io::Result<OwnedFd> {
-    let mut folder = rustix::fs::open(root, FOLDER, Mode::empty())?;
+    open_from(&rustix::fs::open(root, FOLDER, Mode::empty())?, below)
+}
+
+fn open_from(root: &OwnedFd, below: &str) -> io::Result<OwnedFd> {
+    let mut folder = rustix::fs::openat(root, ".", FOLDER, Mode::empty())?;
     for part in parts(below)? {
         folder = rustix::fs::openat(&folder, part, FOLDER, Mode::empty())?;
     }
@@ -268,11 +272,18 @@ fn stamp(stat: &Stat) -> String {
 
 /// All files below `root`, which itself must be no link.
 pub fn list(root: &Path) -> Result<Listing, ListError> {
+    list_below(root, "")
+}
+
+/// All files in the folder `below`, by their paths in there. No part of
+/// `below` may be a link.
+pub fn list_below(root: &Path, below: &str) -> Result<Listing, ListError> {
+    let root = open_folder(root, below)?;
     let mut listing = Listing::default();
     let mut open = vec![(String::new(), 0)];
     let mut seen = 0;
     while let Some((folder, depth)) = open.pop() {
-        let fd = open_folder(root, &folder)?;
+        let fd = open_from(&root, &folder)?;
         for entry in Dir::read_from(&fd).map_err(io::Error::from)? {
             let entry = entry.map_err(io::Error::from)?;
             let name: &CStr = entry.file_name();

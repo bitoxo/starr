@@ -31,11 +31,11 @@ reads only these variables and `STARR_LOG`.
 | Variable | Default | Description |
 |---|---|---|
 | `STARR_SORT_URL` | – | Address under which the sorter reaches Starr, e.g. `http://starr:7979`. Required |
-| `STARR_SORT_KEY` | – | The sorter's key, which Starr shows once when the sorter is added. Required, unless `STARR_SORT_KEY_FILE` is set |
 | `STARR_SORT_KEY_FILE` | – | File that holds the sorter's key, e.g. a Docker secret. Takes the place of `STARR_SORT_KEY` |
 | `STARR_SORT_INCOMING` | `/incoming` | Folder into which files are delivered, each album in a folder named after its order |
 | `STARR_SORT_MUSIC` | `/music` | The music folder, which the music server reads |
 | `STARR_SORT_BIN` | `/music-bin` | Folder for files that were replaced, kept for 30 days. Must not lie where the music server reads |
+| `STARR_SORT_KEY` | – | The sorter's key, which Starr shows once when the sorter is added. Required, unless `STARR_SORT_KEY_FILE` is set. There is no command-line flag for it. |
 
 ## Time zone
 

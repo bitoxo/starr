@@ -30,6 +30,6 @@ mod testing;
 mod whole;
 
 pub use child::Tagger;
-pub use disk::{Entry, ListError, Listing, list};
+pub use disk::{Entry, ListError, Listing, list_below};
 pub use report::{Problem, Sorted};
-pub use run::{Folders, Order, check, confirm, empty_bin, set_up, sort};
+pub use run::{Folders, OWN, Order, check, confirm, empty_bin, set_up, sort};

@@ -90,6 +90,13 @@ pub struct Listed {
     pub release_date: Option<String>,
     pub release_date_precision: Option<String>,
     pub status: Option<Status>,
+    /// What came before it was not right.
+    pub again: Option<Again>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Again {
+    pub reason: String,
 }
 
 #[derive(Debug, Deserialize)]

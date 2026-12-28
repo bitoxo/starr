@@ -25,8 +25,18 @@ pub enum Verdict {
     Trouble { line: String, all: bool },
 }
 
-/// `wanted` is the album ordered; `complete`: all of its editions were known.
-pub fn verdict(result: &Result<Sorted, Problem>, wanted: Uuid, complete: bool) -> Verdict {
+/// What was asked of `starr-sort`.
+#[derive(Debug, Clone, Copy)]
+pub struct Asked {
+    /// The album ordered.
+    pub album: Uuid,
+    /// All of its editions were known.
+    pub complete: bool,
+    /// Another album was delivered for it before.
+    pub was_wrong: bool,
+}
+
+pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked) -> Verdict {
     let problem = match result {
         Ok(sorted) => return Verdict::Done(done(sorted)),
         Err(problem) => problem,
@@ -38,6 +48,11 @@ pub fn verdict(result: &Result<Sorted, Problem>, wanted: Uuid, complete: bool) -
     let back = |code, text: &str| Verdict::Back(Report::new("returned", Some(code), Some(text)));
     let trouble = |line: String, all| Verdict::Trouble { line, all };
     match problem {
+        // The wrong ones may carry the IDs of this album by now.
+        Problem::AlreadyThere { .. } if asked.was_wrong => rejected(
+            "already_there",
+            "The music folder has all of these tracks already. If they are the wrong ones, remove the album there, then make .done again",
+        ),
         Problem::AlreadyThere { album } => {
             let text = format!(
                 "The music folder had it already ({} of {} tracks). The delivered files stay in incoming",
@@ -64,7 +79,7 @@ pub fn verdict(result: &Result<Sorted, Problem>, wanted: Uuid, complete: bool) -
         } => {
             // The files say that they are this album, or may be an edition
             // that was not named.
-            if *release_group == Some(wanted) || !complete && release_group.is_none() {
+            if *release_group == Some(asked.album) || !asked.complete && release_group.is_none() {
                 return unclear(
                     "not_all_fit",
                     "The files fit none of the editions Starr knows",
@@ -209,7 +224,12 @@ mod tests {
     const WANTED: Uuid = Uuid::from_u128(1);
 
     fn code(problem: Problem, complete: bool) -> (&'static str, Option<&'static str>) {
-        match verdict(&Err(problem), WANTED, complete) {
+        let asked = Asked {
+            album: WANTED,
+            complete,
+            was_wrong: false,
+        };
+        match verdict(&Err(problem), asked) {
             Verdict::Done(report) | Verdict::Stays(report) | Verdict::Back(report) => {
                 (report.status, report.code)
             }

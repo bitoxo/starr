@@ -393,6 +393,7 @@ impl ServiceClient {
                     None,
                     Redactor::new(Vec::new()),
                     false,
+                    true,
                 );
             }
             AuthScheme::Session(name) => {
@@ -411,6 +412,7 @@ impl ServiceClient {
                     None,
                     Redactor::new(secrets),
                     false,
+                    true,
                 )?;
                 let inner = Arc::get_mut(&mut client.inner).ok_or_else(|| {
                     AdapterError::Unknown("the new client is shared already".to_owned())
@@ -454,6 +456,7 @@ impl ServiceClient {
             Some((header_name, header_value)),
             Redactor::new(vec![endpoint.credential]),
             false,
+            true,
         )
     }
 
@@ -489,11 +492,14 @@ impl ServiceClient {
             None,
             Redactor::new(Vec::new()),
             false,
+            true,
         )
     }
 
     /// A client for something that is no adapter's service and takes a
     /// bearer token: Starr itself, called by a role in another container.
+    /// Uses no proxy, whatever the environment says: over HTTP it would read
+    /// the token.
     pub fn with_bearer(
         service: &'static str,
         rate_limit: RateLimit,
@@ -514,6 +520,7 @@ impl ServiceClient {
             base_url,
             Some((AUTHORIZATION, header)),
             Redactor::new(vec![token]),
+            false,
             false,
         )
     }
@@ -574,6 +581,7 @@ impl ServiceClient {
             None,
             Redactor::new(secrets),
             true,
+            true,
         )
     }
 
@@ -599,10 +607,15 @@ impl ServiceClient {
         auth_header: Option<(HeaderName, HeaderValue)>,
         redactor: Redactor,
         secret_base: bool,
+        proxied: bool,
     ) -> Result<Self, AdapterError> {
         // The one place in Starr that constructs an HTTP client.
         #[allow(clippy::disallowed_methods)]
-        let http = reqwest::Client::builder()
+        let mut http = reqwest::Client::builder();
+        if !proxied {
+            http = http.no_proxy();
+        }
+        let http = http
             .timeout(REQUEST_TIMEOUT)
             .connect_timeout(CONNECT_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())

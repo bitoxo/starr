@@ -5,6 +5,8 @@
 # Of these containers only the sorter can write to the music folder. It opens
 # no port and reaches nothing but Starr.
 #
+# Your programs put albums into incoming/<id>, you into incoming/own/<id>.
+#
 # Before the first start:
 #   mkdir -p config incoming music-bin && sudo chown 1000:1000 config incoming music-bin
 #   save the sorter's key as sorter.key, readable for user 1000 only

@@ -27,7 +27,6 @@ const KEY: &str = "key-that-nobody-may-see";
 const NOW: Timing = Timing {
     poll: Duration::ZERO,
     settle: Duration::ZERO,
-    own: Duration::ZERO,
     missing: Duration::from_hours(1),
     whole_list: Duration::from_hours(12),
     details: Duration::ZERO,
@@ -51,6 +50,10 @@ struct Fake {
     deaf: Vec<&'static str>,
     /// Statuses a report of which is answered "withdrawn".
     withdraw: Vec<&'static str>,
+    /// Statuses a report of which is refused.
+    refuse: Vec<&'static str>,
+    /// Why what was delivered before was not right.
+    again: Option<&'static str>,
     /// One answer instead of the next one.
     instead: Option<ResponseTemplate>,
     /// Whether `incoming/<id>` was there at each `returned`.
@@ -78,7 +81,7 @@ fn order_json(id: i64, status: Option<&str>) -> Value {
     })
 }
 
-fn details_json(id: i64, status: Option<&str>, version: u32) -> Value {
+fn details_json(id: i64, status: Option<&str>, version: u32, again: Option<&str>) -> Value {
     let base = u128::try_from(id).unwrap() * 100;
     let track = |at: u32| {
         json!({
@@ -87,8 +90,10 @@ fn details_json(id: i64, status: Option<&str>, version: u32) -> Value {
             "position": at, "title": format!("Tone {at}x"), "lengthMs": null, "artists": [],
         })
     };
+    let mut order = order_json(id, status);
+    order["again"] = again.map_or(Value::Null, |why| json!({ "reason": why, "message": null }));
     json!({
-        "version": version, "order": order_json(id, status),
+        "version": version, "order": order,
         "artists": [{ "id": Uuid::from_u128(3), "name": "Nobody", "join": "" }],
         "editions": [{
             "id": Uuid::from_u128(base), "title": "Tones", "date": "2020", "country": null,
@@ -149,12 +154,15 @@ impl Respond for Shared {
             if fake.unknown.contains(&id) {
                 return ResponseTemplate::new(503);
             }
-            return ok(details_json(id, status, version));
+            return ok(details_json(id, status, version, fake.again));
         }
         let reported = body["status"].as_str().unwrap().to_owned();
         if let Some(at) = fake.lose.iter().position(|lost| *lost == reported) {
             fake.lose.remove(at);
             return ResponseTemplate::new(502);
+        }
+        if fake.refuse.contains(&reported.as_str()) {
+            return ResponseTemplate::new(422);
         }
         if fake.withdraw.contains(&reported.as_str()) {
             fake.orders.remove(&id);
@@ -266,7 +274,7 @@ impl Bench {
         self.fake(|fake| fake.orders.insert(order, Some("delivered")));
     }
 
-    fn mark(&self, order: i64) {
+    fn mark(&self, order: impl std::fmt::Display) {
         self.put(&format!("{order}/.done"), b"");
     }
 
@@ -661,55 +669,62 @@ async fn a_stop_comes_between_two_orders() {
     assert_eq!(bench.statuses(43), [""; 0]);
 }
 
+/// What a delivery is made of when it is another album.
+const OTHER: &str = "Something else";
+
 impl Bench {
-    /// Files the admin put there.
-    fn own(&self, order: i64, name: &str) {
+    /// Files called after `name`, and the mark; `folder` below incoming.
+    fn bring(&self, folder: &str, name: &str) {
         for at in 1..=4 {
-            self.put(&format!("{order}/0{at} - {name} {at}x.flac"), &tone());
+            self.put(&format!("{folder}/0{at} - {name} {at}x.flac"), &tone());
         }
-        self.mark(order);
+        // Another mark, as after a while.
+        let mark = self.dir.join("incoming").join(folder).join(".done");
+        let _ = fs::remove_file(&mark);
+        std::thread::sleep(Duration::from_millis(2));
+        self.mark(folder);
     }
+
+    /// The names in a folder below incoming.
+    fn lie(&self, folder: &str) -> Vec<String> {
+        names(&self.dir.join("incoming").join(folder))
+    }
+
+    fn last(&self, order: i64) -> (String, String) {
+        self.reported(order).pop().unwrap()
+    }
+
+    fn last_hello(&self) -> Value {
+        self.fake(|fake| fake.hellos.last().cloned().unwrap())
+    }
+}
+
+fn is(status: &str, code: &str) -> (String, String) {
+    (status.to_owned(), code.to_owned())
 }
 
 #[tokio::test]
 async fn files_of_the_admin_are_taken_for_an_order_that_is_open() {
     let bench = Bench::new().await;
-    bench.fake(|fake| fake.open = vec![42, 44]);
-    bench.own(42, "Tone");
+    bench.fake(|fake| fake.open = vec![42, 44, 45]);
+    bench.bring("own/42", "Tone");
     // Not open: an adapter loads it, or nobody wants it.
-    bench.own(43, "Tone");
+    bench.bring("own/43", "Tone");
     // Not finished.
-    bench.put("44/01 - Tone 1x.flac", &tone());
+    bench.put("own/44/01 - Tone 1x.flac", &tone());
+    // The place of adapters, and none reported it.
+    bench.bring("45", "Tone");
     let mut sorter = bench.sorter();
     rounds(&mut sorter).await;
     assert_eq!(bench.album(42), ALL);
     assert_eq!(bench.statuses(42), ["sorting", "sorted"]);
-    assert!(!bench.is_there("incoming/42"));
-    assert_eq!(names(&bench.dir.join("incoming/43")).len(), 5);
-    assert_eq!(names(&bench.dir.join("incoming/44")).len(), 1);
-    assert_eq!((bench.reported(43), bench.reported(44)), (vec![], vec![]));
-    assert_eq!(names(&bench.dir.join("incoming/.starr-returned")), [""; 0]);
-}
-
-/// An adapter makes the mark first and reports then.
-#[tokio::test]
-async fn files_nobody_reported_wait_longer() {
-    let bench = Bench::new().await;
-    bench.fake(|fake| fake.open.push(42));
-    bench.own(42, "Tone");
-    let mut sorter = bench.sorter_with(Timing {
-        own: Duration::from_hours(1),
-        ..NOW
-    });
-    rounds(&mut sorter).await;
-    assert_eq!(bench.reported(42), []);
-    bench.fake(|fake| {
-        fake.open.clear();
-        fake.orders.insert(42, Some("delivered"));
-    });
-    let mut sorter = bench.sorter();
-    rounds(&mut sorter).await;
-    assert_eq!(bench.album(42), ALL);
+    assert_eq!(bench.lie("own"), ["43", "44"]);
+    assert_eq!(bench.lie("own/43").len(), 5);
+    assert_eq!(bench.lie("own/44").len(), 1);
+    assert_eq!(bench.lie("45").len(), 5);
+    for order in [43, 44, 45] {
+        assert_eq!(bench.reported(order), [], "{order}");
+    }
 }
 
 #[tokio::test]
@@ -717,7 +732,7 @@ async fn wrong_files_of_the_admin_stay_where_they_are() {
     for restart in [false, true] {
         let bench = Bench::new().await;
         bench.fake(|fake| fake.open.push(42));
-        bench.own(42, "Something else");
+        bench.bring("own/42", OTHER);
         let mut sorter = bench.sorter();
         if restart {
             bench.fake(|fake| fake.lose.push("rejected"));
@@ -726,31 +741,223 @@ async fn wrong_files_of_the_admin_stay_where_they_are() {
             sorter = bench.sorter();
         }
         rounds(&mut sorter).await;
-        let rejected = ("rejected".to_owned(), "wrong_album".to_owned());
-        assert_eq!(bench.reported(42).last(), Some(&rejected));
-        assert_eq!(names(&bench.dir.join("incoming/42")).len(), 5);
-        // Taken away again: the order is free.
-        fs::remove_dir_all(bench.dir.join("incoming/42")).unwrap();
-        let mut sorter = bench.sorter_with(Timing {
-            missing: Duration::ZERO,
-            ..NOW
-        });
+        assert_eq!(bench.last(42), is("rejected", "wrong_album"));
+        assert_eq!(bench.lie("own/42").len(), 5);
+        assert_eq!(bench.lie(".starr-returned"), [""; 0]);
+        // The right ones instead.
+        fs::remove_dir_all(bench.dir.join("incoming/own/42")).unwrap();
+        bench.bring("own/42", "Tone");
         rounds(&mut sorter).await;
-        assert_eq!(bench.statuses(42).last().unwrap(), "returned");
-        assert_eq!(names(&bench.dir.join("incoming/.starr-returned")), [""; 0]);
+        assert_eq!(bench.album(42), ALL);
+        assert!(!bench.is_there("incoming/own/42"));
     }
 }
 
-/// What an adapter brings after the admin's files is the adapter's.
 #[tokio::test]
-async fn a_delivery_after_files_of_the_admin_can_go_back() {
+async fn an_album_whose_files_the_admin_took_away_is_free_again() {
     let bench = Bench::new().await;
-    fs::write(bench.dir.join("incoming/.starr-returned/own-42"), "").unwrap();
-    bench.own(42, "Something else");
-    bench.deliver(42, []);
+    bench.fake(|fake| fake.open.push(42));
+    bench.bring("own/42", OTHER);
+    let mut sorter = bench.sorter_with(Timing {
+        missing: Duration::from_millis(50),
+        ..NOW
+    });
+    rounds(&mut sorter).await;
+    assert_eq!(bench.last(42), is("rejected", "wrong_album"));
+    fs::remove_dir_all(bench.dir.join("incoming/own/42")).unwrap();
+    rounds(&mut sorter).await;
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    rounds(&mut sorter).await;
+    assert_eq!(bench.last(42), is("returned", "incomplete"));
+    // What an adapter brought and the admin sorted by hand is not.
+    bench.bring("43", OTHER);
+    bench.fake(|fake| fake.orders.insert(43, Some("unclear")));
+    rounds(&mut bench.sorter()).await;
+    let mut sorter = bench.sorter_with(Timing {
+        missing: Duration::ZERO,
+        ..NOW
+    });
+    rounds(&mut sorter).await;
+    fs::remove_dir_all(bench.dir.join("incoming/43")).unwrap();
+    rounds(&mut sorter).await;
+    assert_eq!(bench.last(43), is("rejected", "wrong_album"));
+}
+
+/// The adapter works in its own folder whatever the admin does.
+#[tokio::test]
+async fn files_of_the_admin_come_before_those_of_an_adapter() {
+    let bench = Bench::new().await;
+    bench.bring("own/42", "Tone");
+    bench.bring("42", OTHER);
+    bench.fake(|fake| fake.orders.insert(42, Some("delivered")));
+    rounds(&mut bench.sorter()).await;
+    assert_eq!(bench.album(42), ALL);
+    assert_eq!(bench.lie("42").len(), 5);
+    assert_eq!(bench.lie("own"), [""; 0]);
+
+    // The other way round, neither is lost.
+    let bench = Bench::new().await;
+    bench.bring("own/42", OTHER);
+    bench.bring("42", "Tone");
+    bench.fake(|fake| fake.orders.insert(42, Some("delivered")));
+    rounds(&mut bench.sorter()).await;
+    assert_eq!(bench.last(42), is("rejected", "wrong_album"));
+    assert_eq!((bench.lie("42").len(), bench.lie("own/42").len()), (5, 5));
+}
+
+/// The admin changes what an adapter brought, in its folder, and marks it
+/// anew: it is no longer what the adapter can be blamed for.
+#[tokio::test]
+async fn what_the_admin_marked_anew_is_never_set_aside() {
+    for status in ["unclear", "rejected", "sorting"] {
+        let bench = Bench::new().await;
+        bench.bring("42", OTHER);
+        bench.fake(|fake| fake.orders.insert(42, Some(status)));
+        let mut sorter = bench.sorter();
+        rounds(&mut sorter).await;
+        assert_eq!(bench.last(42), is("rejected", "wrong_album"), "{status}");
+        assert_eq!(bench.lie("42").len(), 5);
+        let text = bench.fake(|fake| fake.reports.last().unwrap().1["message"].clone());
+        assert!(text.as_str().unwrap().contains("incoming/42"), "{text}");
+        bench.bring("42", OTHER);
+        rounds(&mut sorter).await;
+        assert_eq!(bench.lie("42").len(), 5);
+        // The adapter delivers anew: now it goes back.
+        bench.bring("42", OTHER);
+        bench.fake(|fake| fake.orders.insert(42, Some("delivered")));
+        rounds(&mut bench.sorter()).await;
+        assert_eq!(bench.last(42), is("returned", "wrong_album"));
+        assert!(!bench.is_there("incoming/42"));
+    }
+}
+
+/// "Wrong album" gives it back to the adapter, and the old folder is still
+/// there with its mark.
+#[tokio::test]
+async fn an_order_that_was_started_over_is_not_taken_back() {
+    let bench = Bench::new().await;
+    bench.bring("42", "Tone");
+    bench.put("42/extra/01 - Tone 1x.flac", &tone());
+    bench.fake(|fake| fake.orders.insert(42, Some("delivered")));
     let mut sorter = bench.sorter();
     rounds(&mut sorter).await;
-    assert_eq!(bench.statuses(42).last().unwrap(), "returned");
+    assert_eq!(bench.statuses(42), ["sorting", "unclear"]);
+    bench.fake(|fake| {
+        fake.orders.remove(&42);
+        fake.open.push(42);
+    });
+    rounds(&mut sorter).await;
+    rounds(&mut bench.sorter()).await;
+    assert_eq!(bench.statuses(42), ["sorting", "unclear"]);
+    assert_eq!(bench.lie("42").len(), 6);
+}
+
+/// While the old files are sorted, the order is started over and delivered
+/// anew: neither outcome is about the new files.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_outcome_never_counts_for_a_delivery_that_came_meanwhile() {
+    for old in [OTHER, "Tone"] {
+        let bench = Bench::new().await;
+        bench.bring("42", old);
+        bench.fake(|fake| fake.orders.insert(42, Some("delivered")));
+        let mut sorter = bench.sorter();
+        round(&mut sorter).await;
+        let meanwhile = async {
+            while bench.statuses(42).is_empty() {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+            bench.put("42/new.txt", b"");
+            fs::remove_file(bench.dir.join("incoming/42/.done")).unwrap();
+            bench.mark(42);
+            bench.fake(|fake| fake.orders.insert(42, Some("delivered")));
+        };
+        tokio::join!(round(&mut sorter), meanwhile);
+        assert_eq!(bench.statuses(42), ["sorting"], "{old}");
+        assert!(bench.is_there("incoming/42/new.txt"));
+        assert_eq!(bench.lie(".starr-returned"), [""; 0]);
+        // It has its turn.
+        rounds(&mut sorter).await;
+        assert!(bench.statuses(42).len() > 2, "{old}");
+    }
+}
+
+/// The wrong files were sorted, so they carry the IDs of this album.
+#[tokio::test]
+async fn right_files_after_wrong_ones_are_not_called_sorted() {
+    let bench = Bench::new().await;
+    bench.deliver(42, 1..=4);
+    rounds(&mut bench.sorter()).await;
+    bench.fake(|fake| fake.again = Some("wrong_album"));
+    bench.deliver(42, 1..=4);
+    let mut sorter = bench.sorter();
+    rounds(&mut sorter).await;
+    assert_eq!(bench.last(42), is("rejected", "already_there"));
+    assert_eq!(bench.lie("42").len(), 5);
+    fs::remove_dir_all(bench.dir.join("music/Nobody")).unwrap();
+    bench.bring("42", "Tone");
+    rounds(&mut sorter).await;
+    assert_eq!(bench.last(42), is("sorted", ""));
+    assert_eq!(bench.album(42), ALL);
+}
+
+/// First the details fail once, then an earlier success must not answer.
+#[tokio::test]
+async fn an_old_success_is_no_answer_to_files_of_the_admin() {
+    let bench = Bench::new().await;
+    bench.deliver(42, 1..=3);
+    bench.fake(|fake| fake.deaf.push("sorted"));
+    rounds(&mut bench.sorter()).await;
+    bench.fake(|fake| {
+        fake.open.push(42);
+        fake.unknown.push(42);
+    });
+    bench.put("own/42/04 - Tone 4x.flac", &tone());
+    bench.mark("own/42");
+    rounds(&mut bench.sorter()).await;
+    bench.fake(|fake| fake.unknown.clear());
+    rounds(&mut bench.sorter()).await;
+    assert_eq!(bench.album(42), ALL);
+}
+
+#[tokio::test]
+async fn a_report_starr_refuses_keeps_no_other_order() {
+    for (name, refused) in [("Tone", "sorted"), (OTHER, "returned")] {
+        let bench = Bench::new().await;
+        for order in ["42", "43"] {
+            bench.bring(order, "Tone");
+        }
+        fs::remove_dir_all(bench.dir.join("incoming/42")).unwrap();
+        bench.bring("42", name);
+        bench.fake(|fake| {
+            fake.orders.insert(42, Some("delivered"));
+            fake.orders.insert(43, Some("delivered"));
+            fake.refuse.push(refused);
+        });
+        rounds(&mut bench.sorter()).await;
+        assert!(!bench.statuses(43).is_empty(), "{refused}");
+        assert_eq!(bench.last_hello()["state"], "attention");
+        // Nothing is lost by it.
+        assert!(bench.is_there("incoming/42/.done"));
+    }
+}
+
+/// As on a share that never says the same about a file twice.
+#[tokio::test]
+async fn files_that_never_come_to_rest_are_told() {
+    let bench = Bench::new().await;
+    bench.deliver(42, 1..=4);
+    let mut sorter = bench.sorter_with(Timing {
+        missing: Duration::from_millis(5),
+        ..NOW
+    });
+    for at in 0..4 {
+        bench.put("42/log.txt", &vec![b'x'; at]);
+        round(&mut sorter).await;
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let last = bench.last_hello();
+    assert_eq!(last["state"], "attention");
+    assert!(last["message"].as_str().unwrap().contains("incoming/42"));
 }
 
 /// As when `MusicBrainz` does not answer for one album.
@@ -830,8 +1037,8 @@ async fn among_thousands_of_folders_only_those_of_orders_are_touched() {
     let mut sorter = bench.sorter();
     rounds(&mut sorter).await;
     assert_eq!(bench.album(42), ALL);
-    // One more: the sorter's own.
-    assert_eq!(names(&bench.dir.join("incoming")).len(), 3_003);
+    // Two more: the sorter's and the admin's.
+    assert_eq!(names(&bench.dir.join("incoming")).len(), 3_004);
     assert!(bench.is_there("incoming/042/.done") && bench.is_there("incoming/77/.done"));
 }
 
@@ -917,7 +1124,9 @@ async fn a_wrong_set_up_is_named_with_its_exit_code() {
         let (found, text) = end(command);
         assert_eq!(found, Some(code), "{text}");
         assert!(text.contains(needle), "{text}");
-        assert!(!text.contains(KEY), "{text}");
+        for key in [KEY, "another-key"] {
+            assert!(!text.contains(key), "{text}");
+        }
     };
     let command = || bench.command(&[]);
     let music = bench.dir.join("music");
@@ -1005,4 +1214,39 @@ async fn the_process_sorts_for_others_to_read_and_stops_when_asked() {
     first.terminate();
     first.wait_for("sorter stopped");
     assert_eq!(first.child.wait().unwrap().code(), Some(0));
+}
+
+/// Killed while it sorts, and then other files come for the same order.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_delivery_after_a_kill_is_sorted_too() {
+    let bench = Bench::new().await;
+    bench.deliver(42, 1..=3);
+    // Whoever has the proxy could read the key.
+    let mut command = bench.command(&[]);
+    command
+        .env("HTTP_PROXY", "http://127.0.0.1:1")
+        .env("http_proxy", "http://127.0.0.1:1");
+    let process = Process::start(&mut command);
+    process.wait_for("connected to Starr");
+    let runs = || {
+        let names = names(&bench.dir.join("music/.starr-sort"));
+        names
+            .iter()
+            .filter(|name| Uuid::try_parse(name).is_ok())
+            .count()
+    };
+    let until = Instant::now() + Duration::from_secs(60);
+    while runs() == 0 {
+        assert!(Instant::now() < until, "never began");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    // Kills it.
+    drop(process);
+    assert_eq!(bench.statuses(42), ["sorting"]);
+    fs::remove_file(bench.dir.join("incoming/42/.done")).unwrap();
+    bench.deliver(42, [4]);
+    rounds(&mut bench.sorter()).await;
+    assert_eq!(bench.album(42), ALL);
+    assert_eq!(bench.last(42).0, "sorted");
+    assert!(!bench.is_there("incoming/42"));
 }

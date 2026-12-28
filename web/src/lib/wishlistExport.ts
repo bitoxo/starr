@@ -27,7 +27,7 @@ const CSV_COLUMNS = [
   'release_date',
   'release_group_id',
   'musicbrainz_url',
-  // Names the folder of the album for the sorter.
+  // Names the folder of files the admin brings for the sorter: own/<order_id>.
   'order_id',
 ]
 

@@ -29,8 +29,8 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use self::client::{Listed, Report, Standing, Starr, Status, Trip};
-use self::incoming::{Incoming, Pending};
-use self::verdict::{Verdict, no_editions, verdict};
+use self::incoming::{Incoming, Pending, Place};
+use self::verdict::{Asked, Verdict, no_editions, verdict};
 use crate::config::SortSettings;
 
 /// First pause after an outage and after trouble with an order; each doubles
@@ -45,6 +45,8 @@ const BEAT_AGE: u64 = 180;
 const MAX_KEY: u64 = 4096;
 /// More orders than any wishlist has.
 const MAX_ORDERS: usize = 100_000;
+/// So often in a row files may change while they are sorted.
+const MAX_WAITS: u32 = 3;
 /// Names in one line of the log.
 const MAX_NAMES: usize = 10;
 
@@ -93,10 +95,8 @@ pub struct Timing {
     pub poll: Duration,
     /// How long a finished folder must not change.
     pub settle: Duration,
-    /// How long a finished folder nobody reported must not change. Longer:
-    /// an adapter makes the mark first and reports then.
-    pub own: Duration,
-    /// How long a delivered order may be without a finished folder.
+    /// How long a delivered order may be without a finished folder, and a
+    /// finished folder without rest.
     pub missing: Duration,
     /// Between two readings of the whole list.
     pub whole_list: Duration,
@@ -110,7 +110,6 @@ impl Default for Timing {
         Self {
             poll: Duration::from_secs(30),
             settle: Duration::from_secs(10),
-            own: Duration::from_mins(2),
             missing: Duration::from_hours(1),
             whole_list: Duration::from_hours(12),
             details: Duration::from_secs(12),
@@ -265,7 +264,7 @@ async fn only_one(folders: &Folders, shutdown: &CancellationToken) -> Option<Vec
             Ok(locks) => {
                 if locks.len() < 2 {
                     tracing::info!(
-                        "the file system cannot lock folders: a second sorter would not be noticed"
+                        "the file system cannot lock folders: nothing would keep a second sorter from working on them too"
                     );
                 }
                 return Some(locks);
@@ -288,8 +287,8 @@ async fn only_one(folders: &Folders, shutdown: &CancellationToken) -> Option<Vec
 fn lock(folders: &Folders) -> Result<Vec<File>, PathBuf> {
     let mut locks = Vec::new();
     for folder in [&folders.incoming, &folders.music] {
-        // Not every network share can lock; `starr-sort` still sees to it
-        // that only one works at a time.
+        // Not every network share can lock. To refuse them would shut out
+        // many; the admin is told instead.
         let Ok(open) = File::open(folder) else {
             continue;
         };
@@ -363,13 +362,22 @@ struct Open {
     release_group: Option<Uuid>,
     id: i64,
     status: Option<Status>,
-    /// A finished folder nobody reported, of an order the sorter may take
-    /// but does not have yet.
+    /// The admin has put files there, and the sorter may take the order but
+    /// does not have it yet.
     candidate: bool,
+    /// The files tried last were the admin's.
+    own: bool,
+    /// The mark of the delivery an adapter reported. What else is marked in
+    /// its folder was changed by the admin and does not go back.
+    begun: Option<String>,
     /// Since when there is no finished folder.
     missing: Option<Instant>,
     /// The folder as it was, and since when it has been so.
     look: Option<(u64, Instant)>,
+    /// Since when it keeps changing.
+    unrest: Option<Instant>,
+    /// So often in a row it changed while it was sorted.
+    waits: u32,
     /// The mark of the delivery that was tried and stays where it is.
     tried: Option<String>,
     /// What keeps the order from being sorted without being its fault.
@@ -382,15 +390,9 @@ impl Open {
     fn new(listed: &Listed) -> Self {
         Self {
             release_group: listed.release_group,
-            id: listed.id,
             status: listed.status,
             candidate: false,
-            missing: None,
-            look: None,
-            tried: None,
-            trouble: None,
-            troubles: 0,
-            not_before: None,
+            ..Self::candidate(listed.id)
         }
     }
 
@@ -400,8 +402,12 @@ impl Open {
             id,
             status: None,
             candidate: true,
+            own: false,
+            begun: None,
             missing: None,
             look: None,
+            unrest: None,
+            waits: 0,
             tried: None,
             trouble: None,
             troubles: 0,
@@ -530,8 +536,11 @@ impl Sorter {
 
     async fn work(&mut self, shutdown: &CancellationToken) -> Result<Duration, Trip> {
         self.say_state().await?;
-        self.read_list().await?;
+        let due = self.read_list().await?;
         self.find_own().await?;
+        if due {
+            self.tidy().await;
+        }
         let mut wait = self.timing.poll;
         let ids: Vec<i64> = self.orders.keys().copied().collect();
         for id in ids {
@@ -571,7 +580,8 @@ impl Sorter {
         Ok(())
     }
 
-    async fn read_list(&mut self) -> Result<(), Trip> {
+    /// Returns whether the whole list was read because it was time to.
+    async fn read_list(&mut self) -> Result<bool, Trip> {
         let due = self
             .whole_at
             .is_none_or(|at| at.elapsed() >= self.timing.whole_list);
@@ -598,10 +608,13 @@ impl Sorter {
         };
         for listed in found.into_iter().filter(|listed| listed.id > 0) {
             let id = listed.id;
-            let same = before
-                .remove(&id)
-                .filter(|b| !b.candidate && b.status == listed.status);
-            let mut open = same.unwrap_or_else(|| Open::new(&listed));
+            let mut open = match before.remove(&id) {
+                Some(open) if !open.candidate && open.status == listed.status => open,
+                open => Open {
+                    begun: open.and_then(|open| open.begun),
+                    ..Open::new(&listed)
+                },
+            };
             if due {
                 // Something else than the delivery may have changed, for
                 // example the music folder.
@@ -615,28 +628,24 @@ impl Sorter {
         self.relist = false;
         if due {
             self.whole_at = Some(Instant::now());
-            self.tidy().await;
         }
-        Ok(())
+        Ok(due)
     }
 
-    /// Looks for finished folders nobody reported, of orders the sorter may
-    /// take: the admin put the files there.
+    /// Looks for files the admin put there, for orders the sorter may take.
     async fn find_own(&mut self) -> Result<(), Trip> {
-        let held: HashSet<i64> = self
-            .orders
-            .iter()
-            .filter(|(_, open)| !open.candidate)
-            .map(|(&id, _)| id)
-            .collect();
         let incoming = self.incoming.clone();
         // What cannot be looked at is told by `tidy` and by each order.
-        let found = off_thread(move || incoming.strangers(|id| held.contains(&id))).await;
-        let finished = found.map_or_else(|_| Vec::new(), |found| found.finished);
-        let mut own: HashSet<i64> = finished.iter().filter_map(|id| id.parse().ok()).collect();
+        let found = off_thread(move || incoming.all()).await.unwrap_or_default();
+        let is_held = |id: &i64| self.orders.get(id).is_some_and(|open| !open.candidate);
+        let own = found.finished.iter().filter(|place| place.own);
+        let mut own: HashSet<i64> = own
+            .map(|place| place.order)
+            .filter(|id| *id > 0 && !is_held(id))
+            .collect();
         if !own.is_empty() {
             let may_take: HashSet<i64> = self.starr.may_take().await?.into_iter().collect();
-            own.retain(|id| *id > 0 && may_take.contains(id));
+            own.retain(|id| may_take.contains(id));
         }
         self.orders
             .retain(|id, open| !open.candidate || own.contains(id));
@@ -676,7 +685,19 @@ impl Sorter {
     /// Reports a delivery that was set aside as returned.
     async fn give_back(&mut self, pending: &Pending, report: &Report) -> Result<(), Trip> {
         let id = pending.order;
-        let standing = self.starr.report(id, report).await?;
+        let standing = match self.starr.report(id, report).await {
+            Ok(standing) => standing,
+            Err(Trip::Refused(why)) => {
+                // All of it again later.
+                let back = self.incoming.undo(pending, today());
+                log_failure(back, id, "cannot put a delivery back into its place");
+                if let Some(open) = self.orders.get_mut(&id) {
+                    open.troubled(format!("Starr refused a report on order {id}: {why}"));
+                }
+                return Ok(());
+            }
+            Err(trip) => return Err(trip),
+        };
         self.orders.remove(&id);
         let put_away = if standing == Standing::Withdrawn {
             self.incoming.undo(pending, today())
@@ -697,8 +718,7 @@ impl Sorter {
     /// lies in the incoming folder without an order.
     async fn tidy(&mut self) {
         let (folders, incoming) = (self.folders.clone(), self.incoming.clone());
-        let ids: HashSet<i64> = self.orders.keys().copied().collect();
-        let strangers = off_thread(move || {
+        let all = off_thread(move || {
             match starr_sort::empty_bin(&folders, today()) {
                 Ok(0) => {}
                 Ok(folders) => tracing::info!(folders, "deleted from the bin after 30 days"),
@@ -707,17 +727,21 @@ impl Sorter {
             if let Err(err) = incoming.clean(today()) {
                 tracing::warn!(error = %err, "cannot delete old returned deliveries");
             }
-            incoming.strangers(|id| ids.contains(&id))
+            incoming.all()
         });
-        let strangers = match strangers.await {
-            Ok(strangers) => strangers,
+        let all = match all.await {
+            Ok(all) => all,
             Err(err) => {
                 tracing::warn!(error = %err, "cannot look into the incoming folder");
                 return;
             }
         };
-        let all = strangers.nameless.iter().chain(&strangers.finished);
-        let all: HashSet<String> = all.cloned().collect();
+        let idle = all
+            .finished
+            .iter()
+            .filter(|place| !self.orders.contains_key(&place.order));
+        let idle: Vec<String> = idle.map(ToString::to_string).collect();
+        let now: HashSet<String> = all.nameless.iter().chain(&idle).cloned().collect();
         let tell = |names: Vec<String>, what: &str| {
             let new: Vec<_> = names
                 .into_iter()
@@ -729,14 +753,14 @@ impl Sorter {
             }
         };
         tell(
-            strangers.nameless,
+            all.nameless,
             "in the incoming folder, but not named after an order: left alone",
         );
         tell(
-            strangers.finished,
-            "finished folders of orders the sorter does not have: left alone",
+            idle,
+            "finished folders of albums the sorter has nothing to do for: left alone",
         );
-        self.named = all;
+        self.named = now;
     }
 
     /// Does what can be done now for order `id`.
@@ -753,77 +777,96 @@ impl Sorter {
             open.troubled("The incoming folder is not mounted, or was never set up".to_owned());
             return Ok(Go::Stop);
         }
-        let mark = match self.incoming.done(id) {
-            Ok(mark) => mark,
+        // What the admin put there counts more than what an adapter brought.
+        let own = Place {
+            order: id,
+            own: true,
+        };
+        let brought = Place { own: false, ..own };
+        let found = match self.incoming.done(own) {
+            Ok(None) if !open.candidate => self.incoming.done(brought).map(|mark| (brought, mark)),
+            found => found.map(|mark| (own, mark)),
+        };
+        let (place, mark) = match found {
+            Ok((place, Some(mark))) => (place, mark),
+            Ok((_, None)) => return self.without_files(own, brought).await,
             Err(err) => {
                 open.troubled(format!("Cannot look into incoming/{id}: {}", err.kind()));
                 return Ok(Go::On);
             }
-        };
-        let Some(mark) = mark else {
-            (open.look, open.tried) = (None, None);
-            open.trouble = None;
-            let since = *open.missing.get_or_insert(now);
-            // Of an order nobody delivered yet, nothing is missing.
-            let expected = matches!(open.status, Some(Status::Delivered | Status::Sorting));
-            if expected && now - since >= self.timing.missing {
-                let text = format!(
-                    "There is no finished folder incoming/{id} (with the file .done). Do adapter and sorter share the same incoming folder?"
-                );
-                let report = Report::new("rejected", Some("no_files"), Some(&text));
-                self.stays(id, &report, None).await?;
-            } else if now - since >= self.timing.missing
-                && matches!(open.status, Some(Status::Unclear | Status::Rejected))
-                && matches!(self.incoming.is_there(id), Ok(false))
-                && matches!(self.incoming.is_own(id), Ok(true))
-            {
-                // The admin took the files away again: the adapters may try.
-                let text = "The files put there by hand were taken away";
-                let report = Report::new("returned", Some("incomplete"), Some(text));
-                self.is_taken(id, &report).await?;
-                self.orders.remove(&id);
-                log_failure(self.incoming.set_own(id, false), id, "cannot clear a note");
-            }
-            return Ok(Go::On);
         };
         open.missing = None;
         if open.tried.as_ref() == Some(&mark) {
             return Ok(Go::On);
         }
         let incoming = self.incoming.clone();
-        let look = match off_thread(move || incoming.look(id)).await {
+        let look = match off_thread(move || incoming.look(place)).await {
             Ok(look) => look,
             Err(err) => {
-                open.troubled(format!("Cannot look into incoming/{id}: {}", err.kind()));
+                open.troubled(format!("Cannot look into incoming/{place}: {}", err.kind()));
                 return Ok(Go::On);
             }
         };
         match open.look {
             Some((before, since)) if before == look => {
-                let rest = if open.candidate {
-                    self.timing.own
-                } else {
-                    self.timing.settle
-                };
-                if now - since < rest {
+                if now - since < self.timing.settle {
                     return Ok(Go::Soon);
                 }
+                open.unrest = None;
             }
             _ => {
                 open.look = Some((look, now));
+                if now - *open.unrest.get_or_insert(now) > self.timing.missing {
+                    open.troubled(restless(place));
+                    return Ok(Go::On);
+                }
                 return Ok(Go::Soon);
             }
         }
-        self.attempt(id, mark, shutdown).await
+        self.attempt(place, mark, shutdown).await
     }
 
-    /// Sorts the finished delivery of order `id`.
+    /// There is no finished folder for the order.
+    async fn without_files(&mut self, own: Place, brought: Place) -> Result<Go, Trip> {
+        let id = own.order;
+        let Some(open) = self.orders.get_mut(&id) else {
+            return Ok(Go::On);
+        };
+        (open.look, open.tried, open.trouble) = (None, None, None);
+        if open.candidate {
+            return Ok(Go::On);
+        }
+        let since = *open.missing.get_or_insert_with(Instant::now);
+        if since.elapsed() < self.timing.missing {
+            return Ok(Go::On);
+        }
+        // Of an order nobody delivered yet, nothing is missing.
+        let expected = matches!(open.status, Some(Status::Delivered | Status::Sorting));
+        if open.own && matches!(self.incoming.is_there(own), Ok(false)) {
+            // The admin took the files away again: the adapters may try.
+            let text = "The files put there by hand were taken away";
+            let report = Report::new("returned", Some("incomplete"), Some(text));
+            if self.is_taken(id, &report).await? {
+                self.orders.remove(&id);
+            }
+        } else if expected {
+            let text = format!(
+                "There is no finished folder incoming/{brought} (with the file .done). Do adapter and sorter share the same incoming folder?"
+            );
+            let report = Report::new("rejected", Some("no_files"), Some(&text));
+            self.stays(id, &report, None).await?;
+        }
+        Ok(Go::On)
+    }
+
+    /// Sorts the finished files in `place`.
     async fn attempt(
         &mut self,
-        id: i64,
+        place: Place,
         mark: String,
         shutdown: &CancellationToken,
     ) -> Result<Go, Trip> {
+        let id = place.order;
         if let Some(at) = self.details_at {
             tokio::select! {
                 () = tokio::time::sleep_until(at + self.timing.details) => {}
@@ -831,36 +874,24 @@ impl Sorter {
             }
         }
         let incoming = self.incoming.clone();
-        let writable = off_thread(move || incoming.is_writable(id)).await;
+        let writable = off_thread(move || incoming.is_writable(place)).await;
         let Some(open) = self.orders.get_mut(&id) else {
             return Ok(Go::On);
         };
         if !matches!(writable, Ok(true)) {
             let user = rustix::process::geteuid().as_raw();
             open.troubled(format!(
-                "Cannot take files out of incoming/{id}: user {user} may not write there"
+                "Cannot take files out of incoming/{place}: user {user} may not write there"
             ));
             return Ok(Go::On);
         }
-        // Nothing was begun, so a success noted for it is an older one.
-        let fresh = open.status != Some(Status::Sorting);
-        // Noted before the order is taken: afterwards nothing else tells.
-        if (open.candidate || open.status == Some(Status::Delivered))
-            && let Err(err) = self.incoming.set_own(id, open.candidate)
-        {
-            open.troubled(format!("Cannot write to incoming: {}", err.kind()));
-            return Ok(Go::On);
-        }
-        let own = open.candidate;
-        if own {
-            // Only an order the sorter has can be looked at.
-            if !self
-                .is_taken(id, &Report::new("sorting", None, None))
-                .await?
-            {
+        // Only an order the sorter has can be looked at.
+        if open.candidate {
+            let begin = Report::new("sorting", None, None);
+            if !self.is_taken(id, &begin).await? {
                 return Ok(Go::On);
             }
-            tracing::info!(order = id, "takes files nobody reported");
+            tracing::info!(order = id, "takes the files put there by hand");
         }
         self.details_at = Some(Instant::now());
         let details = self.starr.details(id).await;
@@ -884,22 +915,36 @@ impl Sorter {
             Err(trip) => return Err(trip),
         };
         open.release_group = details.order.release_group;
-        let Some(album) = album::album(&details) else {
-            return self.conclude(id, mark, no_editions()).await;
-        };
-        let (wanted, complete) = (album.id, album.complete);
-        let key = open.key();
-        if fresh && let Err(err) = starr_sort::confirm(&self.folders, key) {
-            open.troubled(format!("The music folder reports: {}", err.kind()));
-            return Ok(Go::On);
+        open.status = details.order.status;
+        open.own = place.own;
+        if !place.own && open.status == Some(Status::Delivered) {
+            open.begun = Some(mark.clone());
         }
+        let Some(album) = album::album(&details) else {
+            return self.conclude(place, mark, no_editions()).await;
+        };
+        let again = details.order.again.as_ref();
+        let asked = Asked {
+            album: album.id,
+            complete: album.complete,
+            was_wrong: again.is_some_and(|again| again.reason == "wrong_album"),
+        };
+        let key = open.key();
+        // A delivery that waited for the admin is tried without a word:
+        // `sorting` would hide on the next start that the admin changed it.
+        let quiet = match open.status {
+            Some(Status::Sorting) => true,
+            Some(Status::Unclear | Status::Rejected) => !place.own,
+            _ => false,
+        };
         let begin = Report::new("sorting", None, None);
-        if !own && !self.is_taken(id, &begin).await? {
+        if !quiet && !self.is_taken(id, &begin).await? {
             return Ok(Go::On);
         }
         let order = Order {
             id: key,
-            folder: id.to_string(),
+            folder: place.to_string(),
+            delivery: mark.clone(),
             album,
             edition: None,
             cover: None,
@@ -914,24 +959,47 @@ impl Sorter {
                 if let Ok(sorted) = &result {
                     tracing::info!(order = id, folder = ?sorted.folder, tracks = sorted.there, of = sorted.expected, "sorted");
                 }
-                verdict(&result, wanted, complete)
+                verdict(&result, asked)
             }
             Err(err) => Verdict::Trouble {
                 line: format!("Sorting crashed: {err}"),
                 all: false,
             },
         };
-        self.conclude(id, mark, verdict).await
+        self.conclude(place, mark, verdict).await
     }
 
-    async fn conclude(&mut self, id: i64, mark: String, verdict: Verdict) -> Result<Go, Trip> {
+    async fn conclude(&mut self, place: Place, mark: String, verdict: Verdict) -> Result<Go, Trip> {
+        let id = place.order;
+        let now = self.incoming.done(place);
+        let Some(open) = self.orders.get_mut(&id) else {
+            return Ok(Go::On);
+        };
+        // Meanwhile the order can have been started over and delivered anew:
+        // what was found is not about those files. An album that is in the
+        // music folder may have lost its mark, though.
+        let is_same = match &now {
+            Ok(Some(now)) => *now == mark,
+            Ok(None) => matches!(verdict, Verdict::Done(_)),
+            // Nothing is known, so nothing is moved.
+            Err(_) => !matches!(verdict, Verdict::Back(_)),
+        };
+        if !is_same {
+            open.look = None;
+            self.relist = true;
+            return Ok(Go::Soon);
+        }
+        if verdict != Verdict::Wait {
+            open.waits = 0;
+        }
         match verdict {
-            Verdict::Done(report) => self.done(id, &report, &mark).await?,
+            Verdict::Done(report) => self.done(place, &report, &mark).await?,
             Verdict::Stays(report) => self.stays(id, &report, Some(mark)).await?,
-            Verdict::Back(mut report) if self.incoming.is_own(id).unwrap_or(true) => {
-                // No adapter can bring something else, and the files are the
-                // admin's.
-                report.status = "rejected";
+            Verdict::Back(report) if open.begun.as_ref() != Some(&mark) => {
+                // Not as an adapter delivered it: these are the admin's.
+                let text = report.message.unwrap_or_default();
+                let text = format!("The files stay in incoming/{place}. {text}");
+                let report = Report::new("rejected", report.code, Some(&text));
                 self.stays(id, &report, Some(mark)).await?;
             }
             Verdict::Back(report) => {
@@ -942,26 +1010,25 @@ impl Sorter {
                 match self.incoming.set_aside(&pending) {
                     Ok(()) => self.give_back(&pending, &report).await?,
                     Err(err) => {
-                        if let Some(open) = self.orders.get_mut(&id) {
-                            open.troubled(format!("Cannot move incoming/{id}: {}", err.kind()));
-                        }
+                        open.troubled(format!("Cannot move incoming/{place}: {}", err.kind()));
                     }
                 }
             }
             Verdict::Wait => {
-                if let Some(open) = self.orders.get_mut(&id) {
-                    open.look = None;
+                open.look = None;
+                open.waits += 1;
+                if open.waits >= MAX_WAITS {
+                    open.troubled(restless(place));
+                    return Ok(Go::On);
                 }
                 return Ok(Go::Soon);
             }
             Verdict::Trouble { line, all } => {
-                if let Some(open) = self.orders.get_mut(&id) {
-                    open.troubled(if all {
-                        line
-                    } else {
-                        format!("incoming/{id}: {line}")
-                    });
-                }
+                open.troubled(if all {
+                    line
+                } else {
+                    format!("incoming/{place}: {line}")
+                });
                 if all {
                     return Ok(Go::Stop);
                 }
@@ -972,8 +1039,18 @@ impl Sorter {
 
     /// The album is in the music folder: tells Starr, and clears up only
     /// then, since `starr-sort` gives the same answer until it is confirmed.
-    async fn done(&mut self, id: i64, report: &Report, mark: &str) -> Result<(), Trip> {
-        let standing = self.starr.report(id, report).await?;
+    async fn done(&mut self, place: Place, report: &Report, mark: &str) -> Result<(), Trip> {
+        let id = place.order;
+        let standing = match self.starr.report(id, report).await {
+            Ok(standing) => standing,
+            Err(Trip::Refused(why)) => {
+                if let Some(open) = self.orders.get_mut(&id) {
+                    open.troubled(format!("Starr refused a report on order {id}: {why}"));
+                }
+                return Ok(());
+            }
+            Err(trip) => return Err(trip),
+        };
         if standing == Standing::Withdrawn {
             tracing::info!(
                 order = id,
@@ -983,7 +1060,7 @@ impl Sorter {
         let Some(open) = self.orders.remove(&id) else {
             return Ok(());
         };
-        match self.incoming.close(id, mark) {
+        match self.incoming.close(place, mark) {
             Ok(false) => {}
             Ok(true) => {
                 tracing::info!(order = id, "there is something left in its incoming folder");
@@ -994,7 +1071,6 @@ impl Sorter {
         }
         let confirmed = starr_sort::confirm(&self.folders, open.key());
         log_failure(confirmed, id, "cannot clear a note in the music folder");
-        log_failure(self.incoming.set_own(id, false), id, "cannot clear a note");
         Ok(())
     }
 
@@ -1053,6 +1129,12 @@ impl Sorter {
             Err(trip) => Err(trip),
         }
     }
+}
+
+fn restless(place: Place) -> String {
+    format!(
+        "The files in incoming/{place} change again and again although .done is there. Does somebody still write to them?"
+    )
 }
 
 /// For work that a slow disk can make long: the health check and a stop go

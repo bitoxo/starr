@@ -30,6 +30,7 @@ impl Bench {
         let order = Order {
             id: id(500),
             folder: "500".to_owned(),
+            delivery: "first".to_owned(),
             album: album(editions),
             edition: None,
             cover: Some(cover()),
@@ -1001,6 +1002,9 @@ fn a_journal_that_points_elsewhere_is_not_followed() {
         ("500", "/etc/hosts", false),
         ("..", "", false),
         ("a/b", "", false),
+        ("own", "", false),
+        ("own/.", "", false),
+        ("own/a/b", "", false),
         ("500", "", true),
     ] {
         let bench = six();
@@ -1023,7 +1027,6 @@ fn a_journal_that_points_elsewhere_is_not_followed() {
         let journal = Journal {
             order: id(1),
             album: id(9000),
-
             whole: false,
             bin: "gone".to_owned(),
             cover: None,
@@ -1032,6 +1035,7 @@ fn a_journal_that_points_elsewhere_is_not_followed() {
                 source: None,
             }],
             delivered: delivered.to_owned(),
+            delivery: String::new(),
             replace: false,
             result: Sorted {
                 folder: PLACE.to_owned(),
@@ -1163,6 +1167,58 @@ fn a_success_is_told_until_it_is_confirmed() {
     bench.order.replace = true;
     assert_eq!(bench.sort().unwrap().there, 6);
     assert_eq!(bench.names("music").len(), 7);
+}
+
+/// A crash at any step, and then the same order comes with other files: the
+/// success of the first delivery is no answer for them.
+#[test]
+fn a_new_delivery_after_a_crash_is_sorted_too() {
+    for at in 0.. {
+        let mut bench = six();
+        bench.deliver(SIX, 0..3);
+        let (disk, steps) = failing(at, true, ErrorKind::Other);
+        let _ = bench.sort_on(&disk);
+        if steps.get() <= at {
+            break;
+        }
+        bench.deliver(SIX, 3..6);
+        bench.order.delivery = "second".to_owned();
+        assert_eq!(bench.sort().unwrap().there, 6, "step {at}");
+        assert_eq!(bench.names("incoming"), [""; 0], "step {at}");
+    }
+}
+
+/// The admin's files lie one folder deeper; nothing else does.
+#[test]
+fn only_the_folder_of_the_admin_holds_deliveries() {
+    let mut bench = six();
+    bench.deliver(SIX, 0..6);
+    fs::create_dir(bench.path("incoming/own")).unwrap();
+    fs::rename(bench.delivered(), bench.path("incoming/own/500")).unwrap();
+    for folder in [
+        "own",
+        "own/",
+        "own/.",
+        "own//500",
+        "./own/500",
+        "own/500/",
+        "other/500",
+    ] {
+        bench.order.folder = folder.to_owned();
+        assert!(
+            matches!(bench.sort(), Err(Problem::Disk { .. })),
+            "{folder}"
+        );
+    }
+    // Whoever makes a link of it leads the sorter nowhere.
+    fs::rename(bench.path("incoming/own"), bench.path("incoming/real")).unwrap();
+    symlink(bench.path("incoming/real"), bench.path("incoming/own")).unwrap();
+    bench.order.folder = "own/500".to_owned();
+    assert!(matches!(bench.sort(), Err(Problem::Disk { .. })));
+    fs::remove_file(bench.path("incoming/own")).unwrap();
+    fs::rename(bench.path("incoming/real"), bench.path("incoming/own")).unwrap();
+    assert_eq!(bench.sort().unwrap().there, 6);
+    assert!(!bench.path("incoming/own/500").exists());
 }
 
 /// Somebody makes the album's folder in the last moment, and then the

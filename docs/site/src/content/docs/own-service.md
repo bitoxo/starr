@@ -237,7 +237,9 @@ It depends on whether you run [Starr's sorter](/sorter/).
 
 1. Put all files of the album into the folder `<id>` in the incoming folder, with the `id` of the order. That it is there, and where, your service learns from its own settings: Starr doesn't know the folder.
 2. When all of them are there and complete, add an empty file named `.done`.
-3. Report `delivered` right after that, within a minute: a finished folder nobody reports counts as put there by the admin. From then on the folder belongs to the sorter: don't change it, and don't wait for it to go away.
+3. Then report `delivered`: the sorter doesn't look at the folder before. From then on it belongs to the sorter: don't change it, and don't wait for it to go away.
+
+Use only folders named after an `id` you got. The folder `own` beside them is the admin's: never write or delete anything there.
 
 Run your service as the same user as the sorter, which has to move your files. Use FLAC, MP3, M4A, Ogg Vorbis or Opus. Tags help, above all MusicBrainz IDs; otherwise name the files with number and title, such as `01 - Airbag.flac`.
 
@@ -288,7 +290,7 @@ Asking once a minute is plenty: albums usually wait for a person's approval anyw
 - `unclear` or `rejected`: it can't go on without the admin; the album stays in its list,
 - `returned`: the adapter shall bring something else.
 
-The last three need a `code`, a short word in small letters. With `returned` it is `wrong_album` or `incomplete`. An adapter can't report any of these.
+`unclear`, `rejected` and `returned` need a `code`, a short word in small letters. With `returned` it is `wrong_album` or `incomplete`. An adapter can't report any of these. In the list of a sorter, `again` says that what was brought before wasn't right, whichever service brought it.
 
 One more call is for the sorter only:
 
@@ -300,4 +302,4 @@ GET /api/v1/acquisition/open
 { "version": 2, "ids": [42, 57] }
 ```
 
-These are the orders it may take although nobody delivered them, because the admin put the files there: those it has, and those no adapter has begun to load. It takes one by reporting `sorting`.
+These are the orders it may take although nobody delivered them, because the admin put the files into `own/<id>`: those it has, also the ones it has sorted until your music server has them, and those no adapter has begun to load. It takes one by reporting `sorting`.

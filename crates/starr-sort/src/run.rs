@@ -52,6 +52,8 @@ const BIN_DAYS: u64 = 30;
 /// An empty file that is moved to see whether the real ones can be; in the
 /// bin a folder of them. The next run there clears up one that a crash left.
 const PROBE: &str = ".starr-probe";
+/// The folder in the incoming folder for what the admin puts there.
+pub const OWN: &str = "own";
 /// Before it, a clock is wrong: Starr is younger.
 const FIRST_YEAR: i32 = 2025;
 
@@ -59,8 +61,12 @@ const FIRST_YEAR: i32 = 2025;
 #[derive(Debug, Clone)]
 pub struct Order {
     pub id: Uuid,
-    /// The delivered folder, directly in [`Folders::incoming`].
+    /// The delivered folder: directly in [`Folders::incoming`], or in
+    /// [`OWN`] there.
     pub folder: String,
+    /// Tells this delivery from an earlier one in the same folder: what is
+    /// remembered of that one is no answer for this one.
+    pub delivery: String,
     pub album: Album,
     /// The admin's answer to [`Problem::Unclear`].
     pub edition: Option<Uuid>,
@@ -219,16 +225,15 @@ fn sort_on(
     }
     if let Some(done) = Done::of(&workshop, order.id)? {
         // An answer to another question does not count.
-        if done.replace == order.replace {
+        if done.replace == order.replace && done.delivery == order.delivery {
             return Ok(done.result);
         }
         disk.remove_file(&done_file(&workshop, order.id))?;
     }
-    if order.folder.contains('/') || !disk::is_below(&order.folder) {
+    if !is_delivery(&order.folder) {
         return Err(io::Error::from(ErrorKind::InvalidInput).into());
     }
-    let delivered = folders.incoming.join(&order.folder);
-    let listing = match disk::list(&delivered) {
+    let listing = match disk::list_below(&folders.incoming, &order.folder) {
         Ok(listing) => listing,
         Err(ListError::Io(err)) if err.kind() == ErrorKind::NotFound => Listing::default(),
         Err(ListError::Io(err)) => return Err(err.into()),
@@ -245,7 +250,7 @@ fn sort_on(
     if audio.len() > MAX_AUDIO_FILES || audio.iter().map(|f| f.size).sum::<u64>() > MAX_DELIVERY {
         return Err(Problem::TooMuch);
     }
-    let files = read_all(&delivered, &audio, tagger)?;
+    let files = read_all(order, folders, &audio, tagger)?;
     let shelf = find(&folders.music, tagger, &order.album)?;
     // Another album of the same name: its folder may look empty now.
     let in_folder = |problem: &Problem| matches!(problem, Problem::Unfinished { folder, .. } if *folder == shelf.folder);
@@ -270,14 +275,13 @@ fn sort_on(
             });
         }
     };
-    let cover = cover(order, &delivered, &listing);
+    let cover = cover(order, &folders.incoming, &listing);
     let plan = planned(order, &fit, &files, &shelf, cover.is_some())?;
     let run = Run {
         disk,
         order,
         folders,
         tagger,
-        delivered,
         folder: folders
             .music
             .join(WORKSHOP)
@@ -351,7 +355,23 @@ fn lock(workshop: &Path) -> Result<File, Problem> {
     }
 }
 
-fn read_all(root: &Path, audio: &[&Entry], tagger: &Tagger) -> Result<Vec<AudioFile>, Problem> {
+/// Whether it is the folder of one delivery, and not one that holds others.
+fn is_delivery(folder: &str) -> bool {
+    let name = match folder.split_once('/') {
+        Some((OWN, name)) => name,
+        Some(_) => return false,
+        None if folder == OWN => return false,
+        None => folder,
+    };
+    !name.contains('/') && disk::is_below(name)
+}
+
+fn read_all(
+    order: &Order,
+    folders: &Folders,
+    audio: &[&Entry],
+    tagger: &Tagger,
+) -> Result<Vec<AudioFile>, Problem> {
     let (mut files, mut bad) = (Vec::new(), Vec::new());
     for entry in audio {
         let mut refuse = |reason| {
@@ -364,7 +384,7 @@ fn read_all(root: &Path, audio: &[&Entry], tagger: &Tagger) -> Result<Vec<AudioF
             refuse(BadReason::TooLarge);
             continue;
         }
-        let file = open_unchanged(root, &entry.path, &entry.stamp)?;
+        let file = open_unchanged(order, folders, entry)?;
         match tagger.read(file) {
             Ok(facts) => {
                 use crate::tags::Format::{Flac, Mp3};
@@ -390,12 +410,13 @@ fn read_all(root: &Path, audio: &[&Entry], tagger: &Tagger) -> Result<Vec<AudioF
     }
 }
 
-fn open_unchanged(root: &Path, path: &str, stamp: &str) -> Result<File, Problem> {
+fn open_unchanged(order: &Order, folders: &Folders, entry: &Entry) -> Result<File, Problem> {
     let still_writing = || Problem::StillWriting {
-        path: path.to_owned(),
+        path: entry.path.clone(),
     };
-    match disk::open_below(root, path) {
-        Ok((file, now)) if now == stamp => Ok(file),
+    let path = format!("{}/{}", order.folder, entry.path);
+    match disk::open_below(&folders.incoming, &path) {
+        Ok((file, now)) if now == entry.stamp => Ok(file),
         Ok(_) => Err(still_writing()),
         Err(err) if err.kind() == ErrorKind::NotFound => Err(still_writing()),
         Err(err) => Err(err.into()),
@@ -409,7 +430,7 @@ struct Cover {
 }
 
 /// The cover to use: the one of the order, else a delivered one.
-fn cover(order: &Order, delivered: &Path, listing: &Listing) -> Option<Cover> {
+fn cover(order: &Order, incoming: &Path, listing: &Listing) -> Option<Cover> {
     let usable = |bytes: &[u8]| bytes.len() <= MAX_COVER && cover_extension(bytes).is_some();
     if let Some(cover) = order.cover.as_ref().filter(|cover| usable(cover)) {
         return Some(Cover {
@@ -425,7 +446,8 @@ fn cover(order: &Order, delivered: &Path, listing: &Listing) -> Option<Cover> {
     // Rather that of the album than that of a disc.
     covers.sort_by_key(|file| file.path.matches('/').count());
     covers.into_iter().find_map(|entry| {
-        let (file, stamp) = disk::open_below(delivered, &entry.path).ok()?;
+        let path = format!("{}/{}", order.folder, entry.path);
+        let (file, stamp) = disk::open_below(incoming, &path).ok()?;
         let mut bytes = Vec::new();
         file.take(MAX_COVER as u64 + 1)
             .read_to_end(&mut bytes)
@@ -462,6 +484,7 @@ struct Journal {
     cover: Option<(String, String)>,
     /// Below the incoming folder.
     delivered: String,
+    delivery: String,
     replace: bool,
     result: Sorted,
 }
@@ -483,6 +506,7 @@ struct Source {
 /// A success the caller has not confirmed yet.
 #[derive(Debug, Serialize, Deserialize)]
 struct Done {
+    delivery: String,
     replace: bool,
     result: Sorted,
 }
@@ -502,7 +526,6 @@ struct Run<'a> {
     order: &'a Order,
     folders: &'a Folders,
     tagger: &'a Tagger,
-    delivered: PathBuf,
     folder: PathBuf,
 }
 
@@ -584,6 +607,7 @@ impl Run<'_> {
             files: done,
             cover: delivered_cover.and_then(|cover| cover.from),
             delivered: self.order.folder.clone(),
+            delivery: self.order.delivery.clone(),
             replace: self.order.replace,
             result: plan.result.clone(),
         };
@@ -709,7 +733,7 @@ impl Run<'_> {
 
     fn copy(&self, entry: &Entry, to: &Path) -> Result<(), Problem> {
         self.disk.step()?;
-        let mut from = open_unchanged(&self.delivered, &entry.path, &entry.stamp)?;
+        let mut from = open_unchanged(self.order, self.folders, entry)?;
         io::copy(&mut from, &mut File::create_new(to)?)?;
         if disk::stamp_of(&from)? != entry.stamp {
             return Err(Problem::StillWriting {
@@ -803,8 +827,7 @@ impl Journal {
     /// Only names below the folders: the file lies where others can write.
     fn is_sane(&self) -> bool {
         disk::is_below(&self.result.folder)
-            && disk::is_below(&self.delivered)
-            && !self.delivered.contains('/')
+            && is_delivery(&self.delivered)
             && !self.bin.is_empty()
             && self.bin.bytes().all(|byte| byte.is_ascii_alphanumeric())
             && self.result.replaced.iter().all(|old| disk::is_below(old))
@@ -989,6 +1012,7 @@ fn remember(disk: &Disk, run: &Path, journal: &Journal) -> io::Result<()> {
         return Ok(());
     };
     let done = Done {
+        delivery: journal.delivery.clone(),
         replace: journal.replace,
         result: journal.result.clone(),
     };
@@ -1006,15 +1030,15 @@ fn remember(disk: &Disk, run: &Path, journal: &Journal) -> io::Result<()> {
 /// once nothing is left in it. Returns what is left. Nothing here can fail
 /// the order: the album is in its place.
 fn clear_delivery(disk: &Disk, incoming: &Path, journal: &Journal) -> Option<Vec<String>> {
-    let root = &incoming.join(&journal.delivered);
+    let at = |path: &str| format!("{}/{path}", journal.delivered);
     let sources = journal.files.iter().filter_map(|file| file.source.as_ref());
     let cover = journal.cover.iter().map(|(path, stamp)| (path, stamp));
     for (path, stamp) in sources.map(|s| (&s.path, &s.stamp)).chain(cover) {
-        if disk::open_below(root, path).is_ok_and(|(_, now)| now == *stamp) {
-            let _ = disk.remove_below(root, path, false);
+        if disk::open_below(incoming, &at(path)).is_ok_and(|(_, now)| now == *stamp) {
+            let _ = disk.remove_below(incoming, &at(path), false);
         }
     }
-    let listing = match disk::list(root) {
+    let listing = match disk::list_below(incoming, &journal.delivered) {
         Ok(listing) => listing,
         Err(ListError::Io(err)) if err.kind() == ErrorKind::NotFound => return Some(Vec::new()),
         Err(_) => return None,
@@ -1029,14 +1053,12 @@ fn clear_delivery(disk: &Disk, incoming: &Path, journal: &Journal) -> Option<Vec
     left.extend(listing.odd);
     if left.is_empty() {
         for path in rubbish {
-            let _ = disk.remove_below(root, &path, false);
+            let _ = disk.remove_below(incoming, &at(&path), false);
         }
         for folder in listing.folders {
-            let _ = disk.remove_below(root, &folder, true);
+            let _ = disk.remove_below(incoming, &at(&folder), true);
         }
-        if disk.step().is_ok() {
-            let _ = fs::remove_dir(root);
-        }
+        let _ = disk.remove_below(incoming, &journal.delivered, true);
     }
     Some(left)
 }

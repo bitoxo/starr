@@ -1,10 +1,12 @@
-//! The folder adapters deliver into: `<order>/`, finished by an empty file
-//! `.done`. Others write here too, so no link is followed, and nothing is
-//! deleted but the mark `.done` and what was set aside long ago.
+//! The folder albums are brought to: by adapters into `<order>/`, by the admin
+//! into `own/<order>/`, each finished by an empty file `.done`. Others write
+//! here too, so no link is followed, and nothing is deleted but the mark
+//! `.done` and what was set aside long ago. Only what adapters brought is ever
+//! set aside.
 
 use std::collections::hash_map::DefaultHasher;
 use std::ffi::CStr;
-use std::fs;
+use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::io::{self, ErrorKind};
 use std::os::fd::OwnedFd;
@@ -13,7 +15,7 @@ use std::path::PathBuf;
 use chrono::{Datelike, Days, NaiveDate};
 use rustix::fs::{Access, AtFlags, Dir, FileType, Mode, OFlags, RenameFlags};
 use rustix::io::Errno;
-use starr_sort::ListError;
+use starr_sort::{ListError, Listing, OWN};
 use uuid::Uuid;
 
 /// An empty file in an order's folder: all files are there.
@@ -33,15 +35,30 @@ const FOLDER: OFlags = OFlags::RDONLY
     .union(OFlags::NOFOLLOW)
     .union(OFlags::CLOEXEC);
 
-/// `own-<order>` in there: the admin put the files of this order there, so
-/// they are never set aside, let alone deleted.
-const OWN: &str = "own-";
 /// Deepest folder deleted in a returned delivery.
 const MAX_DEPTH: u8 = 64;
 
 #[derive(Debug, Clone)]
 pub struct Incoming {
     root: PathBuf,
+}
+
+/// Where the files of an order lie; who brought them follows from it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Place {
+    pub order: i64,
+    /// The admin did.
+    pub own: bool,
+}
+
+/// Its path in the incoming folder.
+impl fmt::Display for Place {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.own {
+            write!(f, "{OWN}/")?;
+        }
+        write!(f, "{}", self.order)
+    }
 }
 
 /// A delivery that was set aside while Starr was not told yet.
@@ -69,13 +86,12 @@ impl Pending {
     }
 }
 
-/// What lies there although the sorter has no order for it.
+/// What lies there.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub struct Strangers {
-    /// Not the number of an order.
+pub struct Found {
+    /// Not named after the number of an order.
     pub nameless: Vec<String>,
-    /// Finished folders of orders the sorter does not have.
-    pub finished: Vec<String>,
+    pub finished: Vec<Place>,
 }
 
 /// `None` for `NotFound`.
@@ -92,10 +108,13 @@ impl Incoming {
     }
 
     pub fn set_up(&self) -> io::Result<()> {
-        match rustix::fs::mkdirat(self.open()?, ASIDE, Mode::from_raw_mode(0o777)) {
-            Err(Errno::EXIST) => self.aside().map(drop),
-            result => Ok(result?),
+        for name in [ASIDE, OWN] {
+            match rustix::fs::mkdirat(self.open()?, name, Mode::from_raw_mode(0o777)) {
+                Err(Errno::EXIST) => self.folder(name).map(drop)?,
+                result => result?,
+            }
         }
+        Ok(())
     }
 
     /// Whether [`Self::set_up`] was called for this folder and it is mounted.
@@ -107,32 +126,50 @@ impl Incoming {
         Ok(rustix::fs::open(&self.root, FOLDER, Mode::empty())?)
     }
 
-    fn open_order(&self, order: i64) -> io::Result<Option<OwnedFd>> {
+    /// Fails where a link stands in its place.
+    fn folder(&self, name: &str) -> io::Result<OwnedFd> {
         let root = self.open()?;
-        if_there(rustix::fs::openat(
-            root,
-            order.to_string(),
-            FOLDER,
-            Mode::empty(),
-        ))
+        Ok(rustix::fs::openat(root, name, FOLDER, Mode::empty())?)
     }
 
-    /// When the order was marked as finished; another value after it was
-    /// marked again. `None` while it is not.
-    pub fn done(&self, order: i64) -> io::Result<Option<String>> {
-        let Some(folder) = self.open_order(order)? else {
+    /// The folder that holds the one of `place`.
+    fn above(&self, place: Place) -> io::Result<OwnedFd> {
+        if place.own {
+            self.folder(OWN)
+        } else {
+            self.open()
+        }
+    }
+
+    fn open_place(&self, place: Place) -> io::Result<Option<OwnedFd>> {
+        let above = match self.above(place) {
+            Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
+            above => above?,
+        };
+        let name = place.order.to_string();
+        if_there(rustix::fs::openat(above, name, FOLDER, Mode::empty()))
+    }
+
+    /// The mark that all files are there: another value after it was made
+    /// again, and in every place. `None` without one.
+    pub fn done(&self, place: Place) -> io::Result<Option<String>> {
+        let Some(folder) = self.open_place(place)? else {
             return Ok(None);
         };
         let mark = if_there(rustix::fs::statat(folder, DONE, AtFlags::SYMLINK_NOFOLLOW))?;
         Ok(mark
             .filter(|stat| FileType::from_raw_mode(stat.st_mode) == FileType::RegularFile)
-            .map(|s| format!("{}-{}.{}", s.st_ino, s.st_mtime, s.st_mtime_nsec)))
+            .map(|s| format!("{place} {}-{}.{}", s.st_ino, s.st_mtime, s.st_mtime_nsec)))
     }
 
-    /// Another value whenever a file in the order's folder changed.
-    pub fn look(&self, order: i64) -> io::Result<u64> {
+    fn list(&self, place: Place) -> Result<Listing, ListError> {
+        starr_sort::list_below(&self.root, &place.to_string())
+    }
+
+    /// Another value whenever a file in there changed.
+    pub fn look(&self, place: Place) -> io::Result<u64> {
         let mut hasher = DefaultHasher::new();
-        match starr_sort::list(&self.root.join(order.to_string())) {
+        match self.list(place) {
             Ok(listing) => {
                 for file in &listing.files {
                     (&file.path, &file.stamp).hash(&mut hasher);
@@ -146,10 +183,10 @@ impl Incoming {
         Ok(hasher.finish())
     }
 
-    /// Whether files can be taken out of the order's folder and all in it.
-    pub fn is_writable(&self, order: i64) -> io::Result<bool> {
-        let root = self.root.join(order.to_string());
-        let inside = match starr_sort::list(&root) {
+    /// Whether files can be taken out of the folder and all in it.
+    pub fn is_writable(&self, place: Place) -> io::Result<bool> {
+        let root = self.root.join(place.to_string());
+        let inside = match self.list(place) {
             Ok(listing) => listing.folders,
             Err(ListError::TooMuch) => Vec::new(),
             Err(ListError::Io(err)) => return Err(err),
@@ -167,56 +204,37 @@ impl Incoming {
     }
 
     /// The delivery with this mark is dealt with: takes the mark away, and
-    /// the folder if nothing else is in it. Another delivery that came
-    /// meanwhile is left alone. Returns whether something is left.
-    pub fn close(&self, order: i64, mark: &str) -> io::Result<bool> {
-        if self.done(order)?.is_some_and(|now| now != mark) {
-            return Ok(true);
-        }
-        let Some(folder) = self.open_order(order)? else {
+    /// the folder if nothing else is in it. Without this mark, another
+    /// delivery came or is coming, and all is left alone. Returns whether
+    /// something is left.
+    pub fn close(&self, place: Place, mark: &str) -> io::Result<bool> {
+        let Some(folder) = self.open_place(place)? else {
             return Ok(false);
         };
+        if self.done(place)?.as_deref() != Some(mark) {
+            return Ok(true);
+        }
         if_there(rustix::fs::unlinkat(folder, DONE, AtFlags::empty()))?;
-        match rustix::fs::unlinkat(self.open()?, order.to_string(), AtFlags::REMOVEDIR) {
+        match rustix::fs::unlinkat(
+            self.above(place)?,
+            place.order.to_string(),
+            AtFlags::REMOVEDIR,
+        ) {
             Err(Errno::NOTEMPTY | Errno::EXIST) => Ok(true),
             result => Ok(result.map(|()| false)?),
         }
     }
 
     fn aside(&self) -> io::Result<OwnedFd> {
-        // Fails where a link stands in its place.
-        Ok(rustix::fs::openat(
-            self.open()?,
-            ASIDE,
-            FOLDER,
-            Mode::empty(),
-        )?)
+        self.folder(ASIDE)
     }
 
-    /// Notes whether the admin brought the files of the order.
-    pub fn set_own(&self, order: i64, own: bool) -> io::Result<()> {
-        let (aside, name) = (self.aside()?, format!("{OWN}{order}"));
-        if own {
-            let flags = OFlags::CREATE | OFlags::WRONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-            let note = rustix::fs::openat(&aside, name, flags, Mode::from_raw_mode(0o666))?;
-            rustix::fs::fsync(note)?;
-            return Ok(rustix::fs::fsync(aside)?);
-        }
-        if_there(rustix::fs::unlinkat(aside, name, AtFlags::empty())).map(drop)
+    /// Whether there is a folder at all, finished or not.
+    pub fn is_there(&self, place: Place) -> io::Result<bool> {
+        Ok(self.open_place(place)?.is_some())
     }
 
-    pub fn is_own(&self, order: i64) -> io::Result<bool> {
-        let name = format!("{OWN}{order}");
-        let found = rustix::fs::statat(self.aside()?, name, AtFlags::SYMLINK_NOFOLLOW);
-        Ok(if_there(found)?.is_some())
-    }
-
-    /// Whether the order has a folder at all, finished or not.
-    pub fn is_there(&self, order: i64) -> io::Result<bool> {
-        Ok(self.open_order(order)?.is_some())
-    }
-
-    /// Moves the order's folder out of the adapter's way, before Starr
+    /// Moves the adapter's folder out of the adapter's way, before Starr
     /// hears that it goes back.
     pub fn set_aside(&self, pending: &Pending) -> io::Result<()> {
         let aside = self.aside()?;
@@ -267,7 +285,9 @@ impl Incoming {
             .collect())
     }
 
-    /// Deletes what was set aside more than 30 days ago.
+    /// Deletes what was set aside more than 30 days ago. Too early if the
+    /// clock was behind on the day in the name; the file system has the same
+    /// clock, so nothing else tells better.
     pub fn clean(&self, today: NaiveDate) -> io::Result<()> {
         let Some(oldest) = today.checked_sub_days(Days::new(ASIDE_DAYS)) else {
             return Ok(());
@@ -284,28 +304,34 @@ impl Incoming {
         result
     }
 
-    /// What lies there and belongs to no order that `known` has. Hidden
-    /// names are nobody's business.
-    pub fn strangers(&self, known: impl Fn(i64) -> bool) -> io::Result<Strangers> {
-        let mut found = Strangers::default();
-        for entry in fs::read_dir(&self.root)? {
-            let name = entry?.file_name().to_string_lossy().into_owned();
-            // `042` or `+42` is no number of Starr's.
-            let order = name.parse::<i64>().ok().filter(|n| n.to_string() == name);
-            match order {
-                _ if name.starts_with('.') => {}
-                None => found.nameless.push(name),
-                Some(order) if known(order) => {}
-                // What stands in the place of a folder has no mark.
-                Some(order) => {
-                    if self.done(order).is_ok_and(|mark| mark.is_some()) {
-                        found.finished.push(name);
+    /// All that lies there. Hidden names are nobody's business.
+    pub fn all(&self) -> io::Result<Found> {
+        let mut found = Found::default();
+        for own in [false, true] {
+            let above = match self.above(Place { order: 0, own }) {
+                Err(err) if own && err.kind() == ErrorKind::NotFound => continue,
+                above => above?,
+            };
+            for entry in Dir::read_from(above)? {
+                let name = entry?.file_name().to_string_lossy().into_owned();
+                // `042` or `+42` is no number of Starr's.
+                let order = name.parse::<i64>().ok().filter(|n| n.to_string() == name);
+                match order {
+                    _ if name.starts_with('.') || !own && name == OWN => {}
+                    None if own => found.nameless.push(format!("{OWN}/{name}")),
+                    None => found.nameless.push(name),
+                    Some(order) => {
+                        let place = Place { order, own };
+                        // What stands in the place of a folder has no mark.
+                        if self.done(place).is_ok_and(|mark| mark.is_some()) {
+                            found.finished.push(place);
+                        }
                     }
                 }
             }
         }
         found.nameless.sort();
-        found.finished.sort();
+        found.finished.sort_by_key(|place| (place.own, place.order));
         Ok(found)
     }
 }
@@ -363,6 +389,7 @@ fn remove(parent: &OwnedFd, name: &CStr, depth: u8) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use std::os::unix::fs::symlink;
     use std::path::Path;
 
@@ -408,25 +435,29 @@ mod tests {
         names
     }
 
+    const fn brought(order: i64) -> Place {
+        Place { order, own: false }
+    }
+
     const DAY: &str = "2026-12-27";
 
     #[test]
     fn a_delivery_is_finished_by_its_mark_and_by_no_link() {
         let bench = Bench::new();
         let incoming = &bench.1;
-        assert_eq!(incoming.done(1).unwrap(), None);
+        assert_eq!(incoming.done(brought(1)).unwrap(), None);
         bench.put("1/a.flac");
-        assert_eq!(incoming.done(1).unwrap(), None);
+        assert_eq!(incoming.done(brought(1)).unwrap(), None);
         bench.put("1/.done");
-        assert!(incoming.done(1).unwrap().is_some());
+        assert!(incoming.done(brought(1)).unwrap().is_some());
 
         fs::create_dir(bench.path("2")).unwrap();
         symlink(bench.path("1/.done"), bench.path("2/.done")).unwrap();
-        assert_eq!(incoming.done(2).unwrap(), None);
+        assert_eq!(incoming.done(brought(2)).unwrap(), None);
         // The folder of the order is a link to another one.
         symlink(bench.path("1"), bench.path("3")).unwrap();
-        assert!(incoming.done(3).is_err());
-        assert!(incoming.close(3, "").is_err());
+        assert!(incoming.done(brought(3)).is_err());
+        assert!(incoming.close(brought(3), "").is_err());
         assert!(bench.path("1/.done").exists());
     }
 
@@ -434,27 +465,31 @@ mod tests {
     fn a_growing_file_looks_different() {
         let bench = Bench::new();
         bench.put("1/a.flac");
-        let first = bench.1.look(1).unwrap();
-        assert_eq!(bench.1.look(1).unwrap(), first);
+        let first = bench.1.look(brought(1)).unwrap();
+        assert_eq!(bench.1.look(brought(1)).unwrap(), first);
         fs::write(bench.path("1/a.flac"), "more").unwrap();
-        assert_ne!(bench.1.look(1).unwrap(), first);
+        assert_ne!(bench.1.look(brought(1)).unwrap(), first);
     }
 
     #[test]
     fn closing_keeps_what_is_not_the_mark() {
         let bench = Bench::new();
         bench.put("1/.done");
-        let mark = |order| bench.1.done(order).unwrap().unwrap();
+        let mark = |order| bench.1.done(brought(order)).unwrap().unwrap();
         // Another delivery came meanwhile.
-        assert!(bench.1.close(1, "older").unwrap());
+        assert!(bench.1.close(brought(1), "older").unwrap());
         assert!(bench.path("1/.done").exists());
         let first = mark(1);
-        assert!(!bench.1.close(1, &first).unwrap());
+        assert!(!bench.1.close(brought(1), &first).unwrap());
         assert!(!bench.path("1").exists());
-        assert!(!bench.1.close(1, &first).unwrap());
+        assert!(!bench.1.close(brought(1), &first).unwrap());
+        // An adapter begins again: the folder is its own.
+        fs::create_dir(bench.path("1")).unwrap();
+        assert!(bench.1.close(brought(1), &first).unwrap());
+        assert!(bench.path("1").exists());
         bench.put("2/.done");
         bench.put("2/booklet.pdf");
-        assert!(bench.1.close(2, &mark(2)).unwrap());
+        assert!(bench.1.close(brought(2), &mark(2)).unwrap());
         assert_eq!(names(&bench.path("2")), ["booklet.pdf"]);
     }
 
@@ -537,11 +572,19 @@ mod tests {
             "8/a.flac",
             "9/.done",
             ".x/.done",
+            "own/7/.done",
+            "own/8/a.flac",
+            "own/Live/.done",
         ] {
             bench.put(path);
         }
-        let found = bench.1.strangers(|order| order == 7).unwrap();
-        assert_eq!(found.nameless.len(), 3_002);
-        assert_eq!(found.finished, ["9"]);
+        let found = bench.1.all().unwrap();
+        assert_eq!(found.nameless.len(), 3_003);
+        assert!(found.nameless.contains(&"own/Live".to_owned()));
+        let own = Place {
+            order: 7,
+            own: true,
+        };
+        assert_eq!(found.finished, [brought(7), brought(9), own]);
     }
 }
