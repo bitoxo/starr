@@ -1,6 +1,6 @@
 //! Jellyfin adapter: [`Probe`] and [`Library`] (read-only availability
 //! and "open in" links) and [`Accounts`] (reads, and writes
-//! via [`mediabrowser::writes`]).
+//! via [`mediabrowser::writes`]) and [`Scan`] ([`scan`]).
 //!
 //! Facts used here and their evidence: `docs/concept/capabilities.md`,
 //! section "Jellyfin".
@@ -11,6 +11,7 @@ use secrecy::SecretString;
 use starr_adapter_kit::mediabrowser::writes::{self, Flavor};
 use starr_adapter_kit::mediabrowser::{
     self, AlbumTracks, GrantKey, LibraryContents, LibraryUser, Lockout, SystemInfo, VirtualFolder,
+    scan,
 };
 use starr_adapter_kit::{AuthScheme, ServiceClient};
 use starr_core::accounts::{
@@ -22,6 +23,7 @@ use starr_core::adapters::{
     ProbeReport, RateLimit, SecretClass, Version,
 };
 use starr_core::library::{ItemLink, Library, MediaItem, MediaLibrary, encode_component};
+use starr_core::scan::{Scan, ScanState};
 
 /// Jellyfin 12 accepts only this header form by default (10.11 also takes
 /// the legacy ones).
@@ -45,7 +47,11 @@ const COUNTS_DISC_FOLDERS: Version = Version::new(12, 0, 0, 0);
 pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
     type_id: "jellyfin",
     display_name: "Jellyfin",
-    capabilities: &[Capability::Libraries, Capability::Accounts],
+    capabilities: &[
+        Capability::Libraries,
+        Capability::Accounts,
+        Capability::Scan,
+    ],
     // Verified 10.11.11, 12.1.0–12.3.0; 12.4 only updated .NET (release
     // notes).
     min_version: Version::new(10, 11, 0, 0),
@@ -177,6 +183,16 @@ impl Library for Jellyfin {
             url.push_str(&encode_component(server));
         }
         url
+    }
+}
+
+impl Scan for Jellyfin {
+    async fn scan_state(&self, libraries: &[String]) -> Result<ScanState, AdapterError> {
+        scan::state(&self.client, libraries).await
+    }
+
+    async fn start_scan(&self, libraries: &[String]) -> Result<(), AdapterError> {
+        scan::start(&self.client, libraries).await
     }
 }
 

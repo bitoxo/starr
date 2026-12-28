@@ -40,6 +40,7 @@ import { formatDateTime } from '@/lib/format'
 import { sameOrigin, serviceDependencies } from '@/lib/services'
 import { cn } from '@/lib/utils'
 
+import { LibraryScans } from './LibraryScans'
 import { OpenAtService, StopsAtService } from './OpenAtService'
 import { CheckResult, useCheckOutcome } from './ServiceCheck'
 import {
@@ -255,6 +256,7 @@ function ServiceForm({
                   type={type}
                   service={target}
                 />
+                <LibraryScans service={target} />
               </div>
             </div>
           </DialogBody>

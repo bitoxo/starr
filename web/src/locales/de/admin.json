@@ -262,7 +262,9 @@
       "services_check_unavailable": "Starr konnte den Dienst nicht erreichen, um den Schlüssel zu prüfen. Prüfe die URL und versuch es noch einmal.",
       "validation_credential_required_for_new_origin": "Diese URL zeigt auf einen anderen Server. Gib den API-Schlüssel (oder die Anmeldung) noch einmal ein: Starr schickt die gespeicherten Zugangsdaten nie an einen neuen Server.",
       "key_not_admin": "Dieser API-Schlüssel gehört einem Benutzer, der kein Admin ist. Erstelle den Schlüssel für einen Admin-Benutzer.",
-      "key_rights_missing": "Der Benutzer des Schlüssels sieht nicht alles, deshalb hält Starr Listen für unvollständig. Gib ihm Zugriff auf alle Bibliotheken, alle Tags und explizite Inhalte."
+      "key_rights_missing": "Der Benutzer des Schlüssels sieht nicht alles, deshalb hält Starr Listen für unvollständig. Gib ihm Zugriff auf alle Bibliotheken, alle Tags und explizite Inhalte.",
+      "scan_failed": "Der Scan ist abgebrochen oder mit einem Fehler zu Ende gegangen. Mehr steht im Protokoll des Servers.",
+      "no_music_library": "Der Server hat keine Bibliothek mit Musik."
     },
     "notices": {
       "audiobookshelf_access_fixes": "Aktualisiere auf 2.38.0 oder neuer: Diese Version behebt Fehler in der Zugriffskontrolle."
@@ -275,7 +277,13 @@
       "play_history": "Wiedergabeverlauf",
       "tracks": "Musik-Tracks",
       "playlists": "Playlists",
-      "audio": "Audiodateien"
+      "audio": "Audiodateien",
+      "scan": "Scans"
+    },
+    "scans": {
+      "label": "Nach neuen Alben scannen",
+      "hint": "Sobald die Dateien eines Albums einsortiert sind, lässt Starr {{name}} seine Musik scannen und sieht danach nach, ob das Album da ist. Der Schalter wirkt sofort.",
+      "paused": "Schreibzugriffe auf diesen Dienst sind pausiert, deshalb gibt es gerade keine Scans."
     },
     "confirmAddress": {
       "lead": "{{name}} ist die Quelle von Kategorien, deren Einstellungen aus diesem Dienst gewählt wurden. Mit der neuen URL:",
@@ -505,7 +513,8 @@
       "tracksSync": "Musik-Tracks und Zuordnung",
       "mixesBuild": "Mixe aus dem Gehörten",
       "playlistsWrite": "Mixe als Playlists auf dem Musikserver",
-      "audioAnalyse": "Klanganalyse"
+      "audioAnalyse": "Klanganalyse",
+      "libraryScan": "Scans auf dem Musikserver"
     },
     "filters": {
       "job": "Job",
@@ -2056,7 +2065,7 @@
     "notRecognised": {
       "title_one": "{{count}} geliefertes Album nicht erkannt",
       "title_other": "{{count}} gelieferte Alben nicht erkannt",
-      "text": "Dein Dienst hat die Dateien geliefert, aber Starr findet die Musik nicht auf deinem Musikserver. Meistens haben die Dateien keine MusicBrainz-Tags, oder der Server hat sie noch nicht gescannt."
+      "text": "Dein Dienst hat die Dateien geliefert, aber Starr findet die Musik nicht auf deinem Musikserver. Meistens haben die Dateien keine MusicBrainz-Tags. In der Liste steht bei jedem Album, ob der Server seitdem gescannt hat."
     },
     "missing": {
       "title": "{{artist}} – {{album}}",
@@ -2270,13 +2279,17 @@
       "failed": "Dein Dienst hat ein Problem"
     },
     "notRecognised": "Geliefert {{when}}, auf deinem Musikserver aber nicht erkannt. Prüfe die MusicBrainz-Tags und ob der Server die Dateien gescannt hat.",
+    "notShown": "Geliefert {{when}}. Dein Musikserver hat seitdem gescannt und zeigt es nicht: Prüfe die MusicBrainz-Tags und ob die Dateien in einem Ordner liegen, den er scannt.",
     "library": {
       "last": "Bibliothek zuletzt gelesen {{when}}",
       "never": "Bibliothek noch nicht gelesen",
       "check": "Jetzt prüfen",
       "done": "Die Bibliothek wurde gelesen.",
       "failed": "{{service}} ließ sich nicht vollständig lesen. Sieh unter Dienste nach.",
-      "failedWhy": "{{service}} ließ sich nicht lesen. {{why}}"
+      "failedWhy": "{{service}} ließ sich nicht lesen. {{why}}",
+      "scanning": "{{service}} scannt gerade. Gleich danach sucht Starr die Alben.",
+      "scanFollows": "{{service}} wurde im jetzigen Stand gelesen. Der nächste Scan folgt, sobald es geht.",
+      "scanFailed": "{{service}} hat nicht gescannt. {{why}} Bis das klappt, starte den Scan dort selbst."
     },
     "putBack": "Zurück auf die Liste",
     "putBackLabel": "{{title}} zurück auf die Liste setzen",

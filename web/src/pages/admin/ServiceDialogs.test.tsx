@@ -6,7 +6,13 @@ import { fail, ok, renderWithProviders } from '@/test/render'
 
 import { DeleteServiceDialog, ServiceFormDialog } from './ServiceDialogs'
 
-const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() }))
+const api = vi.hoisted(() => ({
+  GET: vi.fn(),
+  POST: vi.fn(),
+  PATCH: vi.fn(),
+  PUT: vi.fn(),
+  DELETE: vi.fn(),
+}))
 vi.mock('@/api/client', () => ({ api }))
 
 describe('Editing a source in use', () => {
@@ -438,5 +444,63 @@ describe('Removing a service with open requests', () => {
     expect(remove()).toHaveProperty('disabled', false)
     expect(screen.queryByText('Open requests')).toBeNull()
     expect(screen.queryByText('Not switched off yet')).toBeNull()
+  })
+})
+
+describe('Scans on a music server', () => {
+  const navidrome = {
+    id: 7,
+    adapterType: 'navidrome',
+    name: 'Navidrome',
+    baseUrl: 'http://navidrome:4533',
+    publicUrl: null,
+    writes: { kind: 'accounts', state: 'plan_only', automatic: false },
+    capabilities: ['libraries', 'scan'],
+    notices: [],
+    createdAt: '2026-11-03T10:00:00Z',
+    updatedAt: '2026-11-03T10:00:00Z',
+  }
+  let scans: object | null
+
+  beforeEach(() => {
+    api.GET.mockReset()
+    api.PUT.mockReset()
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(
+        ok(
+          path === '/api/v1/categories'
+            ? [{ category: 'music', catalogs: [], consumers: [{ serviceId: 7, scans }] }]
+            : [{ typeId: 'navidrome', displayName: 'Navidrome', capabilities: [], categories: [] }],
+        ),
+      ),
+    )
+  })
+  const open = () =>
+    renderWithProviders(
+      <ServiceFormDialog open onOpenChange={vi.fn()} service={navidrome as never} />,
+    )
+
+  it('are switched off at once', async () => {
+    scans = { on: true, paused: false, stage: 'idle' }
+    api.PUT.mockImplementation(() => {
+      scans = { ...scans, on: false }
+      return Promise.resolve(ok(undefined))
+    })
+    open()
+    const toggle = await screen.findByRole('switch', { name: 'Scan for new albums' })
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(toggle)
+    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('false'))
+    expect(api.PUT).toHaveBeenCalledWith('/api/v1/services/{id}/library-scans', {
+      params: { path: { id: 7 } },
+      body: { on: false },
+    })
+  })
+
+  it('are only offered where Starr has the server scan', async () => {
+    scans = null
+    open()
+    await screen.findByLabelText('URL')
+    expect(screen.queryByRole('switch')).toBeNull()
   })
 })

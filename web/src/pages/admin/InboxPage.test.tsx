@@ -381,7 +381,7 @@ describe('Inbox', () => {
     const row = (title: HTMLElement) => within(title.closest('li')!)
     expect(row(failed).getByText('It says: “<b>disk</b> full”')).toBeTruthy()
     const unknown = screen.getByText('2 delivered albums not recognised')
-    expect(row(unknown).getByText(/no MusicBrainz tags.*hasn't scanned/)).toBeTruthy()
+    expect(row(unknown).getByText(/no MusicBrainz tags.*scanned since/)).toBeTruthy()
     for (const title of [failed, unknown]) {
       const link = row(title).getByRole('link', { name: 'Show albums' })
       expect(link.getAttribute('href')).toBe('/admin/wishlist?show=attention')

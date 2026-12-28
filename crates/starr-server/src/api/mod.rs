@@ -28,6 +28,7 @@ mod jobs;
 mod journey;
 mod leaving;
 mod libraries;
+mod library_scans;
 mod login_art;
 pub(crate) use login_art::LoginArtMemo;
 mod me;
@@ -392,6 +393,8 @@ fn service_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(services::check_service))
         .routes(routes!(services::discard_candidate))
         .routes(routes!(services::set_writes_paused))
+        .routes(routes!(library_scans::set_library_scans))
+        .routes(routes!(library_scans::check_library))
         .routes(routes!(services::held))
         .routes(routes!(watched_artists::list_watched_artists))
         .routes(routes!(watched_artists::refresh_watched_artists))

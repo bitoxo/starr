@@ -1,0 +1,21 @@
+[
+  {
+    "Name": "Music",
+    "Locations": [
+      "/music"
+    ],
+    "CollectionType": "music",
+    "ItemId": "7e64e319657a9516ec78490da03edccb",
+    "RefreshProgress": 11.228915662650602,
+    "RefreshStatus": "Active"
+  },
+  {
+    "Name": "More",
+    "Locations": [
+      "/more"
+    ],
+    "CollectionType": "music",
+    "ItemId": "7561a836d3eb3d067a9d09a4027bc86d",
+    "RefreshStatus": "Queued"
+  }
+]

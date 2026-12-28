@@ -8,10 +8,11 @@ use starr_core::accounts::{
 };
 use starr_core::adapters::{AdapterDescriptor, AdapterError, Listing, Probe, ProbeReport, Version};
 use starr_core::audio::AudioSource;
-use starr_core::library::{ItemLink, Library};
+use starr_core::library::{ItemLink, Library, LibraryContent};
 use starr_core::members::Category;
 use starr_core::playlists::Playlists;
 use starr_core::plays::PlayHistory;
+use starr_core::scan::{Scan, ScanState};
 use starr_core::source::{
     AddOutcome, AddRequest, Lookup, MetadataProfile, MonitorScope, NaturalKey, Progress,
     QualityProfile, RootFolder, Source, SourceLibrary, WatchedArtist, WriteReport,
@@ -677,6 +678,69 @@ pub(crate) fn track_inventory(
     client: ServiceClient,
 ) -> Option<impl TrackInventory + use<>> {
     has_tracks(type_id).then(|| starr_adapter_navidrome::Navidrome::new(client))
+}
+
+/// Whether adapter type `type_id` implements [`Scan`].
+#[must_use]
+pub fn has_scans(type_id: &str) -> bool {
+    matches!(type_id, "jellyfin" | "emby" | "navidrome")
+}
+
+/// A [`Scan`] adapter of one of the known types.
+pub(crate) enum AnyScan {
+    Jellyfin(starr_adapter_jellyfin::Jellyfin),
+    Emby(starr_adapter_emby::Emby),
+    Navidrome(starr_adapter_navidrome::Navidrome),
+}
+
+macro_rules! on_scan {
+    ($any:expr, $adapter:ident => $what:expr) => {
+        match $any {
+            AnyScan::Jellyfin($adapter) => $what,
+            AnyScan::Emby($adapter) => $what,
+            AnyScan::Navidrome($adapter) => $what,
+        }
+    };
+}
+
+impl AnyScan {
+    /// The adapter of type `type_id`; `None` if it scans nothing on demand.
+    pub(crate) fn new(type_id: &str, client: ServiceClient) -> Option<Self> {
+        match type_id {
+            "jellyfin" => Some(Self::Jellyfin(starr_adapter_jellyfin::Jellyfin::new(
+                client,
+            ))),
+            "emby" => Some(Self::Emby(starr_adapter_emby::Emby::new(client))),
+            "navidrome" => Some(Self::Navidrome(starr_adapter_navidrome::Navidrome::new(
+                client,
+            ))),
+            _ => None,
+        }
+    }
+
+    /// The IDs of the libraries with music.
+    pub(crate) async fn music_libraries(&self) -> Result<Vec<String>, AdapterError> {
+        let found = on_scan!(self, a => a.libraries().await)?;
+        let music = found.items.into_iter();
+        Ok(music
+            .filter(|l| l.content == LibraryContent::Music)
+            .map(|l| l.id)
+            .collect())
+    }
+
+    /// How its scans are going, on a version Starr may start some on.
+    pub(crate) async fn ready(&self, libraries: &[String]) -> Result<ScanState, AdapterError> {
+        on_scan!(self, a => a.probe().await)?;
+        self.state(libraries).await
+    }
+
+    pub(crate) async fn state(&self, libraries: &[String]) -> Result<ScanState, AdapterError> {
+        on_scan!(self, a => a.scan_state(libraries).await)
+    }
+
+    pub(crate) async fn start(&self, libraries: &[String]) -> Result<(), AdapterError> {
+        on_scan!(self, a => a.start_scan(libraries).await)
+    }
 }
 
 /// Whether adapter type `type_id` implements [`Playlists`].

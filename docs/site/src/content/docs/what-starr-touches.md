@@ -50,7 +50,7 @@ Once live, Starr
 
 ### Podcasts and playlists: without going live
 
-Two things are written even while a server is **Plan only**. You can pause each of them: podcasts under **Media stack → Services**, playlists under **Media stack → Categories → Music → Mixes** (**from 0.17.0**, before that under Services). Once the server is live they follow its account writes.
+Two things are written even while a server is **Plan only**. You can pause each of them: podcasts under **Media stack → Services**, playlists under **Media stack → Categories → Music → Mixes** (**from 0.17.0**, before that under Services). Once the server is live they follow its account writes. **From 0.17.0** Starr also has your music server scan its files, which writes nothing: see [below](#the-wishlist).
 
 - **Podcasts in Audiobookshelf:** Starr adds an approved podcast, has its newest episode downloaded if there is none yet, and turns on automatic downloads. If nobody wants it any more, Starr turns these off, but only where it had turned them on itself. It never deletes a podcast or an episode.
 - **Mixes in Navidrome:** for members who turned mixes on, Starr keeps private playlists in their own account. It deletes only playlists it made itself, and leaves one alone once the member has changed its name, its tracks or who can see it.
@@ -59,7 +59,9 @@ The [sound analysis](/plays-and-mixes/#sound-analysis) is off until you turn it 
 
 ## The wishlist
 
-**From 0.17.0** you can use a [wishlist instead of Lidarr](/music-without-lidarr/). It stands in Starr and writes to no service. [Programs of your own](/own-service/) can get the albums on it, each with a key you create; this part is experimental. A key opens only that service's albums and the reports about them, and nothing says who asked for an album.
+**From 0.17.0** you can use a [wishlist instead of Lidarr](/music-without-lidarr/). It stands in Starr. [Programs of your own](/own-service/) can get the albums on it, each with a key you create; this part is experimental. A key opens only that service's albums and the reports about them, and nothing says who asked for an album.
+
+**Starr starts scans on your music server** once an album's files are in place, and when you select **Check now** on the wishlist. In Navidrome that is a quick scan, in Jellyfin and Emby a scan of the music libraries for new and changed files. Starr changes no setting there. This is on from the start, also while the server is **Plan only**. To stop it, switch off [**Scan for new albums**](/music-without-lidarr/#scans-on-your-music-server) in the settings of the service. With Lidarr as the source, Starr starts no scans.
 
 Starr itself never gets access to your music folder. Only its [sorter](/sorter/) does, if you run that extra container: it adds albums you or your programs delivered, and never changes, replaces or deletes music you have.
 

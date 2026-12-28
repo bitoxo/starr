@@ -25,8 +25,8 @@ use crate::secrets::CredentialKey;
 use crate::services::Openers;
 use crate::{
     JobContext, JobError, JobHandler, accounts, album_notes, audio_analysis, follows,
-    heard_artists, inventory, mixes, notifications, passwords, play_imports, playlists,
-    provisioning, requests, services, sources, tracks,
+    heard_artists, inventory, library_scans, mixes, notifications, passwords, play_imports,
+    playlists, provisioning, requests, services, sources, tracks,
 };
 
 /// Finished runs older than this are deleted by `system.housekeeping`.
@@ -294,6 +294,7 @@ impl JobHandler for SystemJobs {
             JobKind::ArtistsMatch => heard_artists::run(&ctx, self).await,
             JobKind::AlbumNotesCheck => Box::pin(album_notes::run(&ctx, self)).await,
             JobKind::TracksSync => tracks::sync(&ctx, self.openers(), Utc::now()).await,
+            JobKind::LibraryScan => library_scans::run(&ctx, self.openers()).await,
             JobKind::MixesBuild => mixes::run(&ctx, Utc::now()).await,
             JobKind::PlaylistsWrite => playlists::write(&ctx, self.openers()).await,
             #[cfg(unix)]
@@ -356,6 +357,7 @@ impl JobHandler for SystemJobs {
             }
             JobKind::AlbumNotesCheck => album_notes::has_work(db).await,
             JobKind::TracksSync => tracks::has_work(db).await,
+            JobKind::LibraryScan => library_scans::has_work(db, Utc::now()).await,
             JobKind::MixesBuild => db.has_due_mixes(Utc::now()).await,
             JobKind::PlaylistsWrite => db.has_due_playlists(Utc::now()).await,
             JobKind::AudioAnalyse => audio_analysis::has_work(db, Utc::now()).await,

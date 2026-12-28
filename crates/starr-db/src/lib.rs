@@ -134,6 +134,9 @@ macro_rules! in_role_libraries {
 /// that they are in place has come, so those seen up to ten minutes earlier
 /// count, but none from before the admin's word. Another source ordered from
 /// since brings its own files, which nobody can tell apart.
+///
+/// Where Starr knows that the server has scanned since the files are in place
+/// (`library_scan`), it needs no such signs: what was listed after that is them.
 macro_rules! is_wrong_there {
     ($row:literal) => {
         concat!(
@@ -144,7 +147,15 @@ macro_rules! is_wrong_there {
                        AND (wq.replaced_at IS NULL OR coalesce(",
             $row,
             ".files_since, '') < max(wq.wrong_since,
-                                strftime('%Y-%m-%dT%H:%M:%fZ', wq.replaced_at, '-10 minutes')))
+                                strftime('%Y-%m-%dT%H:%M:%fZ', wq.replaced_at, '-10 minutes'))
+                              AND NOT EXISTS (
+                                  SELECT 1 FROM library_scan ws
+                                  WHERE ws.service_instance_id = ",
+            $row,
+            ".service_instance_id AND ws.covered_at > wq.replaced_at
+                                    AND ",
+            $row,
+            ".last_seen >= ws.covered_at))
                        AND wa.state <> 'available'
                        AND NOT EXISTS (
                            SELECT 1 FROM acquisition wo
@@ -362,6 +373,7 @@ pub mod invitations;
 pub mod jobs;
 pub mod kept_mixes;
 pub mod libraries;
+pub mod library_scans;
 pub mod members;
 mod missing_albums;
 pub mod mix_statements;

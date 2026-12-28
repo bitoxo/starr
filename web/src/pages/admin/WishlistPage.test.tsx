@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { Consumer } from '@/api/categories'
 import type { WishlistAlbum } from '@/api/requests'
 import { Toaster } from '@/components/ui/sonner'
 import { docsLinks } from '@/test/docs'
@@ -34,13 +35,21 @@ function album(id: number, title: string, over: Partial<WishlistAlbum> = {}): Wi
   }
 }
 
-const server = (serviceId: number, serviceName: string, libraryReadAt: string | null) => ({
+type Scans = NonNullable<Consumer['scans']>
+
+const server = (
+  serviceId: number,
+  serviceName: string,
+  libraryReadAt: string | null,
+  scans?: Partial<Scans>,
+) => ({
   id: serviceId,
   serviceId,
   serviceName,
   adapterType: 'navidrome',
   libraries: [],
   libraryReadAt,
+  scans: scans && { on: true, paused: false, stage: 'idle', ...scans },
 })
 
 function serve(
@@ -382,8 +391,8 @@ describe('WishlistPage', () => {
             ? Promise.resolve(ok({ state, report: reports[options?.params.path.id ?? 0] }))
             : (lists(path) as unknown),
     )
-    api.POST.mockImplementation((_: string, o: { params: { query: { instanceId: number } } }) =>
-      Promise.resolve(ok({ jobId: 100 + o.params.query.instanceId })),
+    api.POST.mockImplementation((_: string, o: { params: { path: { id: number } } }) =>
+      Promise.resolve(ok({ jobId: 100 + o.params.path.id })),
     )
     renderWithProviders(
       <>
@@ -402,10 +411,10 @@ describe('WishlistPage', () => {
     fireEvent.click(button)
     await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(4))
     expect(api.POST.mock.calls.map((c) => c[1].params)).toEqual([
-      { path: { kind: 'inventory.sync' }, query: { instanceId: 7 } },
-      { path: { kind: 'inventory.sync' }, query: { instanceId: 8 } },
-      { path: { kind: 'inventory.sync' }, query: { instanceId: 9 } },
-      { path: { kind: 'inventory.sync' }, query: { instanceId: 10 } },
+      { path: { id: 7 } },
+      { path: { id: 8 } },
+      { path: { id: 9 } },
+      { path: { id: 10 } },
     ])
     state = 'succeeded'
     await waitFor(() => expect(button.getAttribute('aria-busy')).toBeNull(), { timeout: 3000 })
@@ -435,8 +444,8 @@ describe('WishlistPage', () => {
         ? Promise.resolve(ok({ runs: [{ state: 'running' }] }))
         : (lists(path) as unknown),
     )
-    api.POST.mockImplementation((_: string, o: { params: { query: { instanceId: number } } }) =>
-      o.params.query.instanceId === 8
+    api.POST.mockImplementation((_: string, o: { params: { path: { id: number } } }) =>
+      o.params.path.id === 8
         ? Promise.reject(new Error('gone'))
         : Promise.resolve(ok({ jobId: 107 })),
     )
@@ -451,6 +460,35 @@ describe('WishlistPage', () => {
       ),
     )
     expect(button.getAttribute('aria-busy')).toBe('true')
+  })
+
+  it('says how the scans are going, and what it means for an album', async () => {
+    serve(
+      [
+        album(1, 'Untagged', {
+          deliveredAt: '2026-11-02T12:00:00Z',
+          notRecognised: true,
+          scannedAt: '2026-12-28T12:00:00Z',
+          needsAttention: true,
+        }),
+      ],
+      'wishlist',
+      [
+        server(7, 'Navidrome', null, { stage: 'running' }),
+        server(8, 'Jellyfin', null, { stage: 'wanted' }),
+        server(9, 'Emby', null, { error: 'rejected' }),
+        // Nobody asks it any more.
+        server(10, 'Emby Two', null, { on: false, error: 'rejected' }),
+      ],
+    )
+    render()
+    await screen.findByText('Untagged')
+    expect(row('Untagged').getByText(/has scanned since and doesn't show it/)).toBeTruthy()
+    expect(screen.getByText(/^Navidrome is scanning/)).toBeTruthy()
+    expect(screen.getByText(/^Jellyfin was read as it is/)).toBeTruthy()
+    expect(screen.queryByText(/^Navidrome was read/)).toBeNull()
+    expect(screen.getByText(/^Emby didn't scan\./)).toBeTruthy()
+    expect(screen.queryByText(/^Emby Two/)).toBeNull()
   })
 
   it('has nothing to check without a music server', async () => {

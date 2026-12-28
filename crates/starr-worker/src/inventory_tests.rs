@@ -197,7 +197,11 @@ async fn inventory_sync_stores_matched_items_of_consume_instances() {
     let service = db.get_service(id).await.unwrap().unwrap();
     assert_eq!(
         service.capabilities,
-        vec!["libraries".to_owned(), "accounts".to_owned()]
+        vec![
+            "libraries".to_owned(),
+            "accounts".to_owned(),
+            "scan".to_owned()
+        ]
     );
 }
 

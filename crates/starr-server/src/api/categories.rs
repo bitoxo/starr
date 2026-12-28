@@ -25,6 +25,7 @@ use starr_core::members::Category;
 use starr_db::audit::{ActorKind, AuditEntry};
 use starr_db::categories::{NewRole, ServiceRole};
 use starr_db::jobs::NewJob;
+use starr_db::library_scans::ServerScan;
 use starr_worker::adapters;
 use utoipa::{IntoParams, ToSchema};
 
@@ -32,6 +33,7 @@ use super::catalog::{RelevanceDto, adapter_error, open_catalog};
 use super::common::{CategoryDto, ConfirmRequired, Effect, QuotaDto, quota_category};
 use super::error::{ApiError, ErrorBody};
 use super::jobs::enqueue_for_instance;
+use super::library_scans::LibraryScansDto;
 use crate::AppState;
 use crate::auth::AdminSession;
 
@@ -160,6 +162,9 @@ pub struct ConsumerRoleDto {
     libraries: Vec<MappedLibraryDto>,
     /// When Starr last read what the instance has; absent until it did.
     library_read_at: Option<DateTime<Utc>>,
+    /// Music from Starr's own list: the scans Starr has the server do.
+    /// Absent where it does none.
+    scans: Option<LibraryScansDto>,
 }
 
 /// The libraries of a consume instance that belong to the category.
@@ -342,6 +347,41 @@ pub(super) fn parse_category(raw: &str) -> Result<Category, ApiError> {
     Category::parse(raw).ok_or(ApiError::NotFound("categories.not_found"))
 }
 
+async fn consumer_of(
+    state: &AppState,
+    role: &ServiceRole,
+    scans: &[ServerScan],
+) -> Result<ConsumerRoleDto, ApiError> {
+    let id = role.service_instance_id;
+    let names: std::collections::HashMap<String, String> = state
+        .db
+        .service_libraries(id)
+        .await?
+        .into_iter()
+        .map(|l| (l.library.id, l.library.name))
+        .collect();
+    Ok(ConsumerRoleDto {
+        id: role.id,
+        service_id: id,
+        service_name: role.service_name.clone(),
+        adapter_type: role.adapter_type.clone(),
+        library_read_at: state.db.library_read_at(id).await?,
+        scans: scans
+            .iter()
+            .find(|s| s.service_id == id)
+            .and_then(LibraryScansDto::of),
+        libraries: role
+            .consume_settings()?
+            .libraries
+            .into_iter()
+            .map(|m| MappedLibraryDto {
+                name: names.get(&m.id).cloned(),
+                id: m.id,
+            })
+            .collect(),
+    })
+}
+
 async fn settings_of(state: &AppState, category: Category) -> Result<CategorySettings, ApiError> {
     let stored = state.db.category_state(category).await?;
     let enabled = stored.enabled;
@@ -352,6 +392,11 @@ async fn settings_of(state: &AppState, category: Category) -> Result<CategorySet
     let mut catalogs = Vec::new();
     let mut source = None;
     let mut consumers = Vec::new();
+    let scans = if category == Category::Music {
+        state.db.server_scans(state.clock.now()).await?
+    } else {
+        Vec::new()
+    };
     for role in &roles {
         match role.kind {
             RoleKind::Catalog => catalogs.push(CatalogRoleDto {
@@ -383,31 +428,7 @@ async fn settings_of(state: &AppState, category: Category) -> Result<CategorySet
                     },
                 });
             }
-            RoleKind::Consume => {
-                let names: std::collections::HashMap<String, String> = state
-                    .db
-                    .service_libraries(role.service_instance_id)
-                    .await?
-                    .into_iter()
-                    .map(|l| (l.library.id, l.library.name))
-                    .collect();
-                consumers.push(ConsumerRoleDto {
-                    id: role.id,
-                    service_id: role.service_instance_id,
-                    service_name: role.service_name.clone(),
-                    adapter_type: role.adapter_type.clone(),
-                    library_read_at: state.db.library_read_at(role.service_instance_id).await?,
-                    libraries: role
-                        .consume_settings()?
-                        .libraries
-                        .into_iter()
-                        .map(|m| MappedLibraryDto {
-                            name: names.get(&m.id).cloned(),
-                            id: m.id,
-                        })
-                        .collect(),
-                });
-            }
+            RoleKind::Consume => consumers.push(consumer_of(state, role, &scans).await?),
         }
     }
     let musicbrainz_needed =

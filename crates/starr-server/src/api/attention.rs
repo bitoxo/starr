@@ -107,8 +107,9 @@ pub enum AttentionKind {
     /// The sorter (`ownService`) is paused while albums wait for it
     /// (`count`).
     OwnServicePaused,
-    /// Albums delivered an hour ago or longer (`since`: the first of
-    /// them) that no music server shows (`count`). One item for all.
+    /// Delivered albums (`since`: the first of them) that no music server
+    /// shows (`count`), though they have scanned since or an hour has passed.
+    /// One item for all.
     AlbumsNotRecognised,
     /// Writes to a service are paused (`writes`), with nothing held back
     /// (sources) or with account changes waiting (media servers).
@@ -642,10 +643,10 @@ async fn own_services(
         items.push(item);
     }
 
-    let read_at = state.db.category_library_read_at(Category::Music).await?;
+    let look = state.db.music_look().await?;
     let delivered: Vec<_> = list
         .iter()
-        .filter(|e| !asked.contains(&e.id) && e.not_recognised(read_at, now))
+        .filter(|e| !asked.contains(&e.id) && e.not_recognised(look, now))
         .filter_map(|e| e.delivered_at)
         .collect();
     if !delivered.is_empty() {

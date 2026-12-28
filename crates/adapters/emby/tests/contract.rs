@@ -182,7 +182,11 @@ fn descriptor_declares_libraries_accounts_and_a_minimum_version() {
     assert_eq!(DESCRIPTOR.type_id, "emby");
     assert_eq!(
         DESCRIPTOR.capabilities,
-        &[Capability::Libraries, Capability::Accounts]
+        &[
+            Capability::Libraries,
+            Capability::Accounts,
+            Capability::Scan
+        ]
     );
     assert!(DESCRIPTOR.check_version(Version::new(4, 10, 1, 0)).is_ok());
     assert!(DESCRIPTOR.check_version(Version::new(4, 11, 0, 22)).is_ok());

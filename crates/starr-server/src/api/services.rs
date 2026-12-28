@@ -619,7 +619,7 @@ async fn enqueue_check(state: &AppState, id: i64, candidate: bool) -> Result<i64
     Ok(job_id)
 }
 
-async fn audit(
+pub(super) async fn audit(
     state: &AppState,
     admin: &AdminSession,
     action: &str,

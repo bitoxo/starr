@@ -6,8 +6,8 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
-use starr_core::members::Category;
 use starr_core::requests::{AcquisitionState, Decision};
+use starr_core::service_report::LibraryLook;
 use starr_core::station::{NextStep, Station};
 use starr_core::turns::ServiceRole;
 use starr_db::requests::{RequestItemRecord, RequestRecord};
@@ -123,7 +123,7 @@ impl AlbumWhereabouts {
 
 /// What all albums share when their stations are read.
 pub(super) struct StationFacts {
-    library_read_at: Option<DateTime<Utc>>,
+    look: LibraryLook,
     adapters: bool,
     now: DateTime<Utc>,
 }
@@ -132,7 +132,7 @@ impl StationFacts {
     pub(super) async fn read(state: &AppState) -> Result<Self, ApiError> {
         let services = state.db.acquisition_services().await?;
         Ok(Self {
-            library_read_at: state.db.category_library_read_at(Category::Music).await?,
+            look: state.db.music_look().await?,
             adapters: services
                 .iter()
                 .any(|s| s.role == ServiceRole::Adapter && !s.paused),
@@ -141,7 +141,7 @@ impl StationFacts {
     }
 
     pub(super) fn of(&self, e: &WishlistEntry) -> Option<AlbumWhereabouts> {
-        let facts = e.whereabouts(self.library_read_at, self.adapters, self.now);
+        let facts = e.whereabouts(self.look, self.adapters, self.now);
         let station = facts.station()?;
         Some(AlbumWhereabouts {
             service: e.service.as_ref().map(|s| s.name.clone()),
