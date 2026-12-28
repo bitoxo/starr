@@ -682,6 +682,28 @@ async fn auto_download_off_before_the_first_episode_fails_for_the_admins() {
     assert_eq!(w.notifications("acquisition_failed").await.len(), 1);
 }
 
+/// Auto-download is off, and the first episode is stored while Starr looks:
+/// it is there, so the feed did not fail.
+#[tokio::test]
+async fn an_episode_stored_while_starr_looks_does_not_fail_the_request() {
+    let w = world().await;
+    let mia = member(&w.db, "mia").await;
+    let request = w.request(mia).await;
+    w.run(JobKind::RequestsSubmit).await;
+    let id = w.abs.items()[0]["id"].as_str().unwrap().to_owned();
+    w.abs.edit_item(&id, |i| {
+        i["media"]["autoDownloadEpisodes"] = Value::Bool(false);
+    });
+    w.abs.finish_downloads_after_next_read();
+    w.run(JobKind::AcquisitionsSync).await;
+    assert!(w.abs.downloads().is_empty(), "stored meanwhile");
+    let acquisition = w.acquisition().await;
+    assert_eq!(acquisition.error_code, None);
+    assert_eq!(acquisition.state, AcquisitionState::Available);
+    assert_eq!(w.state(request).await, RequestState::Available);
+    assert_eq!(w.notifications("acquisition_failed").await, vec![]);
+}
+
 #[tokio::test]
 async fn paused_writes_hold_the_podcast_until_resumed() {
     let w = world().await;

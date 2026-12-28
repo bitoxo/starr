@@ -473,11 +473,15 @@ impl PodcastSource {
     ) -> Result<(SourceLibrary, Option<Item>), AdapterError> {
         let id = itunes_key(key)?;
         let library = self.library().await?;
-        let items = self.items().await?;
+        Ok((library, self.listed(id, feed).await?))
+    }
+
+    /// The podcast with iTunes ID `id`, else the one with the feed, as the
+    /// library lists it now.
+    async fn listed(&self, id: u64, feed: Option<&str>) -> Result<Option<Item>, AdapterError> {
+        let mut items = self.items().await?;
         let feed = feed.or(self.feed_hash.as_deref());
-        let mut items = items;
-        let item = Self::find(&items, id, feed).map(|at| items.swap_remove(at));
-        Ok((library, item))
+        Ok(Self::find(&items, id, feed).map(|at| items.swap_remove(at)))
     }
 
     /// Download the newest feed episode of `item` if it has no episode yet
@@ -813,11 +817,16 @@ impl Source for PodcastSource {
     /// library's download queue for this podcast (no sizes: Audiobookshelf
     /// reports none).
     async fn progress(&self, key: NaturalKey) -> Result<Progress, AdapterError> {
-        let (library, item) = self.found(key, None).await?;
-        let item = item.ok_or_else(|| {
+        let id = itunes_key(key)?;
+        // The library first: the queue of one that is gone answers 404,
+        // which would read as the podcast being gone.
+        let library = self.library().await?;
+        // The queue before the episodes: one stored in between then shows in
+        // both, never in neither (which reads as "nothing there").
+        let queue = self.queue().await?;
+        let item = self.listed(id, None).await?.ok_or_else(|| {
             AdapterError::NotFound(format!("{key} is not in the podcast library"))
         })?;
-        let queue = self.queue().await?;
         let items = queue
             .of(&item.id)
             .map(|(state, _)| QueueEntry {

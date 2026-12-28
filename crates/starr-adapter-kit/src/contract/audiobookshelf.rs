@@ -107,6 +107,9 @@ struct State {
     feeds: HashMap<String, Value>,
     /// Episode downloads in order; the first is the current one.
     downloads: Vec<Value>,
+    /// The downloads complete right after the next read of the item list or
+    /// of the queue.
+    finish_after_read: bool,
     /// Error replies of podcast writes quote the feed URL (as a broken
     /// proxy or a future version might).
     echo_feed_in_errors: bool,
@@ -620,6 +623,10 @@ impl Respond for Responder {
         let body: Value = serde_json::from_slice(&request.body).unwrap_or(Value::Null);
         let query: HashMap<String, String> = request.url.query_pairs().into_owned().collect();
         if let Some(reply) = podcast_route(&mut state, method, &path, &query, &body) {
+            let listing = path.starts_with("/api/libraries/");
+            if listing && std::mem::take(&mut state.finish_after_read) {
+                state.finish_downloads();
+            }
             return reply;
         }
         match (method, path.as_str()) {
@@ -932,6 +939,12 @@ impl AbsFake {
     /// podcast (a second copy if one is there already).
     pub fn finish_downloads(&self) {
         self.lock().finish_downloads();
+    }
+
+    /// Complete every queued download right after the next read of the item
+    /// list or of the queue: between the two reads of one look at a podcast.
+    pub fn finish_downloads_after_next_read(&self) {
+        self.lock().finish_after_read = true;
     }
 
     /// Quote the feed URL in error replies of podcast writes.

@@ -1,0 +1,1 @@
+- **Podcast requests**: an episode that arrives at the very moment Starr checks no longer makes the request look unfinished or, with auto-download off, failed.
