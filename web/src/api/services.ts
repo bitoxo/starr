@@ -96,12 +96,18 @@ export function useUpdateService() {
   })
 }
 
-/** What removing service `id` would do to open requests, read anew each time it is asked. */
+/** What removing a service would do; it can name private titles while they are unlocked. */
+export const SERVICE_REMOVAL_KEY = ['service-removal'] as const
+
+/** What removing service `id` would do to open requests and stops, read anew each time it is asked. */
 export function useServiceRemoval(id: number | undefined) {
   return useQuery({
-    queryKey: ['service-removal', id],
-    queryFn: () =>
-      unwrap(api.GET('/api/v1/services/{id}/removal', { params: { path: { id: id as number } } })),
+    queryKey: [...SERVICE_REMOVAL_KEY, id],
+    queryFn: async () => {
+      const path = { id: id as number }
+      const removal = await unwrap(api.GET('/api/v1/services/{id}/removal', { params: { path } }))
+      return { ...removal, stops: neutralHeld(removal.stops) }
+    },
     enabled: id !== undefined,
     gcTime: 0,
   })

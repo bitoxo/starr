@@ -6,6 +6,7 @@ mod common;
 
 use axum::http::StatusCode;
 use common::media::{put, setup};
+use common::services::delete;
 use common::{get, post};
 use serde_json::{Value, json};
 
@@ -234,7 +235,7 @@ async fn admins_revoke_in_bulk_with_a_reason_the_member_reads() {
 }
 
 #[tokio::test]
-async fn a_stop_held_by_paused_writes_is_listed_for_the_resume() {
+async fn a_stop_held_by_paused_writes_is_listed_for_the_resume_and_the_removal() {
     let s = setup().await;
     let noah = s.request_movie(&s.noah).await;
     let id = noah.body["request"]["id"].as_i64().unwrap();
@@ -275,4 +276,22 @@ async fn a_stop_held_by_paused_writes_is_listed_for_the_resume() {
     assert_eq!(acquisitions.body[0]["stopPending"], true);
     assert_eq!(acquisitions.body[0]["stopHeld"], true);
     assert_eq!(acquisitions.body[0]["requests"], 0);
+
+    // Removing the service drops the stop, so it is named before; also
+    // while writes go out and the stop is only not sent yet.
+    let service = format!("/api/v1/services/{}", s.radarr);
+    for paused in [true, false] {
+        let path = format!("{service}/writes-paused");
+        let res = s.admin(put(&path, json!({ "paused": paused }))).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        let removal = s.admin(get(&format!("{service}/removal"))).await;
+        assert_eq!(removal.body["open"], json!([]), "{}", removal.raw);
+        assert_eq!(removal.body["stopTotal"], 1);
+        assert_eq!(removal.body["stops"][0]["title"], "Inception");
+    }
+    let res = s.admin(delete(&service)).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    let acquisitions = s.admin(get("/api/v1/admin/acquisitions")).await;
+    assert_eq!(acquisitions.body[0]["stopPending"], false);
+    assert_eq!(acquisitions.body[0]["errorCode"], "source_removed");
 }

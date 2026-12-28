@@ -3,9 +3,10 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 
 import { useCategories } from '@/api/categories'
-import type { OpenRequests } from '@/api/services'
+import type { HeldTitle, OpenRequests } from '@/api/services'
 import { Button } from '@/components/ui/button'
 import { OPEN_ALBUMS } from '@/lib/services'
+import { heldLabel } from '@/lib/writes'
 
 /**
  * Said before a service is removed: how many requests are still open there, as numbers only (also
@@ -50,6 +51,45 @@ export function OpenAtService({
       <p>{t('services.delete.open.fails', { service })}</p>
       {music && <p>{t('services.delete.open.moveLater')}</p>}
       {open.some((o) => o.category !== 'music') && <p>{t('services.delete.open.submitAgain')}</p>}
+    </section>
+  )
+}
+
+/**
+ * Said before a service is removed: the titles nobody wants any more that Starr has not switched off
+ * there yet, the first few by name. Renders nothing without any.
+ */
+export function StopsAtService({
+  total,
+  stops,
+  service,
+}: {
+  total: number
+  stops: HeldTitle[]
+  service: string
+}) {
+  const { t } = useTranslation('admin')
+  if (total === 0) return null
+  const more = total - stops.length
+  return (
+    <section
+      aria-label={t('services.delete.stops.title')}
+      className="flex flex-col gap-2 text-sm text-text-2"
+    >
+      <h3 className="flex items-center gap-2 font-semibold text-text">
+        <TriangleAlertIcon aria-hidden className="size-4 shrink-0 text-warn" />
+        {t('services.delete.stops.title')}
+      </h3>
+      <p>{t('services.delete.stops.count', { count: total, service })}</p>
+      <ul className="flex list-disc flex-col gap-1 pl-5 marker:text-text-3">
+        {stops.map((title, i) => (
+          <li key={i} className="break-words">
+            {heldLabel(title)}
+          </li>
+        ))}
+        {more > 0 && <li className="text-text-3">{t('writes.confirmMore', { count: more })}</li>}
+      </ul>
+      <p>{t('services.delete.stops.lost', { count: total, service })}</p>
     </section>
   )
 }

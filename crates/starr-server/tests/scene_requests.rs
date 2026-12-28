@@ -346,9 +346,29 @@ async fn removing_whisparr_counts_the_open_requests_without_titles() {
             .await;
     assert_eq!(
         res.body,
-        json!({ "open": [{ "category": "adult", "requests": 1, "waiting": 1, "underWay": 0 }] })
+        json!({
+            "open": [{ "category": "adult", "requests": 1, "waiting": 1, "underWay": 0 }],
+            "stopTotal": 0,
+            "stops": [],
+        })
     );
     assert_clean("root (locked): removal", &res);
+    // Nor is a stop that is not sent yet named.
+    sqlx::query("UPDATE acquisition SET state = 'submitted', stop_requested_at = created_at")
+        .execute(s.p.setup.env.app.state.db.pool())
+        .await
+        .unwrap();
+    let res =
+        s.p.admin(get(&format!("/api/v1/services/{whisparr}/removal")))
+            .await;
+    assert_eq!(res.body["stopTotal"], 1, "{}", res.raw);
+    assert_eq!(res.body["stops"][0]["redacted"], true);
+    assert_clean("root (locked): removal with a stop", &res);
+    let removal = format!("/api/v1/services/{whisparr}/removal");
+    s.p.set_unlocked(&s.p.ops, true).await;
+    let res = s.p.ops(get(&removal)).await;
+    assert_eq!(res.body["stops"][0]["redacted"], false, "{}", res.raw);
+    assert_ne!(res.body["stops"][0]["title"], "");
 }
 
 /// Scenes already in Whisparr: with a file → available with zero

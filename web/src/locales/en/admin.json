@@ -195,6 +195,13 @@
       "writes": "Writes"
     },
     "delete": {
+      "stops": {
+        "title": "Not switched off yet",
+        "count_one": "{{count}} title is no longer wanted, but Starr has not switched it off in {{service}} yet:",
+        "count_other": "{{count}} titles are no longer wanted, but Starr has not switched them off in {{service}} yet:",
+        "lost_one": "If you remove {{service}} now, it keeps looking for it. Wait until Starr has switched it off, or turn off its monitoring in {{service}} yourself. While writes are paused, Starr switches nothing off.",
+        "lost_other": "If you remove {{service}} now, it keeps looking for them. Wait until Starr has switched them off, or turn off their monitoring in {{service}} yourself. While writes are paused, Starr switches nothing off."
+      },
       "title": "Remove {{name}}?",
       "description": "Starr forgets this connection and its stored API key. Nothing changes in the service itself.",
       "confirm": "Remove",

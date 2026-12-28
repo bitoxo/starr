@@ -7,6 +7,7 @@ import { ApiError } from '@/api/errors'
 import { MY_QUOTAS_KEY, type MyQuota } from '@/api/me'
 import type { NotificationPage } from '@/api/notifications'
 import { PRIVATE_PREFIX, privateKey } from '@/api/private'
+import { SERVICE_REMOVAL_KEY } from '@/api/services'
 import { ME_KEY, useSession } from '@/auth/session'
 import { ATTENTION_KEY } from '@/lib/attention'
 import { OWN_PLACE } from '@/lib/scrollPlaces'
@@ -60,9 +61,10 @@ export function dropPrivateState(client: QueryClient): void {
   client.setQueryData<MyQuota[]>(MY_QUOTAS_KEY, (quotas) =>
     quotas?.filter((q) => q.category !== 'adult'),
   )
-  // The admin Inbox names private titles while unlocked: reset, so a mounted Inbox drops them at
+  // The admin Inbox and the removal of a service name private titles while unlocked: reset, so they drop them at
   // once instead of showing them until the answer comes, and asked again.
   void client.resetQueries({ queryKey: ATTENTION_KEY })
+  void client.resetQueries({ queryKey: SERVICE_REMOVAL_KEY })
   // Notification pages are shared with other categories: drop the private entries now, the next
   // answer of the server leaves them out.
   const withoutPrivate = (page: NotificationPage) => ({

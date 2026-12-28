@@ -1,0 +1,1 @@
+- **Remove a service**: Starr also names titles nobody wants any more that it has not switched off there yet; the service would keep looking for them.

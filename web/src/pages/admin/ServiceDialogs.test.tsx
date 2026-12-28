@@ -323,10 +323,16 @@ describe('Removing a service in use', () => {
 describe('Removing a service with open requests', () => {
   type Open = { category: string; requests: number; waiting: number; underWay: number }
 
-  function serve(open: Open[] | 'fails', musicSource: string | null) {
+  const heldTitle = { year: null, season: null, album: null, redacted: false }
+
+  function serve(
+    open: Open[] | 'fails',
+    musicSource: string | null,
+    stops: { stopTotal: number; stops: object[] } = { stopTotal: 0, stops: [] },
+  ) {
     api.GET.mockImplementation((path: string) => {
       if (path === '/api/v1/services/{id}/removal') {
-        return Promise.resolve(open === 'fails' ? fail('internal', 500) : ok({ open }))
+        return Promise.resolve(open === 'fails' ? fail('internal', 500) : ok({ open, ...stops }))
       }
       return Promise.resolve(
         ok([
@@ -398,6 +404,26 @@ describe('Removing a service with open requests', () => {
     expect(remove()).toHaveProperty('disabled', true)
   })
 
+  it('names what Starr has not switched off there yet, never a private title', async () => {
+    serve([], null, {
+      stopTotal: 3,
+      stops: [
+        { ...heldTitle, title: 'Dark', season: 2 },
+        { ...heldTitle, title: '', redacted: true },
+      ],
+    })
+    removing('Sonarr')
+    expect(await screen.findByText(/3 titles are no longer wanted/)).toBeTruthy()
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Dark S02',
+      'A title in a private category',
+      '+ 1 more',
+    ])
+    expect(screen.getByText(/it keeps looking for them/)).toBeTruthy()
+    expect(screen.queryByText('Open requests')).toBeNull()
+    expect(remove()).toHaveProperty('disabled', true)
+  })
+
   it('asks for the name when it cannot tell what is open', async () => {
     serve('fails', null)
     removing('Radarr')
@@ -411,5 +437,6 @@ describe('Removing a service with open requests', () => {
     await waitFor(() => expect(remove().getAttribute('aria-busy')).toBeNull())
     expect(remove()).toHaveProperty('disabled', false)
     expect(screen.queryByText('Open requests')).toBeNull()
+    expect(screen.queryByText('Not switched off yet')).toBeNull()
   })
 })

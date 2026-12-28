@@ -195,6 +195,13 @@
       "writes": "Schreibzugriffe"
     },
     "delete": {
+      "stops": {
+        "title": "Noch nicht ausgeschaltet",
+        "count_one": "{{count}} Titel will niemand mehr, aber Starr hat ihn in {{service}} noch nicht ausgeschaltet:",
+        "count_other": "{{count}} Titel will niemand mehr, aber Starr hat sie in {{service}} noch nicht ausgeschaltet:",
+        "lost_one": "Wenn du {{service}} jetzt entfernst, sucht der Dienst weiter danach. Warte, bis Starr ihn ausgeschaltet hat, oder schalte die Überwachung in {{service}} selbst aus. Solange die Schreibzugriffe pausiert sind, schaltet Starr nichts aus.",
+        "lost_other": "Wenn du {{service}} jetzt entfernst, sucht der Dienst weiter danach. Warte, bis Starr sie ausgeschaltet hat, oder schalte die Überwachung in {{service}} selbst aus. Solange die Schreibzugriffe pausiert sind, schaltet Starr nichts aus."
+      },
       "title": "{{name}} entfernen?",
       "description": "Starr vergisst diese Verbindung und ihren gespeicherten API-Schlüssel. Im Dienst selbst ändert sich nichts.",
       "confirm": "Entfernen",

@@ -538,7 +538,7 @@ async fn an_import_ending_during_the_move_is_not_missed() {
         lidarr.import_ends = Some(OK_COMPUTER.to_owned());
     }
     let offer = s.move_all().await;
-    assert_eq!(l.lidarr.state().import_ends, None, "both were read");
+    assert_eq!(l.lidarr.state().import_ends, None, "it ended");
     assert_eq!(offer["notMoved"][0]["code"], "in_progress", "{offer}");
     assert!(l.monitored(OK_COMPUTER));
     assert_eq!(s.wishlist().await.len(), 0);

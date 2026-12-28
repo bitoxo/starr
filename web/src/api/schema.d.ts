@@ -4042,7 +4042,10 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    /** What removing a service would do to open requests. Changes nothing. */
+    /**
+     * What removing a service would do to open requests and to stops it has not
+     *     got yet. Changes nothing.
+     */
     get: operations['preview_removal']
     put?: never
     post?: never
@@ -6430,7 +6433,7 @@ export interface components {
       serviceName: string
     }
     /**
-     * @description One held acquisition: a movie, a series with its season, or an artist
+     * @description One acquisition held or with a stop: a movie, a series with its season, or an artist
      *     (`title`) with the album.
      */
     HeldTitle: {
@@ -9405,13 +9408,22 @@ export interface components {
       /** Format: int64 */
       serviceId: number
     }
-    /** @description What removing a service from Starr would do to requests. */
+    /** @description What removing a service from Starr would do to requests and stops. */
     ServiceRemoval: {
       /**
        * @description Requests still open at the service, per category; empty without any.
        *     They fail when it is removed.
        */
       open: components['schemas']['OpenRequests'][]
+      /**
+       * Format: int32
+       * @description Stops the service has not got yet (stop monitoring what Starr turned
+       *     on, because nobody wants the title any more). Once it is removed
+       *     they are never sent: it goes on monitoring these titles.
+       */
+      stopTotal: number
+      /** @description The first five of them, oldest first. */
+      stops: components['schemas']['HeldTitle'][]
     }
     /** @description An adapter type this Starr build can connect. */
     ServiceType: {
