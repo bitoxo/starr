@@ -154,7 +154,12 @@ impl Respond for FakeLidarr {
             ("GET", "/api/v1/artist") => {
                 let wanted = query(request, "mbId");
                 match &state.artist {
-                    Some(a) if wanted.as_deref() == a["foreignArtistId"].as_str() => ok(json!([a])),
+                    Some(a)
+                        if wanted.is_none()
+                            || wanted.as_deref() == a["foreignArtistId"].as_str() =>
+                    {
+                        ok(json!([a]))
+                    }
                     _ => ok(json!([])),
                 }
             }

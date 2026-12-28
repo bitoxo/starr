@@ -33,6 +33,17 @@ const NO_ADDRESS: &str = "http://wishlist.invalid";
 /// What an acquisition records where a source needs a folder.
 pub(crate) const NO_FOLDER: &str = "wishlist";
 
+/// An album that went the whole way ([`Database::last_arrival`]).
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct Arrival {
+    pub artist: String,
+    pub title: String,
+    pub at: DateTime<Utc>,
+    /// The adapters that had it, " / " between several; `None` when the admin
+    /// brought it.
+    pub adapters: Option<String>,
+}
+
 /// An album on the wishlist.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WishlistEntry {
@@ -425,6 +436,42 @@ impl Database {
             .into_iter()
             .filter_map(|(rg,)| mbid(rg.as_deref()))
             .collect())
+    }
+
+    /// The album that last went the whole way of the wishlist: asked for,
+    /// brought, and shown by the music server. Of the services the admin
+    /// runs there has to have been one of every role in use, so that it is
+    /// their work that was seen; without any, the admin brought it. One that
+    /// was marked as arrived by hand (a match is not a mark), or whose order stood at another source
+    /// before (it may have had the files), says nothing about the way.
+    pub async fn last_arrival(&self) -> Result<Option<Arrival>, DbError> {
+        Ok(sqlx::query_as(
+            "SELECT coalesce(p.title, c.title) AS artist, c.title, a.available_at AS at,
+                    (SELECT group_concat(v.name, ' / ') FROM acquisition_had h
+                     JOIN acquisition_service v ON v.id = h.service_id
+                     WHERE h.acquisition_id = a.id AND v.role = 'adapter') AS adapters
+             FROM acquisition a
+             JOIN service_instance s ON s.id = a.service_instance_id
+             JOIN catalog_item c ON c.id = a.catalog_item_id
+             LEFT JOIN catalog_item p ON p.id = c.parent_id
+             WHERE s.adapter_type = 'wishlist' AND a.category = 'music'
+               AND a.state = 'available' AND a.available_at > a.submitted_at
+               AND a.source_tracks IS NULL
+               AND (NOT EXISTS (SELECT 1 FROM album_match k WHERE k.catalog_item_id = c.id)
+                    OR EXISTS (SELECT 1 FROM server_album_match k
+                               WHERE k.catalog_item_id = c.id AND k.state = 'confirmed'))
+               AND NOT EXISTS (
+                   SELECT 1 FROM acquisition_service r WHERE NOT EXISTS (
+                       SELECT 1 FROM acquisition_had h
+                       JOIN acquisition_service v ON v.id = h.service_id AND v.role = r.role
+                       WHERE h.acquisition_id = a.id))
+               AND (EXISTS (SELECT 1 FROM acquisition_had h WHERE h.acquisition_id = a.id)
+                    OR NOT EXISTS (SELECT 1 FROM acquisition o
+                                   WHERE o.catalog_item_id = c.id AND o.id <> a.id))
+             ORDER BY a.available_at DESC, a.id DESC LIMIT 1",
+        )
+        .fetch_optional(self.pool())
+        .await?)
     }
 
     /// How many tracks the albums `release_groups` have, as far as Starr

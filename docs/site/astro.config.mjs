@@ -56,6 +56,7 @@ export default defineConfig({
             'jellyfin-and-emby',
             'music',
             'music-without-lidarr',
+            'leaving-lidarr',
             'sorter',
             'musicbrainz-mirror',
             'podcasts',

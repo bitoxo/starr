@@ -61,11 +61,39 @@ pub struct WatchedArtistsDto {
     /// By name.
     artists: Vec<WatchedArtistDto>,
     /// Last successful read; absent if there was none yet.
-    fetched_at: Option<DateTime<Utc>>,
+    pub(super) fetched_at: Option<DateTime<Utc>>,
     /// Error code of the last read, if it failed; `artists` are then those
     /// of the last successful one.
-    error: Option<String>,
+    pub(super) error: Option<String>,
     attempted_at: Option<DateTime<Utc>>,
+    /// Since when an admin is done with them: those that matter are
+    /// followed, the others are left on purpose. Absent while nobody said so
+    /// (`PUT …/watched-artists/settled`).
+    pub(super) settled_at: Option<DateTime<Utc>>,
+    /// Who said so.
+    pub(super) settled_by: Option<String>,
+}
+
+impl WatchedArtistsDto {
+    /// How many there are, how many of them somebody follows, and how many
+    /// nobody can.
+    pub(super) fn counts(&self) -> (usize, usize, usize) {
+        let count =
+            |of: fn(&WatchedArtistDto) -> bool| self.artists.iter().filter(|a| of(a)).count();
+        (
+            self.artists.len(),
+            count(|a| a.obstacle.is_none() && a.followers > 0),
+            count(|a| a.obstacle.is_some()),
+        )
+    }
+}
+
+/// Whether an admin is done with the watched artists.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SettleWatchedArtists {
+    /// `false` takes it back.
+    settled: bool,
 }
 
 /// Which artists to follow, and for whom.
@@ -149,18 +177,26 @@ pub async fn list_watched_artists(
     Path(id): Path<i64>,
 ) -> Result<Json<WatchedArtistsDto>, ApiError> {
     watching_service(&state, id).await?;
+    Ok(Json(read(&state, id).await?))
+}
+
+/// The artists service `id` watches, as last read.
+pub(super) async fn read(state: &AppState, id: i64) -> Result<WatchedArtistsDto, ApiError> {
     let Some(read) = state.db.watched_artists(id).await? else {
-        return Ok(Json(WatchedArtistsDto {
+        return Ok(WatchedArtistsDto {
             artists: Vec::new(),
             fetched_at: None,
             error: None,
             attempted_at: None,
-        }));
+            settled_at: None,
+            settled_by: None,
+        });
     };
     let followers = state.db.artist_followers().await?;
     let mut artists = read.artists;
     artists.sort_by_cached_key(|a| (a.name.to_lowercase(), a.mbid));
-    Ok(Json(WatchedArtistsDto {
+    let (settled_at, settled_by) = read.settled.map(|s| (s.at, s.by)).unzip();
+    Ok(WatchedArtistsDto {
         artists: artists
             .into_iter()
             .map(|a| WatchedArtistDto {
@@ -176,7 +212,48 @@ pub async fn list_watched_artists(
         fetched_at: read.fetched_at,
         error: read.error,
         attempted_at: Some(read.attempted_at),
-    }))
+        settled_at,
+        settled_by,
+    })
+}
+
+/// Say that the artists the service watches are dealt with: those that matter
+/// are followed in Starr, the others are left on purpose. Or take it back. It
+/// follows and unfollows nobody, and the service stays as it is; a later read
+/// does not change it.
+#[utoipa::path(put, path = "/api/v1/services/{id}/watched-artists/settled", tag = "services",
+    params(("id" = i64, Path, description = "Service id")),
+    request_body = SettleWatchedArtists,
+    responses(
+        (status = 200, body = WatchedArtistsDto),
+        (status = 404, body = ErrorBody, description = "`services.not_found`"),
+        (status = 409, body = ErrorBody, description = "`services.artists_not_read` (nobody ever had them read)"),
+        (status = 422, body = ErrorBody, description = "`services.watches_no_artists` (not Lidarr)"),
+        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
+        (status = 500, body = ErrorBody),
+    ))]
+pub async fn settle_watched_artists(
+    AdminSession(admin): AdminSession,
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Json(body): Json<SettleWatchedArtists>,
+) -> Result<Json<WatchedArtistsDto>, ApiError> {
+    let service = watching_service(&state, id).await?;
+    let by = body.settled.then_some(admin.subject.username.as_str());
+    let now = state.clock.now();
+    if !state.db.settle_watched_artists(id, by, now).await? {
+        return Err(ApiError::Conflict("services.artists_not_read"));
+    }
+    common::audit(
+        &state,
+        &admin.subject,
+        "services.watched_artists_settled",
+        Some(&service.name),
+        Some(json!({ "settled": body.settled })),
+    )
+    .await?;
+    Ok(Json(read(&state, id).await?))
 }
 
 /// Read the artists the service looks for new albums of again (in the
