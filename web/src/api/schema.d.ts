@@ -4926,6 +4926,18 @@ export interface components {
      * @enum {string}
      */
     AcquisitionServiceState: 'paused' | 'new' | 'silent' | 'attention' | 'connected'
+    /** @description The album as it lies in the music folder now. */
+    AcquisitionSortedAlbum: {
+      /** @description The release ID of the edition at `MusicBrainz`. */
+      edition: string
+      /** @description Those without a file; fewer than `tracks`. */
+      missing: components['schemas']['SortingNames']
+      /**
+       * Format: int32
+       * @description Tracks the edition has.
+       */
+      tracks: number
+    }
     /**
      * @description State of a shared acquisition at a source. `cancelled`: nobody wants
      *     it any more; nothing is sent for it.
@@ -10090,6 +10102,7 @@ export interface components {
       track: number
     }
     StatusReport: {
+      album?: components['schemas']['AcquisitionSortedAlbum'] | null
       /**
        * @description Why, as a word of lowercase letters and `_`, at most 40 characters;
        *     needed, and read, with `unclear`, `rejected` and `returned` only.
@@ -10644,7 +10657,8 @@ export interface components {
       title: string
       /**
        * Format: int32
-       * @description How many tracks it should have; absent when not known.
+       * @description How many tracks it should have; absent when not known. Of an album
+       *     that is there in part, as many as the edition the sorter found.
        */
       tracks?: number | null
       /**

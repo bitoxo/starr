@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use starr_core::adapters::AdapterError;
 use starr_core::editions::{Credit, Edition, Editions};
 use starr_core::service_report::{Again, Hello, InvalidReport, ReportStatus, ServiceReport};
-use starr_core::sorting::{Candidate, Findings, Replacement};
+use starr_core::sorting::{Candidate, Findings, Replacement, SortedAlbum};
 use starr_core::turns::ServiceRole;
 use starr_db::acquisition_interface::{OrderState, WantedAlbum};
 use starr_db::acquisition_sorting::{Decision, SorterWord};
@@ -208,7 +208,8 @@ pub struct WantedOrder {
     /// `false` only when it is known to come out later. Such an album is
     /// not given out; one a service has begun can still get a later date.
     released: bool,
-    /// How many tracks it should have; absent when not known.
+    /// How many tracks it should have; absent when not known. Of an album
+    /// that is there in part, as many as the edition the sorter found.
     tracks: Option<u32>,
     /// How many of its tracks the music server has already (with several
     /// servers, the one with the most).
@@ -722,6 +723,24 @@ pub struct StatusReport {
     decision: Option<String>,
     /// Sorter only, with `unclear`: what the admin can decide.
     findings: Option<FindingsDto>,
+    /// Sorter only, with `sorted`: what is in the music folder now. Without
+    /// it Starr expects as many tracks as the usual edition has.
+    album: Option<SortedAlbumDto>,
+}
+
+/// The album as it lies in the music folder now.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = AcquisitionSortedAlbum)]
+pub struct SortedAlbumDto {
+    /// The release ID of the edition at `MusicBrainz`.
+    #[schema(value_type = String)]
+    edition: Uuid,
+    /// Tracks the edition has.
+    #[schema(minimum = 1)]
+    tracks: u32,
+    /// Those without a file; fewer than `tracks`.
+    missing: NamesDto,
 }
 
 /// What the sorter asks the admin. Names are plain text without control
@@ -810,17 +829,24 @@ fn sorter_word(
     delivery: Option<i64>,
     decision: Option<String>,
     findings: Option<FindingsDto>,
+    album: Option<SortedAlbumDto>,
 ) -> Result<SorterWord, ApiError> {
     let word = SorterWord {
         delivery,
         decision,
         findings: findings.map(Into::into),
+        album: album.map(|album| SortedAlbum {
+            edition: album.edition,
+            tracks: album.tracks,
+            missing: album.missing.into(),
+        }),
     };
     let fits = match caller {
         ServiceRole::Adapter => word == SorterWord::default(),
         ServiceRole::Sorter => {
             (word.delivery.is_some() || status == ReportStatus::Sorting)
                 && (word.findings.is_none() || status == ReportStatus::Unclear)
+                && (word.album.is_none() || status == ReportStatus::Sorted)
         }
     };
     if !fits {
@@ -828,6 +854,9 @@ fn sorter_word(
     }
     if let Some(findings) = &word.findings {
         findings.check().map_err(invalid)?;
+    }
+    if let Some(album) = &word.album {
+        album.check().map_err(invalid)?;
     }
     Ok(word)
 }
@@ -900,6 +929,7 @@ pub async fn report_status(
         body.delivery,
         body.decision,
         body.findings,
+        body.album,
     )?;
     // An ID that is no number reads like any other unknown one.
     let order = match id.parse() {

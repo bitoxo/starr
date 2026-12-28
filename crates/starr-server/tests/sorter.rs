@@ -56,6 +56,8 @@ struct Fake {
     anew: bool,
     /// Statuses a report of which is refused.
     refuse: Vec<&'static str>,
+    /// A Starr from before reports had an `album`.
+    no_album: bool,
     /// Why what was delivered before was not right.
     again: Option<&'static str>,
     /// One answer instead of the next one.
@@ -253,7 +255,8 @@ impl Respond for Shared {
             fake.lose.remove(at);
             return ResponseTemplate::new(502);
         }
-        if fake.refuse.contains(&reported.as_str()) {
+        if fake.refuse.contains(&reported.as_str()) || fake.no_album && body.get("album").is_some()
+        {
             return ResponseTemplate::new(422);
         }
         if fake.withdraws(id, &reported, &body) {
@@ -1739,4 +1742,28 @@ async fn a_new_delivery_after_a_kill_is_sorted_too() {
     assert_eq!(bench.album(42), ALL);
     assert_eq!(bench.last(42).0, "sorted");
     assert!(!bench.is_there("incoming/42"));
+}
+
+/// What is there now, as numbers; a Starr that does not know them yet gets
+/// the report without.
+#[tokio::test]
+async fn starr_hears_which_edition_is_there_and_what_it_lacks() {
+    for old in [false, true] {
+        let bench = Bench::new().await;
+        bench.fake(|fake| fake.no_album = old);
+        bench.deliver(42, 1..=3);
+        rounds(&mut bench.sorter()).await;
+        assert_eq!(bench.statuses(42), ["sorting", "sorted"]);
+        let album = json!({ "edition": Uuid::from_u128(4_200), "tracks": 4,
+                            "missing": { "count": 1, "first": ["1-4 Tone 4x"] } });
+        let told = bench.fake(|fake| fake.reports.last().unwrap().1.clone());
+        assert_eq!(told.get("album"), (!old).then_some(&album));
+        assert!(!bench.is_there("incoming/42"));
+        // The same files again: there already.
+        bench.deliver(42, 1..=3);
+        rounds(&mut bench.sorter()).await;
+        let told = bench.fake(|fake| fake.reports.last().unwrap().1.clone());
+        assert_eq!(told["status"], "sorted");
+        assert_eq!(told.get("album"), (!old).then_some(&album));
+    }
 }

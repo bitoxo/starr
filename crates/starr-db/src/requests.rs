@@ -700,6 +700,7 @@ async fn remove_available(
     if res.rows_affected() == 0 {
         return Ok(false);
     }
+    crate::acquisition_sorting::forget_album(conn, id).await?;
     let next = rules::decide(Decision::Approved, DecisionAction::Remove)
         .map_err(|e| DbError::InvalidData(e.to_string()))?;
     sqlx::query(
@@ -1344,6 +1345,8 @@ async fn ensure_acquisition(
     source: &SourceTarget,
     now: DateTime<Utc>,
 ) -> Result<(i64, AcquisitionState), DbError> {
+    crate::acquisition_sorting::forget_album_elsewhere(conn, unit, source.service_instance_id)
+        .await?;
     let restarted: Option<(i64,)> = sqlx::query_as(
         "INSERT INTO acquisition (catalog_item_id, service_instance_id, category, state,
              quality_profile_id, root_folder_path, minimum_availability, metadata_profile_id,
@@ -1377,6 +1380,7 @@ async fn ensure_acquisition(
     .await?;
     if let Some((id,)) = restarted {
         by_hand::forget_mark(conn, id).await?;
+        crate::acquisition_sorting::forget_gone_album(conn, id).await?;
         return Ok((id, AcquisitionState::Pending));
     }
     existing_acquisition(conn, unit, source.service_instance_id)
@@ -1528,6 +1532,7 @@ type FactsRow = (
     bool,
     bool,
     bool,
+    Option<i64>,
 );
 
 #[derive(sqlx::FromRow)]
@@ -4163,9 +4168,13 @@ impl Database {
             .map(|rg| crate::inventory::album_key(*rg))
             .collect();
         let rows: Vec<(String, Option<i64>)> = sqlx::query_as(concat!(
-            "SELECT i.natural_key, max(i.tracks) FROM inventory i
+            "SELECT i.natural_key, min(max(i.tracks), min(",
+            tracks_at_most!("k.catalog_item_id"),
+            ")) FROM inventory i
              JOIN service_role r ON r.service_instance_id = i.service_instance_id
                   AND r.kind = 'consume' AND r.category = ?1
+             LEFT JOIN catalog_key k ON k.scheme = 'mb_release_group'
+                  AND k.value = substr(i.natural_key, 12)
              WHERE i.kind = 'album' AND i.present_since IS NOT NULL
                AND i.natural_key IN (SELECT value FROM json_each(?2))
                AND ",
@@ -4218,7 +4227,10 @@ impl Database {
                                 AND i.decision IN ('pending_approval', 'approved')),
                         EXISTS (SELECT 1 FROM request_item i WHERE i.catalog_item_id = c.id
                                 AND i.member_id = ?2
-                                AND i.decision IN ('pending_approval', 'approved'))
+                                AND i.decision IN ('pending_approval', 'approved')),
+                        iif(c.kind = 'album', ",
+            expected_tracks!("c", "c.id"),
+            ", NULL)
                  FROM catalog_item c
                  WHERE (c.id = ?1 AND c.kind IN ('movie', 'scene', 'podcast'))
                     OR (c.parent_id = ?1 AND c.kind IN ('season', 'album'))
@@ -4239,22 +4251,14 @@ impl Database {
                 fetch_stopped,
                 open,
                 mine,
+                tracks,
             )| {
-                // Seasons: the episodes; albums: the tracks of the release
-                // the catalog counts them by.
-                let count = if number.is_some() {
-                    Some("episodeCount")
-                } else if release_group.is_some() {
-                    Some("trackCount")
-                } else {
-                    None
-                };
-                let expected_episodes = match (count, metadata.as_deref()) {
-                    (Some(field), Some(json)) => serde_json::from_str::<serde_json::Value>(json)?
-                        .get(field)
+                let expected_episodes = match (number, metadata.as_deref()) {
+                    (Some(_), Some(json)) => serde_json::from_str::<serde_json::Value>(json)?
+                        .get("episodeCount")
                         .and_then(serde_json::Value::as_u64)
                         .and_then(|n| u32::try_from(n).ok()),
-                    _ => None,
+                    _ => tracks.and_then(|n| u32::try_from(n).ok()),
                 };
                 let acquisition = acquisition.as_deref().map(acquisition_state).transpose()?;
                 let stage = match acquisition {

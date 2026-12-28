@@ -21,7 +21,8 @@ use uuid::Uuid;
 
 use crate::acquisition_services::Caller;
 use crate::acquisition_sorting::{
-    Decision, SorterWord, begin_delivery, forget_answers, is_current, note,
+    Decision, SorterWord, begin_delivery, forget_album, forget_answers, is_current, keep_album,
+    note,
 };
 use crate::requests::mbid;
 use crate::{Database, DbError, ts};
@@ -41,7 +42,8 @@ pub struct WantedAlbum {
     pub secondary_types: Vec<SecondaryType>,
     pub release_date: Option<NaiveDate>,
     pub date_precision: DatePrecision,
-    /// How many tracks it should have, as far as the catalog told.
+    /// How many tracks it should have, if anybody told: as many as the
+    /// edition that is there already in part.
     pub tracks: Option<u32>,
     /// The most tracks a music server has of it already.
     pub tracks_on_server: u32,
@@ -278,6 +280,9 @@ impl Database {
             take_report(&mut tx, caller.id, id, report).await?;
             if caller.role == ServiceRole::Sorter {
                 note(&mut tx, id, report, word.findings.as_ref()).await?;
+                if report.status == ReportStatus::Sorted {
+                    keep_album(&mut tx, id, word.album.as_ref()).await?;
+                }
             }
             give_out(&mut tx, report.at).await?;
         }
@@ -322,11 +327,13 @@ impl Database {
             return Ok(false);
         }
         // One that only waits is no word on files.
-        let (counted,): (bool,) =
-            sqlx::query_as("SELECT source_tracks IS NOT NULL FROM acquisition WHERE id = ?")
-                .bind(id)
-                .fetch_one(&mut *tx)
-                .await?;
+        let (counted,): (bool,) = sqlx::query_as(
+            "SELECT a.source_tracks IS NOT NULL OR q.album IS NOT NULL FROM acquisition a
+             LEFT JOIN acquisition_sorting q ON q.acquisition_id = a.id WHERE a.id = ?",
+        )
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
         let had_files = counted || was_delivered(&mut tx, id).await?;
         forget_turns(&mut tx, id).await?;
         if had_files {
@@ -456,7 +463,9 @@ async fn orders(
                     json_extract(c.metadata, '$.secondaryTypes') AS secondary_types,
                     json_extract(c.metadata, '$.releaseDate') AS release_date,
                     json_extract(c.metadata, '$.datePrecision') AS date_precision,
-                    json_extract(c.metadata, '$.trackCount') AS tracks, ",
+                    ",
+        expected_tracks!("c", "c.id"),
+        " AS tracks, ",
         tracks_there!("c.id"),
         " AS tracks_on_server, o.status, n.reason AS again, n.message AS again_text,
                     coalesce(q.delivery, 0) AS delivery, q.decision, q.basis, q.edition, q.replace
@@ -539,6 +548,10 @@ async fn take_report(
     .bind(id)
     .execute(&mut *conn)
     .await?;
+    if report.status == ReportStatus::Delivered && !has_sorter(conn).await? {
+        // Files nobody sorted: which edition is there now, nobody knows.
+        forget_album(conn, id).await?;
+    }
     // With a sorter, files are in place once they are sorted; give_out
     // forgets a delivery that goes there.
     match report.status {
@@ -546,6 +559,14 @@ async fn take_report(
         status if status.starts_over() => not_in_place(conn, id).await,
         _ => Ok(()),
     }
+}
+
+async fn has_sorter(conn: &mut SqliteConnection) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM acquisition_service WHERE role = 'sorter')",
+    )
+    .fetch_one(conn)
+    .await?)
 }
 
 /// Adapter `service` no longer has order `id`.
@@ -730,8 +751,8 @@ async fn was_delivered(conn: &mut SqliteConnection, id: i64) -> Result<bool, DbE
 }
 
 /// An admin does not want the files order `id` has, whoever brought them: the
-/// number of tracks its former source had says nothing any more, and
-/// [`are_refused`] from now on.
+/// number of tracks its former source had, or the sorter counted, says nothing
+/// any more, and [`are_refused`] from now on.
 pub(crate) async fn refuse_files(
     conn: &mut SqliteConnection,
     id: i64,
@@ -744,7 +765,8 @@ pub(crate) async fn refuse_files(
     sqlx::query(concat!(
         "INSERT INTO acquisition_sorting (acquisition_id, delivery, refused_at) VALUES (?1, 0, ",
         not_before_wanted!("?2", "?1"),
-        ") ON CONFLICT (acquisition_id) DO UPDATE SET refused_at = excluded.refused_at",
+        ") ON CONFLICT (acquisition_id) DO UPDATE SET refused_at = excluded.refused_at,
+             album = NULL",
     ))
     .bind(id)
     .bind(ts(now))
@@ -813,6 +835,7 @@ pub(crate) async fn sorter_removed(
     .fetch_all(&mut *conn)
     .await?;
     for order in orders {
+        forget_album(conn, order).await?;
         in_place(conn, order, now).await?;
     }
     Ok(())
@@ -873,7 +896,8 @@ async fn tidy(conn: &mut SqliteConnection) -> Result<(), DbError> {
 
 /// Take albums from adapters that said nothing for a day, and those of
 /// whose files Starr has seen for a day that they are only a part of the
-/// album. What waits for the sorter is not in place yet.
+/// album. What waits for the sorter is not in place yet, and of what it found
+/// whole nothing is left to bring.
 async fn take_back(conn: &mut SqliteConnection, now: DateTime<Utc>) -> Result<(), DbError> {
     let day_ago = ts(now - REPORT_LIFETIME);
     let silent: Vec<(i64, i64)> = sqlx::query_as(
@@ -888,14 +912,15 @@ async fn take_back(conn: &mut SqliteConnection, now: DateTime<Utc>) -> Result<()
     for (id, service) in silent {
         pass_on(conn, id, service, Pass::Silent, None, now).await?;
     }
-    sqlx::query(
+    sqlx::query(concat!(
         "UPDATE acquisition_offer AS o SET part_since = ?
-         WHERE o.part_since IS NULL
-           AND (o.status = 'sorted'
+         WHERE o.part_since IS NULL AND NOT ",
+        sorted_whole!("o.acquisition_id"),
+        " AND (o.status = 'sorted'
                 OR o.status = 'delivered' AND (o.service_id IS NULL OR o.service_id = o.delivered_by))
            AND EXISTS (SELECT 1 FROM acquisition a WHERE a.id = o.acquisition_id
                        AND a.state = 'partially_available')",
-    )
+    ))
     .bind(ts(now))
     .execute(&mut *conn)
     .await?;

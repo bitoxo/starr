@@ -40,7 +40,7 @@ Each album goes to the first service in your order. The next one gets it when th
 
 - reports `not_found` or `unavailable`,
 - says nothing about the album for 24 hours, also when it never fetched it, or
-- delivered only a part of the album, a day after Starr saw that.
+- delivered only a part of the album, a day after Starr saw that. If the sorter says that all tracks are there, Starr waits for your music server instead.
 
 A report that comes later than 24 hours still counts, unless another service has the album by then.
 
@@ -114,7 +114,7 @@ GET /api/v1/acquisition/wanted?since=<next>
 | `primaryType`, `secondaryTypes` | `album`, `single`, `ep`, `broadcast`, `other` or `null`, and for example `live` or `compilation`. |
 | `releaseDate`, `releaseDatePrecision` | May be `null`. With the precision `month` or `year` only that part is known. |
 | `released` | `false` only if the date changed to a later one after you got the album. |
-| `tracks` | How many tracks the album should have. May be `null`. |
+| `tracks` | How many tracks the album should have: if the sorter has sorted a part of it, as many as that edition has. May be `null`. |
 | `tracksOnServer` | How many of them your music server has already. More than 0 means that only a part is missing, or that yours is another edition. |
 | `quality` | What the admin chose under **Quality**: `best` (the best you can get), `lossless` (lossless or nothing) or `compact` (compressed, to save space). If you can't get it so, report `not_found`. |
 | `status` | What you reported last. `null` if the album is new to you, or came back. |
@@ -268,7 +268,7 @@ The body is `{ "code": "…" }`.
 | 409 | Starr has no MusicBrainz to read the editions from. | `requests.category_not_ready` |
 | 413 | The body is larger than 16 KB (256 KB for a sorter). | `acquisition.report_too_large` |
 | 422 | `since` is not from an answer of Starr. | `acquisition.since_invalid` |
-| 422 | Not JSON, or an unknown status, state or field; from a sorter also: no `delivery`, or `findings` that are not as described. | `acquisition.report_invalid` |
+| 422 | Not JSON, or an unknown status, state or field; from a sorter also: no `delivery`, or `findings` or an `album` that are not as described. | `acquisition.report_invalid` |
 | 422 | Only a sorter reports this status. | `acquisition.status_of_other_role` |
 | 422 | `progress` is not between 0 and 1. | `acquisition.progress_invalid` |
 | 422 | `message` or `version` is too long. | `acquisition.message_too_long` |
@@ -298,6 +298,22 @@ An album can be delivered more than once, and the admin can decide something whi
 - `decision`: absent, or what the admin said last about this delivery: `{ "id": "…", "basis": "…", "edition": null, "replace": null }`. Every report from then on has `"decision": "<id>"`.
 
 If the number is an earlier one, or the last decision isn't named, Starr answers `withdrawn` and takes nothing of the report: read the order again. After a decision the order is new in the list.
+
+With `sorted`, `album` says what is in the music folder now, also if it was there before:
+
+```json
+{
+  "status": "sorted",
+  "delivery": 1,
+  "album": {
+    "edition": "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29",
+    "tracks": 12,
+    "missing": { "count": 1, "first": ["1-12 The Tourist"] }
+  }
+}
+```
+
+`tracks` is how many the edition has, and `missing` those without a file, with up to 20 names in `first`. Starr then expects this number instead of the usual one, and the album hasn't arrived while tracks are missing. Without `album`, the usual number counts. A Starr that doesn't know the field yet refuses the report: send it again without.
 
 With `unclear`, `findings` say what the admin can decide:
 

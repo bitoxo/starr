@@ -4,12 +4,14 @@
 //!
 //! The rules, all kept in the transaction that reads or writes an answer:
 //! an answer is for the question it names, a question is answered once, and
-//! both end with the delivery.
+//! both end with the delivery. What the sorter put into the music folder
+//! (`album`) counts until the next files are in place there, or an admin does
+//! not want them.
 
 use chrono::{DateTime, Utc};
 use sqlx::SqliteConnection;
 use starr_core::service_report::{ReportStatus, ServiceReport};
-use starr_core::sorting::{Findings, Replacement};
+use starr_core::sorting::{Findings, Replacement, SortedAlbum};
 use uuid::Uuid;
 
 use crate::acquisition_interface::{is_wanted, to_the_end};
@@ -27,6 +29,8 @@ pub struct SorterWord {
     pub decision: Option<String>,
     /// With `unclear`.
     pub findings: Option<Findings>,
+    /// With `sorted`; `None` from an older sorter.
+    pub album: Option<SortedAlbum>,
 }
 
 /// The admin's last answer, as the sorter gets it.
@@ -227,6 +231,75 @@ pub(crate) async fn begin_delivery(conn: &mut SqliteConnection, id: i64) -> Resu
              findings = NULL, decision = NULL, basis = NULL, edition = NULL, replace = NULL,
              decided_at = NULL",
     )
+    .bind(id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Order `id` has the files of `album` now, whatever it had before. The
+/// newest word counts: that of a former source no longer does.
+pub(crate) async fn keep_album(
+    conn: &mut SqliteConnection,
+    id: i64,
+    album: Option<&SortedAlbum>,
+) -> Result<(), DbError> {
+    let Some(album) = album else {
+        return forget_album(conn, id).await;
+    };
+    sqlx::query("UPDATE acquisition_sorting SET album = ? WHERE acquisition_id = ?")
+        .bind(serde_json::to_string(album)?)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query("UPDATE acquisition SET source_tracks = NULL WHERE id = ?")
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Order `id` has other files now, or none: the usual edition counts again.
+pub(crate) async fn forget_album(conn: &mut SqliteConnection, id: i64) -> Result<(), DbError> {
+    sqlx::query("UPDATE acquisition_sorting SET album = NULL WHERE acquisition_id = ?")
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Album `album` is wanted from the source `instance`. If that is not the
+/// wishlist, it brings its own edition: what the sorter had says nothing
+/// about it, unless the album is there.
+pub(crate) async fn forget_album_elsewhere(
+    conn: &mut SqliteConnection,
+    album: i64,
+    instance: i64,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE acquisition_sorting SET album = NULL
+         WHERE album IS NOT NULL
+           AND acquisition_id IN (SELECT id FROM acquisition
+                                  WHERE catalog_item_id = ?1 AND state <> 'available')
+           AND EXISTS (SELECT 1 FROM service_instance
+                       WHERE id = ?2 AND adapter_type <> 'wishlist')",
+    )
+    .bind(album)
+    .bind(instance)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Order `id` is wanted again. Files no music server shows any of may be gone
+/// since: then they say nothing about the next ones.
+pub(crate) async fn forget_gone_album(conn: &mut SqliteConnection, id: i64) -> Result<(), DbError> {
+    sqlx::query(concat!(
+        "UPDATE acquisition_sorting SET album = NULL WHERE acquisition_id = ?1 AND album IS NOT NULL
+           AND (SELECT ",
+        tracks_there!("a.catalog_item_id"),
+        " FROM acquisition a WHERE a.id = ?1) = 0"
+    ))
     .bind(id)
     .execute(conn)
     .await?;
