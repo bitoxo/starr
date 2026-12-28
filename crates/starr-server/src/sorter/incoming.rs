@@ -4,10 +4,8 @@
 //! `.done` and what was set aside long ago. Only what adapters brought is ever
 //! set aside.
 
-use std::collections::hash_map::DefaultHasher;
 use std::ffi::CStr;
 use std::fmt;
-use std::hash::{Hash, Hasher};
 use std::io::{self, ErrorKind};
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
@@ -174,19 +172,12 @@ impl Incoming {
 
     /// Another value whenever a file in there changed.
     pub fn look(&self, place: Place) -> io::Result<u64> {
-        let mut hasher = DefaultHasher::new();
         match self.list(place) {
-            Ok(listing) => {
-                for file in &listing.files {
-                    (&file.path, &file.stamp).hash(&mut hasher);
-                }
-                (&listing.folders, &listing.odd).hash(&mut hasher);
-            }
+            Ok(listing) => Ok(listing.look()),
             // What is too much stays so, and the sorter says it.
-            Err(ListError::TooMuch) => {}
-            Err(ListError::Io(err)) => return Err(err),
+            Err(ListError::TooMuch) => Ok(0),
+            Err(ListError::Io(err)) => Err(err),
         }
-        Ok(hasher.finish())
     }
 
     /// Whether files can be taken out of the folder and all in it.

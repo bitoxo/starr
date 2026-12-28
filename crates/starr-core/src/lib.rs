@@ -33,6 +33,7 @@ pub mod provisioning;
 pub mod quotas;
 pub mod requests;
 pub mod service_report;
+pub mod sorting;
 pub mod source;
 pub mod station;
 pub mod system;

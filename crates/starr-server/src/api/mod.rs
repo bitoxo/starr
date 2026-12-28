@@ -59,6 +59,7 @@ mod services;
 mod setup;
 mod similar_artists;
 mod songs;
+mod sorting;
 mod source_move;
 mod stations;
 mod system;
@@ -215,6 +216,7 @@ fn own_service_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .merge(acquisition::routes())
         .merge(acquisition_services::routes())
+        .merge(sorting::routes())
 }
 
 /// The member's own music plays and the mixes made of them (`me`).

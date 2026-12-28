@@ -247,12 +247,18 @@ const NEVER_A_PART: &str = "9999-12-31T23:59:59.999Z";
 ///
 /// The number of tracks stays with the order (`source_tracks`): it is there
 /// with that many, whatever the usual edition has.
+///
+/// Nothing of this if an admin did not want the files it had
+/// (`are_refused`): these may be the same.
 pub(super) async fn files_in_place(
     conn: &mut SqliteConnection,
     to: i64,
     tracks: u32,
     now: DateTime<Utc>,
 ) -> Result<(), DbError> {
+    if crate::acquisition_interface::are_refused(&mut *conn, to).await? {
+        return Ok(());
+    }
     sqlx::query("UPDATE acquisition SET source_tracks = ? WHERE id = ?")
         .bind(tracks)
         .bind(to)

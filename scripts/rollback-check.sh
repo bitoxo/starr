@@ -466,6 +466,10 @@ cur.execute(
     "INSERT INTO acquisition_had (acquisition_id, service_id)"
     " SELECT acquisition_id, service_id FROM acquisition_offer"
 )
+cur.execute(
+    "INSERT INTO acquisition_sorting (acquisition_id, delivery, question, findings)"
+    " SELECT acquisition_id, 1, 'x', '{}' FROM acquisition_offer"
+)
 # An album on its way to the wishlist when the release was rolled back.
 cur.execute(
     "INSERT INTO acquisition_move (acquisition_id, requested_at, requested_by)"

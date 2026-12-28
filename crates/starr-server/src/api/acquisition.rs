@@ -10,15 +10,18 @@
 
 use axum::Json;
 use axum::extract::rejection::{JsonRejection, QueryRejection};
-use axum::extract::{DefaultBodyLimit, Path, Query, State};
-use axum::http::StatusCode;
+use axum::extract::{DefaultBodyLimit, FromRequest, Path, Query, Request, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::Response;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use starr_core::adapters::AdapterError;
 use starr_core::editions::{Credit, Edition, Editions};
 use starr_core::service_report::{Again, Hello, InvalidReport, ReportStatus, ServiceReport};
+use starr_core::sorting::{Candidate, Findings, Replacement};
 use starr_core::turns::ServiceRole;
 use starr_db::acquisition_interface::{OrderState, WantedAlbum};
+use starr_db::acquisition_sorting::{Decision, SorterWord};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
 use utoipa_axum::routes;
@@ -28,6 +31,8 @@ use super::acquisition_services::{QualityDto, RoleDto};
 use super::catalog::{ReleaseTypeDto, SecondaryTypeDto, adapter_error, open_error};
 use super::discover::DatePrecisionDto;
 use super::error::{ApiError, ErrorBody};
+use super::images;
+use super::sorting::NamesDto;
 use super::wishlist::released;
 use crate::AppState;
 use crate::auth::service_key::ServiceKey;
@@ -49,6 +54,11 @@ const NO_EDITIONS: Editions = Editions {
 
 /// A report with the longest text stays far below.
 const MAX_REPORT_BYTES: usize = 16 * 1024;
+/// One of a sorter, which can name every old file of an album.
+const MAX_SORTER_REPORT_BYTES: usize = 256 * 1024;
+/// Large enough for a full screen, and not for every file to grow by
+/// megabytes.
+const COVER_SIZE: &str = "1200";
 
 pub(super) fn routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -56,7 +66,8 @@ pub(super) fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(list_wanted))
         .routes(routes!(get_wanted))
         .routes(routes!(list_open))
-        .routes(routes!(report_status).layer(DefaultBodyLimit::max(MAX_REPORT_BYTES)))
+        .routes(routes!(get_cover))
+        .routes(routes!(report_status))
 }
 
 /// How a service is, as it says itself.
@@ -149,6 +160,7 @@ fn invalid(why: InvalidReport) -> ApiError {
         InvalidReport::Progress => "acquisition.progress_invalid",
         InvalidReport::TextTooLong => "acquisition.message_too_long",
         InvalidReport::Code => "acquisition.code_invalid",
+        InvalidReport::Findings => "acquisition.report_invalid",
     })
 }
 
@@ -209,6 +221,40 @@ pub struct WantedOrder {
     status: Option<ReportStatusDto>,
     /// What the service delivered last was not it: bring something else.
     again: Option<AgainDto>,
+    /// For the sorter only: the number of the delivery, which goes with
+    /// every report on it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    delivery: Option<i64>,
+    /// For the sorter only: the admin's last answer about this delivery;
+    /// absent without one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    decision: Option<DecisionDto>,
+}
+
+/// What the admin decided about a delivery.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = AcquisitionDecision)]
+pub struct DecisionDto {
+    /// Goes with every report from now on.
+    id: String,
+    /// The state of the files it is for, as the sorter called it. For any
+    /// other it does not count.
+    basis: String,
+    /// The release ID of the edition to take.
+    edition: Option<String>,
+    /// The sorter's own token: the old files it named for it go to the bin.
+    replace: Option<String>,
+}
+
+impl From<Decision> for DecisionDto {
+    fn from(decision: Decision) -> Self {
+        Self {
+            id: decision.id,
+            basis: decision.basis,
+            edition: decision.edition.map(|edition| edition.to_string()),
+            replace: decision.replace,
+        }
+    }
 }
 
 /// Why the last delivery did not do.
@@ -240,7 +286,10 @@ impl From<Again> for AgainReasonDto {
 
 impl WantedOrder {
     fn new(a: WantedAlbum, quality: QualityDto, now: DateTime<Utc>) -> Self {
+        let (delivery, decision) = a.sorting.unzip();
         Self {
+            delivery,
+            decision: decision.flatten().map(Into::into),
             id: a.id,
             release_group: a.release_group.map(|rg| rg.to_string()),
             artist: a.artist,
@@ -507,6 +556,43 @@ pub async fn get_wanted(
     }))
 }
 
+/// EXPERIMENTAL. For the sorter: the front cover of an album it has, a JPEG
+/// or PNG of up to 1200 pixels from the Cover Art Archive, as the sorter
+/// cannot reach the internet. An album is sorted without one if this does not
+/// work. Needs the sorter's key (`Authorization: Bearer`), not a session; at
+/// most 120 calls a minute.
+#[utoipa::path(get, path = "/api/v1/acquisition/wanted/{id}/cover", tag = "acquisition",
+    params(("id" = i64, Path, description = "ID of an order from the list")),
+    responses(
+        (status = 200, description = "The image", content_type = "image/jpeg", body = Vec<u8>),
+        (status = 401, description = "`auth.unauthenticated` (no key, or not a current one)", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden`: not the sorter", body = ErrorBody),
+        (status = 404, description = "`acquisition.order_not_found`, `images.not_found` (it has no cover)", body = ErrorBody),
+        (status = 429, description = "`acquisition.too_many_requests`; `Retry-After` says when to go on", body = ErrorBody),
+        (status = 503, description = "`images.unavailable`, `images.upstream_unavailable`", body = ErrorBody),
+        (status = 500, body = ErrorBody),
+    ))]
+pub async fn get_cover(
+    ServiceKey(caller): ServiceKey,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    if caller.role != ServiceRole::Sorter {
+        return Err(ApiError::Forbidden);
+    }
+    let now = state.clock.now();
+    let album = match id.parse() {
+        Ok(id) => state.db.wanted_album(caller, id, now).await?,
+        Err(_) => None,
+    }
+    .ok_or(ApiError::NotFound("acquisition.order_not_found"))?;
+    let release_group = album
+        .release_group
+        .ok_or(ApiError::NotFound("images.not_found"))?
+        .to_string();
+    images::cover(&state, COVER_SIZE, &release_group, &HeaderMap::new()).await
+}
+
 /// The editions of an album, from a share of the `MusicBrainz` budget that
 /// leaves enough for members.
 async fn read_editions(
@@ -629,6 +715,121 @@ pub struct StatusReport {
     /// 200 characters. Members never see it.
     #[schema(max_length = 200)]
     message: Option<String>,
+    /// Sorter only, and needed: `delivery` of the order. Left out only in a
+    /// `sorting` for files nobody reported.
+    delivery: Option<i64>,
+    /// Sorter only: `decision.id` of the order, if it has one.
+    decision: Option<String>,
+    /// Sorter only, with `unclear`: what the admin can decide.
+    findings: Option<FindingsDto>,
+}
+
+/// What the sorter asks the admin. Names are plain text without control
+/// characters.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = AcquisitionFindings)]
+pub struct FindingsDto {
+    /// The state of the files, in up to 100 characters of the sorter's
+    /// choice; comes back with the decision.
+    basis: String,
+    /// The admin had decided, but for another state of the files.
+    #[serde(default)]
+    changed: bool,
+    /// Editions the admin may choose, the likeliest first; at most 10.
+    candidates: Vec<CandidateDto>,
+    replacement: Option<ReplacementDto>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = AcquisitionCandidate)]
+pub struct CandidateDto {
+    /// Its release ID at `MusicBrainz`.
+    #[schema(value_type = String)]
+    edition: Uuid,
+    /// Tracks it has.
+    tracks: u32,
+    /// Files that are one of them.
+    fit: u32,
+    /// Tracks without a file.
+    missing: NamesDto,
+    /// Files that would stay in the incoming folder.
+    left: NamesDto,
+    /// Why it is not taken unasked: one of the codes of `unclear`.
+    reason: String,
+}
+
+/// Old files that would go to the bin for the new ones.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = AcquisitionReplacement)]
+pub struct ReplacementDto {
+    /// Comes back if the admin agrees; stands for exactly these files.
+    token: String,
+    /// The release ID of what the new files are.
+    #[schema(value_type = String)]
+    edition: Uuid,
+    /// Below the music folder.
+    folder: String,
+    /// All of them: at most 1000, and 100000 bytes.
+    files: Vec<String>,
+}
+
+impl From<FindingsDto> for Findings {
+    fn from(found: FindingsDto) -> Self {
+        Self {
+            basis: found.basis,
+            changed: found.changed,
+            candidates: found
+                .candidates
+                .into_iter()
+                .map(|candidate| Candidate {
+                    edition: candidate.edition,
+                    tracks: candidate.tracks,
+                    fit: candidate.fit,
+                    missing: candidate.missing.into(),
+                    left: candidate.left.into(),
+                    reason: candidate.reason,
+                })
+                .collect(),
+            replacement: found.replacement.map(|old| Replacement {
+                token: old.token,
+                edition: old.edition,
+                folder: old.folder,
+                files: old.files,
+            }),
+        }
+    }
+}
+
+/// What a sorter says of the files it means. Others say nothing of it.
+fn sorter_word(
+    caller: ServiceRole,
+    status: ReportStatus,
+    delivery: Option<i64>,
+    decision: Option<String>,
+    findings: Option<FindingsDto>,
+) -> Result<SorterWord, ApiError> {
+    let word = SorterWord {
+        delivery,
+        decision,
+        findings: findings.map(Into::into),
+    };
+    let fits = match caller {
+        ServiceRole::Adapter => word == SorterWord::default(),
+        ServiceRole::Sorter => {
+            (word.delivery.is_some() || status == ReportStatus::Sorting)
+                && (word.findings.is_none() || status == ReportStatus::Unclear)
+        }
+    };
+    if !fits {
+        return Err(ApiError::Validation("acquisition.report_invalid"));
+    }
+    if let Some(findings) = &word.findings {
+        findings.check().map_err(invalid)?;
+    }
+    Ok(word)
 }
 
 /// Where the order stands in Starr, whatever was reported.
@@ -641,7 +842,9 @@ pub enum OrderStateDto {
     /// The music server has it, or an admin said so. Nothing left to do.
     Arrived,
     /// This service does not have it (any more): nobody wants it, or
-    /// another one has it. Stop working on it.
+    /// another one has it. Stop working on it. For a sorter also: the report
+    /// is about an earlier delivery, or the admin has decided since; read the
+    /// order again.
     Withdrawn,
 }
 
@@ -671,8 +874,14 @@ pub async fn report_status(
     ServiceKey(caller): ServiceKey,
     State(state): State<AppState>,
     Path(id): Path<String>,
-    body: Result<Json<StatusReport>, JsonRejection>,
+    mut request: Request,
 ) -> Result<Json<ReportTaken>, ApiError> {
+    let longest = match caller.role {
+        ServiceRole::Adapter => MAX_REPORT_BYTES,
+        ServiceRole::Sorter => MAX_SORTER_REPORT_BYTES,
+    };
+    DefaultBodyLimit::max(longest).apply(&mut request);
+    let body = Json::<StatusReport>::from_request(request, &state).await;
     let Json(body) = body.map_err(|rejection| refused(&rejection))?;
     let report = ServiceReport::new(
         body.status.into(),
@@ -685,9 +894,16 @@ pub async fn report_status(
     if report.status.role() != caller.role {
         return Err(ApiError::Validation("acquisition.status_of_other_role"));
     }
+    let word = sorter_word(
+        caller.role,
+        report.status,
+        body.delivery,
+        body.decision,
+        body.findings,
+    )?;
     // An ID that is no number reads like any other unknown one.
     let order = match id.parse() {
-        Ok(id) => state.db.report_on_order(caller, id, &report).await?,
+        Ok(id) => state.db.report_on_order(caller, id, &report, &word).await?,
         Err(_) => None,
     }
     .ok_or(ApiError::NotFound("acquisition.order_not_found"))?;

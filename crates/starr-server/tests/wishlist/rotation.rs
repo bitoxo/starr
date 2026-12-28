@@ -588,12 +588,14 @@ async fn no_report_of_any_service_changes_a_request() {
         json!({ "status": "sorting" }),
         json!({ "status": "unclear", "code": "several_editions" }),
         json!({ "status": "rejected", "code": "broken_file" }),
-        json!({ "status": "sorted" }),
         json!({ "status": "returned", "code": "wrong_album" }),
     ] {
         s.reported(&sorter.key, order, report, "open").await;
         assert_eq!(s.stored().await, before);
     }
+    s.says(&first, order, "delivered").await;
+    s.says(&sorter, order, "sorted").await;
+    assert_eq!(s.stored().await, before);
 }
 
 #[tokio::test]

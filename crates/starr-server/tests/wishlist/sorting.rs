@@ -16,9 +16,12 @@ use wiremock::matchers::{path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
 const TRACKS: u32 = 4;
+/// The editions of OK Computer; they differ in the last track.
+pub const FIRST: &str = "00000000-0000-4000-a000-000000000001";
+pub const SECOND: &str = "00000000-0000-4000-a000-000000000002";
 
 /// Removed with everything in it.
-struct Dir(PathBuf);
+pub struct Dir(PathBuf);
 
 impl Drop for Dir {
     fn drop(&mut self) {
@@ -27,26 +30,37 @@ impl Drop for Dir {
 }
 
 impl Setup {
-    /// `MusicBrainz` has one edition of OK Computer, with four tracks.
-    async fn one_edition(&self) {
+    /// `MusicBrainz` has the first `editions` of OK Computer, each with four
+    /// tracks.
+    async fn editions(&self, editions: usize) {
         let credit = json!([{ "name": "Radiohead", "joinphrase": "",
                               "artist": { "id": RADIOHEAD, "name": "Radiohead" } }]);
-        let tracks: Vec<Value> = (1..=TRACKS)
-            .map(|n| {
-                json!({ "id": format!("00000000-0000-4000-8000-{n:012}"), "position": n,
-                        "title": format!("Tone {n}x"), "length": null, "artist-credit": credit,
-                        "recording": { "id": format!("00000000-0000-4000-9000-{n:012}") } })
-            })
+        let release = |(at, id): (u32, &&str)| {
+            let tracks: Vec<Value> = (1..=TRACKS)
+                .map(|n| {
+                    let (own, title) = match (at, n) {
+                        (1, TRACKS) => (100, "Something of its own".to_owned()),
+                        _ => (0, format!("Tone {n}x")),
+                    };
+                    json!({ "id": format!("0000000{at}-0000-4000-8000-{n:012}"), "position": n,
+                            "title": title, "length": null, "artist-credit": credit,
+                            "recording": { "id": format!("00000000-0000-4000-9000-{:012}", own + n) } })
+                })
+                .collect();
+            json!({ "id": id, "title": "OK Computer", "status": "Official",
+                    "date": if at == 0 { "1997-06-16" } else { "1997-07-01" },
+                    "country": if at == 0 { "GB" } else { "JP" }, "barcode": null,
+                    "release-group": { "id": OK_COMPUTER, "artist-credit": credit },
+                    "media": [{ "position": 1, "format": "CD", "tracks": tracks }] })
+        };
+        let releases: Vec<Value> = (0..)
+            .zip(&[FIRST, SECOND][..editions])
+            .map(release)
             .collect();
         Mock::given(path("/ws/2/release"))
             .and(query_param("release-group", OK_COMPUTER))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "release-count": 1, "release-offset": 0,
-                "releases": [{ "id": "00000000-0000-4000-a000-000000000001",
-                    "title": "OK Computer", "status": "Official", "date": "1997-06-16",
-                    "country": "GB", "barcode": null,
-                    "release-group": { "id": OK_COMPUTER, "artist-credit": credit },
-                    "media": [{ "position": 1, "format": "CD", "tracks": tracks }] }],
+                "release-count": editions, "release-offset": 0, "releases": releases,
             })))
             .with_priority(1)
             .mount(&self.m.mb)
@@ -54,28 +68,22 @@ impl Setup {
     }
 }
 
-/// An adapter's delivery: files with these names, then the mark.
-fn bring(folder: &Path, name: impl Fn(u32) -> String) {
-    let tone =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../starr-audio/tests/fixtures/tone.flac");
-    fs::create_dir(folder).unwrap();
-    for n in 1..=TRACKS {
-        fs::copy(&tone, folder.join(name(n))).unwrap();
-    }
-    fs::write(folder.join(".done"), "").unwrap();
+/// Starr with an adapter and its own sorter, which has folders of its own,
+/// and OK Computer on the wishlist.
+pub struct Shop {
+    pub s: Setup,
+    pub order: i64,
+    pub adapter: String,
+    pub key: String,
+    pub folders: Folders,
+    pub sorter: Sorter,
+    _dir: Dir,
 }
 
-async fn rounds(sorter: &mut Sorter) {
-    for _ in 0..4 {
-        sorter.round(&CancellationToken::new()).await.unwrap();
-    }
-}
-
-#[tokio::test]
-async fn an_album_goes_through_starrs_sorter_into_the_music_folder() {
+pub async fn shop(editions: usize) -> Shop {
     let s = interface::setup().await;
     s.waits(OK_COMPUTER).await;
-    s.one_edition().await;
+    s.editions(editions).await;
     let order = s.order("OK Computer").await;
     let (_, adapter) = s.new_service("First", "adapter").await;
     let (_, key) = s.new_service("Sorter", "sorter").await;
@@ -96,7 +104,7 @@ async fn an_album_goes_through_starrs_sorter_into_the_music_folder() {
     set_up(&folders).unwrap();
     let settings = SortSettings {
         url: Some(url.parse().unwrap()),
-        key: Some(key.into()),
+        key: Some(key.clone().into()),
         key_file: None,
         incoming: folders.incoming.clone(),
         music: folders.music.clone(),
@@ -112,8 +120,61 @@ async fn an_album_goes_through_starrs_sorter_into_the_music_folder() {
         ..Timing::default()
     };
     let tagger = Tagger::new(env!("CARGO_BIN_EXE_starr").into());
-    let mut sorter = Sorter::with(&settings, tagger, timing).unwrap();
-    rounds(&mut sorter).await;
+    let sorter = Sorter::with(&settings, tagger, timing).unwrap();
+    Shop {
+        s,
+        order,
+        adapter,
+        key,
+        folders,
+        sorter,
+        _dir: dir,
+    }
+}
+
+impl Shop {
+    pub fn incoming(&self) -> PathBuf {
+        self.folders.incoming.join(self.order.to_string())
+    }
+
+    /// The adapter brings files with these names and says so.
+    pub async fn deliver(&self, tracks: u32, name: impl Fn(u32) -> String) {
+        bring(&self.incoming(), tracks, name);
+        let delivered = json!({ "status": "delivered" });
+        self.s
+            .reported(&self.adapter, self.order, delivered, "open")
+            .await;
+    }
+
+    pub async fn rounds(&mut self) {
+        for _ in 0..4 {
+            self.sorter.round(&CancellationToken::new()).await.unwrap();
+        }
+    }
+}
+
+/// The file names of the right album.
+pub fn right(n: u32) -> String {
+    format!("0{n} - Tone {n}x.flac")
+}
+
+/// Files with these names, then the mark.
+pub fn bring(folder: &Path, tracks: u32, name: impl Fn(u32) -> String) {
+    let tone =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../starr-audio/tests/fixtures/tone.flac");
+    fs::create_dir_all(folder).unwrap();
+    for n in 1..=tracks {
+        fs::copy(&tone, folder.join(name(n))).unwrap();
+    }
+    fs::write(folder.join(".done"), "").unwrap();
+}
+
+#[tokio::test]
+async fn an_album_goes_through_starrs_sorter_into_the_music_folder() {
+    let mut shop = shop(1).await;
+    let order = shop.order;
+    shop.rounds().await;
+    let s = &shop.s;
     let services = s.admin(get(interface::SERVICES)).await;
     let ours = services.body.as_array().unwrap().iter();
     let ours: Vec<_> = ours.filter(|x| x["role"] == "sorter").collect();
@@ -121,41 +182,43 @@ async fn an_album_goes_through_starrs_sorter_into_the_music_folder() {
 
     // The admin's own files, but of another album: they stay, and the admin
     // hears why. Taken away, the album is with the adapter again.
-    let own = folders.incoming.join("own").join(order.to_string());
-    bring(&own, |n| format!("0{n} - Something else {n}.flac"));
-    rounds(&mut sorter).await;
+    let own = shop.folders.incoming.join("own").join(order.to_string());
+    bring(&own, TRACKS, |n| format!("0{n} - Something else {n}.flac"));
+    shop.rounds().await;
+    let s = &shop.s;
     let entry = s.entry("OK Computer").await;
     assert_eq!(entry["whereabouts"]["station"], "went_wrong", "{entry}");
     assert_eq!(entry["report"]["code"], "wrong_album");
     fs::remove_dir_all(&own).unwrap();
-    rounds(&mut sorter).await;
+    shop.rounds().await;
+    let s = &shop.s;
 
-    let folder = folders.incoming.join(order.to_string());
+    let folder = shop.incoming();
 
     // Another album first: it goes back to the adapter, which hears why.
-    assert_eq!(ids(&s.wanted(&adapter, None).await), [order]);
-    bring(&folder, |n| format!("0{n} - Something else {n}.flac"));
-    let delivered = json!({ "status": "delivered" });
-    s.reported(&adapter, order, delivered.clone(), "open").await;
-    rounds(&mut sorter).await;
+    assert_eq!(ids(&s.wanted(&shop.adapter, None).await), [order]);
+    shop.deliver(TRACKS, |n| format!("0{n} - Something else {n}.flac"))
+        .await;
+    shop.rounds().await;
+    let s = &shop.s;
     assert!(!folder.exists());
-    let page = s.wanted(&adapter, None).await;
+    let page = s.wanted(&shop.adapter, None).await;
     assert_eq!(
         page["orders"][0]["again"]["reason"], "wrong_album",
         "{page}"
     );
 
     // Then the right one.
-    bring(&folder, |n| format!("0{n} - Tone {n}x.flac"));
-    s.reported(&adapter, order, delivered, "open").await;
-    rounds(&mut sorter).await;
+    shop.deliver(TRACKS, right).await;
+    shop.rounds().await;
+    let s = &shop.s;
     let at = s.entry("OK Computer").await["whereabouts"].clone();
     assert_eq!(at["station"], "waiting_for_server", "{at}");
-    let album = fs::read_dir(folders.music.join("Radiohead/OK Computer (1997)")).unwrap();
+    let album = fs::read_dir(shop.folders.music.join("Radiohead/OK Computer (1997)")).unwrap();
     assert_eq!(album.count(), 4);
     assert!(!folder.exists());
     let path = format!("{WANTED}/{order}");
-    let res = s.send(as_service(get(&path), &adapter)).await;
+    let res = s.send(as_service(get(&path), &shop.adapter)).await;
     assert_eq!(res.status, StatusCode::NOT_FOUND);
 
     // The admin says it is the wrong one after all: other files for it are
@@ -166,8 +229,9 @@ async fn an_album_goes_through_starrs_sorter_into_the_music_folder() {
     );
     let res = s.admin(wrong).await;
     assert!(res.status.is_success(), "{}", res.raw);
-    bring(&own, |n| format!("0{n} - Tone {n}x.flac"));
-    rounds(&mut sorter).await;
+    bring(&own, TRACKS, right);
+    shop.rounds().await;
+    let s = &shop.s;
     assert_eq!(
         s.entry("OK Computer").await["report"]["code"],
         "already_there"

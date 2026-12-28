@@ -105,7 +105,8 @@ pub fn is_cover(path: &str) -> bool {
         })
 }
 
-/// Decides what happens to each file.
+/// Decides what happens to each file. `replace`: all that is there goes to
+/// the bin, which only a delivery with every track may ask for.
 pub fn plan(
     album: &Album,
     edition: &Edition,
@@ -142,6 +143,8 @@ pub fn plan(
     if !replace && !unknown.is_empty() {
         return Err(Problem::UnknownFiles {
             folder: shelf.folder.clone(),
+            missing: missing(&tracks, &delivered),
+            replacement: None,
         });
     }
     if !same_edition && !replace {
@@ -149,25 +152,14 @@ pub fn plan(
             folder: shelf.folder.clone(),
             there: shelf.release(),
             delivered: edition.id,
+            missing: missing(&tracks, &delivered),
+            replacement: None,
         });
     }
     if replace {
-        if !same_edition || !unknown.is_empty() {
-            // Which track an old file is, is not known: all or nothing.
-            if !fit.missing.is_empty() {
-                return Err(Problem::Incomplete {
-                    missing: missing(&tracks, &delivered),
-                });
-            }
-            bin.extend(unknown);
-        }
-        if same_edition {
-            for (_, track) in &fit.tracks {
-                bin.extend(there.remove(track).into_iter().flatten());
-            }
-        } else {
-            bin.extend(shelf.files.iter().map(|file| file.path.as_str()));
-        }
+        there.clear();
+        bin.extend(shelf.unknown.iter().map(String::as_str));
+        bin.extend(shelf.files.iter().map(|file| file.path.as_str()));
     }
     let cover_file = cover && {
         if replace {
@@ -199,6 +191,7 @@ pub fn plan(
         sure: fit.sure,
         added: planned.len(),
         replaced: bin.iter().map(|&path| path.to_owned()).collect(),
+        kept: Vec::new(),
         there: now.len(),
         expected: tracks.len(),
         missing: missing(&tracks, &now),
@@ -207,6 +200,7 @@ pub fn plan(
     if planned.is_empty() {
         return Err(Problem::AlreadyThere {
             album: Box::new(result),
+            replacement: None,
         });
     }
     Ok(Plan {
@@ -255,6 +249,7 @@ pub fn on_shelf(shelf: &Shelf, edition: &Edition) -> Sorted {
         sure: crate::choose::Sure::Ids,
         added: 0,
         replaced: Vec::new(),
+        kept: Vec::new(),
         there: there.len(),
         expected: tracks.len(),
         missing: missing(&tracks, &there),

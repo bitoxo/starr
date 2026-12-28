@@ -10,6 +10,7 @@
 
 mod album;
 mod client;
+mod findings;
 mod incoming;
 mod verdict;
 
@@ -17,6 +18,8 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs::{self, File};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use chrono::{NaiveDate, Utc};
@@ -28,7 +31,8 @@ use tokio::time::{Instant, sleep};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use self::client::{Listed, Report, Standing, Starr, Status, Trip};
+use self::client::{About, Decision, Listed, Report, Standing, Starr, Status, Trip};
+use self::findings::{basis, findings};
 use self::incoming::{Incoming, Pending, Place};
 use self::verdict::{Asked, Verdict, no_editions, verdict};
 use crate::config::SortSettings;
@@ -362,6 +366,10 @@ struct Open {
     release_group: Option<Uuid>,
     id: i64,
     status: Option<Status>,
+    /// Which delivery it is; `None` until Starr was asked for it.
+    delivery: Option<i64>,
+    /// The admin's last answer about it.
+    decision: Option<Decision>,
     /// The admin has put files there, and the sorter may take the order but
     /// does not have it yet.
     candidate: bool,
@@ -392,6 +400,8 @@ impl Open {
         Self {
             release_group: listed.release_group,
             status: listed.status,
+            delivery: Some(listed.delivery),
+            decision: listed.decision.clone(),
             candidate: false,
             ..Self::candidate(listed.id)
         }
@@ -402,6 +412,8 @@ impl Open {
             release_group: None,
             id,
             status: None,
+            delivery: None,
+            decision: None,
             candidate: true,
             own: false,
             begun: None,
@@ -414,6 +426,23 @@ impl Open {
             troubles: 0,
             not_before: None,
         }
+    }
+
+    /// Nothing about it is new in the list.
+    fn is_as(&self, listed: &Listed) -> bool {
+        !self.candidate
+            && self.status == listed.status
+            && self.delivery == Some(listed.delivery)
+            && self.decision == listed.decision
+    }
+
+    /// What the admin decided about files in this state, and whether there is
+    /// a decision about another one.
+    fn decision_on(&self, state: &str) -> (Option<Decision>, bool) {
+        let decision = self.decision.clone();
+        let decision = decision.filter(|d| d.edition.is_some() || d.replace.is_some());
+        let changed = decision.as_ref().is_some_and(|d| d.basis != state);
+        (decision.filter(|_| !changed), changed)
     }
 
     /// `starr-sort` remembers a success under it. Made of the album too, so
@@ -490,6 +519,28 @@ pub struct Sorter {
     details_at: Option<Instant>,
     /// Folders the log has named.
     named: HashSet<String>,
+    unfinished: Unfinished,
+}
+
+/// What an earlier run may have left half done in the music folder. It is
+/// finished whether or not its order is still there.
+#[derive(Debug)]
+struct Unfinished {
+    /// Nobody has looked since the start, or since something went wrong.
+    may_be: bool,
+    /// Why it cannot be finished.
+    trouble: Option<String>,
+    tries: u32,
+    not_before: Option<Instant>,
+}
+
+impl Unfinished {
+    fn troubled(&mut self, line: String) {
+        tracing::warn!("{line}");
+        self.trouble = Some(line);
+        self.not_before = Some(Instant::now() + pause(TROUBLE, self.tries));
+        self.tries += 1;
+    }
 }
 
 impl Sorter {
@@ -509,6 +560,12 @@ impl Sorter {
             outages: 0,
             details_at: None,
             named: HashSet::new(),
+            unfinished: Unfinished {
+                may_be: true,
+                trouble: None,
+                tries: 0,
+                not_before: None,
+            },
         }
     }
 
@@ -555,6 +612,7 @@ impl Sorter {
     }
 
     async fn work(&mut self, shutdown: &CancellationToken) -> Result<Duration, Trip> {
+        self.resume().await;
         self.say_state().await?;
         let due = self.read_list().await?;
         self.find_own().await?;
@@ -578,9 +636,34 @@ impl Sorter {
         Ok(wait)
     }
 
+    async fn resume(&mut self) {
+        let left = &mut self.unfinished;
+        if !left.may_be || left.not_before.is_some_and(|at| Instant::now() < at) {
+            return;
+        }
+        let folders = self.folders.clone();
+        let done = off_thread(move || Ok(starr_sort::resume(&folders, today()))).await;
+        match done {
+            Ok(Ok(())) => (left.may_be, left.trouble, left.tries) = (false, None, 0),
+            Ok(Err(Problem::Unfinished { folder, detail })) => {
+                left.troubled(format!("Cannot finish {folder}: {detail}"));
+            }
+            // The run of a container that is just being replaced.
+            Ok(Err(Problem::Busy)) if left.tries == 0 => {
+                left.not_before = Some(Instant::now() + pause(TROUBLE, 0));
+                left.tries += 1;
+            }
+            Ok(Err(problem)) => {
+                left.troubled(format!("Cannot look for unfinished work: {problem}"));
+            }
+            Err(err) => left.troubled(format!("Cannot look for unfinished work: {err}")),
+        }
+    }
+
     /// Tells Starr whether the admin is needed, when that has changed.
     async fn say_state(&mut self) -> Result<(), Trip> {
         let trouble = self.orders.values().find_map(|open| open.trouble.clone());
+        let trouble = trouble.or_else(|| self.unfinished.trouble.clone());
         let state = trouble.map_or(State::Ready, State::Attention);
         if self.said.as_ref() == Some(&state) {
             return Ok(());
@@ -630,7 +713,7 @@ impl Sorter {
             let id = listed.id;
             let open = before.remove(&id).or_else(|| self.orders.remove(&id));
             let mut open = match open {
-                Some(open) if !open.candidate && open.status == listed.status => open,
+                Some(open) if open.is_as(&listed) => open,
                 open => Open {
                     begun: open.and_then(|open| open.begun),
                     ..Open::new(&listed)
@@ -708,10 +791,24 @@ impl Sorter {
         Ok(())
     }
 
+    /// Reports on the delivery as it was last read from Starr, so that Starr
+    /// can tell when it has another one by now.
+    async fn report(&self, id: i64, report: &Report) -> Result<Standing, Trip> {
+        self.starr.report(id, report, &self.about(id)).await
+    }
+
+    fn about(&self, id: i64) -> About {
+        let about = self.orders.get(&id).map(|open| About {
+            delivery: open.delivery,
+            decision: open.decision.as_ref().map(|decision| decision.id.clone()),
+        });
+        about.unwrap_or_default()
+    }
+
     /// Reports a delivery that was set aside as returned.
     async fn give_back(&mut self, pending: &Pending, report: &Report) -> Result<(), Trip> {
         let id = pending.order;
-        let standing = match self.starr.report(id, report).await {
+        let standing = match self.report(id, report).await {
             Ok(standing) => standing,
             Err(Trip::Refused(why)) => {
                 // All of it again later.
@@ -726,6 +823,7 @@ impl Sorter {
         };
         self.orders.remove(&id);
         let put_away = if standing == Standing::Withdrawn {
+            self.relist = true;
             self.incoming.undo(pending, today())
         } else {
             tracing::info!(
@@ -886,6 +984,69 @@ impl Sorter {
         Ok(Go::On)
     }
 
+    /// The order as Starr has it now, taken over first if it is only a
+    /// candidate; or what to do instead of sorting.
+    async fn read_order(
+        &mut self,
+        place: Place,
+        shutdown: &CancellationToken,
+    ) -> Result<Result<client::Details, Go>, Trip> {
+        let id = place.order;
+        if let Some(at) = self.details_at {
+            tokio::select! {
+                () = tokio::time::sleep_until(at + self.timing.details) => {}
+                () = shutdown.cancelled() => return Ok(Err(Go::Stop)),
+            }
+        }
+        let incoming = self.incoming.clone();
+        let writable = off_thread(move || incoming.is_writable(place)).await;
+        let Some(open) = self.orders.get_mut(&id) else {
+            return Ok(Err(Go::On));
+        };
+        if !matches!(writable, Ok(true)) {
+            let user = rustix::process::geteuid().as_raw();
+            open.troubled(format!(
+                "Cannot take files out of incoming/{place}: user {user} may not write there"
+            ));
+            return Ok(Err(Go::On));
+        }
+        // Only an order the sorter has can be looked at.
+        if open.candidate {
+            let begin = Report::new("sorting", None, None);
+            if !self.is_taken(id, &begin).await? {
+                return Ok(Err(Go::On));
+            }
+            tracing::info!(order = id, "takes the files put there by hand");
+        }
+        self.details_at = Some(Instant::now());
+        let details = self.starr.details(id).await;
+        let Some(open) = self.orders.get_mut(&id) else {
+            return Ok(Err(Go::On));
+        };
+        let details = match details {
+            Ok(details) => details,
+            Err(Trip::NotFound) => {
+                // Withdrawn, or the sorter is paused.
+                self.orders.remove(&id);
+                self.relist = true;
+                return Ok(Err(Go::On));
+            }
+            // Mostly MusicBrainz, and perhaps for this album only: the others
+            // go on. If Starr itself is away, the next call tells.
+            Err(Trip::Refused(why) | Trip::Away(why)) => {
+                open.troubled(format!("Starr cannot say what order {id} is: {why}"));
+                return Ok(Err(Go::On));
+            }
+            Err(trip) => return Err(trip),
+        };
+        open.release_group = details.order.release_group;
+        open.status = details.order.status;
+        open.delivery = Some(details.order.delivery);
+        open.decision.clone_from(&details.order.decision);
+        open.own = place.own;
+        Ok(Ok(details))
+    }
+
     /// Sorts the finished files in `place`.
     async fn attempt(
         &mut self,
@@ -895,56 +1056,13 @@ impl Sorter {
         shutdown: &CancellationToken,
     ) -> Result<Go, Trip> {
         let id = place.order;
-        if let Some(at) = self.details_at {
-            tokio::select! {
-                () = tokio::time::sleep_until(at + self.timing.details) => {}
-                () = shutdown.cancelled() => return Ok(Go::Stop),
-            }
-        }
-        let incoming = self.incoming.clone();
-        let writable = off_thread(move || incoming.is_writable(place)).await;
-        let Some(open) = self.orders.get_mut(&id) else {
-            return Ok(Go::On);
-        };
-        if !matches!(writable, Ok(true)) {
-            let user = rustix::process::geteuid().as_raw();
-            open.troubled(format!(
-                "Cannot take files out of incoming/{place}: user {user} may not write there"
-            ));
-            return Ok(Go::On);
-        }
-        // Only an order the sorter has can be looked at.
-        if open.candidate {
-            let begin = Report::new("sorting", None, None);
-            if !self.is_taken(id, &begin).await? {
-                return Ok(Go::On);
-            }
-            tracing::info!(order = id, "takes the files put there by hand");
-        }
-        self.details_at = Some(Instant::now());
-        let details = self.starr.details(id).await;
-        let Some(open) = self.orders.get_mut(&id) else {
-            return Ok(Go::On);
-        };
-        let details = match details {
+        let details = match self.read_order(place, shutdown).await? {
             Ok(details) => details,
-            Err(Trip::NotFound) => {
-                // Withdrawn, or the sorter is paused.
-                self.orders.remove(&id);
-                self.relist = true;
-                return Ok(Go::On);
-            }
-            // Mostly MusicBrainz, and perhaps for this album only: the others
-            // go on. If Starr itself is away, the next call tells.
-            Err(Trip::Refused(why) | Trip::Away(why)) => {
-                open.troubled(format!("Starr cannot say what order {id} is: {why}"));
-                return Ok(Go::On);
-            }
-            Err(trip) => return Err(trip),
+            Err(go) => return Ok(go),
         };
-        open.release_group = details.order.release_group;
-        open.status = details.order.status;
-        open.own = place.own;
+        let Some(open) = self.orders.get_mut(&id) else {
+            return Ok(Go::On);
+        };
         if !place.own && open.status == Some(Status::Delivered) {
             open.begin(&mark, look);
         }
@@ -969,8 +1087,12 @@ impl Sorter {
             Some(Status::Unclear | Status::Rejected) => !place.own,
             _ => false,
         };
+        let state = basis(&mark, look);
+        let (decision, changed) = open.decision_on(&state);
+        let cover = self.starr.cover(id).await.map_err(Trip::Stop)?;
+        let (edition, replace) = decision.map_or((None, None), |d| (d.edition, d.replace));
         let begin = Report::new("sorting", None, None);
-        if !quiet && !self.is_taken(id, &begin).await? {
+        if (!quiet || replace.is_some()) && !self.is_taken(id, &begin).await? {
             return Ok(Go::On);
         }
         let order = Order {
@@ -978,27 +1100,74 @@ impl Sorter {
             folder: place.to_string(),
             delivery: mark.clone(),
             album,
-            edition: None,
-            cover: None,
-            replace: false,
+            edition,
+            cover,
+            replace,
+            // Whatever was read above took its time.
+            look: Some(look),
         };
+        let verdict = self.sort(id, order, asked, state, changed).await;
+        self.conclude(place, mark, verdict).await
+    }
+
+    /// `basis`: the state of the files; `changed`: the admin had decided about
+    /// another one.
+    async fn sort(
+        &mut self,
+        id: i64,
+        order: Order,
+        asked: Asked,
+        basis: String,
+        changed: bool,
+    ) -> Verdict {
         let (folders, tagger) = (self.folders.clone(), self.tagger.clone());
+        // Making the copies can take long. Before old files go, Starr says
+        // once more that the admin's word still holds.
+        let (starr, about) = (self.starr.clone(), self.about(id));
+        let runtime = tokio::runtime::Handle::current();
+        let unasked = Arc::new(AtomicBool::new(false));
+        let silent = Arc::clone(&unasked);
+        let still = move || {
+            let begin = Report::new("sorting", None, None);
+            let standing = runtime.block_on(starr.report(id, &begin, &about));
+            silent.store(standing.is_err(), Ordering::Relaxed);
+            matches!(standing, Ok(Standing::Open))
+        };
         let sorting = tokio::task::spawn_blocking(move || {
-            starr_sort::sort(&order, &folders, &tagger, today())
+            starr_sort::sort(&order, &folders, &tagger, today(), &still)
         });
-        let verdict = match sorting.await {
+        match sorting.await {
             Ok(result) => {
                 if let Ok(sorted) = &result {
+                    if !sorted.kept.is_empty() {
+                        tracing::warn!(order = id, kept = ?sorted.kept, "old files changed while they were replaced, and are still there");
+                    }
                     tracing::info!(order = id, folder = ?sorted.folder, tracks = sorted.there, of = sorted.expected, "sorted");
                 }
-                verdict(&result, asked)
+                match &result {
+                    Err(Problem::Withdrawn) if unasked.load(Ordering::Relaxed) => {
+                        return Verdict::Trouble {
+                            line: "Starr did not answer before old files were moved".to_owned(),
+                            all: false,
+                        };
+                    }
+                    Err(Problem::Unfinished { .. }) => self.unfinished.may_be = true,
+                    _ => {}
+                }
+                let mut verdict = verdict(&result, asked);
+                if let (Verdict::Stays(report), Err(problem)) = (&mut verdict, &result) {
+                    ask(report, problem, basis, changed);
+                }
+                verdict
             }
-            Err(err) => Verdict::Trouble {
-                line: format!("Sorting crashed: {err}"),
-                all: false,
-            },
-        };
-        self.conclude(place, mark, verdict).await
+            Err(err) => {
+                self.unfinished.may_be = true;
+                Verdict::Trouble {
+                    line: format!("Sorting crashed: {err}"),
+                    all: false,
+                }
+            }
+        }
     }
 
     async fn conclude(&mut self, place: Place, mark: String, verdict: Verdict) -> Result<Go, Trip> {
@@ -1071,7 +1240,7 @@ impl Sorter {
     /// then, since `starr-sort` gives the same answer until it is confirmed.
     async fn done(&mut self, place: Place, report: &Report, mark: &str) -> Result<(), Trip> {
         let id = place.order;
-        let standing = match self.starr.report(id, report).await {
+        let standing = match self.report(id, report).await {
             Ok(standing) => standing,
             Err(Trip::Refused(why)) => {
                 if let Some(open) = self.orders.get_mut(&id) {
@@ -1084,8 +1253,16 @@ impl Sorter {
         if standing == Standing::Withdrawn {
             tracing::info!(
                 order = id,
+                message = report.message,
                 "withdrawn while it was sorted; the album stays in the music folder"
             );
+            self.relist = true;
+            // It may have been delivered anew, with the same mark: then the
+            // note answers for that delivery too.
+            if !matches!(self.starr.details(id).await, Err(Trip::NotFound)) {
+                self.orders.remove(&id);
+                return Ok(());
+            }
         }
         let Some(open) = self.orders.remove(&id) else {
             return Ok(());
@@ -1118,6 +1295,18 @@ impl Sorter {
             "not sorted"
         );
         if let Some(open) = self.orders.get_mut(&id) {
+            if let Some(decision) = &mut open.decision {
+                // As Starr keeps it: a permit is good for one time, and an
+                // edition as long as the files are the same.
+                let basis = report.findings.as_ref().map(|asked| &asked.basis);
+                decision.replace = None;
+                if basis != Some(&decision.basis) {
+                    decision.edition = None;
+                }
+                if basis.is_none() {
+                    decision.basis.clear();
+                }
+            }
             open.tried = mark;
             (open.trouble, open.troubles) = (None, 0);
         }
@@ -1127,7 +1316,7 @@ impl Sorter {
     /// Reports, and drops the order if it is no longer the sorter's. Its
     /// folder stays: somebody else may be writing there already.
     async fn is_taken(&mut self, id: i64, report: &Report) -> Result<bool, Trip> {
-        let standing = self.starr.report(id, report).await;
+        let standing = self.report(id, report).await;
         let Some(open) = self.orders.get_mut(&id) else {
             return Ok(false);
         };
@@ -1159,6 +1348,19 @@ impl Sorter {
             Err(trip) => Err(trip),
         }
     }
+}
+
+/// Adds to an `unclear` what the admin can decide.
+fn ask(report: &mut Report, problem: &Problem, state: String, changed: bool) {
+    if report.status != "unclear" {
+        return;
+    }
+    if changed {
+        let text = report.message.take().unwrap_or_default();
+        let text = format!("The files changed since you decided. {text}");
+        *report = Report::new(report.status, report.code, Some(&text));
+    }
+    report.findings = Some(findings(problem, state, changed));
 }
 
 fn restless(place: Place) -> String {

@@ -222,6 +222,7 @@ pub mod acquisition_interface;
 #[cfg(test)]
 mod acquisition_interface_tests;
 pub mod acquisition_services;
+pub mod acquisition_sorting;
 pub mod admins;
 pub mod album_notes;
 pub mod announcements;

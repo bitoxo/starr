@@ -96,7 +96,15 @@ fn one_track_more_is_unclear() {
         panic!("{choice:?}");
     };
     assert_eq!(reason, Unclear::NotAllFit);
-    assert_eq!(candidates[0].without_track, ["07 - Bonus.flac"]);
+    let expected = Candidate {
+        release: id(1),
+        tracks: 6,
+        fit: 6,
+        missing: Vec::new(),
+        left: vec!["07 - Bonus.flac".to_owned()],
+        reason: Unclear::NotAllFit,
+    };
+    assert_eq!(candidates, [expected]);
 }
 
 /// The number of tracks decides between the plain and the longer edition.
@@ -538,4 +546,40 @@ fn an_edition_does_not_win_by_knowing_its_lengths() {
         unclear(&files, vec![edition(1, &[SIX]), vague]),
         Unclear::SeveralEditions
     );
+}
+
+/// The list for the admin: what each edition would make of the files, those
+/// with other tracks first.
+#[test]
+fn candidates_say_what_comes_of_them() {
+    let other = ["One", "Second", "Third Man", "Fourth", "Five Alive", "Else"];
+    let mut second = edition(50, &[&other]);
+    second.discs[0][5].recording = id(77);
+    let foreign = edition(60, &[&["Nothing", "Of This"]]);
+    let same = (1..=20).map(|number| edition(number, &[SIX]));
+    let editions: Vec<Edition> = same.chain([second, foreign]).collect();
+    let files = named(&SIX[..5]);
+    let choice = choose(&files, &album(editions.clone()), None, None);
+    let Choice::Unclear { reason, candidates } = choice else {
+        panic!("{choice:?}");
+    };
+    assert_eq!(reason, Unclear::SeveralEditions);
+    assert_eq!(candidates.len(), MAX_CANDIDATES);
+    assert_eq!(candidates[1].release, id(50));
+    assert_eq!(candidates[1].missing[0].title, "Else");
+    for candidate in candidates {
+        assert_eq!((candidate.fit, candidate.tracks), (5, 6));
+        assert_eq!(candidate.reason, reason);
+        // Chosen, it is just that.
+        let chosen = Some(candidate.release);
+        let choice = choose(&files, &album(editions.clone()), None, chosen);
+        assert!(
+            matches!(&choice, Choice::Fits(fit) if Some(fit.release) == chosen
+                && fit.missing.len() == candidate.missing.len()),
+            "{choice:?}"
+        );
+    }
+    // No edition of this album: as if nothing had been chosen.
+    let choice = choose(&files, &album(editions), None, Some(id(4711)));
+    assert!(matches!(choice, Choice::Unclear { .. }), "{choice:?}");
 }

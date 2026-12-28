@@ -1,9 +1,11 @@
 //! Files and folders: nothing here follows a link inside a delivery or
 //! overwrites a file.
 
+use std::collections::hash_map::DefaultHasher;
 use std::ffi::{CStr, OsStr};
 use std::fs::{self, File};
-use std::io::{self, ErrorKind};
+use std::hash::{Hash, Hasher};
+use std::io::{self, BufRead, BufReader, ErrorKind};
 use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path};
@@ -41,6 +43,19 @@ pub struct Listing {
     pub folders: Vec<String>,
     /// Links, devices, names that are not Unicode: never touched.
     pub odd: Vec<String>,
+}
+
+impl Listing {
+    /// Another value whenever a file in there changed.
+    #[must_use]
+    pub fn look(&self) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        for file in &self.files {
+            (&file.path, &file.stamp).hash(&mut hasher);
+        }
+        (&self.folders, &self.odd).hash(&mut hasher);
+        hasher.finish()
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -148,30 +163,67 @@ impl Disk {
         }
     }
 
-    /// Moves a file, to another file system too. The file is complete at
-    /// one of the two places at any time.
-    pub fn move_file(&self, from: &Path, to: &Path) -> io::Result<()> {
-        match self.rename_new(from, to) {
+    /// Moves the file `below` `root`, to another file system too. The file is
+    /// complete at one of the two places at any time. `false`: it is not, or
+    /// no longer, the one with this stamp, and stays. `copied` is called right
+    /// before the original of a copy is deleted.
+    pub fn move_file(
+        &self,
+        root: &Path,
+        below: &str,
+        stamp: &str,
+        to: &Path,
+        copied: &dyn Fn() -> io::Result<()>,
+    ) -> io::Result<bool> {
+        let from = root.join(below);
+        let is_same = || match open_below(root, below) {
+            Ok((_, now)) => Ok(now == stamp),
+            Err(err) if err.kind() == ErrorKind::NotFound => Ok(false),
+            Err(err) => Err(err),
+        };
+        if !is_same()? {
+            return Ok(false);
+        }
+        match self.rename_new(&from, to) {
             Err(err) if err.kind() == ErrorKind::CrossesDevices => {}
-            result => return result,
+            result => return result.map(|()| true),
         }
         let folder = to.parent().ok_or(ErrorKind::InvalidInput)?;
         // Never the name of anything else, or of an earlier try.
         let part = folder.join(format!("{}{PART}", uuid::Uuid::new_v4()));
-        let copied = (|| {
+        let copy = (|| {
             self.step()?;
             let mut copy = File::create_new(&part)?;
             self.step()?;
-            io::copy(&mut File::open(from)?, &mut copy)?;
+            io::copy(&mut open_below(root, below)?.0, &mut copy)?;
             copy.sync_all()?;
             self.rename_new(&part, to)
         })();
-        if let Err(err) = copied {
+        if let Err(err) = copy {
             let _ = self.remove_file(&part);
-            return Err(err);
+            // An earlier try copied it; only the original was left to delete.
+            if err.kind() != ErrorKind::AlreadyExists || !same_content(&from, to)? {
+                return Err(err);
+            }
         }
         self.sync_folder(folder)?;
-        self.remove_file(from)
+        // Copying takes its time, and somebody may have saved or deleted the
+        // file. `copied` says that it goes now: only if it does.
+        if !is_same()? {
+            self.remove_file(to)?;
+            return Ok(false);
+        }
+        copied()?;
+        if !is_same()? {
+            self.remove_file(to)?;
+            return Ok(false);
+        }
+        match self.remove_file(&from) {
+            // Somebody was faster, or a network share lost its first answer.
+            // The copy may be the only one, so it stays.
+            Err(err) if err.kind() == ErrorKind::NotFound => Ok(false),
+            result => result.map(|()| true),
+        }
     }
 
     /// Makes a rename survive a power cut. A file system that cannot do it
@@ -266,8 +318,40 @@ pub fn stamp_of(file: &File) -> io::Result<String> {
     Ok(stamp(&rustix::fs::fstat(file)?))
 }
 
+/// With the time of the last change of any kind: programs can write new tags
+/// without changing the size, and set the other time back.
 fn stamp(stat: &Stat) -> String {
-    format!("{}-{}.{}", stat.st_size, stat.st_mtime, stat.st_mtime_nsec)
+    format!(
+        "{}-{}.{}-{}.{}",
+        stat.st_size, stat.st_mtime, stat.st_mtime_nsec, stat.st_ctime, stat.st_ctime_nsec
+    )
+}
+
+/// Whether a file with the stamp `now` is the one that had the stamp `then`,
+/// under another name: a rename keeps all but the last time.
+pub fn is_moved(now: &str, then: &str) -> bool {
+    let kept = |stamp: &str| stamp.rsplit_once('-').map(|(kept, _)| kept.to_owned());
+    kept(now) == kept(then)
+}
+
+fn same_content(a: &Path, b: &Path) -> io::Result<bool> {
+    let (a, b) = (File::open(a)?, File::open(b)?);
+    if a.metadata()?.len() != b.metadata()?.len() {
+        return Ok(false);
+    }
+    let (mut a, mut b) = (BufReader::new(a), BufReader::new(b));
+    loop {
+        let (left, right) = (a.fill_buf()?, b.fill_buf()?);
+        let length = left.len().min(right.len());
+        if length == 0 {
+            return Ok(left.is_empty() && right.is_empty());
+        }
+        if left[..length] != right[..length] {
+            return Ok(false);
+        }
+        a.consume(length);
+        b.consume(length);
+    }
 }
 
 /// All files below `root`, which itself must be no link.
@@ -402,9 +486,97 @@ mod tests {
         let (a, b) = (dir.path().join("a"), dir.path().join("b"));
         fs::write(&a, "new").unwrap();
         fs::write(&b, "old").unwrap();
-        let error = Disk::real().move_file(&a, &b).unwrap_err();
+        let (_, stamp) = open_below(dir.path(), "a").unwrap();
+        let error = Disk::real().move_file(dir.path(), "a", &stamp, &b, &|| Ok(()));
+        let error = error.unwrap_err();
         assert_eq!(error.kind(), ErrorKind::AlreadyExists);
         assert_eq!(fs::read(&b).unwrap(), b"old");
         assert_eq!(fs::read(&a).unwrap(), b"new");
+    }
+
+    /// Somebody saves the file at any moment of a move to another disk: what
+    /// they saved is at one of the two places.
+    #[test]
+    fn a_file_that_is_saved_during_a_move_is_never_lost() {
+        let mut stayed = 0;
+        for at in 0.. {
+            let dir = TempDir::new();
+            let mount = dir.path().join("mount");
+            fs::create_dir(&mount).unwrap();
+            let (from, to) = (dir.path().join("a"), mount.join("a"));
+            fs::write(&from, "old").unwrap();
+            let (_, stamp) = open_below(dir.path(), "a").unwrap();
+            let steps = std::rc::Rc::new(std::cell::Cell::new(0));
+            let (count, path) = (steps.clone(), from.clone());
+            let disk = Disk {
+                before: Box::new(move || {
+                    if count.replace(count.get() + 1) == at && path.exists() {
+                        fs::write(&path, "saved")?;
+                    }
+                    Ok(())
+                }),
+                mount: Some(mount),
+                ..Disk::real()
+            };
+            let moved = disk
+                .move_file(dir.path(), "a", &stamp, &to, &|| Ok(()))
+                .unwrap();
+            // The very last step is the deletion itself: nothing can look
+            // again after it.
+            if steps.get() <= at + 1 {
+                break;
+            }
+            assert!(!moved, "step {at}");
+            assert_eq!(fs::read(&from).unwrap(), b"saved", "step {at}");
+            assert!(!to.exists(), "step {at}");
+            stayed += 1;
+        }
+        assert!(stayed > 3, "{stayed}");
+    }
+
+    /// On a network share, a deletion can be carried out and still be
+    /// answered "not there": the copy may be the only one left.
+    #[test]
+    fn a_deletion_whose_answer_was_lost_leaves_the_copy() {
+        let dir = TempDir::new();
+        let mount = dir.path().join("mount");
+        fs::create_dir(&mount).unwrap();
+        let (from, to) = (dir.path().join("a"), mount.join("a"));
+        fs::write(&from, "old").unwrap();
+        let (_, stamp) = open_below(dir.path(), "a").unwrap();
+        let copied = std::rc::Rc::new(std::cell::Cell::new(false));
+        let (path, now) = (from.clone(), copied.clone());
+        let disk = Disk {
+            before: Box::new(move || {
+                if now.get() {
+                    fs::remove_file(&path)?;
+                }
+                Ok(())
+            }),
+            mount: Some(mount),
+            ..Disk::real()
+        };
+        let note = || {
+            copied.set(true);
+            Ok(())
+        };
+        let moved = disk.move_file(dir.path(), "a", &stamp, &to, &note);
+        assert!(!moved.unwrap());
+        assert_eq!(fs::read(&to).unwrap(), b"old");
+    }
+
+    /// As a tag editor does that keeps the time of a file.
+    #[test]
+    fn a_stamp_sees_what_keeps_size_and_time() {
+        let dir = TempDir::new();
+        let path = dir.path().join("a");
+        fs::write(&path, "old").unwrap();
+        let (file, before) = open_below(dir.path(), "a").unwrap();
+        let time = file.metadata().unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        fs::write(&path, "new").unwrap();
+        let file = File::options().write(true).open(&path).unwrap();
+        file.set_modified(time).unwrap();
+        assert_ne!(open_below(dir.path(), "a").unwrap().1, before);
     }
 }

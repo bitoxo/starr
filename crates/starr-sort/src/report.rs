@@ -23,6 +23,8 @@ pub struct Sorted {
     /// Files that went to the bin for them, an old cover too; paths below
     /// `folder`.
     pub replaced: Vec<String>,
+    /// Files that should have gone, but were changed at the last moment.
+    pub kept: Vec<String>,
     /// Tracks in the folder now, of how many.
     pub there: usize,
     pub expected: usize,
@@ -56,6 +58,21 @@ pub enum BadReason {
     TooLarge,
 }
 
+/// Old files that would go to the bin for the delivered ones, and the
+/// permission to do so.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Replacement {
+    /// Stands for this delivery, this edition and these old files as they are
+    /// now, and for nothing else. Handed back in [`crate::Order::replace`].
+    pub token: String,
+    pub release: Uuid,
+    /// Below the music folder.
+    pub folder: String,
+    /// All of them, by their paths below `folder`. An old cover stays if
+    /// there turns out to be no new one.
+    pub files: Vec<String>,
+}
+
 /// Why nothing was sorted. The delivered folder is as it was, and so is the
 /// music folder, except after [`Problem::Unfinished`] and a
 /// [`Problem::Disk`] that says otherwise.
@@ -80,25 +97,34 @@ pub enum Problem {
         album: Option<String>,
         artist: Option<String>,
         release_group: Option<Uuid>,
+        candidates: Vec<Candidate>,
     },
-    /// Nothing new. Without a replace order, the files stay where they are.
+    /// Nothing new. The files stay where they are.
     #[error("all of it is there already")]
-    AlreadyThere { album: Box<Sorted> },
+    AlreadyThere {
+        album: Box<Sorted>,
+        replacement: Option<Box<Replacement>>,
+    },
     /// The music folder holds another edition; `there` is unknown when its
-    /// files name none or several. A replace order solves it.
+    /// files name none or several. Without a `replacement` if the delivery
+    /// itself lacks tracks: the album would lose some.
     #[error("another edition is there")]
     OtherEdition {
         folder: String,
         there: Option<Uuid>,
         delivered: Uuid,
+        /// What the delivery lacks.
+        missing: Vec<MissingTrack>,
+        replacement: Option<Box<Replacement>>,
     },
-    /// Replacing would leave the album with fewer tracks than it needs.
-    #[error("the new version is incomplete")]
-    Incomplete { missing: Vec<MissingTrack> },
-    /// Audio without IDs lies where the album belongs. A replace order
-    /// solves it.
+    /// Audio without IDs lies where the album belongs. As for another
+    /// edition.
     #[error("unknown audio files are in the way")]
-    UnknownFiles { folder: String },
+    UnknownFiles {
+        folder: String,
+        missing: Vec<MissingTrack>,
+        replacement: Option<Box<Replacement>>,
+    },
     /// Files in the music folder could not be read. They may be good: they
     /// are never replaced.
     #[error("files in the music folder cannot be read")]
@@ -108,6 +134,9 @@ pub enum Problem {
     /// The delivery was changed while it was read.
     #[error("the delivery is still being written")]
     StillWriting { path: String },
+    /// The permission to replace files was taken back; none was.
+    #[error("the old files may no longer be replaced")]
+    Withdrawn,
     #[error("not enough disk space")]
     DiskFull { needed: u64, free: u64 },
     /// The tags could not be written, or did not read back as written.
@@ -161,16 +190,54 @@ fn show_files(files: &mut [BadFile]) {
     }
 }
 
+fn show_candidates(candidates: &mut [Candidate]) {
+    for candidate in candidates {
+        show(&mut candidate.left);
+    }
+}
+
 impl Sorted {
     pub(crate) fn shown(mut self) -> Self {
         show(&mut self.replaced);
+        show(&mut self.kept);
         show(self.left.as_deref_mut().unwrap_or_default());
         self
     }
 }
 
 impl Problem {
+    /// Where the way out goes, if replacing the old files is one.
+    pub(crate) fn replacement(&mut self) -> Option<&mut Option<Box<Replacement>>> {
+        match self {
+            Self::AlreadyThere { replacement, .. }
+            | Self::OtherEdition { replacement, .. }
+            | Self::UnknownFiles { replacement, .. } => Some(replacement),
+            _ => None,
+        }
+    }
+
+    /// Old files could go, if the admin agreed.
+    pub(crate) fn has_offer(&self) -> bool {
+        matches!(
+            self,
+            Self::AlreadyThere {
+                replacement: Some(_),
+                ..
+            } | Self::OtherEdition {
+                replacement: Some(_),
+                ..
+            } | Self::UnknownFiles {
+                replacement: Some(_),
+                ..
+            }
+        )
+    }
+
     pub(crate) fn shown(mut self) -> Self {
+        if let Some(Some(replacement)) = self.replacement() {
+            show(&mut replacement.files);
+            replacement.folder = shown(&replacement.folder);
+        }
         match &mut self {
             Self::NoAudio { other } => show(other),
             Self::Unreadable { files } => show_files(files),
@@ -178,19 +245,21 @@ impl Problem {
                 *folder = shown(folder);
                 show_files(files);
             }
-            Self::UnknownFiles { folder }
+            Self::UnknownFiles { folder, .. }
             | Self::OtherEdition { folder, .. }
             | Self::Unfinished { folder, .. } => *folder = shown(folder),
-            Self::Unclear { candidates, .. } => {
-                for candidate in candidates {
-                    show(&mut candidate.without_track);
-                }
-            }
-            Self::WrongAlbum { album, artist, .. } => {
+            Self::Unclear { candidates, .. } => show_candidates(candidates),
+            Self::WrongAlbum {
+                album,
+                artist,
+                candidates,
+                ..
+            } => {
+                show_candidates(candidates);
                 show(album.as_mut_slice());
                 show(artist.as_mut_slice());
             }
-            Self::AlreadyThere { album } => **album = album.clone().shown(),
+            Self::AlreadyThere { album, .. } => **album = album.clone().shown(),
             Self::StillWriting { path } | Self::NameTaken { path } => *path = shown(path),
             Self::Tagging { path, detail } => {
                 (*path, *detail) = (shown(path), shown(detail));

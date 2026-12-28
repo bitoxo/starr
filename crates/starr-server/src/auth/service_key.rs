@@ -27,6 +27,9 @@ pub const ENDPOINTS: &[(&str, &str)] = &[
     ("POST", "/api/v1/acquisition/wanted/{id}/status"),
 ];
 
+/// Those that only a sorter calls: an adapter's key gets a 403.
+const FOR_SORTERS: &[(&str, &str)] = &[("GET", "/api/v1/acquisition/wanted/{id}/cover")];
+
 /// Calls a minute with one key: a list every few seconds and the progress
 /// of several albums.
 const CALLS_PER_MINUTE: usize = 120;
@@ -42,6 +45,7 @@ pub type KeyLimits = RateLimits<Option<i64>>;
 pub(super) fn is_endpoint(method: &Method, path: &str) -> bool {
     ENDPOINTS
         .iter()
+        .chain(FOR_SORTERS)
         .any(|(m, p)| *m == method_name(method) && path_matches(p, path))
 }
 

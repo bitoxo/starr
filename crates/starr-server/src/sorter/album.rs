@@ -139,7 +139,7 @@ mod tests {
             "order": {
                 "id": 1, "releaseGroup": Uuid::from_u128(9), "title": "Album",
                 "primaryType": "ep", "secondaryTypes": ["live", "dj_mix", "field_recording"],
-                "releaseDate": "1997-05-01", "releaseDatePrecision": "month",
+                "releaseDate": "1997-05-01", "releaseDatePrecision": "month", "delivery": 1,
                 "status": "delivered",
             },
             "artists": [{ "id": Uuid::from_u128(8), "name": "Band", "join": "" }],
