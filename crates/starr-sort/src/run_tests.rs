@@ -567,6 +567,20 @@ fn one_run_at_a_time() {
     assert!(bench.sort().is_ok());
 }
 
+/// A child that another thread is just starting has a copy of every open
+/// file until it becomes the other program.
+#[test]
+fn the_lock_ends_with_the_run_although_a_child_has_a_copy() {
+    let bench = six();
+    let workshop = bench.path("music").join(WORKSHOP);
+    let lock = lock(&workshop).unwrap();
+    let copy = lock.0.try_clone().unwrap();
+    assert!(matches!(super::lock(&workshop), Err(Problem::Busy)));
+    drop(lock);
+    assert!(super::lock(&workshop).is_ok());
+    drop(copy);
+}
+
 /// Two orders for the same album: the second finds what the first did.
 #[test]
 fn two_orders_for_one_folder() {

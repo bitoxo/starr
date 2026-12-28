@@ -341,8 +341,20 @@ fn planned(
     )
 }
 
-/// One run at a time in a music folder. The lock ends with the process.
-fn lock(workshop: &Path) -> Result<File, Problem> {
+/// Held while a run works in a music folder; ends with it, or with the
+/// process.
+struct Lock(File);
+
+impl Drop for Lock {
+    /// Closing the file would not do: a child that is being started for
+    /// another run has a copy of it for a moment, and with it the lock.
+    fn drop(&mut self) {
+        let _ = flock(&self.0, FlockOperation::Unlock);
+    }
+}
+
+/// One run at a time in a music folder.
+fn lock(workshop: &Path) -> Result<Lock, Problem> {
     let file = OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -351,7 +363,7 @@ fn lock(workshop: &Path) -> Result<File, Problem> {
     match flock(&file, FlockOperation::NonBlockingLockExclusive) {
         Err(Errno::WOULDBLOCK) => Err(Problem::Busy),
         // Not every network file system can lock.
-        _ => Ok(file),
+        _ => Ok(Lock(file)),
     }
 }
 
