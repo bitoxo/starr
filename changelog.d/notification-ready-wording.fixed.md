@@ -1,0 +1,1 @@
+- **Notification settings**: the switches for finished requests no longer speak only of watching, episodes and seasons; they are for music and podcasts too.
