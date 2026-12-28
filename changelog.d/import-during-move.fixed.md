@@ -1,0 +1,1 @@
+- **Open albums**: an album Lidarr finishes importing at the very moment it moves to the wishlist is no longer loaded a second time.

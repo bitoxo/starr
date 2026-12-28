@@ -266,6 +266,10 @@ fn not_an_unknown_album(err: AdapterError) -> AdapterError {
     }
 }
 
+fn not_in_lidarr(mbid: Uuid) -> AdapterError {
+    AdapterError::NotFound(format!("mbartist:{mbid} is not in Lidarr"))
+}
+
 /// Whether a JSON id field names `mbid`.
 fn names(value: Option<&Value>, mbid: Uuid) -> bool {
     value
@@ -280,6 +284,22 @@ impl Lidarr {
     /// 3.1.6). Only entries whose `foreignArtistId` is `mbid` count, so an
     /// ignored filter cannot hand back another artist.
     async fn find(&self, mbid: Uuid) -> Result<Option<InLidarr>, AdapterError> {
+        let Some((artist, raw)) = self.find_artist(mbid).await? else {
+            return Ok(None);
+        };
+        let albums = self.albums(artist.id).await?;
+        Ok(Some(InLidarr {
+            artist,
+            raw,
+            albums,
+        }))
+    }
+
+    /// [`Self::find`] without the albums: the artist, also as read.
+    async fn find_artist(
+        &self,
+        mbid: Uuid,
+    ) -> Result<Option<(Artist, Map<String, Value>)>, AdapterError> {
         let found: Vec<Value> = self
             .client
             .get_json(&format!("api/v1/artist?mbId={mbid}"))
@@ -304,15 +324,14 @@ impl Lidarr {
                 "unexpected artist resource".to_owned(),
             ));
         };
-        let albums: Vec<Album> = self
-            .client
-            .get_json(&format!("api/v1/album?artistId={}", artist.id))
-            .await?;
-        Ok(Some(InLidarr {
-            artist,
-            raw,
-            albums,
-        }))
+        Ok(Some((artist, raw)))
+    }
+
+    /// The albums of the artist with Lidarr ID `artist`.
+    async fn albums(&self, artist: i64) -> Result<Vec<Album>, AdapterError> {
+        self.client
+            .get_json(&format!("api/v1/album?artistId={artist}"))
+            .await
     }
 
     /// Lidarr's queue entries of the artist with Lidarr ID `artist`.
@@ -323,9 +342,7 @@ impl Lidarr {
     }
 
     async fn find_required(&self, mbid: Uuid) -> Result<InLidarr, AdapterError> {
-        self.find(mbid)
-            .await?
-            .ok_or_else(|| AdapterError::NotFound(format!("mbartist:{mbid} is not in Lidarr")))
+        self.find(mbid).await?.ok_or_else(|| not_in_lidarr(mbid))
     }
 
     /// The artist as Lidarr has it during or after an album write. Gone by
@@ -745,8 +762,18 @@ impl Source for Lidarr {
 
     async fn progress(&self, key: NaturalKey) -> Result<Progress, AdapterError> {
         let mbid = mb_artist(key)?;
-        let found = self.find_required(mbid).await?;
-        let records = self.queue(found.artist.id).await?;
+        let (artist, raw) = self
+            .find_artist(mbid)
+            .await?
+            .ok_or_else(|| not_in_lidarr(mbid))?;
+        // The queue before the files: an import that ends in between then
+        // shows in both, never in neither (which reads as "nothing there").
+        let records = self.queue(artist.id).await?;
+        let found = InLidarr {
+            albums: self.albums(artist.id).await?,
+            artist,
+            raw,
+        };
         let units: Vec<UnitProgress> = found
             .albums
             .iter()

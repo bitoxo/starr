@@ -52,6 +52,9 @@ pub struct LidarrState {
     pub artist: Option<Value>,
     pub albums: Vec<Value>,
     pub queue: Vec<Value>,
+    /// An import that ends between two reads: once the album list or the
+    /// queue was read, this album has every track and the queue is empty.
+    pub import_ends: Option<String>,
     /// Every write: method, path and body.
     pub writes: Vec<(String, String, Value)>,
     /// Writes Starr must never send (method and path).
@@ -146,7 +149,7 @@ impl Respond for FakeLidarr {
         let path = request.url.path().to_owned();
         let body: Value = serde_json::from_slice(&request.body).unwrap_or(Value::Null);
         let mut state = self.state();
-        match (method.as_str(), path.as_str()) {
+        let answer = match (method.as_str(), path.as_str()) {
             ("GET", "/api/v1/system/status") => ok(recorded("system_status.json")),
             ("GET", "/api/v1/qualityprofile") => ok(recorded("qualityprofile.json")),
             ("GET", "/api/v1/metadataprofile") => ok(recorded("metadataprofile.json")),
@@ -224,7 +227,14 @@ impl Respond for FakeLidarr {
                 }
                 ResponseTemplate::new(404)
             }
+        };
+        if let "/api/v1/album" | "/api/v1/queue/details" = request.url.path()
+            && let Some(id) = state.import_ends.take()
+        {
+            state.complete(&id, 12);
+            state.queue.clear();
         }
+        answer
     }
 }
 
