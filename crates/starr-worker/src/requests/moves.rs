@@ -20,12 +20,13 @@ use starr_core::jobs::ItemOutcome;
 use starr_core::members::Category;
 use starr_core::requests as rules;
 use starr_core::source::{FileState, NaturalKey, Progress};
-use starr_db::requests::moves::{CODE_IN_PROGRESS, MoveUnit, Moved};
+use starr_db::requests::moves::{CODE_IN_PROGRESS, CODE_NO_MUSIC_SERVER, MoveUnit, Moved};
 use starr_db::requests::{SourceTarget, StopUnit};
 
 use super::{
-    CODE_NO_NATURAL_KEY, CODE_STILL_MONITORED, SourceUnit, Tally, groups, look_for_delivered,
-    open_source, per_title, scope_of, still_on, still_on_reason, unit_files, whole, writes_stopped,
+    CODE_NO_NATURAL_KEY, CODE_STILL_MONITORED, SourceUnit, Tally, check_silent, groups,
+    look_for_delivered, open_source, per_title, scope_of, still_on, still_on_reason, unit_files,
+    whole, writes_stopped,
 };
 use crate::adapters::AnySource;
 use crate::services::Openers;
@@ -72,7 +73,7 @@ pub(super) async fn run(
             let Some(target) = &target else {
                 let units: Vec<&StopUnit> = group.iter().map(|u| &u.unit).collect();
                 let reason = "the wishlist has no music server";
-                return stay(ctx, &units, "no_music_server", reason, tally).await;
+                return stay(ctx, &units, CODE_NO_MUSIC_SERVER, reason, tally).await;
             };
             move_title(ctx, openers, &group, target, &mut silent, tally).await
         })
@@ -150,6 +151,7 @@ async fn move_title(
         Err(err) => {
             let reason = err.to_string();
             stay(ctx, &all, err.code(), &reason, tally).await?;
+            check_silent(ctx, conn.id, &err).await;
             silent.insert(conn.id, (err.code(), reason));
             return Ok(());
         }
@@ -213,7 +215,7 @@ async fn move_title(
             let reason = format!("writes to {} are paused", conn.name);
             stay(ctx, &ours, CODE_WRITES_PAUSED, &reason, tally).await?;
         } else {
-            free.extend(stop(ctx, &source, &conn.name, key, ours, tally).await?);
+            free.extend(stop(ctx, &source, (conn.id, &conn.name), key, ours, tally).await?);
         }
     }
     // Together, so that a request reads of it once.
@@ -225,7 +227,7 @@ async fn move_title(
 async fn stop<'a>(
     ctx: &JobContext,
     source: &AnySource,
-    source_name: &str,
+    (source_id, source_name): (i64, &str),
     key: NaturalKey,
     units: Vec<&'a StopUnit>,
     tally: &mut Tally,
@@ -256,6 +258,7 @@ async fn stop<'a>(
         Err(AdapterError::NotFound(_)) => return Ok(begun),
         Err(err) => {
             stay(ctx, &begun, CODE_UNCONFIRMED, &err.to_string(), tally).await?;
+            check_silent(ctx, source_id, &err).await;
             return Ok(Vec::new());
         }
     };

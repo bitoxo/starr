@@ -1096,7 +1096,10 @@
       "open_service_other": "{{count}} offene Alben stehen noch auf der Wunschliste.",
       "moving_one": "{{count}} Album zieht auf die Wunschliste um. Starr beendet zuerst die Suche bei {{service}}.",
       "moving_other": "{{count}} Alben ziehen auf die Wunschliste um. Starr beendet zuerst die Suche bei {{service}}.",
-      "rest": "Alle anderen offenen Alben sind umgezogen.",
+      "left_wishlist_one": "{{count}} offenes Album ist noch bei {{service}}, weil es dort gerade lädt oder zum Teil schon da ist.",
+      "left_wishlist_other": "{{count}} offene Alben sind noch bei {{service}}, weil sie dort gerade laden oder zum Teil schon da sind.",
+      "left_service_one": "{{count}} offenes Album bleibt auf der Liste, weil dein Musikserver einen Teil davon hat.",
+      "left_service_other": "{{count}} offene Alben bleiben auf der Liste, weil dein Musikserver einen Teil davon hat.",
       "staying_wishlist_one": "{{count}} weiteres bleibt bei {{service}}, weil es dort gerade lädt oder zum Teil schon da ist.",
       "staying_wishlist_other": "{{count}} weitere bleiben bei {{service}}, weil sie dort gerade laden oder zum Teil schon da sind.",
       "staying_service_one": "{{count}} weiteres bleibt auf der Liste, weil dein Musikserver einen Teil davon hat.",
@@ -1110,8 +1113,7 @@
         "stop_unconfirmed": "{{service}} hat das Ende der Suche nicht bestätigt. Starte den Umzug noch einmal.",
         "not_ours": "Wird bei {{service}} überwacht, aber nicht durch Starr. Schalte das dort aus und starte den Umzug noch einmal.",
         "no_music_server": "Die Wunschliste hat keinen Musikserver. Füge bei „Öffnen in“ einen hinzu und starte den Umzug noch einmal.",
-        "no_natural_key": "Keine MusicBrainz-ID, unter der {{service}} es finden könnte.",
-        "other": "Von {{service}} kam keine Antwort."
+        "no_natural_key": "Keine MusicBrainz-ID, unter der {{service}} es finden könnte."
       },
       "notReady_service": "Wähl zuerst unter „Quelle“ Qualitätsprofil, Metadatenprofil und Stammordner.",
       "notReady_wishlist": "Füge zuerst bei „Öffnen in“ einen Musikserver hinzu.",
@@ -1431,6 +1433,7 @@
       "unwanted": "Niemand will es mehr"
     },
     "sourceRemoved": "Quelle entfernt",
+    "artistOff": "{{source}} überwacht das Album, aber nicht den Künstler, und sucht deshalb nicht danach. Schalte in {{source}} die Überwachung des Künstlers ein und reiche es dann erneut ein.",
     "held": "Schreibzugriffe bei {{name}} sind pausiert. Geht raus, sobald sie fortgesetzt werden.",
     "unwanted": "Nicht mehr gewollt: Niemand fragt mehr danach. Der Download läuft weiter, bis die Datei ankommt oder er verschwindet.",
     "stopPending": "„Überwachung beenden“ wartet darauf, an {{name}} geschickt zu werden.",
@@ -1961,6 +1964,7 @@
       "sentenceRemoved": "Die Quelle wurde entfernt.",
       "next": "Behebe in {{source}}, was die technischen Details nennen, und reiche es dann erneut ein.",
       "next_wishlist": "Die technischen Details nennen den Grund. Reiche es danach erneut ein.",
+      "nextRemoved": "Reiche es erneut ein: Es geht dann an die jetzige Quelle der Kategorie. Gibt es keine, wähl zuerst eine.",
       "submit": "Erneut einreichen",
       "submitLabel": "{{title}} erneut einreichen",
       "submitted": "Erneut eingereicht: {{title}}",

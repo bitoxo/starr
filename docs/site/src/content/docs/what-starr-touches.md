@@ -14,7 +14,7 @@ Starr holds keys to your services. This page says what it does with them, and wh
 **Writes** as soon as a request is approved, by you or automatically if you set that up for a member:
 
 - It adds the title with the profile and folder you chose, and starts a search. In Sonarr only the requested seasons are monitored, in Lidarr only the requested albums.
-- If the title is already there, Starr turns on monitoring for what was requested and starts a search, unless the files are there too. Profile and folder stay as they are. In Lidarr there is no search while the artist itself is not monitored; Starr doesn't change that.
+- If the title is already there, Starr turns on monitoring for what was requested and starts a search, unless the files are there too. Profile and folder stay as they are. Lidarr searches for no album of an artist that isn't monitored. Starr doesn't turn the artist on, because Lidarr could then load other albums of that artist too. The request fails, and the **Inbox** has it: turn the artist on in Lidarr, then submit it again.
 - If nobody wants the title any more and it isn't there yet, Starr turns monitoring off, but only where it had turned it on itself. The title stays in the list, and a running download goes on.
 - **From 0.17.0** Starr has Lidarr search again for albums it did not find, at growing intervals.
 

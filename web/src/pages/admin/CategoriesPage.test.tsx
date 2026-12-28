@@ -1111,7 +1111,23 @@ describe('how music gets its albums', () => {
     renderCategories('music')
     const open = within(await screen.findByRole('region', { name: 'Open albums' }))
     expect(open.getByText(/paused/).parentElement?.textContent).toMatch(/A – One/)
-    expect(open.getByText('connection refused').parentElement?.textContent).toMatch(/B – Two/)
+    // A service that does not answer: Starr's own sentence, not the raw error.
+    expect(open.getByText(/^Starr could not reach the service/).parentElement?.textContent).toMatch(
+      /B – Two/,
+    )
+    expect(open.queryByText('connection refused')).toBeNull()
+  })
+
+  it('has a sentence for an error it does not know', async () => {
+    serveMove(music({ consumers: [NAVIDROME], source: WISHLIST_SOURCE }), {
+      albums: 1,
+      notMoved: [
+        { artist: 'A', title: 'One', code: 'new_code', detail: 'raw', at: '2026-12-26T12:00:00Z' },
+      ],
+    })
+    renderCategories('music')
+    const open = within(await screen.findByRole('region', { name: 'Open albums' }))
+    expect(open.getByText(/^The service answered in an unexpected way/)).toBeTruthy()
   })
 
   it('says what is missing before albums can move to Lidarr', async () => {
@@ -1126,8 +1142,20 @@ describe('how music gets its albums', () => {
     expect(open.getByText(/First choose the quality profile/)).toBeTruthy()
   })
 
-  it('shows nothing while there is nothing to move', async () => {
-    serveMove(music({ consumers: [NAVIDROME], source: WISHLIST_SOURCE }), { staying: 2 })
+  it.each([
+    ['wishlist', WISHLIST_SOURCE, '2 open albums are still with Lidarr'],
+    ['service', LIDARR_SOURCE, '2 open albums stay on the list'],
+  ] as const)('says why albums stay when none can move (to the %s)', async (to, source, text) => {
+    serveMove(music({ consumers: [NAVIDROME], source }), { to, staying: 2 })
+    renderCategories('music')
+    const open = within(await screen.findByRole('region', { name: 'Open albums' }))
+    expect(open.getByRole('status').textContent).toContain(text)
+    expect(open.queryByText(/more stay/)).toBeNull()
+    expect(open.queryByRole('button')).toBeNull()
+  })
+
+  it('shows nothing while no album is open elsewhere', async () => {
+    serveMove(music({ consumers: [NAVIDROME], source: WISHLIST_SOURCE }), {})
     renderCategories('music')
     await screen.findByRole('region', { name: 'Wishlist' })
     await waitFor(() =>

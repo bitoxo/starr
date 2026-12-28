@@ -68,7 +68,7 @@ use starr_db::services::ServiceConnection;
 
 use crate::adapters::{AnySource, has_source_libraries};
 use crate::catalog::{AnyCatalog, CODE_CATALOG_KEY_UNAVAILABLE, CatalogOpenError, open_error_code};
-use crate::services::{CODE_ADAPTER_UNKNOWN, Openers, instance_client};
+use crate::services::{CODE_ADAPTER_UNKNOWN, Openers, check_unread, instance_client};
 use crate::wishlist::Wishlist;
 use crate::{JobContext, JobError};
 
@@ -97,6 +97,10 @@ const MAX_ROUNDS: usize = 10;
 const CODE_NO_NATURAL_KEY: &str = "no_natural_key";
 /// Error code when the read-back does not show what was written.
 const CODE_NOT_MONITORED: &str = "not_monitored";
+/// Error code when the source monitors the album, but not its artist: it
+/// searches for none of an artist's albums then. Only of music: the others
+/// have nothing above what Starr switches on.
+const CODE_ARTIST_NOT_MONITORED: &str = "artist_not_monitored";
 /// Error code when the read-back still shows a stopped unit as monitored.
 const CODE_STILL_MONITORED: &str = "still_monitored";
 /// Delay before a stop that failed in passing is tried again.
@@ -681,7 +685,10 @@ pub(crate) async fn submit_title(
         };
         let lookup = match lookup {
             Ok(lookup) => lookup,
-            Err(err) => break 'write (err.code(), err.to_string(), Some(err)),
+            Err(err) => {
+                check_silent(ctx, conn.id, &err).await;
+                break 'write (err.code(), err.to_string(), Some(err));
+            }
         };
         // Paused while the lookup ran: nothing is written.
         if writes_stopped(ctx, conn.id, first.category).await? {
@@ -727,6 +734,7 @@ pub(crate) async fn submit_title(
             }
             Err(err) => {
                 from_write = true;
+                check_silent(ctx, conn.id, &err).await;
                 (err.code(), err.to_string(), Some(err))
             }
         }
@@ -741,6 +749,21 @@ pub(crate) async fn submit_title(
         tally,
     )
     .await
+}
+
+/// `err` of service `id` is about the service, not about a title: have it
+/// checked now, which is what tells the admins. Failing to ask for it costs
+/// no more than waiting for the next check of all.
+async fn check_silent(ctx: &JobContext, id: i64, err: &AdapterError) {
+    if !matches!(
+        err,
+        AdapterError::Transient(_) | AdapterError::CredentialsInvalid
+    ) {
+        return;
+    }
+    if let Err(err) = check_unread(&ctx.db, id).await {
+        tracing::warn!(service = id, error = %err, "asking for services.check failed");
+    }
 }
 
 /// Record the failed submission of `group` with its code, reason and the
@@ -1073,7 +1096,8 @@ async fn record_listed(
 
 /// Record a successful write: units the read-back shows as monitored are
 /// submitted (with what Starr changed, `before` being the item before the
-/// write), the others fail with the deviation.
+/// write), the others fail with the deviation. An album whose artist is not
+/// monitored fails too, but the source has it: what Starr changed is noted.
 async fn record_written(
     ctx: &JobContext,
     source_name: &str,
@@ -1118,39 +1142,33 @@ async fn record_written(
         .collect();
     for unit in group {
         let target = unit.target();
-        let missing =
-            item_unmonitored || unit.keys().unit().is_some_and(|u| unmonitored.contains(&u));
-        if missing {
-            let reason = format!(
-                "{source_name} does not show {} as monitored after the write",
-                unit.described()
-            );
+        let id = unit.keys().unit();
+        let changed = source_change(before, id);
+        let unit_unmonitored = id.is_some_and(|u| unmonitored.contains(&u));
+        if item_unmonitored || unit_unmonitored {
+            let artist_off = !unit_unmonitored && matches!(id, Some(UnitId::ReleaseGroup(_)));
+            let (code, reason, changed) = if artist_off {
+                let reason = format!(
+                    "{source_name} monitors {}, but not its artist, so it does not search for \
+                     it: turn on monitoring of the artist in {source_name}, then submit it again",
+                    unit.described()
+                );
+                (CODE_ARTIST_NOT_MONITORED, reason, changed)
+            } else {
+                let reason = format!(
+                    "{source_name} does not show {} as monitored after the write",
+                    unit.described()
+                );
+                (CODE_NOT_MONITORED, reason, SourceChange::default())
+            };
             ctx.db
-                .record_submit_failure(
-                    unit.acquisition_id,
-                    CODE_NOT_MONITORED,
-                    &reason,
-                    None,
-                    SUBMIT,
-                    now,
-                )
+                .record_not_accepted(unit.acquisition_id, code, &reason, changed, SUBMIT, now)
                 .await?;
-            tally.push(
-                target,
-                ItemOutcome::Failed,
-                Some(CODE_NOT_MONITORED),
-                reason,
-            );
+            tally.push(target, ItemOutcome::Failed, Some(code), reason);
             continue;
         }
         ctx.db
-            .record_submitted(
-                unit.acquisition_id,
-                Some(&remote_id),
-                source_change(before, unit.keys().unit()),
-                SUBMIT,
-                now,
-            )
+            .record_submitted(unit.acquisition_id, Some(&remote_id), changed, SUBMIT, now)
             .await?;
         let mut detail = if report.written {
             format!("submitted to {source_name}")

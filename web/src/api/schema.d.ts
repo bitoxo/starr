@@ -5133,6 +5133,12 @@ export interface components {
        * @description When it was withdrawn, cancelled, revoked or removed.
        */
       endedAt?: string | null
+      /**
+       * @description Error code when the acquisition failed, or is tried again;
+       *     `artist_not_monitored`: the source monitors the album, but not its
+       *     artist.
+       */
+      errorCode?: string | null
       /** Format: int64 */
       id: number
       /** @description The steps behind the item's status chip, with technical labels. */

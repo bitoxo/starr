@@ -146,6 +146,9 @@ export const OPEN_ALBUMS = {
   hash: '#open-albums',
 } as const
 
+/** Error code of an album that Lidarr monitors, but whose artist it does not (`requests.rs`). */
+export const ARTIST_OFF = 'artist_not_monitored'
+
 /** An admin-set address as a link target, only for `http(s)` (never `javascript:` and co). */
 export function safeHttpUrl(raw: string): string | null {
   try {

@@ -53,6 +53,7 @@ import { formatDateTime, formatRelative } from '@/lib/format'
 import { albumTitles, onlyAlbum, useJourneyTitle } from '@/lib/journey'
 import { overQuotaOf } from '@/lib/quota'
 import { acquisitionState, focusStep, requestState, stateLabel, unitsState } from '@/lib/states'
+import { ARTIST_OFF } from '@/lib/services'
 import { useUrlSort, useUrlState } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
 
@@ -205,6 +206,18 @@ function DetailLine({ children }: { children: string }) {
   )
 }
 
+/** Why a source did not take something: Starr's sentence where it knows what helps, else the error. */
+function useFailureText() {
+  const { t } = useTranslation('admin')
+  return (
+    failure: { errorCode?: string | null; lastError?: string | null },
+    source?: string | null,
+  ): string =>
+    failure.errorCode === ARTIST_OFF
+      ? t('acquisitions.artistOff', { source: source ?? '–' })
+      : (failure.lastError ?? '')
+}
+
 /** When a request that could not be handed to its source is tried again. */
 function retryLine(nextAt: string, t: TFunction<['admin', 'common']>): string {
   // A try that is due goes out with the next run, every five minutes.
@@ -222,13 +235,14 @@ function retryLine(nextAt: string, t: TFunction<['admin', 'common']>): string {
  */
 function RequestStateCell({ request }: { request: AdminRequest }) {
   const { t } = useTranslation(['admin', 'common'])
+  const failureText = useFailureText()
   const view =
     unitsState(request.items, { admin: true }) ??
     requestState(request.state, request.stage, request.arrivingIn)
   const progress = view.key === 'downloading' && !request.stage ? requestProgress(request) : null
   // The same items the sheet explains: a failed one's error, a stuck download's message.
   const failed = request.items.filter((i) => i.state === 'failed')
-  const lastError = failed.find((i) => i.lastError)?.lastError
+  const reason = failed.find((i) => i.lastError)
   const sourceMessage = request.items.find(
     (i) => i.state === 'in_progress' && i.sourceMessage,
   )?.sourceMessage
@@ -251,7 +265,9 @@ function RequestStateCell({ request }: { request: AdminRequest }) {
     case 'failed':
       detail = (
         <DetailLine>
-          {lastError ?? (retryable ? t('requests.row.failed') : t('requests.detail.failed'))}
+          {reason
+            ? failureText(reason, reason.journey.source)
+            : t(retryable ? 'requests.row.failed' : 'requests.detail.failed')}
         </DetailLine>
       )
       break
@@ -589,6 +605,7 @@ function RequestDetailPanel({
   onDecline: (request: AdminRequest) => void
 }) {
   const { t } = useTranslation(['admin', 'common'])
+  const failureText = useFailureText()
   const journeyTitle = useJourneyTitle()
   const categoryLabel = useCategoryLabel()
   const detail = useAdminRequest(id)
@@ -807,7 +824,7 @@ function RequestDetailPanel({
                 </span>
               </div>
               {item.lastError && item.state === 'failed' && (
-                <Reason tone="bad">{item.lastError}</Reason>
+                <Reason tone="bad">{failureText(item, item.journey.source)}</Reason>
               )}
               {item.decision === 'pending_approval' && item.overQuota && (
                 <Reason tone="warn">
@@ -1071,6 +1088,7 @@ function AcquisitionsView() {
 /** The one line that explains an acquisition's situation, if any. */
 function AcquisitionNote({ acquisition }: { acquisition: Acquisition }) {
   const { t } = useTranslation(['admin', 'common'])
+  const failureText = useFailureText()
   const source = acquisition.serviceName ?? '–'
   if (acquisition.stopPending) {
     return (
@@ -1092,7 +1110,7 @@ function AcquisitionNote({ acquisition }: { acquisition: Acquisition }) {
     )
   }
   if (acquisition.state === 'failed' && acquisition.lastError) {
-    return <span className="line-clamp-2 text-bad">{acquisition.lastError}</span>
+    return <span className="line-clamp-2 text-bad">{failureText(acquisition, source)}</span>
   }
   if (acquisition.state === 'pending' && acquisition.metadataWaitDay != null) {
     return (
@@ -1120,6 +1138,7 @@ function AcquisitionNote({ acquisition }: { acquisition: Acquisition }) {
 
 function AcquisitionDetailPanel({ acquisition }: { acquisition: Acquisition }) {
   const { t } = useTranslation(['admin', 'common'])
+  const failureText = useFailureText()
   const journeyTitle = useJourneyTitle()
   const retry = useRetryAcquisition()
   const errorMessage = useApiErrorMessage()
@@ -1168,7 +1187,7 @@ function AcquisitionDetailPanel({ acquisition }: { acquisition: Acquisition }) {
 
       {acquisition.state === 'failed' && (
         <Section title={t('acquisitions.detail.failure')}>
-          <Reason tone="bad">{acquisition.lastError}</Reason>
+          <Reason tone="bad">{failureText(acquisition, acquisition.serviceName)}</Reason>
           {acquisition.errorCode && <p className="text-xs text-text-3">{acquisition.errorCode}</p>}
           <div>
             <ActionButton

@@ -230,6 +230,7 @@ pub struct AcquisitionBrief {
     pub state: AcquisitionState,
     pub progress: Option<f64>,
     pub source_message: Option<String>,
+    pub error_code: Option<String>,
     pub last_error: Option<String>,
     /// Downloading only: importing, or arriving in the consume service.
     pub stage: Option<DownloadStage>,
@@ -925,6 +926,16 @@ pub(crate) async fn release_acquisition(
     if wanted(conn, id).await? {
         return Ok(false);
     }
+    // Failed, but its source has it, switched on by Starr
+    // ([`Database::record_not_accepted`]): off again, as one it searches for.
+    sqlx::query(
+        "UPDATE acquisition SET state = 'submitted', error_code = NULL, last_error = NULL
+         WHERE id = ? AND state = 'failed' AND starr_monitored = 1
+           AND service_instance_id IS NOT NULL",
+    )
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
     let (raw_state, stored_stage, starr_monitored, raw_category): (
         String,
         Option<String>,
@@ -961,6 +972,38 @@ pub(crate) async fn release_acquisition(
         }
         Unwanted::Keep => Ok(false),
     }
+}
+
+/// Acquisition `id` was cancelled while the write for it was on its way: what
+/// Starr turned on must not be left behind unknown. It is searching now, so
+/// releasing it again queues the stop. Returns whether there was anything.
+async fn taken_late(
+    conn: &mut SqliteConnection,
+    id: i64,
+    remote_id: Option<&str>,
+    changed: SourceChange,
+    now: DateTime<Utc>,
+) -> Result<bool, DbError> {
+    let late = sqlx::query(
+        "UPDATE acquisition SET state = 'submitted', submitted_at = ?1, updated_at = ?1,
+             next_attempt_at = NULL, remote_id = coalesce(?2, remote_id),
+             starr_added = ?4, starr_monitored = ?5, stopped_at = NULL,
+             last_searched_at = NULL, search_count = 0, source_unmonitored = 0,
+             search_failures = 0, search_failed_at = NULL
+         WHERE id = ?3 AND state = 'cancelled' AND ?5",
+    )
+    .bind(ts(now))
+    .bind(remote_id)
+    .bind(id)
+    .bind(changed.added)
+    .bind(changed.added || changed.monitored)
+    .execute(&mut *conn)
+    .await?;
+    if late.rows_affected() == 0 {
+        return Ok(false);
+    }
+    release_acquisition(conn, id, now).await?;
+    Ok(true)
 }
 
 /// What happens to an acquisition of `category` nobody wants any more:
@@ -1338,7 +1381,8 @@ async fn admission_acquisition(
 /// whose auto-download Starr turned off (either needs it back), any other
 /// one as it is (shared). A podcast keeps its `stopped_at` until a submit
 /// turned the auto-download back on: cancelled before that, it is still
-/// Starr's to turn on again.
+/// Starr's to turn on again. What Starr had switched on for a failed one is
+/// still its own too.
 async fn ensure_acquisition(
     conn: &mut SqliteConnection,
     unit: i64,
@@ -1355,7 +1399,8 @@ async fn ensure_acquisition(
          ON CONFLICT (catalog_item_id, service_instance_id) DO UPDATE SET
              state = 'pending', submit_attempts = 0, next_attempt_at = NULL,
              metadata_wait_since = NULL, error_code = NULL, last_error = NULL, progress = NULL, source_message = NULL, download_stage = NULL, download_stage_since = NULL,
-             starr_added = 0, starr_monitored = 0, stop_requested_at = NULL,
+             starr_added = iif(state = 'failed', starr_added, 0),
+             starr_monitored = iif(state = 'failed', starr_monitored, 0), stop_requested_at = NULL,
              stopped_at = iif(category = 'podcasts', stopped_at, NULL),
              file_missing_since = NULL, source_tracks = NULL,
              quality_profile_id = excluded.quality_profile_id,
@@ -1624,6 +1669,7 @@ struct ItemRow {
     acquisition_state: Option<String>,
     progress: Option<f64>,
     source_message: Option<String>,
+    error_code: Option<String>,
     last_error: Option<String>,
     download_stage: Option<String>,
     library_name: Option<String>,
@@ -1662,6 +1708,7 @@ impl ItemRow {
                     state,
                     progress: self.progress,
                     source_message: self.source_message,
+                    error_code: self.error_code,
                     last_error: self.last_error,
                     stage: download_stage(state, self.download_stage.as_deref()),
                     library_name: self.library_name,
@@ -2629,7 +2676,7 @@ impl Database {
             mb_release_group_key!("u.id"),
             " AS release_group, i.decision,
                     i.decided_at, i.ended_at, a.id AS acquisition_id, a.state AS acquisition_state,
-                    a.progress, a.source_message, a.last_error, a.download_stage,
+                    a.progress, a.source_message, a.error_code, a.last_error, a.download_stage,
                     s.name AS service_name, s.adapter_type = 'wishlist' AS wishlist,
                     s.writes_paused_at IS NOT NULL AS writes_paused,
                     a.created_at AS acquisition_created_at, a.submitted_at, a.available_at,
@@ -2773,7 +2820,8 @@ impl Database {
     }
 
     /// The acquisitions a service downloads, newest first: all but those on
-    /// the wishlist ([`Database::wishlist`]).
+    /// the wishlist ([`Database::wishlist`]), and without what moved
+    /// elsewhere with all its requests: nobody withdrew that.
     pub async fn list_downloads(
         &self,
         state: Option<AcquisitionState>,
@@ -2814,7 +2862,11 @@ impl Database {
              LEFT JOIN catalog_item p ON p.id = c.parent_id
              LEFT JOIN service_instance s ON s.id = a.service_instance_id
              WHERE (?1 IS NULL OR a.id = ?1) AND (?2 IS NULL OR a.state = ?2)
-               AND (?3 OR s.adapter_type IS NOT 'wishlist')
+               AND (?3 OR s.adapter_type IS NOT 'wishlist' AND NOT
+                    (a.state = 'cancelled'
+                     AND NOT EXISTS (SELECT 1 FROM request_item i WHERE i.acquisition_id = a.id)
+                     AND EXISTS (SELECT 1 FROM acquisition o
+                                 WHERE o.catalog_item_id = a.catalog_item_id AND o.id <> a.id)))
              ORDER BY a.created_at DESC, a.id DESC LIMIT 500"
         ))
         .bind(id)
@@ -3417,26 +3469,7 @@ impl Database {
         .execute(&mut *tx)
         .await?;
         if res.rows_affected() == 0 {
-            // Cancelled while the write was on its way: what Starr turned
-            // on must not be left behind unknown. It is searching now, so
-            // releasing it again queues the stop.
-            let late = sqlx::query(
-                "UPDATE acquisition SET state = 'submitted', submitted_at = ?1, updated_at = ?1,
-                     next_attempt_at = NULL, remote_id = coalesce(?2, remote_id),
-                     starr_added = ?4, starr_monitored = ?5, stopped_at = NULL,
-                     last_searched_at = NULL, search_count = 0, source_unmonitored = 0,
-                     search_failures = 0, search_failed_at = NULL
-                 WHERE id = ?3 AND state = 'cancelled' AND ?5",
-            )
-            .bind(ts(now))
-            .bind(remote_id)
-            .bind(id)
-            .bind(changed.added)
-            .bind(changed.added || changed.monitored)
-            .execute(&mut *tx)
-            .await?;
-            if late.rows_affected() > 0 {
-                release_acquisition(&mut tx, id, now).await?;
+            if taken_late(&mut tx, id, remote_id, changed, now).await? {
                 tx.commit().await?;
             }
             return Ok(false);
@@ -3472,7 +3505,24 @@ impl Database {
         now: DateTime<Utc>,
     ) -> Result<bool, DbError> {
         let retry = retry_at.map(|at| (at, None));
-        self.submit_failed(id, code, reason, retry, actor, now)
+        let changed = SourceChange::default();
+        self.submit_failed(id, code, reason, retry, changed, actor, now)
+            .await
+    }
+
+    /// Like [`Self::record_submit_failure`] for good, after a write went
+    /// through: `changed` is what Starr changed there all the same, for a
+    /// later stop or move.
+    pub async fn record_not_accepted(
+        &self,
+        id: i64,
+        code: &str,
+        reason: &str,
+        changed: SourceChange,
+        actor: Actor<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<bool, DbError> {
+        self.submit_failed(id, code, reason, None, changed, actor, now)
             .await
     }
 
@@ -3489,18 +3539,22 @@ impl Database {
         now: DateTime<Utc>,
     ) -> Result<bool, DbError> {
         let retry = Some((wait.retry_at, Some(wait.since)));
-        self.submit_failed(id, code, reason, retry, actor, now)
+        let changed = SourceChange::default();
+        self.submit_failed(id, code, reason, retry, changed, actor, now)
             .await
     }
 
     /// A failed submission: due again at the retry's time (waiting for the
-    /// source's metadata since its second part), or failed for good.
+    /// source's metadata since its second part), or failed for good. What
+    /// Starr had changed in the source before still counts.
+    #[allow(clippy::too_many_arguments)] // one update, its callers name them
     async fn submit_failed(
         &self,
         id: i64,
         code: &str,
         reason: &str,
         retry: Option<(DateTime<Utc>, Option<DateTime<Utc>>)>,
+        changed: SourceChange,
         actor: Actor<'_>,
         now: DateTime<Utc>,
     ) -> Result<bool, DbError> {
@@ -3513,7 +3567,8 @@ impl Database {
         let res = sqlx::query(
             "UPDATE acquisition SET state = ?1, submit_attempts = submit_attempts + 1,
                  next_attempt_at = ?2, error_code = ?3, last_error = ?4, updated_at = ?5,
-                 metadata_wait_since = ?7
+                 metadata_wait_since = ?7,
+                 starr_added = max(starr_added, ?8), starr_monitored = max(starr_monitored, ?9)
              WHERE id = ?6 AND state = 'pending'",
         )
         .bind(state.as_str())
@@ -3523,9 +3578,14 @@ impl Database {
         .bind(ts(now))
         .bind(id)
         .bind(retry.and_then(|(_, since)| since).map(ts))
+        .bind(changed.added)
+        .bind(changed.added || changed.monitored)
         .execute(&mut *tx)
         .await?;
         if res.rows_affected() == 0 {
+            if taken_late(&mut tx, id, None, changed, now).await? {
+                tx.commit().await?;
+            }
             return Ok(false);
         }
         if state == AcquisitionState::Failed {

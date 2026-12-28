@@ -32,6 +32,10 @@ use starr_core::requests::RequestState;
 /// there, or on its way.
 pub const CODE_IN_PROGRESS: &str = "in_progress";
 
+/// Error code of an album that stays because the wishlist has no music
+/// server.
+pub const CODE_NO_MUSIC_SERVER: &str = "no_music_server";
+
 /// How the histories and the web side call the wishlist.
 const THE_WISHLIST: &str = "the wishlist";
 
@@ -490,22 +494,27 @@ impl Database {
         .await?;
         Ok(rows
             .into_iter()
-            .map(|r| Elsewhere {
-                artist: r.artist,
-                title: r.title,
-                service: r.service,
-                standing: match (r.can_move, r.moving) {
-                    (true, true) => Standing::Moving,
-                    (true, false) => Standing::CanMove,
-                    (false, _) if r.state == "partially_available" => Standing::PartlyThere,
-                    (false, _) => Standing::Loading,
-                },
-                complete: r.complete,
-                stayed: r.code.zip(r.at).map(|(code, at)| Stayed {
+            .map(|r| {
+                // Once its service is removed, nothing there is in the way.
+                let holds = |code: &String| r.service.is_some() || code == CODE_NO_MUSIC_SERVER;
+                let stayed = r.code.filter(holds).zip(r.at).map(|(code, at)| Stayed {
                     code,
                     detail: r.detail,
                     at,
-                }),
+                });
+                Elsewhere {
+                    artist: r.artist,
+                    title: r.title,
+                    service: r.service,
+                    standing: match (r.can_move, r.moving) {
+                        (true, true) => Standing::Moving,
+                        (true, false) => Standing::CanMove,
+                        (false, _) if r.state == "partially_available" => Standing::PartlyThere,
+                        (false, _) => Standing::Loading,
+                    },
+                    complete: r.complete,
+                    stayed,
+                }
             })
             .collect())
     }
