@@ -133,6 +133,7 @@ The **[quick start in the docs](https://bitoxo.github.io/starr/quick-start/)** g
 | <a id="supported-services"></a>[Services and versions](https://bitoxo.github.io/starr/services/) | What Starr works with, from which version, and which key it needs |
 | [What Starr touches](https://bitoxo.github.io/starr/what-starr-touches/) | What it reads and writes, what it never deletes, what leaves your house |
 | [Connect a service you run](https://bitoxo.github.io/starr/own-service/) | Programs of yours get the wanted albums and report progress (experimental, from 0.17.0) |
+| [Let Starr sort the files](https://bitoxo.github.io/starr/sorter/) | A container that tags what your programs deliver and puts it into your music folder (experimental, from 0.17.0) |
 | [Troubleshooting](https://bitoxo.github.io/starr/troubleshooting/) | Sorted by what you see, from the first start to being locked out |
 | [Configuration](https://bitoxo.github.io/starr/configuration/) | Every environment variable |
 

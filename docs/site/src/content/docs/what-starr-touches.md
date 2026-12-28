@@ -61,6 +61,8 @@ The [sound analysis](/plays-and-mixes/#sound-analysis) is off until you turn it 
 
 **From 0.17.0** you can use a [wishlist instead of Lidarr](/music-without-lidarr/). It stands in Starr and writes to no service. [Programs of your own](/own-service/) can get the albums on it, each with a key you create; this part is experimental. A key opens only that service's albums and the reports about them, and nothing says who asked for an album.
 
+Starr itself never gets access to your music folder. Only its [sorter](/sorter/) does, if you run that extra container: it adds albums you or your programs delivered, and never changes, replaces or deletes music you have.
+
 ## What leaves your house
 
 Starr has no telemetry and no update check. It contacts:

@@ -1,0 +1,1 @@
+- **Music sorter**: a separate container tags and names albums that you or your own services bring, and puts them into your music folder. Experimental. [How to set it up](https://bitoxo.github.io/starr/sorter/).

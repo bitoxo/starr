@@ -1,0 +1,70 @@
+# EXPERIMENTAL, from 0.17.0: Starr with its sorter, which tags delivered
+# albums and puts them into the music folder. What it does, how to get its
+# key and what the messages mean: https://bitoxo.github.io/starr/sorter/
+#
+# Of these containers only the sorter can write to the music folder. It opens
+# no port and reaches nothing but Starr.
+#
+# Your programs put albums into incoming/<id>, you into incoming/own/<id>.
+#
+# Before the first start:
+#   mkdir -p config incoming music-bin && sudo chown 1000:1000 config incoming music-bin
+#   save the sorter's key as sorter.key, readable for user 1000 only
+#   docker compose run --rm starr-sort sort --set-up
+services:
+  starr:
+    image: ghcr.io/bitoxo/starr:latest
+    container_name: starr
+    user: "1000:1000"
+    environment:
+      - STARR_PUBLIC_URL=http://192.168.1.10:7979
+    volumes:
+      - ./config:/config
+    ports:
+      - "7979:7979"
+    networks: [default, sorting]
+    restart: unless-stopped
+
+  starr-sort:
+    image: ghcr.io/bitoxo/starr:latest   # always the version of Starr above
+    container_name: starr-sort
+    command: ["sort"]
+    user: "1000:1000"   # must be allowed to write to all three folders
+    depends_on:
+      - starr
+    environment:
+      - STARR_SORT_URL=http://starr:7979
+      - STARR_SORT_KEY_FILE=/run/secrets/sorter_key
+    secrets: [sorter_key]
+    volumes:
+      - ./incoming:/incoming
+      - /path/to/music:/music
+      # Not inside the music folder: your music server would show it.
+      - ./music-bin:/music-bin
+    networks: [sorting]
+    read_only: true
+    tmpfs: [/tmp, /config]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "starr", "sort", "--healthcheck"]
+      interval: 1m
+    # It finishes the album it works on before it stops.
+    stop_grace_period: 2m
+    restart: unless-stopped
+
+  # The program that gets your albums, with a key of its own. It needs the
+  # same incoming folder, as the same user:
+  # my-adapter:
+  #   image: …
+  #   user: "1000:1000"
+  #   volumes:
+  #     - ./incoming:/incoming
+
+networks:
+  sorting:
+    internal: true   # no way out to the internet
+
+secrets:
+  sorter_key:
+    file: ./sorter.key

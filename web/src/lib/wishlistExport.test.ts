@@ -37,8 +37,8 @@ describe('the wishlist as CSV', () => {
       album('The Placeholders', 'First Light', { secondaryTypes: ['live'] }),
     ])
     expect(csv).toBe(
-      '\uFEFF"artist","title","type","release_date","release_group_id","musicbrainz_url"\r\n' +
-        '"The Placeholders","First Light","album + live","1997-05-21","aaaaaaaa-0000-4000-8000-000000000001","https://musicbrainz.org/release-group/aaaaaaaa-0000-4000-8000-000000000001"\r\n',
+      '\uFEFF"artist","title","type","release_date","release_group_id","musicbrainz_url","order_id"\r\n' +
+        '"The Placeholders","First Light","album + live","1997-05-21","aaaaaaaa-0000-4000-8000-000000000001","https://musicbrainz.org/release-group/aaaaaaaa-0000-4000-8000-000000000001","1"\r\n',
     )
     expect(csv).not.toMatch(/mia/i)
   })
@@ -84,7 +84,7 @@ describe('the wishlist as CSV', () => {
       album('C', 'D', { releaseDate: '1997-05-01', releaseDatePrecision: 'month' }),
       album('E', 'F', { releaseDate: null }),
     ])
-    expect(csv).toContain('"A","B","","1997","",""\r\n')
+    expect(csv).toContain('"A","B","","1997","","","1"\r\n')
     expect(csv).toContain('"C","D","album","1997-05",')
     expect(csv).toContain('"E","F","album","",')
   })

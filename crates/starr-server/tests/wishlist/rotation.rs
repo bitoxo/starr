@@ -871,6 +871,8 @@ async fn a_sorter_takes_files_for_an_album_nobody_brought() {
     let sorter = s.sorter().await;
     s.says(&first, order, "delivered").await;
     s.says(&sorter, order, "sorted").await;
+    // The sorter itself may add what was missing.
+    assert_eq!(open(&sorter).await["ids"], json!([order]));
     s.remove(&sorter).await;
     let sorter = s.sorter().await;
     assert_eq!(open(&sorter).await["ids"], json!([]));
