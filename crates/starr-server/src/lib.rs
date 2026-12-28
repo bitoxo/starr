@@ -5,6 +5,8 @@ pub mod auth;
 pub mod clock;
 pub mod config;
 pub mod recovery;
+#[cfg(unix)]
+pub mod sorter;
 
 mod api;
 mod listenbrainz;

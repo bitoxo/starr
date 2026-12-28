@@ -3,7 +3,7 @@ title: Music without Lidarr
 description: Keep approved albums on a wishlist, add your own files, and let members note albums that can't be requested yet.
 ---
 
-**From 0.17.0.** If you buy or rip your music yourself, use Starr's wishlist instead of Lidarr. Members request and you approve as usual. An approved album then stands on a list until your music server has it. Starr searches for nothing and downloads nothing: you add your own files.
+**From 0.17.0.** If you buy or rip your music yourself, use Starr's wishlist instead of Lidarr. Members request and you approve as usual. An approved album then stands on a list until your music server has it. Starr searches for nothing and downloads nothing: you add your own files, or [a program of yours](#let-a-program-get-the-albums) does.
 
 ## Set up the wishlist
 
@@ -24,7 +24,7 @@ You need a music server that Starr supports: Navidrome, Jellyfin or Emby. Starr 
 
 **Requests → Wishlist** shows each approved album with its release date, who asked for it and a link to MusicBrainz. You can filter by **Released** and **Not out yet**. Filters for albums that need you, such as **Needs attention**, appear while there are any.
 
-1. Tag the files of the album (see below) and put them where your music server looks for music.
+1. Tag the files of the album (see below) and put them where your music server looks for music. Or let [Starr's sorter](/sorter/#sort-files-of-your-own) do both.
 2. Let the music server scan.
 3. Select **Check now**, or wait: Starr reads your libraries every hour. Beside the button you see when it last did.
 
@@ -100,4 +100,8 @@ Whoever notes an album also gets a link to add it to MusicBrainz. Only published
 
 ## Let a program get the albums
 
-Programs you run can get the albums from Starr and report how far they are. You can have several, and Starr asks them in your order. This part is experimental: see [Connect a service you run](/own-service/).
+Programs you run can get the albums from Starr and report how far they are. You can have several, and Starr asks them in your order: see [Connect a service you run](/own-service/).
+
+What they bring, Starr's sorter can tag, name and put into your music folder: see [Let Starr sort the files](/sorter/). It does the same with [files you bring yourself](/sorter/#sort-files-of-your-own).
+
+Both are experimental.

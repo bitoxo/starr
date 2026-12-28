@@ -81,6 +81,12 @@ MISTAKES = [
     ("429", "wait = int(seconds) if seconds.isdigit() else 60", "wait = 0.2", "Wait the seconds"),
     ("429", "wait = int(seconds) if seconds.isdigit() else 60", "wait = 2", "Wait the seconds"),
     ("new", "    found = bring(", "    raise OSError(1, 'x')\n    found = bring(", "`failed` ("),
+    (
+        "new",
+        "    new.write_text(",
+        "    raise OSError(28, 'No space left')\n    new.write_text(",
+        "`failed` ([Errno 28] No space left)",
+    ),
     ("new", "RETRY_AFTER = 15 * 60", "RETRY_AFTER = 0\nshutil.copyfile = None", "`failed` 5 times"),
     (
         "pages",

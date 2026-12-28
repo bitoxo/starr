@@ -10,7 +10,8 @@ use std::net::IpAddr;
 use std::path::PathBuf;
 
 use clap::builder::BoolishValueParser;
-use clap::{ArgAction, CommandFactory, Parser, Subcommand, ValueEnum};
+use clap::{ArgAction, Args, CommandFactory, Parser, Subcommand, ValueEnum};
+use secrecy::SecretString;
 use tracing_subscriber::EnvFilter;
 use url::Url;
 
@@ -148,9 +149,57 @@ pub enum Command {
     Web,
     /// Run the worker only (split mode): executes jobs, opens no port.
     Worker,
+    /// EXPERIMENTAL. Sort delivered music into the music folder. For a
+    /// container of its own: opens no port and no database.
+    Sort(SortSettings),
     /// Admin account maintenance.
     #[command(subcommand)]
     Admin(AdminCommand),
+}
+
+pub const SORT_KEY: &str = "STARR_SORT_KEY";
+
+/// All that `starr sort` needs. It reads none of the settings above but
+/// `STARR_LOG`.
+#[derive(Debug, Clone, Args)]
+pub struct SortSettings {
+    /// Address under which the sorter reaches Starr, e.g.
+    /// `http://starr:7979`. Required.
+    #[arg(long = "url", env = "STARR_SORT_URL", value_parser = parse_public_url)]
+    pub url: Option<Url>,
+
+    /// From [`SORT_KEY`] only: everybody on the machine can read arguments.
+    #[arg(skip = std::env::var(SORT_KEY).ok().map(SecretString::from))]
+    pub key: Option<SecretString>,
+
+    /// File that holds the sorter's key, e.g. a Docker secret. Takes the
+    /// place of `STARR_SORT_KEY`.
+    #[arg(long = "key-file", env = "STARR_SORT_KEY_FILE")]
+    pub key_file: Option<PathBuf>,
+
+    /// Folder into which files are delivered, each album in a folder named
+    /// after its order.
+    #[arg(long, env = "STARR_SORT_INCOMING", default_value = "/incoming")]
+    pub incoming: PathBuf,
+
+    /// The music folder, which the music server reads.
+    #[arg(long, env = "STARR_SORT_MUSIC", default_value = "/music")]
+    pub music: PathBuf,
+
+    /// Folder for files that were replaced, kept for 30 days. Must not lie
+    /// where the music server reads.
+    #[arg(long, env = "STARR_SORT_BIN", default_value = "/music-bin")]
+    pub bin: PathBuf,
+
+    /// Prepare the music folder and the bin, then exit. Needed once, with
+    /// both mounted: without it the sorter does not start, since a folder
+    /// that is not mounted looks like an empty one.
+    #[arg(long, conflicts_with = "healthcheck")]
+    pub set_up: bool,
+
+    /// Say whether the sorter in this container is running, then exit.
+    #[arg(long)]
+    pub healthcheck: bool,
 }
 
 #[derive(Debug, Clone, Subcommand)]
@@ -178,7 +227,7 @@ impl Config {
             Some(Command::All) => Mode::All,
             Some(Command::Web) => Mode::Web,
             Some(Command::Worker) => Mode::Worker,
-            None | Some(Command::Admin(_)) => self.mode,
+            None | Some(Command::Sort(_) | Command::Admin(_)) => self.mode,
         }
     }
 
@@ -285,6 +334,20 @@ error message.
 |---|---|---|
 ";
 
+const DOCS_SORT: &str = "
+## The sorter
+
+**From 0.17.0, experimental.** `starr sort`, the container that [sorts delivered music](https://bitoxo.github.io/starr/sorter/),
+reads only these variables and `STARR_LOG`.
+
+| Variable | Default | Description |
+|---|---|---|
+";
+
+/// No argument, so the list cannot have it.
+const DOCS_SORT_KEY: &str = "| `STARR_SORT_KEY` | – | The sorter's key, which Starr shows once when the sorter is added. Required, unless `STARR_SORT_KEY_FILE` is set. There is no command-line flag for it. |
+";
+
 const DOCS_FOOTER: &str = "
 ## Time zone
 
@@ -304,6 +367,17 @@ says which paths to leave out.
 pub fn config_docs_markdown() -> String {
     let command = Config::command();
     let mut out = String::from(DOCS_HEADER);
+    list_settings(&command, &mut out);
+    if let Some(sort) = command.find_subcommand("sort") {
+        out.push_str(DOCS_SORT);
+        list_settings(sort, &mut out);
+        out.push_str(DOCS_SORT_KEY);
+    }
+    out.push_str(DOCS_FOOTER);
+    out
+}
+
+fn list_settings(command: &clap::Command, out: &mut String) {
     for arg in command.get_arguments() {
         let Some(env) = arg.get_env() else {
             continue;
@@ -330,8 +404,6 @@ pub fn config_docs_markdown() -> String {
         // Writing into a String cannot fail.
         let _ = writeln!(out, "| `{}` | {default} | {help} |", env.to_string_lossy());
     }
-    out.push_str(DOCS_FOOTER);
-    out
 }
 
 #[cfg(test)]
@@ -488,6 +560,26 @@ mod tests {
     }
 
     #[test]
+    fn the_sorter_has_settings_of_its_own() {
+        let settings = |args: &[&str]| match parse(args).unwrap().command {
+            Some(Command::Sort(settings)) => settings,
+            other => panic!("{other:?}"),
+        };
+        let sort = settings(&["sort"]);
+        assert_eq!(sort.music, Path::new("/music"));
+        assert_eq!(sort.bin, Path::new("/music-bin"));
+        assert!(!sort.set_up && !sort.healthcheck);
+
+        let sort = settings(&["sort", "--url", "http://starr:7979"]);
+        assert_eq!(sort.url.as_ref().unwrap().as_str(), "http://starr:7979/");
+        // Everybody on the machine can read the arguments of a program.
+        assert!(parse(&["sort", "--key", "tell-nobody"]).is_err());
+        assert!(parse(&["sort", "tell-nobody"]).is_err());
+        assert!(parse(&["sort", "--url", "starr:7979"]).is_err());
+        assert!(parse(&["sort", "--set-up", "--healthcheck"]).is_err());
+    }
+
+    #[test]
     fn invalid_log_filter_is_rejected() {
         let err = parse(&["--log", "starr=loud"]).unwrap_err().to_string();
         assert!(err.contains("not a valid log filter"), "{err}");
@@ -511,6 +603,12 @@ mod tests {
             "STARR_MEMBER_DELETE_GRACE_DAYS",
             "STARR_IMAGE_CACHE_MB",
             "STARR_ADULT_IMAGE_CACHE_MB",
+            "STARR_SORT_URL",
+            "STARR_SORT_KEY",
+            "STARR_SORT_KEY_FILE",
+            "STARR_SORT_INCOMING",
+            "STARR_SORT_MUSIC",
+            "STARR_SORT_BIN",
         ] {
             assert!(docs.contains(&format!("| `{name}` |")), "{name} missing");
         }

@@ -9,6 +9,7 @@ import { formatNumber } from './format'
 
 type Exported = Pick<
   WishlistAlbum,
+  | 'id'
   | 'artist'
   | 'title'
   | 'primaryType'
@@ -26,6 +27,8 @@ const CSV_COLUMNS = [
   'release_date',
   'release_group_id',
   'musicbrainz_url',
+  // Names the folder of files the admin brings for the sorter: own/<order_id>.
+  'order_id',
 ]
 
 /** As much of the date as is known: 1997-05-21, 1997-05 or 1997. */
@@ -63,6 +66,7 @@ export function wishlistCsv(albums: readonly Exported[]): string {
     releaseDate(a),
     a.releaseGroup ?? '',
     a.musicbrainzUrl ?? '',
+    String(a.id),
   ])
   return `\uFEFF${[CSV_COLUMNS, ...rows].map((row) => `${row.map(csvCell).join(separator)}\r\n`).join('')}`
 }

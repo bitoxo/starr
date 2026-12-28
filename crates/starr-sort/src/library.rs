@@ -179,7 +179,7 @@ fn look(music: &Path, tagger: &Tagger, folder: &str, album: Uuid) -> Result<Look
         let (file, _) = disk::open_below(&path, &entry.path)?;
         let facts = match tagger.read(file) {
             Ok(facts) => Some(facts),
-            Err(ChildError::Failed(detail)) => return Err(Problem::Disk { detail }),
+            Err(ChildError::Failed(detail)) => return Err(Problem::Tagger { detail }),
             Err(ChildError::Refused(_)) => None,
             Err(err) => {
                 shelf.unread.push(BadFile {

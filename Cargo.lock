@@ -4342,6 +4342,7 @@ dependencies = [
  "qrcode",
  "rand 0.10.3",
  "rust-embed",
+ "rustix",
  "secrecy",
  "serde",
  "serde_json",

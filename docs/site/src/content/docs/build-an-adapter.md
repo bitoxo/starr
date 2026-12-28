@@ -78,15 +78,19 @@ Request the album in Starr, and approve it if it waits for that. The sample look
 
 **You see** the artist, the title and "delivered" in the terminal. In `incoming` is a folder named with a number, the `id` of the order. It holds the files and an empty file `.done`. In Starr, the album under **Requests → Wishlist** is waiting for your music server.
 
-**If it goes wrong:** "not found" means that the names of the two folders in `music` are not those in Starr. Capitals and punctuation don't matter, everything else does. Correct them, revoke the album on the wishlist and request it again. By itself it comes back after a day.
+**If it goes wrong:** "not found" means that the names of the two folders in `music` are not those in Starr. Capitals and punctuation don't matter, everything else does. Correct them, revoke the album on the wishlist and request it again. By itself it comes back 1, 3, 7, 14 and 30 days after it was wanted, then every month.
 
 Stop the adapter with Ctrl+C.
 
 ## Get it into your library
 
-An adapter only delivers. For Starr to see the album, the files have to get from `incoming` into your music library, [with their tags](/music-without-lidarr/#tag-your-files). [Where the files go](/own-service/#where-the-files-go) says how.
+An adapter only delivers. The files still have to get from `incoming` into your music library.
 
-If your files have their tags, you can try it right away: let `ADAPTER_INCOMING` be a new folder inside your music library, and let the music server scan. Starr then shows the album as available.
+**With Starr's sorter:** [the sorter](/sorter/) is a container of its own that takes over after `delivered`. It writes the tags, names the files and puts the album into your music folder. Both need the same incoming folder, so let `ADAPTER_INCOMING` be the one the sorter has. The files need names with number and title, such as `01 - Airbag.flac`, or tags.
+
+**Without it:** the files need [their tags](/music-without-lidarr/#tag-your-files) already. Let `ADAPTER_INCOMING` be a new folder inside your music library. The album then stays there, in the folder with its number.
+
+Either way, let the music server scan. Starr then shows the album as available.
 
 ## Make it yours
 
@@ -108,7 +112,7 @@ To write one in another language, read `adapter.py` as a pattern, and [Connect a
 
 ### The rules for the folder
 
-- Write only to `incoming/<id>/`, and only while you have that order. Everything else in the incoming folder belongs to others.
+- Write only to `incoming/<id>/`, and only while you have that order. Everything else in the incoming folder belongs to others, such as `own`, where the admin puts files.
 - Empty the folder before you begin. Something may be left from before a restart.
 - Make `.done` when all files are there, and report `delivered` after that.
 - From then on leave the folder alone. The same goes when Starr answers `withdrawn`.
@@ -158,14 +162,14 @@ This is for Linux. With Docker Desktop, leave out `--network host` and set `-e A
 
 ## Let it run for good
 
-The sample needs no image of its own. In the `compose.yaml` of Starr:
+The sample needs no image of its own. This part goes under `services:` in the `compose.yaml` of Starr, and fits the [example with the sorter](https://github.com/bitoxo/starr/blob/main/compose.sort.example.yaml):
 
 ```yaml
   my-adapter:
     image: python:3-alpine
     command: python3 -u /adapter/adapter.py
     init: true
-    user: "1000:1000"
+    user: "1000:1000"   # the same as the sorter, which has to move the files
     environment:
       - ADAPTER_STARR_URL=http://starr:7979
       - ADAPTER_KEY_FILE=/adapter/key.txt
@@ -174,9 +178,9 @@ The sample needs no image of its own. In the `compose.yaml` of Starr:
       - ADAPTER_STATE=/adapter/state.json
     volumes:
       - ./adapter:/adapter
-      - ./incoming:/incoming
+      - ./incoming:/incoming   # the same folder as at the sorter
       - /path/to/my/files:/my-music:ro
     restart: unless-stopped
 ```
 
-Create the folders yourself, with the user under `user:` as the owner. Docker would make them as `root`.
+Create `adapter` and `incoming` yourself, with the user under `user:` as the owner. Docker would make them as `root`. That user also needs to read your own files and `key.txt`, which is the key of the adapter and not that of the sorter.

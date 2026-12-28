@@ -85,6 +85,9 @@ pub enum Unclear {
     SeveralFilesPerTrack,
     /// Editions with different tracks fit equally well.
     SeveralEditions,
+    /// One fits by its titles, but not all editions are known: another may
+    /// fit better.
+    EditionsMissing,
 }
 
 /// An edition the admin may choose.
@@ -199,6 +202,9 @@ pub fn choose(
     } else {
         Sure::Titles
     };
+    if !album.complete && matches!(sure, Sure::Titles | Sure::Numbers) {
+        return unclear(Unclear::EditionsMissing);
+    }
     let mut tracks: Vec<_> = best.pairs.iter().map(|p| (p.file, p.track)).collect();
     tracks.sort_by_key(|&(_, track)| track);
     Choice::Fits(Fit {
