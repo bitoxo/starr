@@ -749,6 +749,9 @@ async fn wrong_files_of_the_admin_stay_where_they_are() {
         assert_eq!(bench.last(42), is("rejected", "wrong_album"));
         assert_eq!(bench.lie("own/42").len(), 5);
         assert_eq!(bench.lie(".starr-returned"), [""; 0]);
+        // Nothing says what they are instead.
+        let text = bench.fake(|fake| fake.reports.last().unwrap().1["message"].clone());
+        assert!(!text.as_str().unwrap().contains('?'), "{text}");
         // The right ones instead.
         fs::remove_dir_all(bench.dir.join("incoming/own/42")).unwrap();
         bench.bring("own/42", "Tone");

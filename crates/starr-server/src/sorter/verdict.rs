@@ -86,7 +86,11 @@ pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked) -> Verdict {
                 );
             }
             let known = |name: &Option<String>| name.clone().unwrap_or_else(|| "?".to_owned());
-            let text = format!("The files say: {} – {}", known(artist), known(album));
+            let text = if artist.is_none() && album.is_none() {
+                "The titles of the files are none of this album's".to_owned()
+            } else {
+                format!("The files say: {} – {}", known(artist), known(album))
+            };
             back("wrong_album", &text)
         }
         Problem::Unclear { reason, .. } => which(*reason),
