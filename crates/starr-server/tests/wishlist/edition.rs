@@ -252,6 +252,48 @@ async fn a_wrong_album_leaves_no_number_once_it_was_there() {
     assert_eq!(shop.state().await, "available");
 }
 
+/// Nobody wants it any more: it is still the wrong one, for whoever asks next.
+/// Another source brings files of its own.
+#[tokio::test]
+async fn a_wrong_album_stays_wrong_without_its_request() {
+    for elsewhere in [false, true] {
+        let shop = usual(11).await;
+        let s = &shop.s;
+        shop.sorts(13, 0).await;
+        shop.shows(13).await;
+        s.is_wrong(shop.order).await;
+        shop.withdraw().await;
+        shop.shows(13).await;
+        assert_ne!(shop.on_pages(&s.m.mia).await, both("available"));
+        if elsewhere {
+            let (_lidarr, server) = fake_lidarr().await;
+            let lidarr = s.add_lidarr(&server.uri()).await;
+            s.lidarr_as_source(lidarr).await;
+        }
+        s.catch_up();
+        s.listed(&s.m.mia, OK_COMPUTER).await;
+        shop.shows(13).await;
+        s.run("acquisitions.sync").await;
+        if elsewhere {
+            assert_eq!(shop.on_pages(&s.m.mia).await, both("available"));
+        } else {
+            assert_eq!(s.my_requests(&s.m.mia).await[0]["state"], "submitted");
+            let page = s.wanted(&shop.key, None).await;
+            assert_eq!(page["orders"], json!([]), "nothing to sort yet");
+            s.catch_up();
+            let delivered = json!({ "status": "delivered" });
+            s.reported(&shop.adapter, shop.order, delivered, "open")
+                .await;
+            let again = async || s.wanted(&shop.key, None).await["orders"][0]["again"].clone();
+            assert_eq!(again().await["reason"], "wrong_album");
+            shop.sorts(12, 1).await;
+            s.catch_up();
+            shop.says(json!({ "status": "sorting" })).await;
+            assert_eq!(again().await, Value::Null, "the right files are there");
+        }
+    }
+}
+
 /// The sorter called the refused files whole: that puts nothing in place.
 #[tokio::test]
 async fn files_of_a_wrong_album_are_not_in_place_again() {

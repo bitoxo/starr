@@ -168,7 +168,7 @@ To do it by hand, tag the files yourself, put them into your music folder and de
 You can say so while the album is on the wishlist and also once it is there, which is when you hear it. **The page doesn't offer it yet**; a signed-in admin can use the API: `POST /api/v1/admin/acquisitions/<id>/wrong-album`.
 
 - The request is open again, and the service that brought the album gets it once more and hears why. Members see that it is wanted again, but get no message, now or when the right one arrives.
-- Starr touches no file. What your music server still shows of the wrong album doesn't count until other files were delivered, and sorted if you have a sorter, and Starr has read the server after that.
+- Starr touches no file. What your music server still shows of the wrong album doesn't count until other files were delivered, and sorted if you have a sorter, and Starr has read the server after that, even if nobody wants the album in the meantime.
 - If the album was right after all, or you replaced it in the music folder yourself, select **Mark arrived**. If that was a mistake, report the wrong album again.
 
 An album you or the sorter found wrong comes again. If the wrong files are in your music folder, they carry the tags of the right album by now, so the sorter takes them for it. **Remove the wrong album from the music folder first.** If you didn't, you see:

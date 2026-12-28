@@ -546,9 +546,11 @@ async fn orders(
         " AS tracks, ",
         tracks_there!("c.id"),
         " AS tracks_on_server, o.status, n.message AS again_text,
-                    -- The sorter asks before it takes what is there for right.
-                    coalesce(n.reason, iif(?7 AND q.wrong_since >= coalesce(a.submitted_at, ''),
-                                           'wrong_album', NULL)) AS again,
+                    -- The sorter asks before it takes what is there for right,
+                    -- until it has put other files in place.
+                    coalesce(iif(?7 AND n.at <= q.replaced_at, NULL, n.reason),
+                             iif(?7 AND q.wrong_since IS NOT NULL AND q.replaced_at IS NULL,
+                                 'wrong_album', NULL)) AS again,
                     coalesce(q.delivery, 0) AS delivery, q.decision, q.basis, q.edition, q.replace
              FROM acquisition_offer o
              JOIN acquisition a ON a.id = o.acquisition_id
