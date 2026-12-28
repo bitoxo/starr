@@ -5,7 +5,7 @@ description: Switch music from Lidarr to Starr's wishlist step by step, without 
 
 **From 0.17.0.** This page takes you from music with Lidarr to [music without it](/music-without-lidarr/). Take the steps in this order. Up to step 7 you can go back at any time, and Lidarr can run beside it as long as you like.
 
-Some of the steps have no page in Starr yet, only its API. They say so.
+Some of the steps have no page in Starr yet, only its API. They say so, and [Call Starr's API](/music-without-lidarr/#call-starrs-api) shows how.
 
 ## What will be different
 

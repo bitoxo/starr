@@ -188,6 +188,7 @@ The public MusicBrainz server allows about one request per second, and Starr kee
 - **"… couldn't be read" after Check now:** Starr can't read your music server, so it doesn't see new albums. Check that the server is running, then select **Check now** again. If it stays off, the **Inbox** says so too.
 - **"… no longer calls" in the Inbox:** Starr's sorter or a service of yours is stopped, and albums wait for it. Start its container again. See [when the sorter is stopped](/sorter/#when-it-is-stopped).
 - **Needs attention:** the filter of that name shows these albums, each with a reason. For those from the sorter, see [what the reasons mean](/sorter/#when-an-album-needs-you).
+- **You put files into the sorter's incoming folder, and nothing happens:** the folder may have the wrong name. [Only the sorter's log says so](/sorter/#sort-files-of-your-own).
 
 ### An album I have can still be requested
 

@@ -27,7 +27,9 @@ None of them may lie inside another.
 
 ### 1. Create its key
 
-The sorter is a service with the role `sorter`; there can be one. **The page doesn't offer this yet**: under **Services you run** you can only add services that bring albums. So far a key comes only from Starr's API, `POST /api/v1/admin/acquisition-services` with `{ "name": "Sorter", "role": "sorter" }`, called as a signed-in admin who has just confirmed their password. The answer shows the `key` once. Afterwards the sorter stands in the list, where you can pause it, remove it or give it a new key.
+Starr has to run for this. If you begin with the example from step 2 and have no Starr yet, put your address into `STARR_PUBLIC_URL` and create the folders as its first lines say. Then start Starr alone with `docker compose up -d starr`, and set it up.
+
+The sorter is a service with the role `sorter`; there can be one. **The page doesn't offer this yet**: under **Services you run** you can only add services that bring albums. So far a key comes only from [Starr's API](/music-without-lidarr/#call-starrs-api), with `POST /api/v1/admin/acquisition-services`. The answer shows the `key` once. Afterwards the sorter stands in the list, where you can pause it, remove it or give it a new key.
 
 Save the key in a file `sorter.key` beside your `compose.yaml`. The user the sorter runs as must be able to read it, and nobody else should.
 
@@ -52,6 +54,8 @@ docker compose run --rm starr-sort sort --set-up
 **You see** "The folders are set up."
 
 This puts a folder `.starr-sort` into the music folder, `starr-bin` into the bin, and `own` and `.starr-returned` into the incoming folder. By them the sorter knows that your disks are really mounted. If one is missing one day, it stops instead of filling an empty folder. So run this only while everything is mounted.
+
+**If it goes wrong:** "bind source path does not exist" with `sorter.key` at the end means that the key file is missing. The set-up doesn't use the key, but Compose starts no container of the sorter without the file. Take step 1 first.
 
 ### 4. Start it
 
@@ -118,6 +122,14 @@ If they turn out to be the wrong files, they stay where they are, and the album 
 
 A folder with any other name stays untouched, whatever is in it. Starr doesn't guess which album it may be.
 
+**Neither the page nor the Inbox shows such folders**, only the sorter's log, at its start and twice a day:
+
+```sh
+docker logs starr-sort 2>&1 | grep -E "not named after an order|nothing to do for"
+```
+
+The first kind isn't named after the number of an album. The second is finished, but the album isn't on the wishlist, or not with the sorter. The log says how many there are and names the first ten of each kind, once. If there are more, rename or remove those ten, then run `docker compose restart starr-sort` to see the next. A folder with a number but without `.done` isn't named.
+
 ## What it never does
 
 - **It guesses nothing.** If it isn't clear which edition the files are, they stay where they are and you hear about it.
@@ -178,7 +190,7 @@ When it isn't clear which edition the files are, the sorter names up to ten that
 - The sorter takes the edition as you say. Tracks you have no file for are missing, and files that are no track of it stay in `incoming`.
 - Your choice counts for these files only. If you change them, or start the album over, the sorter decides anew and asks again if it has to.
 
-As long as the page doesn't offer it, a signed-in admin can do it with the API:
+As long as the page doesn't offer it, a signed-in admin can do it [with the API](/music-without-lidarr/#call-starrs-api):
 
 | Call | What it does |
 | --- | --- |
@@ -193,9 +205,10 @@ As long as the page doesn't offer it, a signed-in admin can do it with the API:
 With `other_edition`, `unknown_files` and, after you reported a wrong album, `already_there`, old files are in the way. If the new files have every track of their edition, the sorter offers to replace the old ones and names each file that would go. If you agree, it puts them into the bin and the new ones in their place.
 
 - **Look at the list.** It has the music in the album's folder, but for files of other albums, and the cover. Everything else in the folder stays.
+- **Stars and play counts can get lost.** Navidrome can take the new files for another album if the old ones have no MusicBrainz IDs, or if the format changes, for example from MP3 to FLAC. The new album then has no stars and no play counts. Emby can lose the album's favorite when the format changes. Your music server does that, and Starr can't bring them back.
 - Your word counts once, and for exactly the files on the list. If one of them has changed, is gone, or there is another one, the sorter replaces nothing and shows you the new list. It is the same if the new files change or are delivered again. If somebody saves an old file while the sorter is moving them, that file stays, and so does a new one of the same name, in `incoming`. The sorter's report names it. A file you add to the folder while the old ones are being moved stays there too, next to the new album.
 - You can still change your mind and start the album over while the sorter prepares the new files. It asks Starr one last time when they are ready, right before it begins to move the old ones; after that it is too late. If it is interrupted, it finishes what it has begun after the restart. If it had not moved a file yet, it moves none and asks Starr anew.
-- The old files lie in the bin under `starr-bin`, in a folder with the date, for 30 days. To get them back, move them from there.
+- The old files lie in the bin under `starr-bin`, in a folder with the date, for 30 days. To get them back, move them from there. Then let Navidrome do a full scan: after a normal one it can show the album split in two.
 - If the new files lack a track, or more than 1,000 old files are in the way, there is no offer. Then only moving them by hand helps.
 
 This isn't for getting a better version of an album you have. The sorter offers it only for an album on the wishlist.
