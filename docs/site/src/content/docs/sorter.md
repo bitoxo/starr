@@ -138,7 +138,7 @@ To do it by hand, tag the files yourself, put them into your music folder and de
 
 | Code | What it means | What you can do |
 | --- | --- | --- |
-| `too_little` | The files have hardly any tags, and their names say too little. | [Choose the edition](#choose-the-edition), or tag them with MusicBrainz Picard. |
+| `too_little` | The files have hardly any tags, and their names say too little, like `audio_1.flac`. | [Choose the edition](#choose-the-edition). If none is offered, name the files by number and title (`01 - Title.flac`), or tag them with MusicBrainz Picard. |
 | `not_all_fit` | No edition has all of the files. | [Choose the edition](#choose-the-edition), or take out what doesn't belong to the album. |
 | `other_length` | A file is much shorter or longer than its track: another version, or cut off. The message names the file and both lengths. | Listen to it. Replace or remove it. |
 | `other_names` | The files name another artist or another album. | Check whether it is the right album, and correct the tags. |
@@ -204,7 +204,7 @@ The service then hears why, and brings something else. You have nothing to do.
 
 | Code | What it means |
 | --- | --- |
-| `wrong_album` | The files are another album. |
+| `wrong_album` | The tags or names of most files say that they are another album. |
 | `incomplete` | There is no music in the folder that Starr can sort, or files are damaged. |
 
 Only what a service delivered goes back. What was returned lies in `incoming/.starr-returned` for 30 days and is then deleted, like [what a service left behind](#what-your-services-leave-behind).

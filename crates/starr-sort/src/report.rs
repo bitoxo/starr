@@ -91,7 +91,7 @@ pub enum Problem {
     Unclear {
         reason: Unclear,
         candidates: Vec<Candidate>,
-        /// With [`Unclear::OtherLength`]: which files.
+        /// Files that are a track but for their length.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         lengths: Vec<OtherLength>,
     },

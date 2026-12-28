@@ -625,7 +625,7 @@ async fn another_album_goes_back_after_its_folder_is_out_of_the_way() {
     for restart in [false, true] {
         let bench = Bench::new().await;
         for at in 1..=4 {
-            bench.put(&format!("42/0{at} - Something else {at}.flac"), &tone());
+            bench.put(&format!("42/0{at} - {}.flac", other(at)), &tone());
         }
         bench.deliver(42, []);
         bench.fake(|fake| fake.lose.push("returned"));
@@ -815,11 +815,21 @@ async fn a_stop_comes_between_two_orders() {
 /// What a delivery is made of when it is another album.
 const OTHER: &str = "Something else";
 
+/// The title of one of its tracks.
+fn other(at: usize) -> String {
+    let more = ["", " Entirely", " Again", " Then"][at - 1];
+    format!("{OTHER} {at}x{more}")
+}
+
 impl Bench {
     /// Files called after `name`, and the mark; `folder` below incoming.
     fn bring(&self, folder: &str, name: &str) {
         for at in 1..=4 {
-            self.put(&format!("{folder}/0{at} - {name} {at}x.flac"), &tone());
+            let title = match name {
+                OTHER => other(at),
+                name => format!("{name} {at}x"),
+            };
+            self.put(&format!("{folder}/0{at} - {title}.flac"), &tone());
         }
         // Another mark, as after a while.
         let mark = self.dir.join("incoming").join(folder).join(".done");

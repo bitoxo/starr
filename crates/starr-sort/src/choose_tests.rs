@@ -252,6 +252,82 @@ fn another_album() {
     assert_eq!(name.as_deref(), Some("Another Album"));
 }
 
+/// `audio_1x.flac` and the like, as long as the tracks or not: they say
+/// nothing, so nothing says that they are another album.
+#[test]
+fn names_that_say_nothing_are_no_other_album() {
+    let six = || vec![edition(1, &[SIX])];
+    let names: [fn(usize) -> String; 6] = [
+        |n| format!("audio_{n}x.flac"),
+        |n| format!("{n:02} - Unknown.flac"),
+        |n| format!("f{n}a81c.mp3"),
+        |n| format!("{}.ogg", 1000 + n),
+        |n| format!("Side {}.flac", ["a", "b", "c", "d", "e", "f"][n]),
+        |n| format!("CD1/New Recording {n}.wav"),
+    ];
+    for name in names {
+        for other in [0, 60_000] {
+            let mut files: Vec<AudioFile> = (0..6).map(|n| bare(&name(n), SIX[n])).collect();
+            for file in &mut files {
+                file.facts.sound.length_ms += other;
+            }
+            let reason = unclear(&files, six());
+            assert_eq!(reason, Unclear::TooLittle, "{} {other}", files[0].path);
+            // Tags that name another album do say so.
+            for file in &mut files {
+                file.facts.tags.album = Some("Another Album".to_owned());
+            }
+            let choice = choose(&files, &album(six()), None, None);
+            assert!(matches!(choice, Choice::WrongAlbum { .. }), "{choice:?}");
+        }
+    }
+    // One file alone, or two sides of a record.
+    for name in ["audio_1.flac", "01 - Unknown.flac", "download.mp3"] {
+        let reason = unclear(&[bare(name, "One")], six());
+        assert_eq!(reason, Unclear::TooLittle, "{name}");
+    }
+    let halves = |n| format!("{}_{n}.flac", if n < 3 { "left" } else { "right" });
+    let files: Vec<AudioFile> = (0..6).map(|n| bare(&halves(n), SIX[n])).collect();
+    assert_eq!(unclear(&files, six()), Unclear::TooLittle);
+    // Another single, and another album in two formats.
+    let choice = choose(&[bare("Else.flac", "Else")], &album(six()), None, None);
+    assert!(matches!(choice, Choice::WrongAlbum { .. }), "{choice:?}");
+    let other = ["Else", "Nothing", "Of It", "Belongs"];
+    let twice: Vec<AudioFile> = [named(&other), named(&other)].concat();
+    let choice = choose(&twice, &album(six()), None, None);
+    assert!(matches!(choice, Choice::WrongAlbum { .. }), "{choice:?}");
+    // Most of them have to say it.
+    let mut files: Vec<AudioFile> = (0..6)
+        .map(|n| bare(&format!("audio_{n}x.flac"), SIX[n]))
+        .collect();
+    files[0] = bare("Else.flac", "Else");
+    assert_eq!(unclear(&files, six()), Unclear::NotAllFit);
+}
+
+#[test]
+fn names_that_begin_with_the_artist() {
+    let wanted = album(vec![edition(1, &[SIX])]);
+    let artist = &wanted.artists[0].name;
+    let files: Vec<AudioFile> = (1..)
+        .zip(SIX)
+        .map(|(n, title)| bare(&format!("{n:02}. {artist} - {title}.mp3"), title))
+        .collect();
+    let choice = choose(&files, &wanted, None, None);
+    assert!(matches!(choice, Choice::Fits(_)), "{choice:?}");
+}
+
+/// The tags name the very album, its titles are in another language.
+#[test]
+fn other_titles_of_this_album_are_asked_about() {
+    let wanted = album(vec![edition(1, &[SIX])]);
+    let mut files = named(&["Eins", "Zwei", "Drei", "Vier", "Lebendig", "Sechs"]);
+    for file in &mut files {
+        file.facts.tags.album = Some(wanted.title.clone());
+        file.facts.tags.album_artist = Some(wanted.artists[0].name.clone());
+    }
+    assert_eq!(unclear(&files, wanted.editions), Unclear::NotAllFit);
+}
+
 /// The same titles, but each of another length: a live album.
 #[test]
 fn the_same_songs_live() {

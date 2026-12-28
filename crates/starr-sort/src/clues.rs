@@ -266,6 +266,33 @@ pub fn same_name(a: &str, b: &str, versions: &[&str]) -> bool {
             && adds_nothing(&other, &one))
 }
 
+/// What programs call a file they know nothing about.
+const GENERIC: &[&str] = &[
+    "audio",
+    "download",
+    "file",
+    "new",
+    "recording",
+    "side",
+    "song",
+    "track",
+    "unbekannt",
+    "unknown",
+    "untitled",
+];
+
+/// What a title says, without words that have digits: nothing of `audio_1x`
+/// or `Side a`.
+pub fn telling_words(title: &str) -> String {
+    let title = plain(title);
+    // One sign of more than a byte may be a whole word.
+    let words = title
+        .split(' ')
+        .filter(|word| word.len() > 1 && !word.contains(|c: char| c.is_ascii_digit()))
+        .filter(|word| !GENERIC.contains(word));
+    words.collect::<Vec<_>>().join(" ")
+}
+
 /// Words that do not make another album or artist.
 const NEUTRAL: &[&str] = &[
     "24bit",
