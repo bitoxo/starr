@@ -77,7 +77,21 @@ pub struct Shop {
     pub key: String,
     pub folders: Folders,
     pub sorter: Sorter,
+    settings: SortSettings,
     _dir: Dir,
+}
+
+fn start(settings: &SortSettings) -> Sorter {
+    let timing = Timing {
+        poll: Duration::ZERO,
+        settle: Duration::ZERO,
+        details: Duration::ZERO,
+        missing: Duration::ZERO,
+        idle: Duration::ZERO,
+        ..Timing::default()
+    };
+    let tagger = Tagger::new(env!("CARGO_BIN_EXE_starr").into());
+    Sorter::with(settings, tagger, timing).unwrap()
 }
 
 pub async fn shop(editions: usize) -> Shop {
@@ -112,15 +126,7 @@ pub async fn shop(editions: usize) -> Shop {
         set_up: false,
         healthcheck: false,
     };
-    let timing = Timing {
-        poll: Duration::ZERO,
-        settle: Duration::ZERO,
-        details: Duration::ZERO,
-        missing: Duration::ZERO,
-        ..Timing::default()
-    };
-    let tagger = Tagger::new(env!("CARGO_BIN_EXE_starr").into());
-    let sorter = Sorter::with(&settings, tagger, timing).unwrap();
+    let sorter = start(&settings);
     Shop {
         s,
         order,
@@ -128,6 +134,7 @@ pub async fn shop(editions: usize) -> Shop {
         key,
         folders,
         sorter,
+        settings,
         _dir: dir,
     }
 }
@@ -240,4 +247,34 @@ async fn an_album_goes_through_starrs_sorter_into_the_music_folder() {
     assert_eq!(s.journey(&s.noah).await["state"], "submitted");
     s.scan(&[(OK_COMPUTER, 40)]).await;
     assert_eq!(s.journey(&s.noah).await["state"], "available");
+}
+
+/// From the withdrawn order to the folder that is out of the way, with the
+/// real answers of Starr.
+#[tokio::test]
+async fn half_an_album_of_a_withdrawn_order_is_set_aside() {
+    let mut shop = shop(1).await;
+    // As if the sorter had been there before the album was wanted.
+    shop.s
+        .sql("UPDATE acquisition_service SET created_at = '2020-01-01T00:00:00.000Z'")
+        .await;
+    let folder = shop.incoming();
+    bring(&folder, 2, right);
+    fs::remove_file(folder.join(".done")).unwrap();
+    let loading = json!({ "status": "downloading" });
+    let (s, order) = (&shop.s, shop.order);
+    s.reported(&shop.adapter, order, loading, "open").await;
+    shop.rounds().await;
+    assert!(folder.exists(), "it is loading");
+    shop.s
+        .sql("UPDATE acquisition SET state = 'cancelled'")
+        .await;
+    // It looks at the start and twice a day.
+    shop.sorter = start(&shop.settings);
+    shop.rounds().await;
+    assert!(!folder.exists());
+    let aside = fs::read_dir(shop.folders.incoming.join(".starr-returned")).unwrap();
+    let aside: Vec<_> = aside.map(|entry| entry.unwrap().path()).collect();
+    assert_eq!(aside.len(), 1, "{aside:?}");
+    assert_eq!(fs::read_dir(&aside[0]).unwrap().count(), 2);
 }

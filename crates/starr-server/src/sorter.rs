@@ -107,6 +107,9 @@ pub struct Timing {
     /// Between two readings of an order's editions, which all services
     /// share a limit for.
     pub details: Duration,
+    /// How long nothing may have changed in a folder an adapter left behind:
+    /// one that was asleep may go on before it hears that it is too late.
+    pub idle: Duration,
 }
 
 impl Default for Timing {
@@ -117,6 +120,7 @@ impl Default for Timing {
             missing: Duration::from_hours(1),
             whole_list: Duration::from_hours(12),
             details: Duration::from_secs(12),
+            idle: Duration::from_hours(24),
         }
     }
 }
@@ -520,6 +524,8 @@ pub struct Sorter {
     /// Folders the log has named.
     named: HashSet<String>,
     unfinished: Unfinished,
+    /// Nobody has looked lately for what adapters left behind.
+    may_be_abandoned: bool,
 }
 
 /// What an earlier run may have left half done in the music folder. It is
@@ -566,6 +572,7 @@ impl Sorter {
                 tries: 0,
                 not_before: None,
             },
+            may_be_abandoned: false,
         }
     }
 
@@ -618,6 +625,7 @@ impl Sorter {
         self.find_own().await?;
         if due {
             self.tidy().await;
+            self.may_be_abandoned = true;
         }
         let mut wait = self.timing.poll;
         let ids: Vec<i64> = self.orders.keys().copied().collect();
@@ -632,6 +640,11 @@ impl Sorter {
                 Go::Soon => wait = wait.min(self.timing.settle),
                 Go::Stop => break,
             }
+        }
+        // Last, so that it holds up no album; and again if Starr goes away.
+        if self.may_be_abandoned && !shutdown.is_cancelled() {
+            self.put_abandoned_away(shutdown).await?;
+            self.may_be_abandoned = false;
         }
         Ok(wait)
     }
@@ -753,7 +766,7 @@ impl Sorter {
             .filter(|id| *id > 0 && !is_held(id))
             .collect();
         if !own.is_empty() {
-            let may_take: HashSet<i64> = self.starr.may_take().await?.into_iter().collect();
+            let may_take: HashSet<i64> = self.starr.folders().await?.ids.into_iter().collect();
             own.retain(|id| may_take.contains(id));
         }
         self.orders
@@ -882,9 +895,65 @@ impl Sorter {
         );
         tell(
             idle,
-            "finished folders of albums the sorter has nothing to do for: left alone",
+            "finished folders of albums the sorter has nothing to do for",
         );
         self.named = now;
+    }
+
+    /// Sets aside what adapters left in the folders of orders that nobody has
+    /// any more. Any of them can be ordered again at any moment, and an
+    /// adapter begin to write there: so Starr is asked anew before each, and
+    /// the folder has to look then as it did before.
+    async fn put_abandoned_away(&mut self, shutdown: &CancellationToken) -> Result<(), Trip> {
+        let incoming = self.incoming.clone();
+        // `tidy` has just told why nothing can be seen there.
+        let found = off_thread(move || incoming.all()).await.unwrap_or_default();
+        let brought = found.finished.iter().chain(&found.unfinished);
+        let brought = brought.filter(|place| !place.own && place.order > 0);
+        let mut left: Vec<i64> = brought
+            .map(|place| place.order)
+            .filter(|id| !self.orders.contains_key(id))
+            .collect();
+        if left.is_empty() {
+            return Ok(());
+        }
+        let abandoned = self.starr.folders().await?.abandoned;
+        left.retain(|id| abandoned.contains(id));
+        for id in left {
+            if shutdown.is_cancelled() {
+                break;
+            }
+            if let Err(err) = self.put_away(id).await? {
+                tracing::warn!(order = id, error = %err, "cannot put away what a service left in its folder");
+            }
+        }
+        Ok(())
+    }
+
+    async fn put_away(&self, id: i64) -> Result<io::Result<()>, Trip> {
+        let idle = self.timing.idle;
+        let incoming = self.incoming.clone();
+        let look = match off_thread(move || incoming.at_rest(id, idle)).await {
+            Ok(Some(look)) => look,
+            other => return Ok(other.map(drop)),
+        };
+        if !self.starr.folders().await?.abandoned.contains(&id) {
+            return Ok(Ok(()));
+        }
+        let incoming = self.incoming.clone();
+        let is_away =
+            off_thread(move || {
+                Ok(incoming.at_rest(id, idle)? == Some(look)
+                    && incoming.put_away(id, look, today())?)
+            });
+        Ok(is_away.await.map(|is_away| {
+            if is_away {
+                tracing::info!(
+                    order = id,
+                    "nobody needs what a service left in its folder: kept in .starr-returned for 30 days"
+                );
+            }
+        }))
     }
 
     /// Does what can be done now for order `id`.

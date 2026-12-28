@@ -65,6 +65,17 @@ pub struct WantedPage {
     pub more: bool,
 }
 
+/// Which folders of the incoming folder the sorter may touch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SorterOrders {
+    /// It may start on files for them, whoever put them there: those it has,
+    /// and those nobody has files for or loads any.
+    pub open: Vec<i64>,
+    /// An adapter loaded them, and nobody has them now: what lies there
+    /// is left over.
+    pub abandoned: Vec<i64>,
+}
+
 /// Where an order stands, whatever was reported.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OrderState {
@@ -223,7 +234,7 @@ impl Database {
 
     /// Take a report of `service` on order `id`. Only a service that has the
     /// album is listened to, or the sorter when it starts on files for one
-    /// of [`Self::sorter_may_accept`]; and nothing it says changes a request
+    /// of [`SorterOrders::open`]; and nothing it says changes a request
     /// or an acquisition. `None` for an album it never had.
     ///
     /// `word` is what a sorter says of the files it means: a report on an
@@ -290,19 +301,21 @@ impl Database {
         })
     }
 
-    /// The albums for which the sorter `caller` may start on files, whoever
-    /// put them there: those it has, and those nobody has files for or loads
-    /// any. A paused one gets nothing new.
-    pub async fn sorter_may_accept(
+    /// What the sorter `caller` may do in the incoming folder. A paused one
+    /// gets nothing new, and clears nothing.
+    pub async fn sorter_orders(
         &self,
         caller: Caller,
         now: DateTime<Utc>,
-    ) -> Result<Vec<i64>, DbError> {
+    ) -> Result<SorterOrders, DbError> {
         let mut tx = self.begin_write().await?;
         give_out(&mut tx, now).await?;
-        let ids = acceptable(&mut tx, caller, None).await?;
+        let orders = SorterOrders {
+            open: acceptable(&mut tx, caller, None).await?,
+            abandoned: abandoned(&mut tx, caller).await?,
+        };
         tx.commit().await?;
-        Ok(ids)
+        Ok(orders)
     }
 
     /// Give out what nobody has, and take back what a service left lying.
@@ -413,7 +426,43 @@ async fn rests_after_silence(
     Ok(rests)
 }
 
-/// [`Database::sorter_may_accept`]; only order `id`, if given.
+/// [`SorterOrders::abandoned`]. When in doubt an order is not among them,
+/// as the admin may need what lies there:
+///
+/// - No adapter said that it loads. Then the files may be the admin's, or
+///   from another installation.
+/// - A sorter had it. Then this is what it left there on purpose, or files
+///   the admin was asked about and may have changed.
+/// - It is older than the sorter. An adapter may have delivered it when there
+///   was none, and the incoming folder may have been the library.
+/// - It rests, but an adapter that only said nothing may still go on with it
+///   ([`rests_after_silence`]).
+async fn abandoned(conn: &mut SqliteConnection, caller: Caller) -> Result<Vec<i64>, DbError> {
+    let ids = sqlx::query_scalar(concat!(
+        "SELECT a.id FROM acquisition a
+         WHERE NOT ?2 AND a.state <> 'pending'
+           AND a.created_at >= (SELECT created_at FROM acquisition_service WHERE id = ?1)
+           AND EXISTS (SELECT 1 FROM acquisition_had h
+                       WHERE h.acquisition_id = a.id AND h.loaded)
+           AND NOT EXISTS (SELECT 1 FROM acquisition_had h
+                           JOIN acquisition_service s ON s.id = h.service_id AND s.role = 'sorter'
+                           WHERE h.acquisition_id = a.id)
+           AND NOT EXISTS (SELECT 1 FROM acquisition_offer o
+                           WHERE o.acquisition_id = a.id AND o.rest_until IS NULL)
+           AND (NOT EXISTS (SELECT 1 FROM acquisition_pass p
+                            WHERE p.acquisition_id = a.id AND p.how = 'silent')
+                OR a.id NOT IN ",
+        wanted_ids!(),
+        ") ORDER BY a.id"
+    ))
+    .bind(caller.id)
+    .bind(caller.paused)
+    .fetch_all(conn)
+    .await?;
+    Ok(ids)
+}
+
+/// [`SorterOrders::open`]; only order `id`, if given.
 async fn acceptable(
     conn: &mut SqliteConnection,
     caller: Caller,
@@ -539,6 +588,18 @@ async fn take_report(
     .bind(id)
     .execute(&mut *conn)
     .await?;
+    if matches!(
+        report.status,
+        ReportStatus::Downloading | ReportStatus::Importing
+    ) {
+        sqlx::query(
+            "UPDATE acquisition_had SET loaded = 1 WHERE acquisition_id = ? AND service_id = ?",
+        )
+        .bind(id)
+        .bind(service)
+        .execute(&mut *conn)
+        .await?;
+    }
     // With a sorter, files are in place once they are sorted; give_out
     // forgets a delivery that goes there.
     match report.status {

@@ -2,13 +2,14 @@
 //! into `own/<order>/`, each finished by an empty file `.done`. Others write
 //! here too, so no link is followed, and nothing is deleted but the mark
 //! `.done` and what was set aside long ago. Only what adapters brought is ever
-//! set aside.
+//! set aside: what goes back to them, and what they left behind.
 
 use std::ffi::CStr;
 use std::fmt;
 use std::io::{self, ErrorKind};
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use chrono::{Datelike, Days, NaiveDate};
 use rustix::fs::{Access, AtFlags, Dir, FileType, Mode, OFlags, RenameFlags};
@@ -20,6 +21,7 @@ use uuid::Uuid;
 const DONE: &str = ".done";
 /// Holds deliveries that went back to their adapter:
 /// `pending-<order>-<code>` until Starr knows, then `<day>-<order>-<random>`.
+/// What an adapter left behind has the second name at once.
 /// Made when the folders are set up, so it also tells that the incoming
 /// folder is mounted.
 const ASIDE: &str = ".starr-returned";
@@ -90,6 +92,8 @@ pub struct Found {
     /// Not named after the number of an order.
     pub nameless: Vec<String>,
     pub finished: Vec<Place>,
+    /// Without the mark.
+    pub unfinished: Vec<Place>,
     /// They cannot be opened, so nobody knows whether they are finished.
     pub closed: Vec<Place>,
 }
@@ -180,6 +184,31 @@ impl Incoming {
         }
     }
 
+    /// What an adapter's folder looks like if nothing in it changed for
+    /// `idle`; `None` if something did, or if there is too much to say.
+    pub fn at_rest(&self, order: i64, idle: Duration) -> io::Result<Option<u64>> {
+        let listing = match self.list(Place { order, own: false }) {
+            Ok(listing) => listing,
+            Err(ListError::TooMuch) => return Ok(None),
+            Err(ListError::Io(err)) => return Err(err),
+        };
+        let since = self.disk_time()?.checked_sub(listing.changed);
+        let since = since.and_then(|seconds| u64::try_from(seconds).ok());
+        let rests = since.is_some_and(|since| since >= idle.as_secs());
+        Ok(rests.then(|| listing.look()))
+    }
+
+    /// Now, by the clock that stamps the files: a network share has its own.
+    fn disk_time(&self) -> io::Result<i64> {
+        let aside = self.aside()?;
+        let name = format!(".starr-probe-{}", Uuid::new_v4());
+        let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC;
+        let probe = rustix::fs::openat(&aside, &name, flags, Mode::from_raw_mode(0o600))?;
+        let stat = rustix::fs::fstat(&probe);
+        rustix::fs::unlinkat(&aside, &name, AtFlags::empty())?;
+        Ok(stat?.st_mtime)
+    }
+
     /// Whether files can be taken out of the folder and all in it.
     pub fn is_writable(&self, place: Place) -> io::Result<bool> {
         let root = self.root.join(place.to_string());
@@ -246,9 +275,31 @@ impl Incoming {
     /// Starr knows: the files stay for [`ASIDE_DAYS`] more.
     pub fn settle(&self, pending: &Pending, today: NaiveDate) -> io::Result<()> {
         let aside = self.aside()?;
-        let random = Uuid::new_v4().simple().to_string();
-        let name = format!("{today}-{}-{}", pending.order, &random[..8]);
-        rename_new(&aside, &pending.name(), &aside, &name)
+        rename_new(
+            &aside,
+            &pending.name(),
+            &aside,
+            &settled(pending.order, today),
+        )
+    }
+
+    /// Moves what an adapter left behind out of the way, to stay as long as
+    /// what went back. `look`: how it looked at last. If somebody began to
+    /// write there in this very moment, it returns to its place, and the
+    /// answer is `false`.
+    pub fn put_away(&self, order: i64, look: u64, today: NaiveDate) -> io::Result<bool> {
+        let (root, aside) = (self.open()?, self.aside()?);
+        let (place, name) = (order.to_string(), settled(order, today));
+        rename_new(&root, &place, &aside, &name)?;
+        let now = starr_sort::list_below(&self.root, &format!("{ASIDE}/{name}"));
+        if now.is_ok_and(|listing| listing.look() == look) {
+            return Ok(true);
+        }
+        match rename_new(&aside, &name, &root, &place) {
+            // They made a new one: the old files stay aside.
+            Err(err) if err.kind() == ErrorKind::AlreadyExists => Ok(true),
+            result => result.map(|()| false),
+        }
     }
 
     /// Starr did not take it back: the folder returns, unless there is a new
@@ -320,7 +371,7 @@ impl Incoming {
                     Some(order) => {
                         let place = Place { order, own };
                         match self.done(place) {
-                            Ok(None) => {}
+                            Ok(None) => found.unfinished.push(place),
                             Ok(Some(_)) => found.finished.push(place),
                             Err(_) => found.closed.push(place),
                         }
@@ -347,7 +398,13 @@ fn rename_new(from: &OwnedFd, name: &str, to: &OwnedFd, new: &str) -> io::Result
     Ok(rustix::fs::renameat(from, name, to, new)?)
 }
 
-/// The day in a name that [`Incoming::settle`] gave.
+/// The name of what was set aside on this day.
+fn settled(order: i64, day: NaiveDate) -> String {
+    let random = Uuid::new_v4().simple().to_string();
+    format!("{day}-{order}-{}", &random[..8])
+}
+
+/// The day in a name that [`settled`] gave.
 fn settled_on(name: &str) -> Option<NaiveDate> {
     let (day, rest) = name.split_at_checked(10)?;
     let (order, random) = rest.strip_prefix('-')?.split_once('-')?;
@@ -539,6 +596,50 @@ mod tests {
     }
 
     #[test]
+    fn what_was_left_behind_returns_if_somebody_writes_there() {
+        let bench = Bench::new();
+        let (incoming, today) = (&bench.1, DAY.parse().unwrap());
+        let day = Duration::from_hours(24);
+        bench.put("42/a.flac");
+        assert_eq!(incoming.at_rest(42, day).unwrap(), None);
+        let look = incoming.at_rest(42, Duration::ZERO).unwrap().unwrap();
+        // Written to after the last look: back to its place.
+        bench.put("42/b.flac");
+        assert!(!incoming.put_away(42, look, today).unwrap());
+        assert_eq!(names(&bench.path("42")), ["a.flac", "b.flac"]);
+        assert_eq!(names(&bench.path(ASIDE)), [""; 0]);
+
+        let look = incoming.at_rest(42, Duration::ZERO).unwrap().unwrap();
+        assert!(incoming.put_away(42, look, today).unwrap());
+        assert!(!bench.path("42").exists());
+        assert_eq!(incoming.pending().unwrap(), []);
+        incoming.clean("2027-01-26".parse().unwrap()).unwrap();
+        assert_eq!(names(&bench.path(ASIDE)).len(), 1);
+        incoming.clean("2027-01-27".parse().unwrap()).unwrap();
+        assert_eq!(names(&bench.path(ASIDE)), [""; 0]);
+    }
+
+    #[test]
+    fn what_cannot_be_told_is_not_at_rest() {
+        let bench = Bench::new();
+        let rests = |order| bench.1.at_rest(order, Duration::ZERO);
+        bench.put("1/a.flac");
+        assert!(rests(1).unwrap().is_some());
+        // From a clock that is ahead.
+        let file = fs::File::options()
+            .write(true)
+            .open(bench.path("1/a.flac"))
+            .unwrap();
+        let later = std::time::SystemTime::now() + Duration::from_hours(1);
+        file.set_modified(later).unwrap();
+        assert_eq!(rests(1).unwrap(), None);
+        bench.put("2/1/2/3/4/5/a.flac");
+        assert_eq!(rests(2).unwrap(), None);
+        assert!(rests(3).is_err());
+        assert_eq!(names(&bench.path(ASIDE)), [""; 0]);
+    }
+
+    #[test]
     fn a_link_in_the_place_of_the_folder_aside_leads_nowhere() {
         let bench = Bench::new();
         let outside = bench.0.join("music");
@@ -584,5 +685,6 @@ mod tests {
             own: true,
         };
         assert_eq!(found.finished, [brought(7), brought(9), own]);
+        assert_eq!(found.unfinished.len(), 2);
     }
 }

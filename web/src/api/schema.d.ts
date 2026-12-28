@@ -77,7 +77,8 @@ export interface paths {
      * EXPERIMENTAL. For the sorter: the orders it may take files for, also
      *     files that no adapter brought. Those it has, and those that no adapter
      *     has begun to load. When it reports `sorting` on one, it has the album.
-     *     Empty but for its own while it is paused. Needs the sorter's key
+     *     Empty but for its own while it is paused. Also those whose folder nobody
+     *     needs any more. Needs the sorter's key
      *     (`Authorization: Bearer`), not a session; at most 120 calls a minute.
      */
     get: operations['list_open']
@@ -8326,6 +8327,12 @@ export interface components {
     }
     /** @description The orders a sorter may start on. */
     OpenOrders: {
+      /**
+       * @description IDs of orders an adapter loaded that nobody has now, and that no sorter
+       *     ever had: what lies in their folders is left over, and may be put
+       *     away once it has not changed for a day. Ask again right before.
+       */
+      abandoned: number[]
       /** @description IDs of orders, whoever has them. */
       ids: number[]
       /**

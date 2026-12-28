@@ -84,6 +84,18 @@ If only some tracks came, the sorter puts those in place and tells Starr which a
 
 You can stop or restart the sorter at any time. It finishes the album it works on, or does it again after the next start. If Starr doesn't answer, it keeps trying.
 
+### What your services leave behind
+
+If an album is no longer wanted while a service loads it, or the service gives up, half of it can stay in `incoming/<id>/`. Twice a day, the sorter moves such folders to `incoming/.starr-returned`, and deletes them 30 days later. It does so only if
+
+- a service you still have reported `downloading` or `importing` for the album,
+- no service has the album now or may still go on with it,
+- the sorter never had the album itself: what it left in a folder, or asked you about, stays,
+- the album was first requested after you added this sorter,
+- and nothing in the folder has changed for a day.
+
+It never does this with your files in `incoming/own`. While the sorter is paused, everything stays. What it doesn't clear, you can delete yourself once the album is off the wishlist.
+
 ## Sort files of your own
 
 For an album on the wishlist you can bring the files yourself. They need no MusicBrainz tags, but names with number and title, such as `01 - Airbag.flac`.
@@ -100,7 +112,7 @@ The sorter then takes the album over, even if one of your services has been aske
 
 If they turn out to be the wrong files, they stay where they are, and the album shows **Needs attention**. If you delete the folder `42`, the sorter takes what a service has delivered meanwhile; if there is nothing, your services get the album again after an hour. If the sorter was restarted in between, it no longer knows that, and the album waits for you. As long as the folder is there and marked, the sorter comes back to it, also after you started the album over.
 
-**No file of yours in `incoming/own` is ever moved away or deleted**, except those that are in your music folder afterwards. When only the mark is left, the sorter removes the folder. Don't put your files directly into `incoming/42`: that folder is for your services, and the sorter looks at it only once a service has reported it.
+**No file of yours in `incoming/own` is ever moved away or deleted**, except those that are in your music folder afterwards. When only the mark is left, the sorter removes the folder. **Don't put your files directly into `incoming/42`:** that folder is for your services. The sorter sorts it only once a service has reported it, and may take it for [something a service left behind](#what-your-services-leave-behind) and delete it 30 days later.
 
 A folder with any other name stays untouched, whatever is in it. Starr doesn't guess which album it may be.
 
@@ -110,7 +122,7 @@ A folder with any other name stays untouched, whatever is in it. Starr doesn't g
 - It never overwrites or deletes music you have, and replaces it only [on your word](#replace-old-files). To an album that is there already it only adds missing tracks, and a cover if there is none. If you have all of it, the new files stay in `incoming`.
 - It never renames or tags the rest of your collection.
 - It never talks to the internet, only to Starr.
-- It leaves folders in `incoming` alone that are not named after an order it may take. The log says how many there are and names the first ten.
+- It leaves folders in `incoming` alone that are not named after an order it may take, except [what your services leave behind](#what-your-services-leave-behind). The log says how many there are and names the first ten.
 
 ## When an album needs you
 
@@ -195,7 +207,7 @@ The service then hears why, and brings something else. You have nothing to do.
 | `wrong_album` | The files are another album. |
 | `incomplete` | There is no music in the folder that Starr can sort, or files are damaged. |
 
-Only what a service delivered goes back. What was returned lies in `incoming/.starr-returned` for 30 days and is then deleted.
+Only what a service delivered goes back. What was returned lies in `incoming/.starr-returned` for 30 days and is then deleted, like [what a service left behind](#what-your-services-leave-behind).
 
 ## When the sorter needs you
 
