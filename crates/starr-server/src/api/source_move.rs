@@ -36,7 +36,8 @@ pub struct SourceMove {
     service: Option<String>,
     /// Albums that would move.
     albums: u32,
-    /// Albums that stay where they are: downloading, or partly there.
+    /// Albums that stay where they are: downloading, or partly there. One
+    /// the service has every track of, but no music server shows, moves.
     staying: u32,
     /// Albums the worker is moving to the wishlist now.
     moving: u32,
@@ -52,7 +53,7 @@ pub struct SourceMove {
 pub struct NotMovedAlbum {
     artist: String,
     title: String,
-    /// `in_progress` (it is loading there or has files), `writes_paused`,
+    /// `in_progress` (it is loading there, or partly there), `writes_paused`,
     /// `not_ours` (monitored there, not switched on by Starr),
     /// `still_monitored`, `stop_unconfirmed` (the service did not answer to
     /// the stop), `no_music_server` (none for the wishlist),
@@ -68,9 +69,9 @@ impl From<NotMoved> for NotMovedAlbum {
         Self {
             artist: n.artist,
             title: n.title,
-            code: n.code,
-            detail: n.detail,
-            at: n.at,
+            code: n.stayed.code,
+            detail: n.stayed.detail,
+            at: n.stayed.at,
         }
     }
 }

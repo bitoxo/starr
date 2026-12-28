@@ -1,0 +1,1 @@
+- **Follows**: a new album of which only some tracks are in the library is now requested. It counted as complete before.

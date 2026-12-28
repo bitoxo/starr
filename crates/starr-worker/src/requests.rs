@@ -1491,6 +1491,12 @@ fn unit_files<'a>(
     }
 }
 
+/// The tracks of an album of which the source has every file, by what
+/// [`unit_files`] read.
+fn whole(files: FileState, expected: Option<u32>) -> Option<u32> {
+    expected.filter(|_| files == FileState::Complete)
+}
+
 /// Whether the source monitors the season or album `unit` of a title.
 fn unit_monitored(files: &Files, unit: &SyncUnit) -> bool {
     match files {
@@ -1634,6 +1640,15 @@ async fn record_units(
             .db
             .record_observed(unit.acquisition_id, &observed, SYNC, now)
             .await?;
+        // An album that is complete here can go to the wishlist, even if the
+        // music server never shows it.
+        // While something is loading, what is there may be about to change.
+        if unit.release_group.is_some() && rules::at_rest(&queue) {
+            let monitored = unit_monitored(&progress.files, unit);
+            ctx.db
+                .record_source_tracks(unit.acquisition_id, whole(files, aired), monitored)
+                .await?;
+        }
         counts.add(change, &observed, unit.arriving_since, now);
         if let Some(search) = unit.search
             && change.is_none()

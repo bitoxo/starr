@@ -640,6 +640,13 @@ fn loading(queue: &[QueueEntry]) -> bool {
     })
 }
 
+/// No queue entry loads, waits for its import or needs attention: what is
+/// still listed (imported, but seeding) changes no files any more.
+#[must_use]
+pub fn at_rest<'a>(queue: impl IntoIterator<Item = &'a QueueEntry>) -> bool {
+    queue.into_iter().all(|e| e.state == QueueState::Other)
+}
+
 fn queue_progress(queue: &[QueueEntry]) -> Option<f64> {
     let size: u64 = queue.iter().map(|e| e.size_bytes).sum();
     if size == 0 {
@@ -796,6 +803,19 @@ pub const fn unit_availability(
         ) => Availability::Requested,
         _ if open_requests => Availability::Requested,
         _ => Availability::New,
+    }
+}
+
+/// The track count an album's tracks in the library are compared with:
+/// `known`, else 0, so that without a known count nothing the library has
+/// of an album makes it whole ([`unit_availability`] calls a unit whole
+/// only against a positive count): partially available, and it can be
+/// requested.
+#[must_use]
+pub const fn album_tracks(known: Option<u32>) -> u32 {
+    match known {
+        Some(tracks) => tracks,
+        None => 0,
     }
 }
 

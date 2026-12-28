@@ -1,9 +1,11 @@
 //! Albums an admin moves from a music source to the wishlist, as part of
 //! `requests.submit`.
 //!
-//! Per artist: read what the source has of the albums; what is there or on
-//! its way stays, and so does what the source monitors without Starr having
-//! switched it on: it would go on searching. Of the others, stop monitoring
+//! Per artist: read what the source has of the albums; what is partly there or
+//! on its way stays, and so does what the source monitors without Starr
+//! having switched it on: it would go on searching. An album it has every
+//! track of has nothing left to search, so it moves (a music server that
+//! showed it would have ended the order). Of the others, stop monitoring
 //! what Starr switched on, and only once the source confirms that, put the
 //! requests on the wishlist.
 //! Whatever is in the way is written down for the admin, who asks again;
@@ -16,13 +18,14 @@ use chrono::Utc;
 use starr_core::adapters::AdapterError;
 use starr_core::jobs::ItemOutcome;
 use starr_core::members::Category;
+use starr_core::requests as rules;
 use starr_core::source::{FileState, NaturalKey, Progress};
 use starr_db::requests::moves::{CODE_IN_PROGRESS, MoveUnit, Moved};
 use starr_db::requests::{SourceTarget, StopUnit};
 
 use super::{
-    CODE_NO_NATURAL_KEY, CODE_STILL_MONITORED, SourceUnit, Tally, groups, open_source, per_title,
-    scope_of, still_on, still_on_reason, unit_files, writes_stopped,
+    CODE_NO_NATURAL_KEY, CODE_STILL_MONITORED, SourceUnit, Tally, groups, look_for_delivered,
+    open_source, per_title, scope_of, still_on, still_on_reason, unit_files, whole, writes_stopped,
 };
 use crate::adapters::AnySource;
 use crate::services::Openers;
@@ -75,6 +78,8 @@ pub(super) async fn run(
         })
         .await?;
     }
+    // What moved with its files is looked for in the music server at once.
+    look_for_delivered(&ctx.db, Utc::now()).await?;
     Ok(true)
 }
 
@@ -98,12 +103,6 @@ async fn stay(
         );
     }
     Ok(())
-}
-
-/// Whether the source has files of `unit`, or it is in its queue.
-fn under_way(progress: &Progress, unit: &StopUnit) -> bool {
-    let (files, _, queue) = unit_files(&progress.files, &progress.queue.items, unit.keys().unit());
-    files != FileState::None || !queue.is_empty()
 }
 
 /// Whether the source monitors `unit`.
@@ -155,27 +154,60 @@ async fn move_title(
             return Ok(());
         }
     };
-    let (busy, free): (Vec<&MoveUnit>, Vec<&MoveUnit>) = group
-        .iter()
-        .partition(|u| progress.as_ref().is_some_and(|p| under_way(p, &u.unit)));
-    for unit in busy {
-        let reason = format!("{} is loading it or has files of it", conn.name);
-        stay(ctx, &[&unit.unit], CODE_IN_PROGRESS, &reason, tally).await?;
+    let mut free: Vec<(&MoveUnit, Option<u32>)> = Vec::with_capacity(group.len());
+    for unit in group {
+        let (files, expected, loading) =
+            progress
+                .as_ref()
+                .map_or((FileState::None, None, false), |p| {
+                    let id = unit.unit.keys().unit();
+                    let (files, expected, queue) = unit_files(&p.files, &p.queue.items, id);
+                    (files, expected, !rules::at_rest(queue))
+                });
+        let busy = || format!("{} is loading it or has a part of it", conn.name);
+        if loading {
+            stay(ctx, &[&unit.unit], CODE_IN_PROGRESS, &busy(), tally).await?;
+            continue;
+        }
+        let Some(there) = progress.as_ref() else {
+            // Taken out of the source, which says nothing of the files: what
+            // was known of them stands.
+            free.push((unit, ctx.db.source_tracks(unit.unit.acquisition_id).await?));
+            continue;
+        };
+        let all = whole(files, expected);
+        let watched = monitored(there, &unit.unit);
+        // As read just now: the wishlist is told by it.
+        let tracks = ctx
+            .db
+            .record_source_tracks(unit.unit.acquisition_id, all, watched)
+            .await?;
+        if tracks.is_none() {
+            if files != FileState::None {
+                stay(ctx, &[&unit.unit], CODE_IN_PROGRESS, &busy(), tally).await?;
+                continue;
+            }
+            ctx.db
+                .record_files_gone(unit.unit.acquisition_id, Utc::now())
+                .await?;
+        }
+        free.push((unit, tracks));
     }
     // Only what Starr switched on is switched off.
-    let (ours, others): (Vec<&MoveUnit>, Vec<&MoveUnit>) = free
+    let (ours, others): (Vec<_>, Vec<_>) = free
         .into_iter()
-        .partition(|u| u.starr_monitored && progress.is_some());
+        .partition(|(u, _)| u.starr_monitored && progress.is_some());
     let mut free: Vec<&StopUnit> = Vec::with_capacity(group.len());
-    for unit in others.into_iter().map(|u| &u.unit) {
-        if progress.as_ref().is_some_and(|p| monitored(p, unit)) {
+    for (unit, tracks) in others.into_iter().map(|(u, tracks)| (&u.unit, tracks)) {
+        let searched = progress.as_ref().is_some_and(|p| monitored(p, unit));
+        if searched && tracks.is_none() {
             let reason = format!("{} monitors it, not switched on by Starr", conn.name);
             stay(ctx, &[unit], CODE_NOT_OURS, &reason, tally).await?;
         } else {
             free.push(unit);
         }
     }
-    let ours: Vec<&StopUnit> = ours.into_iter().map(|u| &u.unit).collect();
+    let ours: Vec<&StopUnit> = ours.into_iter().map(|(u, _)| &u.unit).collect();
     if !ours.is_empty() {
         if writes_stopped(ctx, conn.id, first.category).await? {
             let reason = format!("writes to {} are paused", conn.name);

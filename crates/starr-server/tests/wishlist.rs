@@ -15,6 +15,8 @@ mod exchanges;
 mod feedback;
 #[path = "wishlist/interface.rs"]
 mod interface;
+#[path = "wishlist/leaving.rs"]
+mod leaving;
 #[path = "wishlist/matching.rs"]
 mod matching;
 #[path = "wishlist/moves.rs"]

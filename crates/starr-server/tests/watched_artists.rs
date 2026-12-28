@@ -11,7 +11,7 @@ use std::time::Duration;
 use axum::http::StatusCode;
 use chrono::{TimeDelta, Utc};
 use common::heard_artists::{World, mbid, world};
-use common::media::{Member, member, service};
+use common::media::{Member, member, put, service};
 use common::services::{API_KEY, patch};
 use common::{TestResponse, get, post};
 use serde_json::{Value, json};
@@ -357,6 +357,7 @@ async fn only_admins_and_only_for_a_lidarr() {
             get(base),
             post(&format!("{base}/refresh"), json!({})),
             post(&format!("{base}/follows"), follow.clone()),
+            put(&format!("{base}/settled"), json!({ "settled": true })),
         ]
     };
     for req in all(&l.at("")) {

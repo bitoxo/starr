@@ -1,0 +1,1 @@
+- **Leaving Lidarr**: a [guide](https://bitoxo.github.io/starr/leaving-lidarr/) takes you off Lidarr step by step. Starr's API says how far you are.

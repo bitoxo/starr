@@ -859,6 +859,8 @@ async fn is_available(
         fact.acquisition,
         fact.open_requests,
         presence.unit(None, fact.release_group),
-        fact.expected_episodes,
+        // As its page says it: some of an album nobody has counted is not
+        // all of it.
+        Some(rules::album_tracks(fact.expected_episodes)),
     ) == Availability::Available)
 }

@@ -85,6 +85,9 @@ pub struct Catalogs {
     pub deezer: Vec<(u64, String, String, u64)>,
     pub mb_down: bool,
     pub deezer_down: bool,
+    /// The album `MusicBrainz` lists no release of, so that nobody knows how
+    /// many tracks it has.
+    pub uncounted: Option<u8>,
     /// Deezer takes the question and does not answer.
     pub deezer_hangs: bool,
     /// How often Deezer was asked for an album.
@@ -215,7 +218,13 @@ impl Respond for FakeMb {
                 ok(json!({ "count": found.len(), "offset": 0, "release-groups": found }))
             }
             (["release-group", id], _) => match world.album_now(id) {
-                Some(a) => ok(a.json()),
+                Some(a) => {
+                    let mut album = a.json();
+                    if world.uncounted == Some(a.n) {
+                        album["releases"] = json!([]);
+                    }
+                    ok(album)
+                }
                 None => ResponseTemplate::new(404),
             },
             (["artist"], Some(_)) => ok(json!({ "count": 1, "offset": 0, "artists": [
