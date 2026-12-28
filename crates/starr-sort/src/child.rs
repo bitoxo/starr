@@ -116,15 +116,26 @@ impl Tagger {
         serde_json::from_slice(&answer).map_err(|err| ChildError::Failed(err.to_string()))
     }
 
+    /// A checksum of everything in the file but its tags; reads all of it.
+    pub(crate) fn sum(&self, file: File) -> Result<String, ChildError> {
+        #[cfg(test)]
+        if self.inside {
+            let mut file = file;
+            return tags::sum(&mut file).map_err(|err| ChildError::Refused(err.to_string()));
+        }
+        text(self.run(file, &[OsString::from("sum")])?)
+    }
+
     /// Writes into `file`, a copy opened for reading and writing. `order` is
-    /// the path of a file this may use to talk to the child.
+    /// the path of a file this may use to talk to the child. Returns what
+    /// [`Self::sum`] would.
     pub(crate) fn write(
         &self,
         file: File,
         tags: &Tags,
         cover: Option<&Path>,
         order: &Path,
-    ) -> Result<(), ChildError> {
+    ) -> Result<String, ChildError> {
         let failed = |err: io::Error| ChildError::Failed(err.kind().to_string());
         #[cfg(test)]
         if self.inside {
@@ -133,13 +144,13 @@ impl Tagger {
             return tags::write(&mut file, tags, cover.as_deref())
                 .map_err(|err| ChildError::Refused(err.to_string()));
         }
-        let text = serde_json::to_vec(&Order {
+        let json = serde_json::to_vec(&Order {
             tags: tags.clone(),
             cover: cover.map(Path::to_owned),
         })
         .map_err(|err| ChildError::Failed(err.to_string()))?;
-        std::fs::write(order, text).map_err(failed)?;
-        self.run(file, &["write".into(), order.into()]).map(drop)
+        std::fs::write(order, json).map_err(failed)?;
+        text(self.run(file, &["write".into(), order.into()])?)
     }
 
     fn run(&self, file: File, arguments: &[OsString]) -> Result<Vec<u8>, ChildError> {
@@ -185,6 +196,10 @@ impl Tagger {
             stderr.join().unwrap_or_default(),
         ))
     }
+}
+
+fn text(answer: Vec<u8>) -> Result<String, ChildError> {
+    String::from_utf8(answer).map_err(|err| ChildError::Failed(err.to_string()))
 }
 
 /// Reads a pipe to its end in a thread, so that the child never waits for a
@@ -271,7 +286,7 @@ fn reason(stderr: &[u8]) -> String {
         .collect()
 }
 
-/// The child: `starr tag-audio read` or `write <order>`, the audio file as
+/// The child: `starr tag-audio read`, `sum` or `write <order>`, the audio file as
 /// stdin. Reads no configuration and opens nothing but the order and the
 /// cover it names. Returns the exit code.
 #[must_use]
@@ -317,6 +332,9 @@ fn work(arguments: &[OsString]) -> Result<Vec<u8>, Failure> {
             let facts = tags::read(&mut file).map_err(Failure::File)?;
             serde_json::to_vec(&facts).map_err(|err| other(&err))
         }
+        [verb] if verb == "sum" => tags::sum(&mut file)
+            .map(String::into_bytes)
+            .map_err(Failure::File),
         [verb, order] if verb == "write" => {
             let order = std::fs::read(order).map_err(|err| other(&err))?;
             let order: Order = serde_json::from_slice(&order).map_err(|err| other(&err))?;
@@ -325,11 +343,12 @@ fn work(arguments: &[OsString]) -> Result<Vec<u8>, Failure> {
                 .map(std::fs::read)
                 .transpose()
                 .map_err(|err| other(&err))?;
-            tags::write(&mut file, &order.tags, cover.as_deref()).map_err(Failure::File)?;
-            Ok(Vec::new())
+            tags::write(&mut file, &order.tags, cover.as_deref())
+                .map(String::into_bytes)
+                .map_err(Failure::File)
         }
         _ => Err(Failure::Other(
-            "expected `read` or `write <order>`".to_owned(),
+            "expected `read`, `sum` or `write <order>`".to_owned(),
         )),
     }
 }

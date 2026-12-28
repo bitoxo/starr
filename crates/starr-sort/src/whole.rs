@@ -7,9 +7,9 @@ use std::io::{self, Read, Seek, SeekFrom};
 /// Longer than the last frame of any FLAC.
 const FLAC_END: u64 = 2 * 1024 * 1024;
 
-/// Whether the last second of a FLAC is there. `true` if the file does not
+/// Whether the last second of a FLAC is there. `None` if the file does not
 /// say how long it is.
-pub fn flac_is_whole(file: &mut (impl Read + Seek)) -> io::Result<bool> {
+pub fn flac_is_whole(file: &mut (impl Read + Seek)) -> io::Result<Option<bool>> {
     let start = id3_end(file)?;
     file.seek(SeekFrom::Start(start))?;
     // `fLaC`, a block header, and the block that describes the stream
@@ -21,16 +21,16 @@ pub fn flac_is_whole(file: &mut (impl Read + Seek)) -> io::Result<bool> {
         .fold(0, |number, &byte| (number << 8) | u64::from(byte));
     let (rate, total) = (packed >> 44, packed & 0xf_ffff_ffff);
     if total == 0 {
-        return Ok(true);
+        return Ok(None);
     }
     let size = file.seek(SeekFrom::End(0))?;
     file.seek(SeekFrom::Start(size.saturating_sub(FLAC_END).max(start)))?;
     let mut end = Vec::new();
     file.read_to_end(&mut end)?;
-    Ok((0..end.len()).any(|at| {
+    Ok(Some((0..end.len()).any(|at| {
         frame_start(&end[at..], block)
             .is_some_and(|sample| sample < total && sample + block.max(1) + rate >= total)
-    }))
+    })))
 }
 
 /// The number of the first sample of the frame that starts here, if one
@@ -82,27 +82,28 @@ pub fn crc8(bytes: &[u8]) -> u8 {
     })
 }
 
-/// Whether an MP3 has the bytes its first frame announces. `true` if it
+/// Whether an MP3 has the bytes its first frame announces. `None` if it
 /// announces none: its length was then taken from its size.
-pub fn mp3_is_whole(file: &mut (impl Read + Seek)) -> io::Result<bool> {
+pub fn mp3_is_whole(file: &mut (impl Read + Seek)) -> io::Result<Option<bool>> {
     let size = file.seek(SeekFrom::End(0))?;
     let start = id3_end(file)?;
     file.seek(SeekFrom::Start(start))?;
     let mut head = Vec::new();
     file.take(4096).read_to_end(&mut head)?;
     let Some(at) = head.windows(4).position(|w| w == b"Xing" || w == b"Info") else {
-        return Ok(true);
+        return Ok(None);
     };
     let number = |at: usize| {
         let bytes = head.get(at..at + 4)?;
         Some(u64::from(u32::from_be_bytes(bytes.try_into().ok()?)))
     };
     let (Some(flags), 2 | 3) = (number(at + 4), number(at + 4).unwrap_or(0) & 3) else {
-        return Ok(true);
+        return Ok(None);
     };
     let announced = number(at + 8 + if flags & 1 == 1 { 4 } else { 0 }).unwrap_or(0);
     // Some programs count a little differently.
-    Ok(size.saturating_sub(start) >= announced - announced / 50)
+    let is_there = size.saturating_sub(start) >= announced - announced / 50;
+    Ok((announced > 0).then_some(is_there))
 }
 
 /// Where the ID3 tags at the start of the file end.
@@ -139,21 +140,21 @@ mod tests {
                 let length = bytes.len() * cut / 6;
                 Cursor::new(bytes[..length].to_vec())
             };
-            assert!(
-                !mp3_is_whole(&mut part(fixture("tone.mp3"))).unwrap(),
-                "{cut}"
-            );
+            let whole = mp3_is_whole(&mut part(fixture("tone.mp3"))).unwrap();
+            assert_eq!(whole, Some(false), "{cut}");
         }
         // Fixtures of one second end too early to tell; this one is longer.
         let mut long = flac(60_000);
-        assert!(flac_is_whole(&mut Cursor::new(&long)).unwrap());
+        assert_eq!(flac_is_whole(&mut Cursor::new(&long)).unwrap(), Some(true));
         long.truncate(42);
-        assert!(!flac_is_whole(&mut Cursor::new(&long)).unwrap());
+        assert_eq!(flac_is_whole(&mut Cursor::new(&long)).unwrap(), Some(false));
     }
 
     #[test]
     fn whole_files_pass() {
-        assert!(flac_is_whole(&mut Cursor::new(fixture("tone.flac"))).unwrap());
-        assert!(mp3_is_whole(&mut Cursor::new(fixture("tone.mp3"))).unwrap());
+        let flac = flac_is_whole(&mut Cursor::new(fixture("tone.flac")));
+        assert_eq!(flac.unwrap(), Some(true));
+        let mp3 = mp3_is_whole(&mut Cursor::new(fixture("tone.mp3")));
+        assert_eq!(mp3.unwrap(), Some(true));
     }
 }

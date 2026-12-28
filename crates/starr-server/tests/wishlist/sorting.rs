@@ -31,7 +31,7 @@ impl Drop for Dir {
 
 /// A release of OK Computer with four tracks; the last of number 1 is its
 /// own.
-fn release(at: u32, id: &str) -> Value {
+pub fn release(at: u32, id: &str) -> Value {
     let credit = json!([{ "name": "Radiohead", "joinphrase": "",
                           "artist": { "id": RADIOHEAD, "name": "Radiohead" } }]);
     let tracks: Vec<Value> = (1..=TRACKS)
@@ -66,6 +66,18 @@ impl Setup {
                 "release-count": editions, "release-offset": 0, "releases": releases,
             })))
             .with_priority(2)
+            .mount(&self.m.mb)
+            .await;
+    }
+
+    /// Instead, it has these.
+    pub async fn only_editions(&self, releases: Vec<Value>) {
+        Mock::given(path("/ws/2/release"))
+            .and(query_param("release-group", OK_COMPUTER))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "release-count": releases.len(), "release-offset": 0, "releases": releases,
+            })))
+            .with_priority(1)
             .mount(&self.m.mb)
             .await;
     }
@@ -174,6 +186,24 @@ impl Shop {
             .await;
     }
 
+    /// Everything decided about its deliveries, in order, as an admin reads
+    /// it at the request.
+    pub async fn decisions(&self) -> Value {
+        let mut all = Vec::new();
+        for delivery in self.deliveries().await.as_array().unwrap() {
+            all.extend(delivery["decisions"].as_array().unwrap().clone());
+        }
+        all.into()
+    }
+
+    pub async fn deliveries(&self) -> Value {
+        let request = self.s.my_requests(&self.s.noah).await[0]["id"].clone();
+        let path = format!("/api/v1/admin/requests/{request}");
+        let res = self.s.admin(get(&path)).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        res.body["deliveries"].clone()
+    }
+
     pub async fn rounds(&mut self) {
         for _ in 0..4 {
             self.sorter.round(&CancellationToken::new()).await.unwrap();
@@ -278,16 +308,24 @@ async fn an_album_goes_through_starrs_sorter_into_the_music_folder() {
 }
 
 #[tokio::test]
-async fn an_album_with_many_editions_is_sorted_if_all_can_be_read() {
-    for (pages, station) in [(12, "waiting_for_server"), (13, "unclear")] {
+async fn an_album_with_many_editions_is_sorted_even_if_not_all_can_be_read() {
+    for pages in [12, 13] {
         let mut shop = shop(1).await;
         shop.s.pages_of_editions(pages).await;
         shop.deliver(TRACKS, right).await;
         shop.rounds().await;
         let entry = shop.s.entry("OK Computer").await;
-        assert_eq!(entry["whereabouts"]["station"], station, "{pages}: {entry}");
-        if pages == 13 {
-            assert_eq!(entry["report"]["code"], "editions_missing");
+        assert_eq!(
+            entry["whereabouts"]["station"], "waiting_for_server",
+            "{pages}: {entry}"
+        );
+        let decided = shop.decisions().await;
+        if pages == 12 {
+            // They all have the same tracks.
+            assert_eq!(decided, json!([]));
+        } else {
+            assert_eq!(decided[0]["kind"], "several_editions", "{decided}");
+            assert_eq!(decided[0]["allKnown"], false);
         }
     }
 }

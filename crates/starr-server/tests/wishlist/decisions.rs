@@ -4,11 +4,12 @@
 #![cfg(unix)]
 
 use super::interface::{WANTED, as_service};
-use super::sorting::{FIRST, SECOND, Shop, bring, right, shop};
+use super::sorting::{FIRST, SECOND, Shop, bring, other, release, right, shop};
 use super::*;
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use tokio_util::sync::CancellationToken;
 
 const ALBUM: &str = "Radiohead/OK Computer (1997)";
 const FOREIGN: &str = "00000000-0000-4000-a000-000000000009";
@@ -61,6 +62,18 @@ impl Shop {
         self.s.admin(post(&path, body)).await
     }
 
+    fn own(&self) -> PathBuf {
+        self.folders
+            .incoming
+            .join("own")
+            .join(self.order.to_string())
+    }
+
+    /// The admin's own files, half of them of something else.
+    fn own_half(&self) {
+        bring(&self.own(), 4, half);
+    }
+
     async fn start_over(&self) {
         let path = format!("/api/v1/admin/acquisitions/{}/wrong-album", self.order);
         let res = self.s.admin(post(&path, json!({}))).await;
@@ -98,6 +111,10 @@ impl Shop {
     }
 }
 
+fn half(n: u32) -> String {
+    if n <= 2 { right(n) } else { other(n) }
+}
+
 fn is(res: &TestResponse, status: StatusCode, code: &str) {
     assert_eq!((res.status, res.code()), (status, code), "{}", res.raw);
 }
@@ -105,11 +122,11 @@ fn is(res: &TestResponse, status: StatusCode, code: &str) {
 #[tokio::test]
 async fn the_admin_chooses_the_edition_and_the_sorter_goes_on() {
     let mut shop = shop(2).await;
-    shop.deliver(3, right).await;
+    shop.own_half();
     shop.rounds().await;
     let res = shop.sorting().await;
     assert_eq!(res.body["status"], "unclear", "{}", res.raw);
-    assert_eq!(res.body["code"], "several_editions");
+    assert_eq!(res.body["code"], "not_all_fit");
     assert_eq!(res.body["delivery"], 1);
     assert_eq!(res.body["decision"], Value::Null);
     let question = shop.question().await;
@@ -126,10 +143,10 @@ async fn the_admin_chooses_the_edition_and_the_sorter_goes_on() {
             "edition": { "id": SECOND, "title": "OK Computer", "date": "1997-07-01",
                          "country": "JP", "status": "Official", "barcode": null,
                          "formats": ["CD"] },
-            "tracks": 4, "fit": 3,
-            "missing": { "count": 1, "first": ["4 Something of its own"] },
-            "left": { "count": 0, "first": [] },
-            "reason": "several_editions",
+            "tracks": 4, "fit": 2,
+            "missing": { "count": 2, "first": ["3 Tone 3x", "4 Something of its own"] },
+            "left": { "count": 2, "first": [half(3), half(4)] },
+            "reason": "not_all_fit",
         })
     );
 
@@ -156,8 +173,8 @@ async fn the_admin_chooses_the_edition_and_the_sorter_goes_on() {
     assert_eq!(res.body["decision"]["edition"], SECOND);
 
     shop.rounds().await;
-    assert_eq!(shop.music().len(), 3);
-    assert!(!shop.incoming().exists());
+    assert_eq!(shop.music().len(), 2);
+    assert_eq!(files(&shop.own()), [half(3), half(4)].into());
     is(
         &shop.sorting().await,
         StatusCode::NOT_FOUND,
@@ -172,12 +189,13 @@ async fn the_admin_chooses_the_edition_and_the_sorter_goes_on() {
 async fn a_choice_ends_with_the_files_it_was_made_for() {
     // The files change before the sorter comes to it.
     let mut shop = shop(2).await;
-    shop.deliver(3, right).await;
+    shop.own_half();
     shop.rounds().await;
     let question = shop.question().await;
     let res = shop.choose(&question, SECOND).await;
     assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
-    fs::remove_file(shop.incoming().join(right(3))).unwrap();
+    fs::remove_file(shop.own().join(half(3))).unwrap();
+    fs::remove_file(shop.own().join(half(2))).unwrap();
     shop.rounds().await;
     let again = shop.question().await;
     assert_ne!(again["id"], question["id"]);
@@ -194,12 +212,12 @@ async fn a_choice_ends_with_the_files_it_was_made_for() {
         StatusCode::NOT_FOUND,
         "sorting.not_found",
     );
-    fs::remove_dir_all(shop.incoming()).unwrap();
-    shop.deliver(3, right).await;
+    fs::remove_dir_all(shop.own()).unwrap();
+    shop.own_half();
+    shop.rounds().await;
     assert_eq!(shop.order().await["delivery"], 2);
     assert_eq!(shop.order().await["decision"], Value::Null);
-    shop.rounds().await;
-    assert_eq!(shop.sorting().await.body["code"], "several_editions");
+    assert_eq!(shop.sorting().await.body["code"], "not_all_fit");
     let res = shop.choose(&again, SECOND).await;
     is(&res, StatusCode::CONFLICT, "sorting.outdated");
     assert_eq!(shop.music(), BTreeSet::new());
@@ -395,6 +413,8 @@ async fn only_the_sorter_sees_and_says_any_of_it() {
         ("delivery", json!(1)),
         ("decision", json!("x")),
         ("findings", asks("x")),
+        ("decisions", json!([{ "kind": "files_left", "files": 1 }])),
+        ("delivered", json!({ "count": 0, "files": [] })),
     ] {
         let mut body = json!({ "status": "failed" });
         body[field] = value;
@@ -429,6 +449,26 @@ async fn only_the_sorter_sees_and_says_any_of_it() {
         StatusCode::UNPROCESSABLE_ENTITY,
         INVALID,
     );
+    // What nobody can show, what belongs to another outcome, and what only
+    // an admin says.
+    let decided = |kind: &str| json!([{ "kind": kind, "files": 4 }]);
+    let file = json!({ "path": "a\nb", "format": "flac", "lengthMs": 1, "whole": true });
+    for (field, value) in [
+        ("decisions", decided("other_length")),
+        ("decisions", decided("admin_chose")),
+        ("decisions", decided("no_such")),
+        (
+            "decisions",
+            json!([{ "kind": "files_left", "files": 4, "later": 1 }]),
+        ),
+        ("delivered", json!({ "count": 1, "files": [file] })),
+    ] {
+        let mut body = json!({ "status": "sorted" });
+        body[field] = value;
+        let res = shop.report(body).await;
+        is(&res, StatusCode::UNPROCESSABLE_ENTITY, INVALID);
+    }
+    assert_eq!(shop.deliveries().await, json!([]));
     // All old files of a large album fit in.
     let mut large = asks("x");
     large["replacement"]["files"] = vec!["n".repeat(100); 1000].into();
@@ -481,4 +521,313 @@ async fn an_album_gets_its_cover_from_starr() {
     let other = format!("{WANTED}/4711/cover");
     let res = shop.s.send(as_service(get(&other), &shop.key)).await;
     is(&res, StatusCode::NOT_FOUND, "acquisition.order_not_found");
+}
+
+/// Of an edition of OK Computer: the lengths of its tracks.
+fn with_lengths(mut release: Value, lengths: [u32; 4]) -> Value {
+    let tracks = release["media"][0]["tracks"].as_array_mut().unwrap();
+    for (track, length) in tracks.iter_mut().zip(lengths) {
+        track["length"] = json!(length);
+    }
+    release
+}
+
+/// How long every test file is.
+const TONE: u32 = 8_000;
+
+fn kinds(decisions: &Value) -> Vec<&str> {
+    let decisions = decisions.as_array().unwrap().iter();
+    decisions.map(|d| d["kind"].as_str().unwrap()).collect()
+}
+
+#[tokio::test]
+async fn an_admin_reads_what_was_decided_and_what_had_come() {
+    let mut shop = shop(2).await;
+    shop.deliver(3, right).await;
+    shop.rounds().await;
+    assert_eq!(shop.music().len(), 3);
+    let deliveries = shop.deliveries().await;
+    let delivery = &deliveries[0];
+    assert_eq!(delivery["acquisitionId"], shop.order);
+    assert_eq!(delivery["delivery"], 1);
+    assert_eq!(delivery["service"], "First");
+    assert!(delivery["broughtAt"].is_string(), "{delivery}");
+    let mut decided = delivery["decisions"][0].clone();
+    assert!(decided["at"].take().is_string());
+    let edition = |id, date| json!({ "id": id, "date": date, "tracks": 4, "fit": 3 });
+    assert_eq!(
+        decided,
+        json!({
+            "at": null, "kind": "several_editions", "files": 3,
+            "edition": edition(FIRST, "1997-06-16"), "others": [edition(SECOND, "1997-07-01")],
+            "allKnown": true, "left": { "count": 0, "first": [] },
+            "damaged": { "count": 0, "first": [] }, "lengths": [], "doubles": [],
+            "namedArtist": null, "namedAlbum": null,
+        })
+    );
+    // As it came: the files have the tags of the album by now.
+    let came = &delivery["delivered"];
+    assert_eq!(came["count"], 3);
+    let mut file = came["files"][0].clone();
+    assert_eq!(file["audio"].take().as_str().unwrap().len(), 64);
+    assert_eq!(
+        (
+            &file["path"],
+            &file["lengthMs"],
+            &file["title"],
+            &file["disc"]
+        ),
+        (&json!(right(1)), &json!(TONE), &Value::Null, &Value::Null)
+    );
+    assert_eq!(file["track"]["title"], "Tone 1x");
+
+    // No member sees any of it, nor does an adapter.
+    let s = &shop.s;
+    let mine = s.my_requests(&s.noah).await;
+    let mine = serde_json::to_string(&mine).unwrap();
+    let request = s.my_requests(&s.noah).await[0]["id"].clone();
+    let path = format!("/api/v1/admin/requests/{request}");
+    let res = s.send(get(&path).cookie(&s.noah.cookie)).await;
+    assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.raw);
+    let page = s.wanted(&shop.adapter, None).await.to_string();
+    for seen in [mine, page] {
+        for word in ["several_editions", "deliveries", "earlier"] {
+            assert!(!seen.contains(word), "{word}: {seen}");
+        }
+    }
+}
+
+/// An outcome that is reported again changes nothing.
+#[tokio::test]
+async fn a_report_that_comes_twice_is_remembered_once() {
+    let shop = shop(1).await;
+    shop.deliver(4, right).await;
+    let body = json!({ "status": "sorted", "delivery": 1,
+        "decisions": [{ "kind": "files_left", "files": 5, "left": { "count": 1, "first": ["x"] } }],
+        "delivered": { "count": 0, "files": [] } });
+    for _ in 0..2 {
+        shop.takes(body.clone(), "open").await;
+    }
+    let deliveries = shop.deliveries().await;
+    assert_eq!(deliveries.as_array().unwrap().len(), 1, "{deliveries}");
+    assert_eq!(kinds(&shop.decisions().await), ["files_left"]);
+    // An older sorter says less.
+    shop.start_over().await;
+    shop.deliver(4, right).await;
+    shop.takes(json!({ "status": "sorted", "delivery": 2 }), "open")
+        .await;
+    assert_eq!(shop.deliveries().await.as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn an_edition_chosen_once_counts_for_what_comes_later() {
+    let mut shop = shop(2).await;
+    shop.own_half();
+    shop.rounds().await;
+    let question = shop.question().await;
+    let res = shop.choose(&question, SECOND).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    shop.rounds().await;
+    assert_eq!(shop.music().len(), 2);
+    fs::remove_dir_all(shop.folders.music.join("Radiohead")).unwrap();
+    fs::remove_dir_all(shop.own()).unwrap();
+    shop.start_over().await;
+
+    // The rules alone would take the first one.
+    shop.deliver(3, right).await;
+    assert_eq!(shop.order().await["earlierEdition"], SECOND);
+    shop.rounds().await;
+    assert_eq!(shop.music().len(), 3);
+    let decisions = shop.decisions().await;
+    assert_eq!(
+        kinds(&decisions),
+        ["admin_chose", "edition_chosen"],
+        "{decisions}"
+    );
+    assert_eq!(decisions[0]["edition"]["id"], SECOND);
+    assert_eq!(decisions[1]["edition"]["id"], SECOND);
+}
+
+/// One service that brings the same twice proves nothing.
+#[tokio::test]
+async fn a_length_is_believed_when_another_service_brings_it_too() {
+    let mut shop = shop(1).await;
+    let lengths = [TONE, TONE, TONE, 300_000];
+    let edition = with_lengths(release(0, FIRST), lengths);
+    shop.s.only_editions(vec![edition]).await;
+    let (_, second) = shop.s.new_service("Second", "adapter").await;
+    for _ in 0..2 {
+        assert_eq!(
+            super::interface::ids(&shop.s.wanted(&shop.adapter, None).await),
+            [shop.order]
+        );
+        shop.deliver(4, right).await;
+        assert!(shop.order().await.get("earlierLengths").is_none());
+        shop.rounds().await;
+        assert_eq!(shop.music(), BTreeSet::new());
+    }
+    shop.adapter = second;
+    let again = shop.s.wanted(&shop.adapter, None).await;
+    assert_eq!(super::interface::ids(&again), [shop.order], "{again}");
+    shop.deliver(4, right).await;
+    assert_eq!(shop.order().await["earlierLengths"][0]["lengthMs"], TONE);
+    shop.rounds().await;
+    assert_eq!(shop.music().len(), 4);
+    let decisions = shop.decisions().await;
+    assert_eq!(
+        kinds(&decisions),
+        ["other_length", "other_length", "lengths_believed"],
+        "{decisions}"
+    );
+    let length = &decisions[0]["lengths"][0];
+    assert_eq!(
+        (&length["track"], &length["lengthMs"], &length["trackMs"]),
+        (&json!("Tone 4x"), &json!(TONE), &json!(300_000))
+    );
+}
+
+/// Nothing any service brought could be used: the admin is asked about the
+/// best of it, once, and can take it.
+#[tokio::test]
+async fn the_best_of_what_went_back_is_asked_about_when_nobody_is_left() {
+    for kept in [true, false] {
+        let mut shop = shop(1).await;
+        let folder = shop.incoming();
+        // Half of it is right, then a quarter.
+        for right_ones in [2, 1] {
+            let page = shop.s.wanted(&shop.adapter, None).await;
+            assert_eq!(super::interface::ids(&page), [shop.order], "{page}");
+            let name = |n| if n <= right_ones { right(n) } else { other(n) };
+            shop.deliver(4, name).await;
+            shop.sorter.round(&CancellationToken::new()).await.unwrap();
+            shop.sorter.round(&CancellationToken::new()).await.unwrap();
+        }
+        if !kept {
+            fs::remove_dir_all(shop.folders.incoming.join(".starr-returned")).unwrap();
+            starr_server::sorter::set_up(&shop.folders).unwrap();
+        }
+        shop.rounds().await;
+        let decisions = shop.decisions().await;
+        assert_eq!(
+            kinds(&decisions)[..2],
+            ["not_all_fit", "wrong_album"],
+            "{decisions}"
+        );
+        if !kept {
+            // Nothing to ask about: it rests, as without a sorter.
+            let entry = shop.s.entry("OK Computer").await;
+            assert_eq!(entry["whereabouts"]["station"], "not_found", "{entry}");
+            assert!(!folder.exists());
+            continue;
+        }
+        let res = shop.sorting().await;
+        assert_eq!(res.body["code"], "not_all_fit", "{}", res.raw);
+        assert_eq!(res.body["revived"], 1);
+        assert_eq!(res.body["deliveries"][2]["service"], "First");
+        let question = shop.question().await;
+        assert_eq!(question["candidates"][0]["fit"], 2, "{question}");
+        assert!(folder.join(right(2)).exists());
+        // It does not go back once more, however often it is looked at.
+        shop.rounds().await;
+        assert_eq!(shop.question().await["id"], question["id"]);
+
+        let res = shop.choose(&question, FIRST).await;
+        assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+        shop.rounds().await;
+        assert_eq!(shop.music().len(), 2);
+        assert_eq!(files(&folder), [other(3), other(4)].into());
+    }
+}
+
+/// An admin who starts the album over instead gets it searched again.
+#[tokio::test]
+async fn what_went_back_is_not_asked_about_twice() {
+    let mut shop = shop(1).await;
+    let name = |n| if n <= 2 { right(n) } else { other(n) };
+    for _ in 0..2 {
+        shop.deliver(4, name).await;
+        shop.rounds().await;
+    }
+    let res = shop.sorting().await;
+    assert_eq!(
+        res.body["revived"],
+        2,
+        "{} {}",
+        res.raw,
+        shop.deliveries().await
+    );
+    let res = shop.s.retry(shop.order).await;
+    assert!(res.status.is_success(), "{}", res.raw);
+    let page = shop.s.wanted(&shop.adapter, None).await;
+    assert_eq!(super::interface::ids(&page), [shop.order], "{page}");
+    assert_eq!(page["orders"][0].get("revived"), None, "{page}");
+    let none = json!({ "status": "not_found" });
+    shop.s
+        .reported(&shop.adapter, shop.order, none, "open")
+        .await;
+    shop.rounds().await;
+    let entry = shop.s.entry("OK Computer").await;
+    assert_eq!(entry["whereabouts"]["station"], "not_found", "{entry}");
+}
+
+/// Files of an admin are never told as those of a service, and take nothing
+/// from what is known of its own.
+#[tokio::test]
+async fn whose_files_they_were_is_kept_apart() {
+    let mut shop = shop(1).await;
+    shop.unknown_files();
+    shop.deliver(4, right).await;
+    shop.rounds().await;
+    assert_eq!(shop.sorting().await.body["code"], "unknown_files");
+    fs::remove_dir_all(shop.folders.music.join("Radiohead")).unwrap();
+    bring(&shop.own(), 3, right);
+    shop.rounds().await;
+    assert_eq!(shop.music().len(), 3);
+    let deliveries = shop.deliveries().await;
+    let told: Vec<_> = deliveries
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| {
+            (
+                &d["service"],
+                &d["delivered"]["count"],
+                &d["delivered"]["own"],
+            )
+        })
+        .collect();
+    assert_eq!(
+        told,
+        [
+            (&json!("First"), &json!(4), &json!(false)),
+            (&Value::Null, &json!(3), &json!(true))
+        ],
+        "{deliveries}"
+    );
+}
+
+/// A silent service may still write into the folder, and bring the album.
+#[tokio::test]
+async fn while_a_service_is_only_silent_nothing_is_brought_back() {
+    let mut shop = shop(1).await;
+    let (_, second) = shop.s.new_service("Second", "adapter").await;
+    let half_right = |n| if n <= 2 { right(n) } else { other(n) };
+    for _ in 0..2 {
+        shop.deliver(4, half_right).await;
+        shop.rounds().await;
+    }
+    let loading = json!({ "status": "downloading" });
+    shop.s.reported(&second, shop.order, loading, "open").await;
+    fs::create_dir_all(shop.incoming()).unwrap();
+    fs::write(shop.incoming().join(right(1)), "half").unwrap();
+    let clock = &shop.s.m.env.app.clock;
+    clock.advance(chrono::TimeDelta::hours(25));
+    shop.rounds().await;
+    assert_eq!(shop.sorting().await.status, StatusCode::NOT_FOUND);
+    assert_eq!(files(&shop.incoming()), [right(1)].into());
+    // It was only slow.
+    shop.adapter = second;
+    shop.deliver(4, right).await;
+    shop.rounds().await;
+    assert_eq!(shop.music().len(), 4);
 }

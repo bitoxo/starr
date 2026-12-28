@@ -50,6 +50,7 @@ use super::catalog::{MediaKindDto, adapter_error, file_name, open_catalog};
 use super::common::{
     CategoryDto, OpenInLink, OverQuotaDto, OwnUserIds, audit, audit_session, open_in_links,
 };
+use super::decisions::SorterDelivery;
 use super::error::{ApiError, ErrorBody};
 use super::follows::follow_series;
 use super::journey::{JourneyDto, acquisition_journey, item_journey, metadata_wait_day};
@@ -1833,6 +1834,10 @@ impl From<RequestEvent> for RequestEventDto {
 pub struct AdminRequestDetail {
     request: AdminRequest,
     events: Vec<RequestEventDto>,
+    /// EXPERIMENTAL. Music sorted by a sorter of your own: what came for its
+    /// albums and what was decided about it without asking. Also after the
+    /// request has ended.
+    deliveries: Vec<SorterDelivery>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -2245,7 +2250,18 @@ pub async fn get_request(
     if redacted {
         privacy::redact_events(&mut events);
     }
+    let deliveries = if request.category == Category::Music {
+        let albums: Vec<i64> = request
+            .items
+            .iter()
+            .filter_map(|item| Some(item.acquisition.as_ref()?.id))
+            .collect();
+        state.db.past_deliveries(&albums).await?
+    } else {
+        Vec::new()
+    };
     Ok(Json(AdminRequestDetail {
+        deliveries: deliveries.into_iter().map(Into::into).collect(),
         request: AdminRequest::new(request, &events, &stations, redacted)
             .ok_or(ApiError::NotFound("requests.not_found"))?,
         events: events.into_iter().map(Into::into).collect(),

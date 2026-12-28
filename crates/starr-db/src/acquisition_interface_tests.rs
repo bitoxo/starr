@@ -8,7 +8,7 @@ use starr_core::turns::ServiceRole;
 use crate::Database;
 use crate::acquisition_interface::OrderState;
 use crate::acquisition_services::Caller;
-use crate::acquisition_sorting::SorterWord;
+use crate::acquisition_sorting::{SorterWord, move_past};
 use crate::test_support::{TempDir, t0};
 
 const ALBUMS: i64 = 20;
@@ -99,4 +99,49 @@ async fn services_that_call_at_once_never_share_an_album() {
             assert!(holders.contains(&(order, service)), "{order} of {service}");
         }
     }
+}
+
+/// Orders for one album become one, one after the other: what was delivered
+/// for each is still told apart, and stands before that of the one that
+/// stays.
+#[tokio::test]
+async fn deliveries_of_joined_orders_never_share_a_number() {
+    let dir = TempDir::new();
+    let db = wishlist(&dir).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO sorter_delivery (acquisition_id, delivery, service, brought_at,
+               delivered, at)
+           SELECT a.id, n.value, 'S' || a.id || n.value, '2026-10-01T00:00:00.000Z',
+                  '{"count":0,"files":[]}', '2026-10-01T00:00:00.000Z'
+           FROM acquisition a, json_each('[1, 2]') n WHERE a.id <= 3 ORDER BY a.id, n.value;
+           INSERT INTO sorter_decision (acquisition_id, delivery, kind, detail, at)
+           SELECT acquisition_id, delivery, 'too_little',
+                  json_object('kind', 'too_little', 'files', acquisition_id * 10 + delivery,
+                              'allKnown', json('true')), at
+           FROM sorter_delivery ORDER BY id;"#,
+    )
+    .execute(db.pool())
+    .await
+    .unwrap();
+    let mut conn = db.pool().acquire().await.unwrap();
+    for from in [2, 3] {
+        move_past(&mut conn, from, 1).await.unwrap();
+    }
+    drop(conn);
+    let past = db.past_deliveries(&[1]).await.unwrap();
+    let told: Vec<_> = past
+        .iter()
+        .map(|d| (d.service.as_deref().unwrap(), d.decisions[0].0.files))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            ("S31", 31),
+            ("S32", 32),
+            ("S21", 21),
+            ("S22", 22),
+            ("S11", 11),
+            ("S12", 12)
+        ]
+    );
 }

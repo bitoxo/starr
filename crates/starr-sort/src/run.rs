@@ -21,12 +21,14 @@ use uuid::Uuid;
 
 use crate::album::Album;
 use crate::child::{ChildError, Tagger};
-use crate::choose::{Choice, Fit, choose};
+use crate::choose::{Choice, Fit, Wishes, choose};
 use crate::clues::AudioFile;
 use crate::disk::{self, Disk, Entry, ListError, Listing};
 use crate::library::{find, is_audio};
 use crate::plan::{self, Plan, Shelf, is_cover, plan};
-use crate::report::{BadFile, BadReason, MissingTrack, Problem, Replacement, Sorted};
+use crate::report::{
+    BadFile, BadReason, MissingTrack, Problem, Replacement, Seen, SeenTrack, Sorted, show_seen,
+};
 
 /// Below the music folder. The dot hides it from music servers.
 const WORKSHOP: &str = ".starr-sort";
@@ -71,9 +73,9 @@ pub struct Order {
     /// remembered of that one is no answer for this one.
     pub delivery: String,
     pub album: Album,
-    /// The admin's answer to [`Problem::Unclear`]: the release of one of its
-    /// candidates.
-    pub edition: Option<Uuid>,
+    /// `chosen` is the admin's answer to [`Problem::Unclear`]: the release of
+    /// one of its candidates.
+    pub wishes: Wishes,
     /// JPEG or PNG, for a delivery without a `cover.jpg` of its own.
     pub cover: Option<Vec<u8>>,
     /// The [`Replacement::token`] the admin agreed to. Any other than the one
@@ -153,16 +155,23 @@ fn check_apart(folders: &Folders) -> Result<(), Problem> {
 ///
 /// Before old files are replaced, `still` is asked whether the permission
 /// holds. Once the first one is moved there is no way back: see [`resume`].
+///
+/// `seen` becomes the delivered files as they came, whatever the outcome, as
+/// far as they could be read.
 pub fn sort(
     order: &Order,
     folders: &Folders,
     tagger: &Tagger,
     today: NaiveDate,
     still: &dyn Fn() -> bool,
+    seen: &mut Vec<Seen>,
 ) -> Result<Sorted, Problem> {
-    sort_on(&Disk::real(), order, folders, tagger, today, still)
-        .map(Sorted::shown)
-        .map_err(Problem::shown)
+    let mut result = sort_on(&Disk::real(), order, folders, tagger, today, still, seen);
+    if let Ok(sorted) = &mut result {
+        *seen = std::mem::take(&mut sorted.seen);
+    }
+    show_seen(seen);
+    result.map(Sorted::shown).map_err(Problem::shown)
 }
 
 /// Finishes what a crash or a full disk interrupted; a replacement that had
@@ -241,6 +250,7 @@ fn sort_on(
     tagger: &Tagger,
     today: NaiveDate,
     still: &dyn Fn() -> bool,
+    seen: &mut Vec<Seen>,
 ) -> Result<Sorted, Problem> {
     let workshop = folders.music.join(WORKSHOP);
     check_set_up(&workshop)?;
@@ -272,7 +282,11 @@ fn sort_on(
     if audio.len() > MAX_AUDIO_FILES || audio.iter().map(|f| f.size).sum::<u64>() > MAX_DELIVERY {
         return Err(Problem::TooMuch);
     }
-    let files = read_all(order, folders, &audio, tagger)?;
+    let (files, bad) = read_all(order, folders, &audio, tagger)?;
+    *seen = files.iter().map(Seen::new).collect();
+    if !bad.is_empty() {
+        return Err(Problem::Unreadable { files: bad });
+    }
     let shelf = find(&folders.music, tagger, &order.album)?;
     // Another album of the same name: its folder may look empty now.
     let in_folder = |problem: &Problem| matches!(problem, Problem::Unfinished { folder, .. } if *folder == shelf.folder);
@@ -280,13 +294,14 @@ fn sort_on(
         return Err(problem);
     }
 
-    let fit = match choose(&files, &order.album, shelf.release(), order.edition) {
+    let fit = match choose(&files, &order.album, shelf.release(), &order.wishes) {
         Choice::Fits(fit) => fit,
         Choice::Unclear {
             reason,
             candidates,
             lengths,
         } => {
+            sum(order, folders, tagger, &audio, seen);
             return Err(Problem::Unclear {
                 reason,
                 candidates,
@@ -299,6 +314,7 @@ fn sort_on(
             release_group,
             candidates,
         } => {
+            sum(order, folders, tagger, &audio, seen);
             return Err(Problem::WrongAlbum {
                 album,
                 artist,
@@ -307,6 +323,7 @@ fn sort_on(
             });
         }
     };
+    name_tracks(seen, &fit, &order.album);
     let cover = cover(order, &folders.incoming, &listing);
     let delivery = Delivery {
         order,
@@ -318,6 +335,7 @@ fn sort_on(
         cover: cover.is_some(),
     };
     let (plan, old) = delivery.planned()?;
+    sum(order, folders, tagger, &audio, seen);
     let run = Run {
         disk,
         order,
@@ -329,7 +347,7 @@ fn sort_on(
             .join(Uuid::new_v4().to_string()),
     };
     let last_look = || delivery.last_look(&plan, &listing, tagger, still);
-    match run.prepare(&plan, old, &files, &audio, cover, &last_look) {
+    match run.prepare(&plan, old, &delivery, cover, seen, &last_look) {
         Ok(journal) => commit(disk, folders, &run.folder, journal, today, false),
         Err(problem) => {
             // The journal may be there although writing it reported an error.
@@ -385,6 +403,7 @@ fn nothing_new(
         });
     }
     let other = listing.files.iter().map(|file| file.path.clone());
+    let other = other.filter(|path| path != MARK);
     Ok(Problem::NoAudio {
         other: other.chain(listing.odd.iter().cloned()).collect(),
     })
@@ -558,7 +577,7 @@ fn read_all(
     folders: &Folders,
     audio: &[&Entry],
     tagger: &Tagger,
-) -> Result<Vec<AudioFile>, Problem> {
+) -> Result<(Vec<AudioFile>, Vec<BadFile>), Problem> {
     let (mut files, mut bad) = (Vec::new(), Vec::new());
     for entry in audio {
         let mut refuse = |reason| {
@@ -590,10 +609,29 @@ fn read_all(
             Err(ChildError::Failed(detail)) => return Err(Problem::Tagger { detail }),
         }
     }
-    if bad.is_empty() {
-        Ok(files)
-    } else {
-        Err(Problem::Unreadable { files: bad })
+    Ok((files, bad))
+}
+
+/// Of files that are not tagged, nobody else makes a checksum. One that cannot
+/// be made is only missing.
+fn sum(order: &Order, folders: &Folders, tagger: &Tagger, audio: &[&Entry], seen: &mut [Seen]) {
+    for (file, entry) in seen.iter_mut().zip(audio) {
+        if file.track.is_none() {
+            let open = open_unchanged(order, folders, entry).ok();
+            file.audio = open.and_then(|open| tagger.sum(open).ok());
+        }
+    }
+}
+
+/// Notes which track each file was taken for.
+fn name_tracks(seen: &mut [Seen], fit: &Fit, album: &Album) {
+    let mut editions = album.editions.iter();
+    if let Some(edition) = editions.find(|edition| edition.id == fit.release) {
+        let tracks: Vec<_> = edition.tracks().collect();
+        for &(file, track) in &fit.tracks {
+            let (disc, track) = tracks[track];
+            seen[file].track = Some(SeenTrack::new(edition, disc, track));
+        }
     }
 }
 
@@ -729,9 +767,9 @@ impl Run<'_> {
         &self,
         plan: &Plan,
         old: Vec<(String, String)>,
-        files: &[AudioFile],
-        audio: &[&Entry],
+        &Delivery { files, audio, .. }: &Delivery,
         delivered_cover: Option<Cover>,
+        seen: &mut [Seen],
         last_look: &dyn Fn() -> Result<(), Problem>,
     ) -> Result<Journal, Problem> {
         let cover = delivered_cover.as_ref().map(|cover| &cover.bytes[..]);
@@ -764,7 +802,8 @@ impl Run<'_> {
                 err => tagging(err.to_string()),
             };
             let file = OpenOptions::new().read(true).write(true).open(&path)?;
-            self.tagger
+            let sum = self
+                .tagger
                 .write(
                     file,
                     &planned.tags,
@@ -772,6 +811,7 @@ impl Run<'_> {
                     &self.folder.join("order.json"),
                 )
                 .map_err(|err| self.full_or(failed(err)))?;
+            seen[planned.file].audio = Some(sum);
             let file = File::open(&path)?;
             file.sync_all()?;
             let now = self.tagger.read(file).map_err(failed)?;
@@ -813,7 +853,10 @@ impl Run<'_> {
             delivered: self.order.folder.clone(),
             delivery: self.order.delivery.clone(),
             agreed: self.order.replace.clone(),
-            result: plan.result.clone(),
+            result: Sorted {
+                seen: seen.to_vec(),
+                ..plan.result.clone()
+            },
         };
         let text = serde_json::to_vec(&journal).map_err(|err| Problem::Disk {
             detail: err.to_string(),

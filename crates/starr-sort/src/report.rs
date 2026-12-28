@@ -7,8 +7,10 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::album::{Edition, Track};
-use crate::choose::{Candidate, OtherLength, Sure, Unclear};
+use crate::choose::{Candidate, Decision, OtherLength, Sure, Unclear};
+use crate::clues::AudioFile;
 use crate::names::shown;
+use crate::tags::Format;
 
 /// The album as it now lies in the music folder. Names of files are made
 /// safe to show: no control characters.
@@ -33,6 +35,81 @@ pub struct Sorted {
     /// What stays in the delivered folder: everything that is not in the
     /// album now. `None`: it could not be looked at.
     pub left: Option<Vec<String>>,
+    /// What was not clear from the files alone.
+    #[serde(default)]
+    pub decisions: Vec<Decision>,
+    /// The delivered files before they were tagged. [`crate::sort`] hands
+    /// them over apart.
+    #[serde(default)]
+    pub seen: Vec<Seen>,
+}
+
+/// A delivered audio file as it came: afterwards it carries the tags of the
+/// album, right or wrong.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Seen {
+    pub path: String,
+    pub format: Format,
+    pub length_ms: u32,
+    pub bitrate: Option<u32>,
+    pub bit_depth: Option<u8>,
+    pub sample_rate: Option<u32>,
+    /// It is known to have its end.
+    pub whole: bool,
+    /// Its tags, exactly as read.
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub album_artist: Option<String>,
+    pub disc: Option<u32>,
+    pub number: Option<u32>,
+    /// A checksum of everything but the tags, if it was made.
+    pub audio: Option<String>,
+    /// The track it was taken for.
+    pub track: Option<SeenTrack>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeenTrack {
+    /// `None` if the edition has only one.
+    pub disc: Option<u32>,
+    pub position: u32,
+    pub title: String,
+    pub length_ms: Option<u32>,
+}
+
+impl Seen {
+    pub(crate) fn new(file: &AudioFile) -> Self {
+        let (sound, tags) = (&file.facts.sound, &file.facts.tags);
+        Self {
+            path: file.path.clone(),
+            format: file.facts.format,
+            length_ms: sound.length_ms,
+            bitrate: file.facts.bitrate,
+            bit_depth: sound.bit_depth,
+            sample_rate: sound.sample_rate,
+            whole: file.facts.whole,
+            title: tags.title.clone(),
+            artist: tags.artist.clone(),
+            album: tags.album.clone(),
+            album_artist: tags.album_artist.clone(),
+            disc: tags.disc,
+            number: tags.number,
+            audio: None,
+            track: None,
+        }
+    }
+}
+
+impl SeenTrack {
+    pub(crate) fn new(edition: &Edition, disc: u32, track: &Track) -> Self {
+        Self {
+            disc: (edition.discs.len() > 1).then_some(disc),
+            position: track.position,
+            title: track.title.clone(),
+            length_ms: track.length_ms,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -205,6 +282,40 @@ fn show_files(files: &mut [BadFile]) {
     }
 }
 
+fn show_lengths(lengths: &mut [OtherLength]) {
+    for file in lengths {
+        file.path = shown(&file.path);
+    }
+}
+
+pub(crate) fn show_seen(files: &mut [Seen]) {
+    for file in files {
+        file.path = shown(&file.path);
+        for text in [
+            &mut file.title,
+            &mut file.artist,
+            &mut file.album,
+            &mut file.album_artist,
+        ] {
+            show(text.as_mut_slice());
+        }
+    }
+}
+
+fn show_decision(decision: &mut Decision) {
+    match decision {
+        Decision::FilesLeft { left } => show(left),
+        Decision::SameTrack { tracks } => {
+            for track in tracks {
+                track.taken = shown(&track.taken);
+                show(&mut track.left);
+            }
+        }
+        Decision::LengthsBelieved { lengths } => show_lengths(lengths),
+        Decision::Edition { .. } | Decision::AsChosen | Decision::ByNumber => {}
+    }
+}
+
 fn show_candidates(candidates: &mut [Candidate]) {
     for candidate in candidates {
         show(&mut candidate.left);
@@ -216,6 +327,7 @@ impl Sorted {
         show(&mut self.replaced);
         show(&mut self.kept);
         show(self.left.as_deref_mut().unwrap_or_default());
+        self.decisions.iter_mut().for_each(show_decision);
         self
     }
 }
@@ -269,9 +381,7 @@ impl Problem {
                 ..
             } => {
                 show_candidates(candidates);
-                for file in lengths {
-                    file.path = shown(&file.path);
-                }
+                show_lengths(lengths);
             }
             Self::WrongAlbum {
                 album,

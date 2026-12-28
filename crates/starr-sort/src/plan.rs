@@ -192,6 +192,8 @@ pub fn plan(
         expected: tracks.len(),
         missing: missing(edition, &tracks, &now),
         left: Some(Vec::new()),
+        decisions: fit.decisions.clone(),
+        seen: Vec::new(),
     };
     if planned.is_empty() {
         return Err(Problem::AlreadyThere {
@@ -250,6 +252,8 @@ pub fn on_shelf(shelf: &Shelf, edition: &Edition) -> Sorted {
         expected: tracks.len(),
         missing: missing(edition, &tracks, &there),
         left: Some(Vec::new()),
+        decisions: Vec::new(),
+        seen: Vec::new(),
     }
 }
 

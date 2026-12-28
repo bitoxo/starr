@@ -19,6 +19,7 @@ mod categories;
 mod chart_filter;
 pub(crate) use chart_filter::ChartKinds;
 pub(crate) mod common;
+mod decisions;
 mod discover;
 pub mod error;
 mod follows;

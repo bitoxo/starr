@@ -24,7 +24,7 @@ pub struct Album {
     pub first_release: Option<ReleaseDate>,
     /// Complete tracklists only; discs without audio (a DVD) left out.
     pub editions: Vec<Edition>,
-    /// Whether these are all. If not, only IDs tell which one files are.
+    /// Whether these are all. If not, what is taken is told as a decision.
     pub complete: bool,
 }
 

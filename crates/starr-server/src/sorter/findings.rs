@@ -10,10 +10,11 @@ use starr_sort::Problem;
 use starr_sort::choose;
 use starr_sort::report;
 
+use super::text::start;
 use super::verdict::{code, title};
 
 /// Longest name in a list that is only there to help, in characters.
-const MAX_NAME: usize = 120;
+pub const MAX_NAME: usize = 120;
 
 /// The state of a folder in one word: another one as soon as the mark or any
 /// file is.
@@ -85,21 +86,21 @@ fn candidate(found: &choose::Candidate) -> Candidate {
     }
 }
 
-fn names(all: &[String]) -> Names {
-    let short = |name: &String| {
-        let name = plain(name);
-        if name.chars().count() <= MAX_NAME {
-            return name;
-        }
-        name.chars().take(MAX_NAME - 1).chain(['…']).collect()
-    };
+/// The first of them, and how many there are.
+pub fn names(all: &[String]) -> Names {
+    let first = all.iter().take(MAX_FIRST_NAMES);
     Names {
         count: count(all.len()),
-        first: all.iter().take(MAX_FIRST_NAMES).map(short).collect(),
+        first: first.map(|name| short(name, MAX_NAME)).collect(),
     }
 }
 
-fn count(n: usize) -> u32 {
+/// `name` as Starr shows it, cut after `most` characters.
+pub fn short(name: &str, most: usize) -> String {
+    start(&plain(name), most)
+}
+
+pub fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
 
@@ -141,7 +142,7 @@ mod tests {
             reason: Unclear::NoEdition,
         };
         let unclear = Problem::Unclear {
-            reason: Unclear::SeveralEditions,
+            reason: Unclear::NotAllFit,
             candidates: vec![candidate; 12],
             lengths: Vec::new(),
         };

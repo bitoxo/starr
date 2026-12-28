@@ -32,7 +32,7 @@ impl Bench {
             folder: "500".to_owned(),
             delivery: "first".to_owned(),
             album: album(editions),
-            edition: None,
+            wishes: Wishes::default(),
             cover: Some(cover()),
             replace: None,
             look: None,
@@ -112,6 +112,7 @@ impl Bench {
             &Tagger::inside(),
             today(),
             &|| true,
+            &mut Vec::new(),
         )
     }
 
@@ -204,6 +205,8 @@ fn a_delivery_becomes_an_album() {
         expected: 6,
         missing: Vec::new(),
         left: Some(Vec::new()),
+        decisions: Vec::new(),
+        seen: sorted.seen.clone(),
     };
     assert_eq!(sorted, expected);
     assert_eq!(
@@ -237,6 +240,7 @@ fn a_delivery_becomes_an_album() {
     let again = Sorted {
         sure: Sure::Ids,
         added: 0,
+        seen: Vec::new(),
         ..expected
     };
     let album = Box::new(again);
@@ -516,11 +520,14 @@ fn unclear_wrong_and_empty_deliveries_stay() {
     assert_eq!(bench.sort(), Err(empty));
     bench.put("readme.txt", b"x");
     bench.put("track.wav", b"x");
+    // Not a file of the delivery.
+    bench.put(".done", b"");
     let other = vec!["readme.txt".to_owned(), "track.wav".to_owned()];
     assert_eq!(bench.sort(), Err(Problem::NoAudio { other }));
 
-    bench.deliver(SIX, 0..6);
+    bench.deliver(SIX, 0..3);
     bench.put("07 - Bonus.flac", &flac(length("Bonus")));
+    bench.put("08 - Extra.flac", &flac(length("Extra")));
     let before = bench.files("incoming");
     let result = bench.sort();
     assert!(matches!(
@@ -736,7 +743,15 @@ fn at_every_step(prepare: impl Fn() -> Bench, whole: bool, apart: bool) {
                 let mut other = bench.order.clone();
                 (other.id, other.folder) = (id(777), "777".to_owned());
                 let tagger = Tagger::inside();
-                let _ = sort_on(&again, &other, &bench.folders(), &tagger, today(), &|| true);
+                let _ = sort_on(
+                    &again,
+                    &other,
+                    &bench.folders(),
+                    &tagger,
+                    today(),
+                    &|| true,
+                    &mut Vec::new(),
+                );
             }
             // The same answer as without the crash, but for what could not
             // be cleared away.
@@ -898,6 +913,7 @@ fn a_replacement_that_takes_two_days() {
             &Tagger::inside(),
             tomorrow,
             &|| true,
+            &mut Vec::new(),
         );
         assert_eq!(sorted.unwrap().there, 6, "step {at}");
         assert!(all_there(&bench, &before), "step {at}");
@@ -1000,7 +1016,14 @@ fn folders_that_are_not_set_up_or_overlap() {
     let empty = TempDir::new();
     let mut folders = bench.folders();
     folders.music = empty.path().to_owned();
-    let result = super::sort(&bench.order, &folders, &Tagger::inside(), today(), &|| true);
+    let result = super::sort(
+        &bench.order,
+        &folders,
+        &Tagger::inside(),
+        today(),
+        &|| true,
+        &mut Vec::new(),
+    );
     assert_eq!(result, Err(Problem::NotSetUp));
     assert_eq!(fs::read_dir(empty.path()).unwrap().count(), 0);
     folders.music = empty.path().join("none");
@@ -1019,7 +1042,14 @@ fn folders_that_are_not_set_up_or_overlap() {
             ..bench.folders()
         };
         assert_eq!(set_up(&folders), Err(Problem::FoldersOverlap));
-        let result = super::sort(&bench.order, &folders, &Tagger::inside(), today(), &|| true);
+        let result = super::sort(
+            &bench.order,
+            &folders,
+            &Tagger::inside(),
+            today(),
+            &|| true,
+            &mut Vec::new(),
+        );
         assert_eq!(result, Err(Problem::FoldersOverlap));
     }
     assert_eq!(bench.files("incoming"), before);
@@ -1049,6 +1079,7 @@ fn an_old_file_that_cannot_be_read_is_not_replaced() {
         tracks: Vec::new(),
         spare: Vec::new(),
         missing: Vec::new(),
+        decisions: Vec::new(),
     };
     let result = plan(&bench.order.album, edition, &fit, &[], &shelf, true, false);
     assert!(matches!(result, Err(Problem::UnreadableThere { .. })));
@@ -1065,6 +1096,7 @@ fn reports_hide_nothing() {
         &Tagger::inside(),
         today(),
         &|| true,
+        &mut Vec::new(),
     );
     let other = vec!["a\u{fffd}cilf.\u{fffd}txt".to_owned()];
     assert_eq!(result, Err(Problem::NoAudio { other }));
@@ -1130,6 +1162,8 @@ fn a_journal_that_points_elsewhere_is_not_followed() {
                 expected: 0,
                 missing: Vec::new(),
                 left: Some(Vec::new()),
+                decisions: Vec::new(),
+                seen: Vec::new(),
             },
         };
         fs::write(run.join(JOURNAL), serde_json::to_vec(&journal).unwrap()).unwrap();
@@ -1213,6 +1247,7 @@ fn the_bin_keeps_what_an_unfinished_job_needs() {
                 &Tagger::inside(),
                 later,
                 &|| true,
+                &mut Vec::new(),
             )
             .unwrap();
             let names = bench.names("bin/starr-bin");
@@ -1513,6 +1548,7 @@ fn another_album_waits_for_an_unfinished_one() {
         &Tagger::inside(),
         today(),
         &|| true,
+        &mut Vec::new(),
     );
     assert!(
         matches!(result, Err(Problem::Unfinished { .. })),
@@ -1683,15 +1719,15 @@ fn a_cover_that_fails_to_come_does_not_undo_the_answer() {
 #[test]
 fn a_chosen_edition_leaves_the_rest() {
     let mut bench = six();
-    bench.deliver(SIX, 0..5);
+    bench.deliver(SIX, 0..2);
     bench.put("07 - Bonus.flac", &flac(length("Bonus")));
     let Err(Problem::Unclear { candidates, .. }) = bench.sort() else {
         panic!("clear");
     };
     assert_eq!(candidates[0].left, ["07 - Bonus.flac"]);
-    bench.order.edition = Some(candidates[0].release);
+    bench.order.wishes.chosen = Some(candidates[0].release);
     let sorted = bench.sort().unwrap();
-    assert_eq!((sorted.sure, sorted.there), (Sure::Chosen, 5));
+    assert_eq!((sorted.sure, sorted.there), (Sure::Chosen, 2));
     assert_eq!(sorted.left.unwrap(), ["07 - Bonus.flac"]);
     assert_eq!(bench.names("incoming/500"), ["07 - Bonus.flac"]);
 }
@@ -1918,7 +1954,15 @@ fn a_delivery_that_changes_during_the_copies_replaces_nothing() {
         };
         let folders = bench.folders();
         let tagger = Tagger::inside();
-        let result = sort_on(&roomy(), &bench.order, &folders, &tagger, today(), &still);
+        let result = sort_on(
+            &roomy(),
+            &bench.order,
+            &folders,
+            &tagger,
+            today(),
+            &still,
+            &mut Vec::new(),
+        );
         assert!(
             matches!(result, Err(Problem::StillWriting { .. })),
             "{path}: {result:?}"
@@ -2021,7 +2065,15 @@ fn a_folder_that_changes_during_the_copies_is_asked_about_anew() {
                 Ok(())
             });
         }
-        let result = sort_on(&disk, &bench.order, &folders, &tagger, today(), &still);
+        let result = sort_on(
+            &disk,
+            &bench.order,
+            &folders,
+            &tagger,
+            today(),
+            &still,
+            &mut Vec::new(),
+        );
         assert!(
             matches!(result, Err(Problem::StillWriting { .. })),
             "{what}: {result:?}"
@@ -2115,6 +2167,7 @@ fn nothing_is_replaced_once_the_permission_is_gone() {
         &Tagger::inside(),
         today(),
         gone,
+        &mut Vec::new(),
     );
     assert_eq!(result, Err(Problem::Withdrawn));
     assert_eq!((bench.files("music"), bench.names("incoming/500")), before);
@@ -2219,4 +2272,61 @@ fn a_cover_without_a_place_stays_in_the_delivery() {
         }
     }
     assert!(seen > 0);
+}
+
+/// What came is told as it was before the tags of the album went into it,
+/// with a checksum that does not depend on them.
+#[test]
+fn a_delivery_is_remembered_as_it_came() {
+    let bench = six();
+    bench.deliver(SIX, 0..6);
+    bench.put("07 - Bonus.flac", &flac_of(length("Bonus"), 9));
+    let sort = |seen: &mut Vec<Seen>| {
+        let folders = bench.folders();
+        sort_on(
+            &roomy(),
+            &bench.order,
+            &folders,
+            &Tagger::inside(),
+            today(),
+            &|| true,
+            seen,
+        )
+    };
+    let sorted = sort(&mut Vec::new()).unwrap();
+    confirm(&bench.folders(), bench.order.id).unwrap();
+    assert_eq!(sorted.seen.len(), 7);
+    let first = &sorted.seen[0];
+    assert_eq!((&first.path[..], &first.title), ("01 - One.flac", &None));
+    assert_eq!((first.disc, first.length_ms), (None, length("One")));
+    let track = first.track.as_ref().unwrap();
+    assert_eq!((&track.title[..], track.position), ("One", 1));
+    assert_eq!(sorted.seen[6].track, None);
+    let sums: std::collections::HashSet<_> = sorted.seen.iter().map(|s| s.audio.clone()).collect();
+    assert!(!sums.contains(&None) && sums.len() == 7);
+
+    // The same file with other tags, in a delivery that is of no use.
+    let tagged = bench.path("music").join(PLACE).join("01 - One.flac");
+    let mut again = six();
+    again.order.album.id = id(9002);
+    again.put("x.flac", &fs::read(tagged).unwrap());
+    let mut seen = Vec::new();
+    let folders = again.folders();
+    let result = super::sort(
+        &again.order,
+        &folders,
+        &Tagger::inside(),
+        today(),
+        &|| true,
+        &mut seen,
+    );
+    assert!(
+        matches!(result, Err(Problem::WrongAlbum { .. })),
+        "{result:?}"
+    );
+    assert_eq!(seen[0].audio, first.audio);
+    assert_eq!(
+        (seen[0].disc, seen[0].title.as_deref()),
+        (Some(1), Some("One"))
+    );
 }

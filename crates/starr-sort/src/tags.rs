@@ -54,6 +54,11 @@ pub struct FileFacts {
     pub tags: Tags,
     /// Size of the front cover inside the file.
     pub cover: Option<usize>,
+    /// The file is known to have its end. Not every format says how long it
+    /// should be: then one that is too short may be cut off.
+    pub whole: bool,
+    /// Of the audio, in kbit/s.
+    pub bitrate: Option<u32>,
 }
 
 /// What writing tags must not change.
@@ -181,15 +186,17 @@ pub fn read(file: &mut File) -> Result<FileFacts, TagError> {
     let whole = match format {
         Format::Flac => whole::flac_is_whole(file),
         Format::Mp3 => whole::mp3_is_whole(file),
-        _ => Ok(true),
+        _ => Ok(None),
     };
-    match whole {
-        Ok(true) => {}
+    let whole = match whole {
+        Ok(None) => false,
+        Ok(Some(true)) => true,
         Err(err) if err.kind() != io::ErrorKind::UnexpectedEof => {
             return Err(TagError::Disk(err.kind()));
         }
         _ => return Err(TagError::Unreadable("the end is missing".to_owned())),
-    }
+    };
+    let bitrate = properties.audio_bitrate();
     // Not `first_tag`: an old ID3v1 beside the real tag cuts its texts.
     let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
     Ok(FileFacts {
@@ -197,12 +204,30 @@ pub fn read(file: &mut File) -> Result<FileFacts, TagError> {
         sound,
         tags: tag.map_or_default(fields),
         cover: tag.and_then(|tag| front_cover(tag).map(|picture| picture.data().len())),
+        whole,
+        bitrate,
+    })
+}
+
+/// A checksum of everything in the file but its tags.
+pub fn sum(file: &mut File) -> Result<String, TagError> {
+    let (format, _) = parse(file)?;
+    let sum = audio::sum(file, format).map_err(|err| TagError::Disk(err.kind()))?;
+    Ok(spelled(&sum))
+}
+
+fn spelled(sum: &audio::Sum) -> String {
+    use std::fmt::Write;
+    sum.iter().fold(String::new(), |mut text, byte| {
+        let _ = write!(text, "{byte:02x}");
+        text
     })
 }
 
 /// Writes the fields and the cover (JPEG or PNG) into the file. Everything
-/// else the tags hold stays, unless the new fields contradict it.
-pub fn write(file: &mut File, tags: &Tags, cover: Option<&[u8]>) -> Result<(), TagError> {
+/// else the tags hold stays, unless the new fields contradict it. Returns
+/// what [`sum`] says of the file, before and after.
+pub fn write(file: &mut File, tags: &Tags, cover: Option<&[u8]>) -> Result<String, TagError> {
     let write = |err: &dyn std::fmt::Display| TagError::Write(err.to_string());
     let (format, mut tagged) = parse(file)?;
     let before = audio::sum(file, format).map_err(|err| write(&err))?;
@@ -245,7 +270,7 @@ pub fn write(file: &mut File, tags: &Tags, cover: Option<&[u8]>) -> Result<(), T
     if audio::sum(file, format).ok() != Some(before) {
         return Err(TagError::Write("the audio changed".to_owned()));
     }
-    Ok(())
+    Ok(spelled(&before))
 }
 
 fn front_cover(tag: &Tag) -> Option<&Picture> {

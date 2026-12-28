@@ -19,7 +19,7 @@ use starr_adapter_musicbrainz::{ALL_EDITION_PAGES, EDITION_PAGES};
 use starr_core::adapters::AdapterError;
 use starr_core::editions::{Credit, Edition, Editions};
 use starr_core::service_report::{Again, Hello, InvalidReport, ReportStatus, ServiceReport};
-use starr_core::sorting::{Candidate, Findings, Replacement, SortedAlbum};
+use starr_core::sorting::{Candidate, Findings, Replacement, SortedAlbum, check_decisions};
 use starr_core::turns::ServiceRole;
 use starr_db::acquisition_interface::{OrderState, WantedAlbum};
 use starr_db::acquisition_services::Caller;
@@ -31,6 +31,7 @@ use uuid::Uuid;
 
 use super::acquisition_services::{QualityDto, RoleDto};
 use super::catalog::{ReleaseTypeDto, SecondaryTypeDto, adapter_error, open_error};
+use super::decisions::{DeliveredDto, SorterDecisionDto};
 use super::discover::DatePrecisionDto;
 use super::error::{ApiError, ErrorBody};
 use super::images;
@@ -235,6 +236,30 @@ pub struct WantedOrder {
     /// absent without one.
     #[serde(skip_serializing_if = "Option::is_none")]
     decision: Option<DecisionDto>,
+    /// For the sorter only: the release ID of the edition the admin chose
+    /// for an earlier delivery. It counts more than any other.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    earlier_edition: Option<String>,
+    /// For the sorter only: lengths that files of other services had, which
+    /// were sent back for it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    earlier_lengths: Vec<EarlierLengthDto>,
+    /// For the sorter only: no service brought anything better, so the
+    /// files that were sent back as this delivery are in question again.
+    /// They are where the sorter put them; it asks about them, and does not
+    /// send them back once more.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    revived: Option<i64>,
+}
+
+/// How long a recording was in files another service brought.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AcquisitionEarlierLength)]
+pub struct EarlierLengthDto {
+    /// Its ID at `MusicBrainz`.
+    recording: String,
+    length_ms: u32,
 }
 
 /// What the admin decided about a delivery.
@@ -296,6 +321,17 @@ impl WantedOrder {
         Self {
             delivery,
             decision: decision.flatten().map(Into::into),
+            earlier_edition: a.earlier.edition.map(|edition| edition.to_string()),
+            earlier_lengths: a
+                .earlier
+                .lengths
+                .into_iter()
+                .map(|(recording, length_ms)| EarlierLengthDto {
+                    recording: recording.to_string(),
+                    length_ms,
+                })
+                .collect(),
+            revived: a.earlier.revived,
             id: a.id,
             release_group: a.release_group.map(|rg| rg.to_string()),
             artist: a.artist,
@@ -752,6 +788,12 @@ pub struct StatusReport {
     /// Sorter only, with `sorted`: what is in the music folder now. Without
     /// it Starr expects as many tracks as the usual edition has.
     album: Option<SortedAlbumDto>,
+    /// Sorter only, with `sorted` and `returned`: what it decided without
+    /// asking; one of each kind at most.
+    #[serde(default)]
+    decisions: Vec<SorterDecisionDto>,
+    /// Sorter only: the audio files as they came, before any was tagged.
+    delivered: Option<DeliveredDto>,
 }
 
 /// The album as it lies in the music folder now.
@@ -852,20 +894,19 @@ impl From<FindingsDto> for Findings {
 fn sorter_word(
     caller: ServiceRole,
     status: ReportStatus,
-    delivery: Option<i64>,
-    decision: Option<String>,
-    findings: Option<FindingsDto>,
-    album: Option<SortedAlbumDto>,
+    body: StatusReport,
 ) -> Result<SorterWord, ApiError> {
     let word = SorterWord {
-        delivery,
-        decision,
-        findings: findings.map(Into::into),
-        album: album.map(|album| SortedAlbum {
+        delivery: body.delivery,
+        decision: body.decision,
+        findings: body.findings.map(Into::into),
+        album: body.album.map(|album| SortedAlbum {
             edition: album.edition,
             tracks: album.tracks,
             missing: album.missing.into(),
         }),
+        decisions: body.decisions.into_iter().map(Into::into).collect(),
+        delivered: body.delivered.map(Into::into),
     };
     let fits = match caller {
         ServiceRole::Adapter => word == SorterWord::default(),
@@ -873,6 +914,7 @@ fn sorter_word(
             (word.delivery.is_some() || status == ReportStatus::Sorting)
                 && (word.findings.is_none() || status == ReportStatus::Unclear)
                 && (word.album.is_none() || status == ReportStatus::Sorted)
+                && (word.delivered.is_none() || status != ReportStatus::Sorting)
         }
     };
     if !fits {
@@ -883,6 +925,10 @@ fn sorter_word(
     }
     if let Some(album) = &word.album {
         album.check().map_err(invalid)?;
+    }
+    check_decisions(&word.decisions, status).map_err(invalid)?;
+    if let Some(delivered) = &word.delivered {
+        delivered.check().map_err(invalid)?;
     }
     Ok(word)
 }
@@ -949,14 +995,7 @@ pub async fn report_status(
     if report.status.role() != caller.role {
         return Err(ApiError::Validation("acquisition.status_of_other_role"));
     }
-    let word = sorter_word(
-        caller.role,
-        report.status,
-        body.delivery,
-        body.decision,
-        body.findings,
-        body.album,
-    )?;
+    let word = sorter_word(caller.role, report.status, body)?;
     // An ID that is no number reads like any other unknown one.
     let order = match id.parse() {
         Ok(id) => state.db.report_on_order(caller, id, &report, &word).await?,

@@ -1,4 +1,5 @@
-//! What the sorter asks the admin about a delivery it cannot sort by itself.
+//! What the sorter asks the admin about a delivery it cannot sort by itself,
+//! and what it says of those it decided about.
 //!
 //! An answer is for one question, and a question is for one state of the
 //! files: whatever changes since, the sorter asks anew. Old files go to the
@@ -7,7 +8,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::service_report::InvalidReport;
+use crate::service_report::{InvalidReport, ReportStatus};
 
 /// Most editions the admin can choose from.
 pub const MAX_CANDIDATES: usize = 10;
@@ -19,6 +20,11 @@ pub const MAX_OLD_FILES: usize = 1_000;
 pub const MAX_OLD_BYTES: usize = 100_000;
 /// Longest path, in bytes: what file systems take.
 pub const MAX_PATH: usize = 4_096;
+/// Most files of a delivery that are remembered one by one; the rest is
+/// counted. More than nearly every album has.
+pub const MAX_DELIVERED_FILES: usize = 100;
+/// Most kinds of decisions about one delivery.
+const MAX_DECISIONS: usize = 6;
 /// Longest value that only the sorter reads.
 const MAX_OPAQUE: usize = 100;
 
@@ -114,6 +120,251 @@ impl Findings {
     }
 }
 
+/// What the sorter decided by itself, or an admin for it. Numbers and names
+/// only: whoever shows it has the words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DecisionKind {
+    /// Several editions fit, or not all are known: the likeliest was taken.
+    SeveralEditions,
+    /// The edition an admin chose for an earlier delivery was taken.
+    EditionChosen,
+    /// Files that are no track of the edition were set aside.
+    FilesLeft,
+    /// Of several files of one track the best was taken.
+    SameTrack,
+    /// A length the catalog does not know was believed, as another service
+    /// brought the same.
+    LengthsBelieved,
+    /// Without titles, the tracks were told by number, order and length.
+    ByNumber,
+    /// Sent back: a file is much shorter or longer than its track.
+    OtherLength,
+    /// Sent back: files name another artist or album.
+    OtherNames,
+    /// Sent back: the files do not say enough of what they are.
+    TooLittle,
+    /// Sent back: no edition has enough of the files.
+    NotAllFit,
+    /// Sent back: the files are another album.
+    WrongAlbum,
+    /// Sent back: files that end too early or cannot be read.
+    Damaged,
+    /// Sent back: no audio in it.
+    NoAudio,
+    /// An admin said which edition it is. Never by the sorter.
+    AdminChose,
+}
+
+impl DecisionKind {
+    /// The report it comes with; `None` if it is not the sorter's.
+    #[must_use]
+    pub const fn status(self) -> Option<ReportStatus> {
+        match self {
+            Self::SeveralEditions
+            | Self::EditionChosen
+            | Self::FilesLeft
+            | Self::SameTrack
+            | Self::LengthsBelieved
+            | Self::ByNumber => Some(ReportStatus::Sorted),
+            Self::OtherLength
+            | Self::OtherNames
+            | Self::TooLittle
+            | Self::NotAllFit
+            | Self::WrongAlbum
+            | Self::Damaged
+            | Self::NoAudio => Some(ReportStatus::Returned),
+            Self::AdminChose => None,
+        }
+    }
+}
+
+/// A decision and what it rests on. What does not belong to its kind is
+/// empty.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SorterDecision {
+    pub kind: DecisionKind,
+    /// Audio files that came.
+    pub files: u32,
+    /// The edition taken, or of a delivery sent back the one it fits best.
+    pub edition: Option<DecidedEdition>,
+    /// Editions that were in question too, the likeliest first.
+    #[serde(default)]
+    pub others: Vec<DecidedEdition>,
+    /// The catalog named all editions.
+    pub all_known: bool,
+    /// Files that are no track of the edition.
+    #[serde(default)]
+    pub left: Names,
+    /// Files that cannot be used.
+    #[serde(default)]
+    pub damaged: Names,
+    #[serde(default)]
+    pub lengths: Vec<DecidedLength>,
+    #[serde(default)]
+    pub doubles: Vec<DecidedDouble>,
+    /// What the files say they are.
+    pub named_artist: Option<String>,
+    pub named_album: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DecidedEdition {
+    /// Its release ID at `MusicBrainz`.
+    pub id: Uuid,
+    /// `1997`, `1997-06` or `1997-06-16`.
+    pub date: Option<String>,
+    pub tracks: u32,
+    /// Tracks a file was found for.
+    pub fit: u32,
+}
+
+/// A file of another length than its track.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DecidedLength {
+    pub file: String,
+    pub track: String,
+    pub recording: Uuid,
+    pub length_ms: u32,
+    pub track_ms: u32,
+    /// The file is known to have its end; not every format tells.
+    pub whole: bool,
+}
+
+/// The files of one track.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DecidedDouble {
+    pub taken: String,
+    pub left: Names,
+}
+
+impl SorterDecision {
+    #[must_use]
+    pub fn new(kind: DecisionKind, files: u32) -> Self {
+        Self {
+            kind,
+            files,
+            edition: None,
+            others: Vec::new(),
+            all_known: true,
+            left: Names::default(),
+            damaged: Names::default(),
+            lengths: Vec::new(),
+            doubles: Vec::new(),
+            named_artist: None,
+            named_album: None,
+        }
+    }
+
+    fn check(&self) -> bool {
+        let edition = |edition: &DecidedEdition| {
+            edition.fit <= edition.tracks && edition.date.as_deref().is_none_or(is_date)
+        };
+        let named = [&self.named_artist, &self.named_album];
+        self.edition.iter().all(edition)
+            && self.others.len() <= MAX_CANDIDATES
+            && self.others.iter().all(edition)
+            && self.left.check()
+            && self.damaged.check()
+            && self.lengths.len() <= MAX_DELIVERED_FILES
+            && self
+                .lengths
+                .iter()
+                .all(|length| is_plain(&length.file) && is_plain(&length.track))
+            && self.doubles.len() <= MAX_DELIVERED_FILES
+            && self
+                .doubles
+                .iter()
+                .all(|double| is_plain(&double.taken) && double.left.check())
+            && named.into_iter().flatten().all(|name| is_plain(name))
+    }
+}
+
+/// Refuses decisions that do not belong to a report of this status, or
+/// cannot be shown.
+pub fn check_decisions(
+    decisions: &[SorterDecision],
+    status: ReportStatus,
+) -> Result<(), InvalidReport> {
+    let good = decisions.len() <= MAX_DECISIONS
+        && decisions
+            .iter()
+            .all(|decision| decision.kind.status() == Some(status) && decision.check());
+    good.then_some(()).ok_or(InvalidReport::Findings)
+}
+
+/// The audio files of a delivery as they came: once they are sorted, wrong
+/// ones carry the tags of the right album.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Delivered {
+    pub count: u32,
+    /// The first [`MAX_DELIVERED_FILES`].
+    pub files: Vec<DeliveredFile>,
+    /// The admin put them there, and no service brought them.
+    #[serde(default)]
+    pub own: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeliveredFile {
+    pub path: String,
+    /// `flac`, `mp3`, …
+    pub format: String,
+    pub length_ms: u32,
+    /// In kbit/s.
+    pub bitrate: Option<u32>,
+    pub bit_depth: Option<u8>,
+    pub sample_rate: Option<u32>,
+    pub whole: bool,
+    /// Its tags as read. No disc is not disc 1.
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub album_artist: Option<String>,
+    pub disc: Option<u32>,
+    pub number: Option<u32>,
+    /// A checksum of the file without its tags (SHA-256).
+    pub audio: Option<String>,
+    /// The track it was taken for.
+    pub track: Option<DeliveredTrack>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeliveredTrack {
+    /// `None` if the edition has only one.
+    pub disc: Option<u32>,
+    pub position: u32,
+    pub title: String,
+    pub length_ms: Option<u32>,
+}
+
+impl Delivered {
+    /// Refuses what could not be shown as it is.
+    pub fn check(&self) -> Result<(), InvalidReport> {
+        let file = |file: &DeliveredFile| {
+            let texts = [&file.title, &file.artist, &file.album, &file.album_artist];
+            is_plain(&file.path)
+                && is_word(&file.format.replace(|c: char| c.is_ascii_digit(), "_"))
+                && texts.into_iter().flatten().all(|text| is_plain(text))
+                && file.track.iter().all(|track| is_plain(&track.title))
+                && file.audio.iter().all(|sum| is_opaque(sum))
+        };
+        let good = self.files.len() <= MAX_DELIVERED_FILES
+            && usize::try_from(self.count).is_ok_and(|count| count >= self.files.len())
+            && self.files.iter().all(file);
+        good.then_some(()).ok_or(InvalidReport::Findings)
+    }
+}
+
+/// `1997`, `1997-06` or `1997-06-16`.
+fn is_date(text: &str) -> bool {
+    [4, 7, 10].contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit() || b == b'-')
+}
+
 fn is_opaque(text: &str) -> bool {
     (1..=MAX_OPAQUE).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_graphic())
 }
@@ -172,6 +423,76 @@ mod tests {
                 files: vec!["01 - Old.mp3".to_owned()],
             }),
         }
+    }
+
+    #[test]
+    fn a_decision_belongs_to_its_report_and_can_be_shown() {
+        type Change = fn(&mut SorterDecision);
+        use DecisionKind::{AdminChose, FilesLeft, OtherLength};
+        let check = |decision: SorterDecision, status| check_decisions(&[decision], status).is_ok();
+        let of = |kind| SorterDecision::new(kind, 12);
+        let (sorted, returned) = (ReportStatus::Sorted, ReportStatus::Returned);
+        assert!(check(of(FilesLeft), sorted) && !check(of(FilesLeft), returned));
+        assert!(check(of(OtherLength), returned) && !check(of(OtherLength), sorted));
+        assert!(!check(of(AdminChose), sorted) && !check(of(AdminChose), returned));
+        let edition = |date: &str, fit| {
+            Some(DecidedEdition {
+                id: Uuid::from_u128(1),
+                date: Some(date.to_owned()),
+                tracks: 12,
+                fit,
+            })
+        };
+        let hidden: [Change; 3] = [
+            |d| d.named_album = Some("a\nb".to_owned()),
+            |d| d.left.first = vec!["a\u{202e}b".to_owned()],
+            |d| d.others = vec![d.edition.clone().unwrap(); MAX_CANDIDATES + 1],
+        ];
+        for change in hidden {
+            let mut decision = of(FilesLeft);
+            decision.edition = edition("1997-06", 11);
+            assert!(check(decision.clone(), sorted));
+            change(&mut decision);
+            assert!(!check(decision, sorted));
+        }
+        for (date, fit) in [("<b>1", 3), ("1997", 13)] {
+            let mut decision = of(FilesLeft);
+            decision.edition = edition(date, fit);
+            assert!(!check(decision, sorted), "{date} {fit}");
+        }
+    }
+
+    #[test]
+    fn a_delivery_names_as_many_files_as_it_has_at_most() {
+        let file = DeliveredFile {
+            path: "01 - One.mp3".to_owned(),
+            format: "mp3".to_owned(),
+            length_ms: 1,
+            bitrate: None,
+            bit_depth: None,
+            sample_rate: None,
+            whole: false,
+            title: None,
+            artist: None,
+            album: None,
+            album_artist: None,
+            disc: None,
+            number: None,
+            audio: None,
+            track: None,
+        };
+        let check = |count, files: Vec<DeliveredFile>| {
+            let own = false;
+            Delivered { count, files, own }.check().is_ok()
+        };
+        assert!(check(0, Vec::new()) && check(300, vec![file.clone(); MAX_DELIVERED_FILES]));
+        assert!(!check(0, vec![file.clone()]));
+        assert!(!check(300, vec![file.clone(); MAX_DELIVERED_FILES + 1]));
+        let hidden = DeliveredFile {
+            title: Some("a\u{200b}b".to_owned()),
+            ..file
+        };
+        assert!(!check(1, vec![hidden]));
     }
 
     #[test]
