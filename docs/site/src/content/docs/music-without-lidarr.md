@@ -26,7 +26,7 @@ You need a music server that Starr supports: Navidrome, Jellyfin or Emby. Starr 
 
 1. Tag the files of the album (see below) and put them where your music server looks for music. Or let [Starr's sorter](/sorter/#sort-files-of-your-own) do both.
 2. Let the music server scan.
-3. Select **Check now**, or wait: Starr reads your libraries every hour. Beside the button you see when it last did.
+3. Select **Check now**, or wait: Starr reads your libraries every hour. Beside the button you see when it last did. If the music server can't be read, the page says why.
 
 **You see** the album leave the list; whoever asked for the album is told. If only some of the tracks are there, the album stays on the list and shows how many, for example "11 of 12 tracks". Starr expects as many tracks as most releases of the album have at MusicBrainz.
 

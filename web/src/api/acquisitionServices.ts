@@ -16,6 +16,8 @@ export function useAcquisitionServices() {
   return useQuery({
     queryKey: SERVICES,
     queryFn: () => unwrap(api.GET('/api/v1/admin/acquisition-services')),
+    // One that stops calling is silent while the page is open.
+    refetchInterval: 60_000,
   })
 }
 

@@ -4,7 +4,7 @@
 //! what nobody has any more.
 
 use chrono::{DateTime, TimeDelta, Utc};
-use starr_core::service_report::{Hello, SILENT_AFTER};
+use starr_core::service_report::{Hello, SILENT_AFTER, SORTER_SILENT_AFTER};
 use starr_core::turns::ServiceRole;
 
 use crate::acquisition_interface::{give_out, resumed, sorter_removed};
@@ -32,11 +32,17 @@ pub struct AcquisitionService {
 }
 
 impl AcquisitionService {
-    /// It has not called for [`SILENT_AFTER`], or never since it got its
-    /// key.
+    /// It has not called for [`SILENT_AFTER`], the sorter for
+    /// [`SORTER_SILENT_AFTER`], or never since it got its key. The sorter has
+    /// as long after `up_since`, when Starr started: before, it could not
+    /// call.
     #[must_use]
-    pub fn silent(&self, now: DateTime<Utc>) -> bool {
-        now - self.last_used_at.unwrap_or(self.key_created_at) >= SILENT_AFTER
+    pub fn silent(&self, up_since: DateTime<Utc>, now: DateTime<Utc>) -> bool {
+        let last = self.last_used_at.unwrap_or(self.key_created_at);
+        match self.role {
+            ServiceRole::Adapter => now - last >= SILENT_AFTER,
+            ServiceRole::Sorter => now - last.max(up_since) >= SORTER_SILENT_AFTER,
+        }
     }
 
     /// What it needs from the admin, if it said so.

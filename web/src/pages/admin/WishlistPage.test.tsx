@@ -28,6 +28,7 @@ function album(id: number, title: string, over: Partial<WishlistAlbum> = {}): Wi
     since: '2026-11-01T12:00:00Z',
     requests: [{ id: 10 + id, member: mia, otherAlbums: 0 }],
     notRecognised: false,
+    needsAttention: false,
     musicbrainzUrl: `https://musicbrainz.org/release-group/${id}`,
     ...over,
   }
@@ -285,6 +286,8 @@ describe('WishlistPage', () => {
         report: { status: 'failed', message: 'login expired', at },
       }),
       album(5, 'Half', { state: 'partially_available', report: { status: 'accepted', at } }),
+      album(6, 'Nobody', { report: { status: 'unavailable', at } }),
+      album(7, 'Rest', { state: 'partially_available', report: { status: 'unavailable', at } }),
     ])
     render()
     await screen.findByText('On Its Way')
@@ -301,6 +304,11 @@ describe('WishlistPage', () => {
     // "On the list" would contradict it.
     expect(row('Half').getByText('Your service has taken it on')).toBeTruthy()
     expect(row('Half').queryByText('On the list')).toBeNull()
+    expect(row('Nobody').getByText('On the list')).toBeTruthy()
+    expect(row('Nobody').getByText(/^No service can get it/)).toBeTruthy()
+    expect(row('Nobody').queryByText('Searching')).toBeNull()
+    expect(row('Rest').getByText(/^No service can get it/)).toBeTruthy()
+    expect(row('Rest').queryByText('On the list')).toBeNull()
   })
 
   it('finds the albums nothing was found for and those that need the admin', async () => {
@@ -308,10 +316,11 @@ describe('WishlistPage', () => {
     serve([
       album(1, 'Fine'),
       album(2, 'Nowhere', { report: { status: 'not_found', at } }),
-      album(3, 'Stuck', { report: { status: 'failed', at } }),
+      album(3, 'Stuck', { report: { status: 'unclear', at }, needsAttention: true }),
       album(4, 'Untagged', {
         deliveredAt: at,
         notRecognised: true,
+        needsAttention: true,
         report: { status: 'not_found', at },
       }),
     ])
@@ -342,21 +351,36 @@ describe('WishlistPage', () => {
     const servers = [
       server(7, 'Navidrome', '2026-11-02T12:00:00Z'),
       server(8, 'Jellyfin', '2026-11-01T12:00:00Z'),
+      server(9, 'Emby', '2026-11-03T12:00:00Z'),
+      // Starr read it on its own after the failure.
+      server(10, 'Emby Two', '2026-11-06T12:00:00Z'),
     ]
+    const reports: Record<number, unknown> = {
+      108: { items: [{ target: 'Jellyfin', outcome: 'failed', code: 'transient' }] },
+      // Read, but not all of it.
+      109: { items: [{ target: 'Emby', outcome: 'succeeded' }] },
+    }
     serve([album(1, 'First Light')], 'wishlist', servers)
     const lists = api.GET.getMockImplementation()!
     let state = 'running'
     api.GET.mockImplementation(
-      (path: string, options?: { params: { query: { jobId: number } } }) =>
+      (path: string, options?: { params: { query: { jobId: number }; path: { id: number } } }) =>
         path === '/api/v1/runs'
           ? Promise.resolve(
               ok({
                 runs: [
-                  { state, expectation: options?.params.query.jobId === 108 ? 'unmet' : 'met' },
+                  {
+                    id: options?.params.query.jobId,
+                    state,
+                    finishedAt: '2026-11-05T12:00:00Z',
+                    expectation: options?.params.query.jobId === 107 ? 'met' : 'unmet',
+                  },
                 ],
               }),
             )
-          : (lists(path) as unknown),
+          : path === '/api/v1/runs/{id}'
+            ? Promise.resolve(ok({ state, report: reports[options?.params.path.id ?? 0] }))
+            : (lists(path) as unknown),
     )
     api.POST.mockImplementation((_: string, o: { params: { query: { instanceId: number } } }) =>
       Promise.resolve(ok({ jobId: 100 + o.params.query.instanceId })),
@@ -376,15 +400,28 @@ describe('WishlistPage', () => {
     fireEvent.click(button)
     await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'))
     fireEvent.click(button)
-    await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(4))
     expect(api.POST.mock.calls.map((c) => c[1].params)).toEqual([
       { path: { kind: 'inventory.sync' }, query: { instanceId: 7 } },
       { path: { kind: 'inventory.sync' }, query: { instanceId: 8 } },
+      { path: { kind: 'inventory.sync' }, query: { instanceId: 9 } },
+      { path: { kind: 'inventory.sync' }, query: { instanceId: 10 } },
     ])
     state = 'succeeded'
     await waitFor(() => expect(button.getAttribute('aria-busy')).toBeNull(), { timeout: 3000 })
-    expect(await screen.findByText(/^Jellyfin couldn't be read completely/)).toBeTruthy()
-    expect(screen.queryByText(/^Navidrome couldn't/)).toBeNull()
+    // On the page, not in a message that goes away: the list is as old as before.
+    const told = within(await screen.findByRole('alert'))
+    expect(told.getByText(/^Jellyfin couldn't be read\. Starr could not reach/)).toBeTruthy()
+    expect(told.getByText(/^Emby couldn't be read completely/)).toBeTruthy()
+    expect(told.queryByText(/^Navidrome couldn't/)).toBeNull()
+    expect(told.queryByText(/^Emby Two couldn't/)).toBeNull()
+    expect(told.getByRole('link', { name: 'Open services' }).getAttribute('href')).toBe(
+      '/admin/media/services',
+    )
+    // The next press begins anew.
+    state = 'running'
+    fireEvent.click(button)
+    await waitFor(() => expect(screen.queryByText(/couldn't be read/)).toBeNull())
   })
 
   it('watches the servers it could ask when another refuses', async () => {

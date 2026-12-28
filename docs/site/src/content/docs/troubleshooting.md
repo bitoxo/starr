@@ -181,6 +181,14 @@ The public MusicBrainz server allows about one request per second, and Starr kee
 - Add [Deezer as a second music catalog](/music/#deezer-as-a-second-music-catalog) and give it priority 1.
 - Run [your own MusicBrainz mirror](/musicbrainz-mirror/). Starr then lifts the limit.
 
+### An album on the wishlist stands still
+
+**From 0.17.0**, if you use the [wishlist](/music-without-lidarr/) instead of Lidarr:
+
+- **"… couldn't be read" after Check now:** Starr can't read your music server, so it doesn't see new albums. Check that the server is running, then select **Check now** again. If it stays off, the **Inbox** says so too.
+- **"… no longer calls" in the Inbox:** Starr's sorter or a service of yours is stopped, and albums wait for it. Start its container again. See [when the sorter is stopped](/sorter/#when-it-is-stopped).
+- **Needs attention:** the filter of that name shows these albums, each with a reason. For those from the sorter, see [what the reasons mean](/sorter/#when-an-album-needs-you).
+
 ### An album I have can still be requested
 
 Starr recognises an album by the MusicBrainz ID in its files, not by its name. If the files have no MusicBrainz tags, Starr doesn't know that the album is there. Tag them with a program that uses MusicBrainz, or let Lidarr do it with its setting **Tag Audio Files with Metadata**, which is off by default. Then let your music server scan the files again.

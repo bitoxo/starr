@@ -30,7 +30,7 @@ use starr_db::jobs::NewJob;
 use starr_db::{Database, DbError};
 
 use crate::services::{Failure, Openers, instance_client};
-use crate::{JobContext, JobError, adapters, album_matches};
+use crate::{JobContext, JobError, adapters, album_matches, services};
 
 /// What one instance listed in this run.
 struct Snapshot {
@@ -169,7 +169,14 @@ pub(crate) async fn sync(ctx: &JobContext, openers: Openers<'_>) -> Result<Repor
                     *counters.entry(name).or_default() += value;
                 }
             }
-            Synced::Failed { .. } => failed += 1,
+            Synced::Failed { .. } => {
+                failed += 1;
+                // Failing to ask for it costs no more than waiting for the
+                // next check of all.
+                if let Err(err) = services::check_unread(&ctx.db, id).await {
+                    tracing::warn!(service = id, error = %err, "asking for services.check failed");
+                }
+            }
             Synced::Skipped { .. } => skipped += 1,
         }
         items.push(outcome.into_item());

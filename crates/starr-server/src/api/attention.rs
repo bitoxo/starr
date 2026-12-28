@@ -100,9 +100,9 @@ pub enum AttentionKind {
     /// absent when there is none). `message`: its latest words. One item for
     /// each service.
     OwnServiceFailed,
-    /// A service the admin runs (`ownService`) has not called for a day
-    /// (`since`: its last call; absent if there was none with its key) while
-    /// albums wait (`count`).
+    /// A service the admin runs (`ownService`) has not called for a day, the
+    /// sorter for ten minutes (`since`: its last call; absent if there was
+    /// none with its key), while albums wait (`count`).
     OwnServiceSilent,
     /// The sorter (`ownService`) is paused while albums wait for it
     /// (`count`).
@@ -578,7 +578,7 @@ async fn own_services(
             .iter()
             .filter(|e| e.service.as_ref().is_some_and(|s| s.id == service.id))
             .collect();
-        if service.paused || service.silent(now) {
+        if service.paused || service.silent(state.up_since, now) {
             // What a silent adapter had goes to the next one: any album
             // without files in place may wait for it.
             let reported = |e: &WishlistEntry| e.report.as_ref().map(|r| r.status);
@@ -619,17 +619,7 @@ async fn own_services(
                 continue;
             }
         }
-        let failed: Vec<_> = its
-            .iter()
-            .filter_map(|e| e.report.as_ref())
-            .filter(|r| {
-                let stuck = matches!(
-                    r.status,
-                    ReportStatus::Failed | ReportStatus::Unclear | ReportStatus::Rejected
-                );
-                stuck && r.counts(now)
-            })
-            .collect();
+        let failed: Vec<_> = its.iter().filter_map(|e| e.stuck(now)).collect();
         let needs = service.needs_attention().cloned();
         if needs.is_none() && failed.is_empty() {
             continue;
