@@ -644,6 +644,29 @@ async fn a_complete_album_lidarr_is_loading_again_stays() {
     );
 }
 
+/// Between "what is loading" and "which files are there" the import ends:
+/// that is not "nothing there", which would have it loaded a second time.
+#[tokio::test]
+async fn an_import_ending_during_the_move_is_not_missed() {
+    let l = at_lidarr(&[OK_COMPUTER]).await;
+    let s = &l.s;
+    {
+        let mut lidarr = l.lidarr.state();
+        let album = lidarr.album(OK_COMPUTER)["id"].clone();
+        lidarr.queue = vec![json!({
+            "id": 77, "artistId": 1, "albumId": album, "title": "Placeholder",
+            "size": 1000, "sizeleft": 0, "status": "completed",
+            "trackedDownloadStatus": "ok", "trackedDownloadState": "importing",
+        })];
+        lidarr.import_ends = Some(OK_COMPUTER.to_owned());
+    }
+    let offer = s.move_all().await;
+    assert_eq!(l.lidarr.state().import_ends, None, "it ended");
+    assert_eq!(offer["notMoved"][0]["code"], "in_progress", "{offer}");
+    assert!(l.monitored(OK_COMPUTER));
+    assert_eq!(s.wishlist().await.len(), 0);
+}
+
 /// Its monitoring is not Starr's, but there is nothing left to search.
 #[tokio::test]
 async fn a_complete_album_moves_whoever_monitors_it() {

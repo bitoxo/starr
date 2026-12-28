@@ -40,7 +40,7 @@ import { formatDateTime } from '@/lib/format'
 import { sameOrigin, serviceDependencies } from '@/lib/services'
 import { cn } from '@/lib/utils'
 
-import { OpenAtService } from './OpenAtService'
+import { OpenAtService, StopsAtService } from './OpenAtService'
 import { CheckResult, useCheckOutcome } from './ServiceCheck'
 import {
   ConnectionFields,
@@ -439,6 +439,7 @@ export function DeleteServiceDialog({
   const categories = useCategories()
   const removal = useServiceRemoval(service?.id)
   const open = removal.data?.open ?? []
+  const stopTotal = removal.data?.stopTotal ?? 0
   const [failure, setFailure] = useState<string | null>(null)
   const dependencies = service ? serviceDependencies(categories.data ?? [], service.id) : []
   // Music needs a MusicBrainz service (there is one at most), catalog of music or not.
@@ -461,7 +462,7 @@ export function DeleteServiceDialog({
       confirmLabel={t('services.delete.confirm')}
       // What could not be read (categories, open requests) counts as "in use".
       confirmPhrase={
-        inUse || open.length > 0 || categories.isError || removal.isError
+        inUse || open.length > 0 || stopTotal > 0 || categories.isError || removal.isError
           ? service?.name
           : undefined
       }
@@ -479,6 +480,11 @@ export function DeleteServiceDialog({
       }}
     >
       <OpenAtService open={open} service={service?.name ?? ''} onLeave={() => close(false)} />
+      <StopsAtService
+        total={stopTotal}
+        stops={removal.data?.stops ?? []}
+        service={service?.name ?? ''}
+      />
       {removal.isError && !removal.data && (
         <p className="text-sm text-text-2">{t('services.delete.open.unknown')}</p>
       )}

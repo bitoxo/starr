@@ -686,7 +686,7 @@
       "request_rejected": "Abgelehnt",
       "request_revoked": "Widerrufen",
       "request_partially_available": "Teilweise bereit",
-      "request_available": "Bereit zum Anschauen",
+      "request_available": "Bereit zum Anschauen oder Anhören",
       "request_failed": "Hängt fest",
       "spotify_reminder": "Hat Spotify deine Datei geschickt?",
       "announcement": "Mitteilungen von deinen Admins"
@@ -700,7 +700,7 @@
       "request_approved": "Ein Admin hat zugestimmt.",
       "request_rejected": "Ein Admin hat abgelehnt, mit Begründung.",
       "request_revoked": "Ein Admin hat eine Anfrage widerrufen, mit Begründung.",
-      "request_partially_available": "Die ersten Folgen oder Staffeln sind da.",
+      "request_partially_available": "Der erste Teil von dem, was du angefragt hast, ist da.",
       "request_available": "Alles, was du angefragt hast, ist da.",
       "request_failed": "Es gab Probleme; ein Admin schaut es sich an.",
       "spotify_reminder": "Eine Woche, nachdem du deinen Verlauf bei Spotify angefordert hast, einmal pro Anforderung.",

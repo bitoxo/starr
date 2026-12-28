@@ -995,13 +995,19 @@ pub async fn discard_candidate(
     Ok(Json(dto(&state, load(&state, id).await?).await?))
 }
 
-/// What removing a service from Starr would do to requests.
+/// What removing a service from Starr would do to requests and stops.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ServiceRemoval {
     /// Requests still open at the service, per category; empty without any.
     /// They fail when it is removed.
     open: Vec<OpenRequests>,
+    /// Stops the service has not got yet (stop monitoring what Starr turned
+    /// on, because nobody wants the title any more). Once it is removed
+    /// they are never sent: it goes on monitoring these titles.
+    stop_total: u32,
+    /// The first five of them, oldest first.
+    stops: Vec<HeldTitle>,
 }
 
 /// The open requests of one category at a service, as numbers only (also for
@@ -1030,7 +1036,8 @@ impl From<OpenAtService> for OpenRequests {
     }
 }
 
-/// What removing a service would do to open requests. Changes nothing.
+/// What removing a service would do to open requests and to stops it has not
+/// got yet. Changes nothing.
 #[utoipa::path(get, path = "/api/v1/services/{id}/removal", tag = "services",
     params(("id" = i64, Path, description = "Service id")),
     responses(
@@ -1041,14 +1048,18 @@ impl From<OpenAtService> for OpenRequests {
         (status = 500, body = ErrorBody),
     ))]
 pub async fn preview_removal(
-    _admin: AdminSession,
+    AdminSession(session): AdminSession,
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<Json<ServiceRemoval>, ApiError> {
     load(&state, id).await?;
+    let adult = super::privacy::adult_open(&state, &session).await?;
     let open = state.db.open_at_service(id).await?;
+    let (stop_total, stops) = state.db.stops_waiting_at(id, HELD_PREVIEW).await?;
     Ok(Json(ServiceRemoval {
         open: open.into_iter().map(Into::into).collect(),
+        stop_total,
+        stops: held_titles(stops, adult),
     }))
 }
 
@@ -1196,7 +1207,7 @@ pub async fn set_writes_paused(
     Ok(Json(dto(&state, updated).await?))
 }
 
-/// How many held titles the resume confirmation names.
+/// How many titles the confirmations of resuming and removing name.
 const HELD_PREVIEW: u32 = 5;
 
 /// What resuming a paused source sends out.
@@ -1214,7 +1225,7 @@ pub struct HeldAcquisitions {
     stops: Vec<HeldTitle>,
 }
 
-/// One held acquisition: a movie, a series with its season, or an artist
+/// One acquisition held or with a stop: a movie, a series with its season, or an artist
 /// (`title`) with the album.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -1260,30 +1271,32 @@ pub(crate) async fn held_acquisitions(
     adult: bool,
 ) -> Result<HeldAcquisitions, ApiError> {
     let held = state.db.held_at(id, HELD_PREVIEW).await?;
-    let titles = |titles: Vec<starr_db::requests::HeldTitle>| {
-        titles
-            .into_iter()
-            .map(|mut t| {
-                let redacted = super::privacy::neutral(t.category, adult);
-                if redacted {
-                    super::privacy::redact_held(&mut t);
-                }
-                HeldTitle {
-                    title: t.title,
-                    year: t.year,
-                    season: t.season,
-                    album: t.album,
-                    redacted,
-                }
-            })
-            .collect()
-    };
     Ok(HeldAcquisitions {
         total: held.total,
-        preview: titles(held.preview),
+        preview: held_titles(held.preview, adult),
         stop_total: held.stops,
-        stops: titles(held.stop_preview),
+        stops: held_titles(held.stop_preview, adult),
     })
+}
+
+/// `titles` as the API shows them; private ones neutral unless `adult`.
+fn held_titles(titles: Vec<starr_db::requests::HeldTitle>, adult: bool) -> Vec<HeldTitle> {
+    titles
+        .into_iter()
+        .map(|mut t| {
+            let redacted = super::privacy::neutral(t.category, adult);
+            if redacted {
+                super::privacy::redact_held(&mut t);
+            }
+            HeldTitle {
+                title: t.title,
+                year: t.year,
+                season: t.season,
+                album: t.album,
+                redacted,
+            }
+        })
+        .collect()
 }
 
 impl HeldAcquisitions {

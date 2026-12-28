@@ -39,9 +39,16 @@ describe('notification preferences', () => {
   it('lists only the kinds the server offers: nothing of follows or the weekly cap', async () => {
     api.GET.mockResolvedValue(ok(prefs({})))
     renderWithProviders(<NotificationPreferences />)
-    expect(await screen.findByText('Ready to watch')).toBeTruthy()
+    expect(await screen.findByText('Ready to watch or listen to')).toBeTruthy()
     expect(screen.getAllByRole('switch')).toHaveLength(REQUEST_KINDS.length)
     expect(document.body.textContent).not.toMatch(/scene|performer|studio|weekly|follow/i)
+  })
+
+  it('says nothing that is untrue for music and podcasts', async () => {
+    api.GET.mockResolvedValue(ok(prefs({})))
+    renderWithProviders(<NotificationPreferences />)
+    expect(await screen.findByText('Partly ready')).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/watch(?! or listen)|episode|season/i)
   })
 
   it('names only what the member can follow', async () => {
@@ -83,7 +90,7 @@ describe('notification preferences', () => {
   it('explains why email is off instead of showing dead switches', async () => {
     api.GET.mockResolvedValue(ok(prefs({ emailAvailable: false })))
     renderWithProviders(<NotificationPreferences />)
-    expect(await screen.findByText('Ready to watch')).toBeTruthy()
+    expect(await screen.findByText('Ready to watch or listen to')).toBeTruthy()
     expect(screen.queryAllByRole('switch')).toHaveLength(0)
     expect(screen.getByText(/Email isn't set up on this server yet/)).toBeTruthy()
     expect(screen.getByText(/Ask your admin to set up email/)).toBeTruthy()

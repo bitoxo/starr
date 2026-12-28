@@ -85,7 +85,7 @@ Starr sends a `POST` with JSON, in English:
 
 ## What members choose
 
-Members turn on emails for themselves, under **Profile → Notifications**: for example when a request is approved, declined or ready to watch. Everything is off until they do, except announcements (**from 0.17.0**).
+Members turn on emails for themselves, under **Profile → Notifications**: for example when a request is approved, declined or ready to watch or listen to. Everything is off until they do, except announcements (**from 0.17.0**).
 
 They need an email address. If somebody has none, add it on their page under **People → Members**.
 

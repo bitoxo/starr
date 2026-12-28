@@ -3007,12 +3007,17 @@ impl Database {
     /// Nothing while writes go out.
     pub async fn held_at(&self, instance_id: i64, limit: u32) -> Result<Held, DbError> {
         let (total, preview) = self
-            .held_titles(instance_id, "a.state = 'pending'", "a.created_at", limit)
+            .titles_at(
+                instance_id,
+                "a.state = 'pending' AND s.writes_paused_at IS NOT NULL",
+                "a.created_at",
+                limit,
+            )
             .await?;
         let (stops, stop_preview) = self
-            .held_titles(
+            .titles_at(
                 instance_id,
-                "a.stop_requested_at IS NOT NULL",
+                "a.stop_requested_at IS NOT NULL AND s.writes_paused_at IS NOT NULL",
                 "a.stop_requested_at",
                 limit,
             )
@@ -3025,9 +3030,27 @@ impl Database {
         })
     }
 
-    /// The acquisitions held at `instance_id` that match `condition` (an SQL
+    /// The stops service `instance_id` has not got yet, held or not: how
+    /// many, and the first `limit`, oldest first. Once the service is
+    /// removed from Starr they are never sent, and it goes on monitoring
+    /// these titles. One given up for good is not among them.
+    pub async fn stops_waiting_at(
+        &self,
+        instance_id: i64,
+        limit: u32,
+    ) -> Result<(u32, Vec<HeldTitle>), DbError> {
+        self.titles_at(
+            instance_id,
+            "a.stop_requested_at IS NOT NULL",
+            "a.stop_requested_at",
+            limit,
+        )
+        .await
+    }
+
+    /// The acquisitions at `instance_id` that match `condition` (an SQL
     /// literal): how many, and the first `limit` by `order`.
-    async fn held_titles(
+    async fn titles_at(
         &self,
         instance_id: i64,
         condition: &'static str,
@@ -3040,7 +3063,7 @@ impl Database {
              JOIN catalog_item c ON c.id = a.catalog_item_id
              LEFT JOIN catalog_item p ON p.id = c.parent_id
              WHERE a.service_instance_id = ?1 AND {condition}
-               AND s.writes_paused_at IS NOT NULL AND a.category IN {known}",
+               AND a.category IN {known}",
             known = known_categories!()
         );
         let (total,): (i64,) =

@@ -296,6 +296,9 @@ describe('Services: removing from the edit dialog', () => {
     api.GET.mockImplementation((path: string) => {
       if (path === '/api/v1/services') return Promise.resolve(ok([{ ...SONARR, writes: LIVE }]))
       if (path === '/api/v1/service-types') return Promise.resolve(ok(TYPES))
+      if (path === '/api/v1/services/{id}/removal') {
+        return Promise.resolve(ok({ open: [], stopTotal: 0, stops: [] }))
+      }
       return Promise.resolve(ok([]))
     })
   })

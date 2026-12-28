@@ -92,6 +92,7 @@ function setup(path = '/private/scenes/a') {
     ],
   })
   client.setQueryData(['admin', 'attention'], { total: 1, sections: {}, items: [] })
+  client.setQueryData(['service-removal', 3], { open: [], stopTotal: 1, stops: [] })
   let close: () => void = () => undefined
   const view = render(
     <QueryClientProvider client={client}>
@@ -131,6 +132,7 @@ describe('usePrivateGate', () => {
     expect(location().dataset.notice).toBe('idle')
     expect(client.getQueryCache().findAll({ queryKey: privateKey() })).toHaveLength(0)
     expect(client.getQueryData(['admin', 'attention'])).toBeUndefined()
+    expect(client.getQueryData(['service-removal', 3])).toBeUndefined()
     const page = client.getQueryData<{ items: { category: string }[] }>(['notifications', 'member'])
     expect(page?.items.map((n) => n.category)).toEqual(['movies'])
     // The full list on the profile is paged: each page loses its private entries too.
