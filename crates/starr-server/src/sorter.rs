@@ -12,6 +12,7 @@ mod album;
 mod client;
 mod findings;
 mod incoming;
+mod text;
 mod verdict;
 
 use std::collections::{BTreeMap, HashSet};
@@ -34,6 +35,7 @@ use uuid::Uuid;
 use self::client::{About, Decision, Listed, Report, Standing, Starr, Status, Trip};
 use self::findings::{basis, findings};
 use self::incoming::{Incoming, Pending, Place};
+use self::text::CHANGED;
 use self::verdict::{Asked, Verdict, no_editions, verdict};
 use crate::config::SortSettings;
 
@@ -51,8 +53,9 @@ const MAX_KEY: u64 = 4096;
 const MAX_ORDERS: usize = 100_000;
 /// So often in a row files may change while they are sorted.
 const MAX_WAITS: u32 = 3;
-/// Names in one line of the log.
-const MAX_NAMES: usize = 10;
+/// Names in one line of the log, and in all lines of one kind at a time.
+const NAMES_IN_LINE: usize = 10;
+const MAX_NAMES: usize = 100;
 
 /// Why the sorter ends; every start would end the same way until somebody
 /// changes something.
@@ -873,7 +876,8 @@ impl Sorter {
     }
 
     /// Twice a day: deletes what is old enough, and names in the log what
-    /// lies in the incoming folder without an order.
+    /// lies in the incoming folder without an order: each folder once, and
+    /// after [`MAX_NAMES`] the others the next time.
     async fn tidy(&mut self) {
         let (folders, incoming) = (self.folders.clone(), self.incoming.clone());
         let all = off_thread(move || {
@@ -899,26 +903,23 @@ impl Sorter {
             .iter()
             .filter(|place| !self.orders.contains_key(&place.order));
         let idle: Vec<String> = idle.map(ToString::to_string).collect();
-        let now: HashSet<String> = all.nameless.iter().chain(&idle).cloned().collect();
-        let tell = |names: Vec<String>, what: &str| {
-            let new: Vec<_> = names
-                .into_iter()
-                .filter(|name| !self.named.contains(name))
-                .collect();
-            if !new.is_empty() {
-                let first = &new[..new.len().min(MAX_NAMES)];
-                tracing::info!(count = new.len(), first = ?first, "{what}");
+        // One that is gone is named again when it comes back.
+        let there: HashSet<&String> = all.nameless.iter().chain(&idle).collect();
+        self.named.retain(|name| there.contains(name));
+        let mut tell = |names: &[String], what: &str| {
+            let (count, lines) = news(names, &mut self.named);
+            for names in lines {
+                tracing::info!(count, ?names, "{what}");
             }
         };
         tell(
-            all.nameless,
+            &all.nameless,
             "in the incoming folder, but not named after an order: left alone",
         );
         tell(
-            idle,
+            &idle,
             "finished folders of albums the sorter has nothing to do for",
         );
-        self.named = now;
     }
 
     /// Sets aside what adapters left in the folders of orders that nobody has
@@ -1109,7 +1110,10 @@ impl Sorter {
             tracing::info!(order = id, "takes the files put there by hand");
         }
         self.details_at = Some(Instant::now());
-        let details = self.starr.details(id).await;
+        let details = tokio::select! {
+            details = self.starr.details(id) => details,
+            () = shutdown.cancelled() => return Ok(Err(Go::Stop)),
+        };
         let Some(open) = self.orders.get_mut(&id) else {
             return Ok(Err(Go::On));
         };
@@ -1349,7 +1353,7 @@ impl Sorter {
             self.relist = true;
             // It may have been delivered anew, with the same mark: then the
             // note answers for that delivery too.
-            if !matches!(self.starr.details(id).await, Err(Trip::NotFound)) {
+            if !self.starr.is_gone(id).await {
                 self.orders.remove(&id);
                 return Ok(());
             }
@@ -1447,10 +1451,21 @@ fn ask(report: &mut Report, problem: &Problem, state: String, changed: bool) {
     }
     if changed {
         let text = report.message.take().unwrap_or_default();
-        let text = format!("The files changed since you decided. {text}");
+        let text = format!("{CHANGED}{text}");
         *report = Report::new(report.status, report.code, Some(&text));
     }
     report.findings = Some(findings(problem, state, changed));
+}
+
+/// How many of the names were in no line yet, and the lines that name them
+/// now.
+fn news(folders: &[String], told: &mut HashSet<String>) -> (usize, Vec<Vec<String>>) {
+    let new = folders.iter().filter(|name| !told.contains(*name));
+    let new: Vec<String> = new.cloned().collect();
+    let now = &new[..new.len().min(MAX_NAMES)];
+    told.extend(now.iter().cloned());
+    let lines = now.chunks(NAMES_IN_LINE).map(<[String]>::to_vec);
+    (new.len(), lines.collect())
 }
 
 fn restless(place: Place) -> String {
@@ -1478,5 +1493,46 @@ fn log_failure(result: io::Result<()>, order: i64, what: &str) {
             tracing::warn!(order, error = %err, "{what}");
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_question_is_whole_after_the_files_changed() {
+        let problem = Problem::UnknownFiles {
+            folder: format!("{}/The Album (1997)", "Long ".repeat(50)),
+            missing: Vec::new(),
+            replacement: None,
+        };
+        let asked = Asked {
+            album: Uuid::nil(),
+            complete: true,
+            was_wrong: false,
+        };
+        let Verdict::Stays(mut report) = verdict(&Err(problem.clone()), asked) else {
+            panic!("it stays");
+        };
+        ask(&mut report, &problem, "a".to_owned(), true);
+        let text = report.message.unwrap();
+        assert!(text.starts_with(CHANGED), "{text}");
+        assert!(text.ends_with("/The Album (1997)"), "{text}");
+    }
+
+    #[test]
+    fn a_hundred_folders_are_named_at_a_time_and_each_once() {
+        let folders: Vec<String> = (1..=215).map(|n| format!("Album {n}")).collect();
+        let mut told = HashSet::new();
+        let (mut lines_of_all, mut counts) = (Vec::new(), Vec::new());
+        for _ in 0..4 {
+            let (count, lines) = news(&folders, &mut told);
+            assert!(lines.iter().all(|line| line.len() <= NAMES_IN_LINE));
+            counts.push((count, lines.len()));
+            lines_of_all.extend(lines.concat());
+        }
+        assert_eq!(counts, [(215, 10), (115, 10), (15, 2), (0, 0)]);
+        assert_eq!(lines_of_all, folders);
     }
 }

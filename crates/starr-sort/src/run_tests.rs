@@ -434,7 +434,7 @@ fn another_edition_needs_an_order_and_all_its_tracks() {
             there: Some(id(1)),
             delivered: id(2),
             missing: vec![MissingTrack {
-                disc: 1,
+                disc: None,
                 position: 1,
                 title: "One".to_owned(),
             }],

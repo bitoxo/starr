@@ -33,7 +33,7 @@ use starr_adapter_kit::{ClientOptions, Endpoint, ResponseCache, ServiceClient};
 use starr_adapter_musicbrainz::DiscographyRead::{FreshOnly, ServeStale};
 use starr_adapter_musicbrainz::covers::CoverArchive;
 use starr_adapter_musicbrainz::{
-    AUTH, DESCRIPTOR, DISCOGRAPHY_CACHE, DISCOGRAPHY_FRESH, DISCOGRAPHY_KEY_PREFIX,
+    AUTH, DESCRIPTOR, DISCOGRAPHY_CACHE, DISCOGRAPHY_FRESH, DISCOGRAPHY_KEY_PREFIX, EDITION_PAGES,
     GENRE_LANE_CACHE, GENRES, MusicBrainz, RATE_LIMIT, add_listens, client_options,
     listenbrainz_client,
 };
@@ -3022,7 +3022,10 @@ async fn editions_are_read_page_by_page_and_no_further() {
             .await;
     }
     let mb = MusicBrainz::new(mb_client(&server.uri(), fast()));
-    let found = mb.editions(OK_COMPUTER.parse().unwrap()).await.unwrap();
+    let found = mb
+        .editions(OK_COMPUTER.parse().unwrap(), EDITION_PAGES)
+        .await
+        .unwrap();
     assert!(!found.complete, "nine there are");
     assert_eq!(found.editions.len(), 4);
     assert_eq!(found.artists[0].name, "Somebody");
@@ -3040,4 +3043,31 @@ async fn editions_are_read_page_by_page_and_no_further() {
         (None, Some(1000))
     );
     assert_eq!(first.media[1].tracks, []);
+}
+
+/// The pages can be of different days: with a release added in between, one
+/// comes twice, and with one removed, another is skipped.
+#[tokio::test]
+async fn editions_of_a_list_that_changed_are_not_all_there() {
+    for (first_count, last, complete) in [(3, 3, true), (3, 2, false), (4, 3, false)] {
+        let server = MockServer::start().await;
+        let release = |n: u32| {
+            serde_json::json!({
+                "id": format!("00000000-0000-4000-a000-{n:012}"), "title": "Album" })
+        };
+        for (offset, count, releases) in [("0", first_count, vec![1, 2]), ("2", 3, vec![last])] {
+            let releases: Vec<_> = releases.into_iter().map(release).collect();
+            Mock::given(path("/ws/2/release"))
+                .and(query_param("offset", offset))
+                .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                    "release-count": count, "releases": releases })))
+                .expect(1)
+                .mount(&server)
+                .await;
+        }
+        let mb = MusicBrainz::new(mb_client(&server.uri(), fast()));
+        let album = OK_COMPUTER.parse().unwrap();
+        let found = mb.editions(album, EDITION_PAGES).await.unwrap();
+        assert_eq!(found.complete, complete);
+    }
 }

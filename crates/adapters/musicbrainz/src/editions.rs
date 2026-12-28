@@ -1,6 +1,8 @@
 //! All releases of a release group with their tracks (`GET
 //! /ws/2/release?release-group=`), for telling which one files are.
 
+use std::collections::HashSet;
+
 use serde::Deserialize;
 use starr_core::adapters::AdapterError;
 use starr_core::editions::{Credit, Edition, EditionTrack, Editions, Medium};
@@ -12,9 +14,14 @@ use crate::{DETAILS_CACHE, MusicBrainz};
 /// `inc` of the browse: everything a tag is written from.
 const EDITIONS_INC: &str = "recordings+artist-credits+media+release-groups";
 
-/// Requests spent on one album at most. `MusicBrainz` puts up to 500 tracks
-/// into an answer, so this is about 100 editions of a usual album.
+/// Requests spent on one album for a service at most. `MusicBrainz` puts up
+/// to 500 tracks into an answer, so this is about 100 editions of a usual
+/// album.
 pub const EDITION_PAGES: usize = 3;
+
+/// The same for the sorter, which can take an edition for sure only if it
+/// knows all: about 500 of a usual album.
+pub const ALL_EDITION_PAGES: usize = 12;
 
 #[derive(Debug, Deserialize)]
 struct PageWire {
@@ -72,12 +79,18 @@ struct TrackWire {
 }
 
 impl MusicBrainz {
-    /// The releases of `release_group`, in [`EDITION_PAGES`] requests at
-    /// most, each cached like album details.
-    pub async fn editions(&self, release_group: Uuid) -> Result<Editions, AdapterError> {
-        let mut releases = Vec::new();
+    /// The releases of `release_group`, in `pages` requests at most, each
+    /// cached like album details: after a failure the next call goes on
+    /// where this one ended.
+    pub async fn editions(
+        &self,
+        release_group: Uuid,
+        pages: usize,
+    ) -> Result<Editions, AdapterError> {
+        let mut releases: Vec<ReleaseWire> = Vec::new();
         let mut complete = false;
-        for _ in 0..EDITION_PAGES {
+        let mut counts = HashSet::new();
+        for _ in 0..pages {
             let page: PageWire = self
                 .ws(
                     "release",
@@ -94,8 +107,12 @@ impl MusicBrainz {
             // limit; the next one starts where it ended.
             let empty = page.releases.is_empty();
             releases.extend(page.releases);
-            complete = !has_more(0, releases.len(), page.count);
-            if complete || empty {
+            counts.insert(page.count);
+            if empty || !has_more(0, releases.len(), page.count) {
+                // Pages of different days: a release that came or went in
+                // between moves the others, and one can be missing.
+                let known: HashSet<&str> = releases.iter().map(|r| r.id.as_str()).collect();
+                complete = counts.len() == 1 && !has_more(0, known.len(), page.count);
                 break;
             }
         }

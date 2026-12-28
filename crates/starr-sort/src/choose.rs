@@ -535,11 +535,10 @@ impl<'a> Match<'a> {
 
     fn candidate(&self, files: &[AudioFile], reason: Unclear) -> Candidate {
         let tracks: Vec<(u32, &Track)> = self.edition.tracks().collect();
-        let missing = self.missing.iter().map(|&at| MissingTrack {
-            disc: tracks[at].0,
-            position: tracks[at].1.position,
-            title: tracks[at].1.title.clone(),
-        });
+        let missing = self
+            .missing
+            .iter()
+            .map(|&at| MissingTrack::new(self.edition, tracks[at].0, tracks[at].1));
         let mut left: Vec<usize> = self.spare.iter().chain(&self.homeless).copied().collect();
         left.sort_unstable();
         Candidate {

@@ -1,15 +1,17 @@
 //! What an outcome of `starr-sort` means for the order. The codes are
 //! explained in `docs/site/src/content/docs/sorter.md`.
 
-use std::fmt::Write;
-
 use starr_sort::Problem;
 use starr_sort::choose::{OtherLength, Unclear};
-use starr_sort::report::{BadReason, MissingTrack, Sorted};
+use starr_sort::report::{BadFile, BadReason, MissingTrack, Sorted};
 use uuid::Uuid;
 
 use super::client::Report;
 use super::findings::{album, offered, replacement};
+use super::text::{MAX_QUESTION, MAX_TEXT, end, length, list, sentences, start};
+
+/// Of a path that something else follows, in characters.
+const MOST_OF_A_PATH: usize = 80;
 
 /// What to do next.
 #[derive(Debug, PartialEq, Eq)]
@@ -60,14 +62,7 @@ pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked) -> Verdict {
             })
         }
         Problem::NoAudio { .. } => back("incomplete", "There is no audio file Starr can sort"),
-        Problem::Unreadable { files } => {
-            let text = format!("Cannot be read: {}", names(files.iter().map(|f| &f.path)));
-            if files.iter().all(|file| file.reason == BadReason::Damaged) {
-                back("incomplete", &text)
-            } else {
-                rejected("unreadable", &text)
-            }
-        }
+        Problem::Unreadable { files } => unreadable(files),
         Problem::WrongAlbum {
             album,
             artist,
@@ -100,14 +95,19 @@ pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked) -> Verdict {
         ),
         Problem::TooMuch => rejected("too_much", "Too many files, or too many folders"),
         Problem::UnreadableThere { folder, files } => {
-            let names = names(files.iter().map(|f| &f.path));
-            rejected(
-                "library_unreadable",
-                &format!("Cannot be read in {folder}: {names}"),
-            )
+            let folder = end(folder, MOST_OF_A_PATH);
+            let text = with_list(
+                &format!("Cannot be read in {folder}: "),
+                &paths(files),
+                MAX_TEXT,
+            );
+            rejected("library_unreadable", &text)
         }
-        Problem::NameTaken { path } => rejected("name_taken", &format!("Already there: {path}")),
+        Problem::NameTaken { path } => {
+            rejected("name_taken", &with_end("Already there: ", path, MAX_TEXT))
+        }
         Problem::Tagging { path, detail } => {
+            let path = end(path, MOST_OF_A_PATH);
             rejected("tagging_failed", &format!("Cannot tag {path}: {detail}"))
         }
         Problem::StillWriting { .. } | Problem::Withdrawn => Verdict::Wait,
@@ -128,6 +128,7 @@ pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked) -> Verdict {
         ),
         Problem::Busy => trouble("Another sorter works in this music folder".to_owned(), true),
         Problem::Unfinished { folder, detail } => {
+            let folder = end(folder, MOST_OF_A_PATH);
             trouble(format!("Cannot finish {folder}: {detail}"), false)
         }
         Problem::Tagger { detail } => trouble(
@@ -135,6 +136,16 @@ pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked) -> Verdict {
             false,
         ),
         Problem::Disk { detail } => trouble(format!("The disk reports: {detail}"), false),
+    }
+}
+
+fn unreadable(files: &[BadFile]) -> Verdict {
+    let text = with_list("Cannot be read: ", &paths(files), MAX_TEXT);
+    let report = |status, code| Report::new(status, Some(code), Some(&text));
+    if files.iter().all(|file| file.reason == BadReason::Damaged) {
+        Verdict::Back(report("returned", "incomplete"))
+    } else {
+        Verdict::Stays(report("rejected", "unreadable"))
     }
 }
 
@@ -154,7 +165,8 @@ fn wrong_album(
     let text = if artist.is_none() && album.is_none() {
         "The titles of the files are none of this album's".to_owned()
     } else {
-        let known = |name: Option<&String>| name.map_or("?", String::as_str).to_owned();
+        // Room for both.
+        let known = |name: Option<&String>| start(name.map_or("?", String::as_str), 90);
         format!("The files say: {} – {}", known(artist), known(album))
     };
     Verdict::Back(Report::new("returned", Some("wrong_album"), Some(&text)))
@@ -190,7 +202,7 @@ fn in_the_way(
     } else {
         "The new files lack tracks, so they cannot replace the old ones"
     };
-    let text = format!("{way}. {what} in {folder}");
+    let text = with_end(&format!("{way}. {what} in "), folder, MAX_QUESTION);
     Verdict::Stays(Report::new("unclear", Some(code), Some(&text)))
 }
 
@@ -199,15 +211,12 @@ fn other_length(files: &[OtherLength]) -> Verdict {
     const MOST: usize = 60;
     let clock = |ms: u32| format!("{}:{:02}", ms / 60_000, ms / 1_000 % 60);
     let files = files.iter().map(|file| {
-        let before = file.path.chars().count().saturating_sub(MOST);
-        let mut name: String = file.path.chars().skip(before).collect();
-        if before > 0 {
-            name.insert(0, '…');
-        }
+        let name = end(&file.path, MOST);
         let (is, should) = (clock(file.length_ms), clock(file.track_ms));
         format!("{name} ({is}, not {should})")
     });
-    let text = format!("Another length than the track: {}", names(files));
+    let files: Vec<String> = files.collect();
+    let text = with_list("Another length than the track: ", &files, MAX_QUESTION);
     let code = code(Unclear::OtherLength);
     Verdict::Stays(Report::new("unclear", Some(code), Some(&text)))
 }
@@ -248,75 +257,51 @@ pub fn no_editions() -> Verdict {
 }
 
 fn done(sorted: &Sorted) -> Report {
-    let mut text = String::new();
-    // First, as a long text is cut off.
+    let mut parts = Vec::new();
     if !sorted.kept.is_empty() {
-        text = format!(
-            "Old files changed meanwhile and are still there: {}",
-            names(sorted.kept.iter())
-        );
+        let text = "Old files changed meanwhile and are still there: ";
+        parts.push((text.to_owned(), sorted.kept.clone()));
     }
     if !sorted.missing.is_empty() {
-        let _ = write!(
-            text,
-            "{} {} of {} tracks. Missing: {}",
-            dot(&text),
-            sorted.there,
-            sorted.expected,
-            titles(&sorted.missing)
-        );
+        let (there, expected) = (sorted.there, sorted.expected);
+        let text = format!("{there} of {expected} tracks. Missing: ");
+        parts.push((text, sorted.missing.iter().map(title).collect()));
     }
     if !sorted.replaced.is_empty() {
-        let count = sorted.replaced.len();
-        let _ = write!(text, "{} Old files in the bin: {count}", dot(&text));
+        let text = format!("Old files in the bin: {}", sorted.replaced.len());
+        parts.push((text, Vec::new()));
     }
     match &sorted.left {
         Some(left) if left.is_empty() => {}
-        Some(left) => {
-            let _ = write!(
-                text,
-                "{} Left in incoming: {}",
-                dot(&text),
-                names(left.iter())
-            );
-        }
-        None => {
-            let _ = write!(text, "{} Something may be left in incoming", dot(&text));
-        }
+        Some(left) => parts.push(("Left in incoming: ".to_owned(), left.clone())),
+        None => parts.push(("Something may be left in incoming".to_owned(), Vec::new())),
     }
-    let text = text.trim_start();
+    let text = sentences(&parts);
     Report {
         album: album(sorted),
-        ..Report::new("sorted", None, (!text.is_empty()).then_some(text))
+        ..Report::new("sorted", None, (!text.is_empty()).then_some(&text))
     }
 }
 
-fn dot(before: &str) -> &'static str {
-    if before.is_empty() { "" } else { "." }
+fn paths(files: &[BadFile]) -> Vec<String> {
+    files.iter().map(|file| file.path.clone()).collect()
 }
 
-fn titles(tracks: &[MissingTrack]) -> String {
-    names(tracks.iter().map(title))
+fn with_list(before: &str, names: &[String], most: usize) -> String {
+    let room = most.saturating_sub(length(before));
+    format!("{before}{}", list(names, room))
 }
 
-/// `1-12 Title`.
+fn with_end(before: &str, path: &str, most: usize) -> String {
+    let room = most.saturating_sub(length(before));
+    format!("{before}{}", end(path, room))
+}
+
+/// `12 Title`, or `1-12 Title` when there are several discs.
 pub fn title(track: &MissingTrack) -> String {
-    format!("{}-{} {}", track.disc, track.position, track.title)
-}
-
-/// The first few: a report has room for no more.
-fn names(names: impl Iterator<Item = impl AsRef<str>>) -> String {
-    let mut text = String::new();
-    for (at, name) in names.enumerate() {
-        if at == 5 {
-            return text + ", …";
-        }
-        if at > 0 {
-            text.push_str(", ");
-        }
-        text.push_str(name.as_ref());
-    }
-    text
+    let disc = track.disc.map(|disc| format!("{disc}-"));
+    let disc = disc.unwrap_or_default();
+    format!("{disc}{} {}", track.position, track.title)
 }
 
 #[cfg(test)]
@@ -375,7 +360,7 @@ mod tests {
             expected: 6,
             missing: (1..=3)
                 .map(|position| MissingTrack {
-                    disc: 1,
+                    disc: None,
                     position,
                     title: "Long ".repeat(30),
                 })
@@ -385,6 +370,42 @@ mod tests {
         let text = done(&sorted).message.unwrap();
         assert!(text.contains("07 - Kept.flac"), "{text}");
         assert!(text.contains(" 3 of 6 tracks"), "{text}");
+    }
+
+    #[test]
+    fn the_disc_is_named_only_where_there_are_several() {
+        let track = |disc| MissingTrack {
+            disc,
+            position: 12,
+            title: "Last".to_owned(),
+        };
+        assert_eq!(title(&track(None)), "12 Last");
+        assert_eq!(title(&track(Some(2))), "2-12 Last");
+    }
+
+    #[test]
+    fn a_long_path_is_told_by_its_end() {
+        let path = format!("{}/The Album (1997)", "Long ".repeat(50));
+        let missing = Vec::new();
+        for problem in [
+            Problem::NameTaken { path: path.clone() },
+            Problem::UnknownFiles {
+                folder: path,
+                missing,
+                replacement: None,
+            },
+        ] {
+            let asked = Asked {
+                album: WANTED,
+                complete: true,
+                was_wrong: false,
+            };
+            let Verdict::Stays(report) = verdict(&Err(problem), asked) else {
+                panic!("it stays");
+            };
+            let text = report.message.unwrap();
+            assert!(text.ends_with("/The Album (1997)"), "{text}");
+        }
     }
 
     #[test]
@@ -440,13 +461,50 @@ mod tests {
         // However long the path is, the file is there with its lengths.
         let long = format!("{}/03 - Third.flac", "Long ".repeat(50));
         let long = text(vec![cut(&long); 7]);
-        let first = long.find("/03 - Third.flac (1:01, not 5:02), …");
-        assert!(first.is_some_and(|at| at < 100), "{long}");
+        let both = "/03 - Third.flac (1:01, not 5:02) and 6 more";
+        assert!(long.ends_with(both), "{long}");
+    }
+
+    /// What a report says about these tracks and files, as Starr takes it.
+    fn told(missing: usize, left: &[&str]) -> String {
+        let sorted = Sorted {
+            folder: "a/b".to_owned(),
+            release: WANTED,
+            sure: starr_sort::choose::Sure::Ids,
+            added: 3,
+            replaced: Vec::new(),
+            kept: Vec::new(),
+            there: 3,
+            expected: 3 + missing,
+            missing: (4..)
+                .take(missing)
+                .map(|position| MissingTrack {
+                    disc: None,
+                    position,
+                    title: "What a Long Name".to_owned(),
+                })
+                .collect(),
+            left: Some(left.iter().map(|&name| name.to_owned()).collect()),
+        };
+        done(&sorted).message.unwrap()
     }
 
     #[test]
-    fn a_long_list_is_cut() {
-        assert_eq!(names(["a", "b"].iter()), "a, b");
-        assert_eq!(names(["a"; 9].iter()), "a, a, a, a, a, …");
+    fn long_lists_end_with_how_many_more_there_are() {
+        let left = ["12 - What a Long Name for a File.flac"; 9];
+        let text = told(9, &left);
+        assert!(text.chars().count() <= 200, "{text}");
+        assert!(
+            text.contains(" more. Left in incoming: 12 - What"),
+            "{text}"
+        );
+        assert!(text.ends_with(".flac and 8 more"), "{text}");
+        // A short list leaves its room to the long one.
+        let text = told(9, &["a.pdf"]);
+        assert!(text.ends_with(" more. Left in incoming: a.pdf"), "{text}");
+        assert!(
+            text.contains("What a Long Name, 6 What a Long Name"),
+            "{text}"
+        );
     }
 }

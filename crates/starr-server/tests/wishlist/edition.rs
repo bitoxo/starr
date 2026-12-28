@@ -67,7 +67,7 @@ async fn an_edition_with_holes_is_not_there_however_many_tracks_the_usual_one_ha
     assert_eq!(shop.stands().await, rest);
     let entry = shop.s.entry("OK Computer").await;
     let missing = entry["report"]["message"].as_str().unwrap();
-    assert!(missing.contains("1-4 Tone 4x"), "{missing}");
+    assert!(missing.ends_with("Missing: 4 Tone 4x"), "{missing}");
 }
 
 #[tokio::test]

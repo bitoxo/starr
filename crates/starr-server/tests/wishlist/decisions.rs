@@ -127,7 +127,7 @@ async fn the_admin_chooses_the_edition_and_the_sorter_goes_on() {
                          "country": "JP", "status": "Official", "barcode": null,
                          "formats": ["CD"] },
             "tracks": 4, "fit": 3,
-            "missing": { "count": 1, "first": ["1-4 Something of its own"] },
+            "missing": { "count": 1, "first": ["4 Something of its own"] },
             "left": { "count": 0, "first": [] },
             "reason": "several_editions",
         })
@@ -314,7 +314,7 @@ async fn a_permission_never_reaches_a_later_delivery() {
 fn asks(basis: &str) -> Value {
     json!({ "basis": basis, "changed": false,
         "candidates": [{ "edition": FIRST, "tracks": 4, "fit": 3, "reason": "several_editions",
-            "missing": { "count": 1, "first": ["1-4 x"] }, "left": { "count": 0, "first": [] } }],
+            "missing": { "count": 1, "first": ["4 x"] }, "left": { "count": 0, "first": [] } }],
         "replacement": { "token": "permit", "edition": FIRST, "folder": "a/b", "files": ["c"] } })
 }
 

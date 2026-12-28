@@ -128,7 +128,7 @@ A folder with any other name stays untouched, whatever is in it. Starr doesn't g
 docker logs starr-sort 2>&1 | grep -E "not named after an order|nothing to do for"
 ```
 
-The first kind isn't named after the number of an album. The second is finished, but the album isn't on the wishlist, or not with the sorter. The log says how many there are and names the first ten of each kind, once. If there are more, rename or remove those ten, then run `docker compose restart starr-sort` to see the next. A folder with a number but without `.done` isn't named.
+The first kind isn't named after the number of an album. The second is finished, but the album isn't on the wishlist, or not with the sorter. The log names each folder once, ten to a line, and says how many new ones there are. With more than 100 of a kind, the others follow the next time. A restart begins again with the first. A folder with a number but without `.done` isn't named.
 
 ## What it never does
 
@@ -136,7 +136,7 @@ The first kind isn't named after the number of an album. The second is finished,
 - It never overwrites or deletes music you have, and replaces it only [on your word](#replace-old-files). To an album that is there already it only adds missing tracks, and a cover if there is none. If you have all of it, the new files stay in `incoming`.
 - It never renames or tags the rest of your collection.
 - It never talks to the internet, only to Starr.
-- It leaves folders in `incoming` alone that are not named after an order it may take, except [what your services leave behind](#what-your-services-leave-behind). The log says how many there are and names the first ten.
+- It leaves folders in `incoming` alone that are not named after an order it may take, except [what your services leave behind](#what-your-services-leave-behind). The log [names them](#sort-files-of-your-own).
 
 ## When an album needs you
 
@@ -158,7 +158,7 @@ To do it by hand, tag the files yourself, put them into your music folder and de
 | `other_names` | The files name another artist or another album. | Check whether it is the right album, and correct the tags. |
 | `several_files_per_track` | Two files are the same track. | Remove one. |
 | `several_editions` | Editions with different tracks fit equally well. | [Choose the edition](#choose-the-edition), or tag the files with it in Picard. |
-| `editions_missing` | The album has so many editions that Starr doesn't read them all, and the files don't say which one they are. | Tag them in Picard. |
+| `editions_missing` | Starr doesn't have all editions of the album, and the files don't say which one they are. It reads about 500 of a usual album, and the list can also change while it reads. | [Choose the edition](#choose-the-edition), or tag the files in Picard. |
 | `other_edition` | The music folder has another edition of this album. | Keep yours, or [replace it](#replace-old-files). |
 | `unknown_files` | There is music without MusicBrainz IDs where the album belongs. | Tag those files, move them away, or [replace them](#replace-old-files). |
 
