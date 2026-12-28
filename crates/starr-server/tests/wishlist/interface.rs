@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 
 use super::*;
-use crate::common::music::music_at_wall_clock;
+use crate::common::music::{DiscographySearch, mount_discography_search, music_at_wall_clock};
 use crate::common::{Req, elevate_in_place};
 use axum::http::Method;
 
@@ -432,6 +432,31 @@ async fn the_list_names_albums_and_nobody() {
     for private in ["mia", "noah", "member", "request"] {
         assert!(!raw.contains(private), "{private}: {raw}");
     }
+}
+
+/// As shops and tags name it, not by the first artist's name of today.
+#[tokio::test]
+async fn an_album_is_named_with_its_whole_credit() {
+    let s = setup().await;
+    let mut albums = DiscographySearch::radiohead();
+    for album in &mut albums.0 {
+        if album["id"] == OK_COMPUTER {
+            album["artist-credit"] = json!([
+                { "name": "RADIOHEAD", "joinphrase": " & ",
+                  "artist": { "id": RADIOHEAD, "name": "Radiohead" } },
+                { "name": "Somebody", "joinphrase": "",
+                  "artist": { "id": MOON_SHAPED_POOL, "name": "Some Body" } },
+            ]);
+        }
+    }
+    mount_discography_search(&s.m.mb, albums, 1).await;
+    s.listed(&s.noah, OK_COMPUTER).await;
+    s.listed(&s.noah, MOON_SHAPED_POOL).await;
+    let key = s.new_key().await;
+    let page = s.wanted(&key, None).await;
+    assert_eq!(titles(&page), ["OK Computer", "A Moon Shaped Pool"]);
+    assert_eq!(page["orders"][0]["artist"], "RADIOHEAD & Somebody");
+    assert_eq!(page["orders"][1]["artist"], "Radiohead");
 }
 
 #[tokio::test]

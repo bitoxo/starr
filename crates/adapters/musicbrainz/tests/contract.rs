@@ -732,11 +732,25 @@ async fn artist_details_page_through_the_discography_and_pick_the_newest_album_c
         .expect(1)
         .mount(&mb)
         .await;
+    let first = fixture("ws2/browse_radiohead_offset0.json");
+    let mut first: serde_json::Value = serde_json::from_str(&first).unwrap();
+    // One of its albums is by two.
+    for group in first["release-groups"].as_array_mut().unwrap() {
+        if group["title"] == "Live at the Astoria" {
+            group["artist-credit"] = serde_json::json!([
+                { "name": "RADIOHEAD", "joinphrase": " & ",
+                  "artist": { "id": RADIOHEAD, "name": "Radiohead" } },
+                { "name": "Somebody", "joinphrase": "",
+                  "artist": { "id": OK_COMPUTER, "name": "Some Body" } },
+            ]);
+        }
+    }
     ws("release-group")
         .and(query_param("artist", RADIOHEAD))
+        .and(query_param("inc", "artist-credits"))
         .and(query_param("limit", "100"))
         .and(query_param("offset", "0"))
-        .respond_with(json("ws2/browse_radiohead_offset0.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(first))
         .expect(1)
         .mount(&mb)
         .await;
@@ -786,9 +800,10 @@ async fn artist_details_page_through_the_discography_and_pick_the_newest_album_c
             "Undated EP"
         ]
     );
-    // Browse results carry no credit: the artist is known.
-    let facts = albums[2].album.as_ref().unwrap();
-    assert_eq!(facts.artist_credit, "Radiohead");
+    let credit = |at: usize| albums[at].album.as_ref().unwrap().artist_credit.as_str();
+    assert_eq!(credit(1), "RADIOHEAD & Somebody");
+    // Without a credit it is the artist's.
+    assert_eq!(credit(2), "Radiohead");
     assert_eq!(
         albums[1].album.as_ref().unwrap().secondary_types,
         [SecondaryType::Live]
@@ -1000,10 +1015,10 @@ async fn the_default_view_and_show_all_have_distinct_marked_cache_keys() {
         all,
         [
             format!(
-                "{DISCOGRAPHY_KEY_PREFIX}ws/2/release-group?artist={RADIOHEAD}&limit=100&offset=0&fmt=json"
+                "{DISCOGRAPHY_KEY_PREFIX}ws/2/release-group?artist={RADIOHEAD}&inc=artist-credits&limit=100&offset=0&fmt=json"
             ),
             format!(
-                "{DISCOGRAPHY_KEY_PREFIX}ws/2/release-group?artist={RADIOHEAD}&limit=100&offset=100&fmt=json"
+                "{DISCOGRAPHY_KEY_PREFIX}ws/2/release-group?artist={RADIOHEAD}&inc=artist-credits&limit=100&offset=100&fmt=json"
             ),
         ]
     );
@@ -1011,8 +1026,12 @@ async fn the_default_view_and_show_all_have_distinct_marked_cache_keys() {
     // browse and the unmarked search.
     let written: Vec<String> = cache.0.lock().unwrap().keys().cloned().collect();
     for old in [
-        format!("ws/2/release-group?artist={RADIOHEAD}&limit=100&offset=0&fmt=json"),
-        format!("ws/2/release-group?artist={RADIOHEAD}&limit=100&offset=100&fmt=json"),
+        format!(
+            "ws/2/release-group?artist={RADIOHEAD}&inc=artist-credits&limit=100&offset=0&fmt=json"
+        ),
+        format!(
+            "ws/2/release-group?artist={RADIOHEAD}&inc=artist-credits&limit=100&offset=100&fmt=json"
+        ),
         format!("ws/2/release-group?{search}&limit=100&offset=0&fmt=json"),
     ] {
         assert!(!written.contains(&old), "{old} in {written:?}");

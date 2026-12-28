@@ -111,6 +111,7 @@ GET /api/v1/acquisition/wanted?since=<next>
 | --- | --- |
 | `id` | Starr's ID of the order, and what you report with. An album that comes back keeps it. |
 | `releaseGroup` | The release group ID at MusicBrainz. May be `null`. Your files need it [as a tag](/music-without-lidarr/#tag-your-files), or Starr doesn't recognize the album on your music server. |
+| `artist` | As MusicBrainz credits the album, with all of its artists: `JAY-Z & Kanye West`. |
 | `primaryType`, `secondaryTypes` | `album`, `single`, `ep`, `broadcast`, `other` or `null`, and for example `live` or `compilation`. |
 | `releaseDate`, `releaseDatePrecision` | May be `null`. With the precision `month` or `year` only that part is known. |
 | `released` | `false` only if the date changed to a later one after you got the album. |

@@ -35,6 +35,7 @@ pub struct WantedAlbum {
     /// Starr's order: its acquisition.
     pub id: i64,
     pub release_group: Option<Uuid>,
+    /// As the album is credited, `A & B`.
     pub artist: String,
     pub title: String,
     pub primary_type: Option<ReleaseType>,
@@ -500,7 +501,9 @@ async fn orders(
     let rows = sqlx::query_as(concat!(
         "SELECT o.seq, a.id, ",
         mb_release_group_key!("c.id"),
-        " AS release_group, coalesce(p.title, c.title) AS artist, c.title,
+        " AS release_group,
+                    coalesce(nullif(json_extract(c.metadata, '$.artistCredit'), ''),
+                             p.title, c.title) AS artist, c.title,
                     json_extract(c.metadata, '$.primaryType') AS primary_type,
                     json_extract(c.metadata, '$.secondaryTypes') AS secondary_types,
                     json_extract(c.metadata, '$.releaseDate') AS release_date,

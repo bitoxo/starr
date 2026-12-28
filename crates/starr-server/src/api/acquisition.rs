@@ -196,6 +196,7 @@ pub struct WantedOrder {
     /// Its release-group ID at `MusicBrainz`; absent when it is not known
     /// there.
     release_group: Option<String>,
+    /// As the album is credited, with all of its artists: `A & B`.
     artist: String,
     title: String,
     primary_type: Option<ReleaseTypeDto>,
