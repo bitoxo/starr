@@ -4146,7 +4146,8 @@ impl Database {
     /// Jellyfin/Emby music libraries) have of these albums, by release
     /// group only (never by name). Without a music consume service,
     /// availability comes from the source's files
-    /// ([`TitlePresence::NoService`]). Gone rows do not count.
+    /// ([`TitlePresence::NoService`]). Gone rows do not count, nor does what
+    /// an admin called the wrong album.
     pub async fn album_presence(
         &self,
         category: Category,
@@ -4168,7 +4169,9 @@ impl Database {
                   AND r.kind = 'consume' AND r.category = ?1
              WHERE i.kind = 'album' AND i.present_since IS NOT NULL
                AND i.natural_key IN (SELECT value FROM json_each(?2))
-               AND ",
+               AND NOT ",
+            is_wrong_there!("i"),
+            " AND ",
             in_role_libraries!("r", "i"),
             " GROUP BY i.natural_key"
         ))

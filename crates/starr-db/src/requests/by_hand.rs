@@ -157,15 +157,7 @@ pub(super) async fn put_back(
         .execute(&mut *conn)
         .await?;
     album_matches::take_back(&mut *conn, album, actor.name, now).await?;
-    sqlx::query(
-        "UPDATE acquisition SET state = ?1, available_at = NULL, updated_at = ?2,
-             submitted_at = coalesce(submitted_at, ?2) WHERE id = ?3",
-    )
-    .bind(state.as_str())
-    .bind(ts(now))
-    .bind(id)
-    .execute(&mut *conn)
-    .await?;
+    back_on_the_list(&mut *conn, id, state, now).await?;
     if state != AcquisitionState::Cancelled {
         moves::known_files_in_place(&mut *conn, id, now).await?;
     }
@@ -174,6 +166,62 @@ pub(super) async fn put_back(
         note(&mut *conn, request, actor, &line, |_| false, now).await?;
     }
     Ok(Unmarked::Done { title })
+}
+
+/// Album `id` of the wishlist has arrived, but is another one: it stands on
+/// the list again, without its mark or match. Nobody is told. False if it has
+/// not arrived, or nobody wants it.
+pub(crate) async fn reopen(
+    conn: &mut SqliteConnection,
+    id: i64,
+    actor: Actor<'_>,
+    now: DateTime<Utc>,
+) -> Result<bool, DbError> {
+    let arrived: Option<(i64, String)> = sqlx::query_as(
+        "SELECT c.id, c.title FROM acquisition a
+         JOIN service_instance s ON s.id = a.service_instance_id
+         JOIN catalog_item c ON c.id = a.catalog_item_id
+         WHERE a.id = ? AND s.adapter_type = 'wishlist' AND c.kind = 'album'
+           AND a.state = 'available'",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some((album, title)) = arrived else {
+        return Ok(false);
+    };
+    if !wanted(&mut *conn, id).await? {
+        return Ok(false);
+    }
+    sqlx::query("DELETE FROM album_match WHERE catalog_item_id = ?")
+        .bind(album)
+        .execute(&mut *conn)
+        .await?;
+    album_matches::take_back(&mut *conn, album, actor.name, now).await?;
+    back_on_the_list(&mut *conn, id, AcquisitionState::Submitted, now).await?;
+    let line = format!("“{title}” is the wrong album, wanted again");
+    for request in requests_wanting(&mut *conn, id).await? {
+        note(&mut *conn, request, actor, &line, |_| false, now).await?;
+    }
+    Ok(true)
+}
+
+async fn back_on_the_list(
+    conn: &mut SqliteConnection,
+    id: i64,
+    state: AcquisitionState,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE acquisition SET state = ?1, available_at = NULL, updated_at = ?2,
+             submitted_at = coalesce(submitted_at, ?2) WHERE id = ?3",
+    )
+    .bind(state.as_str())
+    .bind(ts(now))
+    .bind(id)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 impl Database {

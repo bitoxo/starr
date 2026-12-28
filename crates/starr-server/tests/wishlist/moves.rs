@@ -368,7 +368,8 @@ async fn files_the_admin_does_not_want_are_not_in_place_again() {
             assert_eq!(wanted().await, [order], "{what}");
             l.one_order_each().await;
 
-            // As many as Lidarr had are only a part.
+            // As many as Lidarr had are only a part, and those of a wrong
+            // album none at all.
             s.sql(
                 "UPDATE catalog_item SET metadata = json_set(metadata, '$.trackCount', 14)
                  WHERE title = 'OK Computer'",
@@ -376,7 +377,11 @@ async fn files_the_admin_does_not_want_are_not_in_place_again() {
             .await;
             s.scan(&[(OK_COMPUTER, 11)]).await;
             let state = s.my_requests(&s.noah).await[0]["state"].clone();
-            assert_eq!(state, "partially_available", "{what}");
+            let expected = match action {
+                "retry" => "partially_available",
+                _ => "submitted",
+            };
+            assert_eq!(state, expected, "{what}");
         }
     }
 }

@@ -13,27 +13,27 @@ const NO_ITEMS: [Value; 0] = [];
 const OPEN: &str = "/api/v1/acquisition/open";
 
 /// A service with its key.
-struct Program {
-    id: i64,
-    key: String,
+pub struct Program {
+    pub id: i64,
+    pub key: String,
 }
 
 impl Setup {
-    async fn adapter(&self, name: &str) -> Program {
+    pub async fn adapter(&self, name: &str) -> Program {
         let (id, key) = self.new_service(name, "adapter").await;
         Program { id, key }
     }
 
-    async fn sorter(&self) -> Program {
+    pub async fn sorter(&self) -> Program {
         let (id, key) = self.new_service("Sorter", "sorter").await;
         Program { id, key }
     }
 
-    async fn has(&self, program: &Program) -> Vec<i64> {
+    pub async fn has(&self, program: &Program) -> Vec<i64> {
         ids(&self.wanted(&program.key, None).await)
     }
 
-    async fn says(&self, program: &Program, order: i64, status: &str) {
+    pub async fn says(&self, program: &Program, order: i64, status: &str) {
         let body = json!({ "status": status });
         self.reported(&program.key, order, body, "open").await;
     }
@@ -78,12 +78,12 @@ impl Setup {
         );
     }
 
-    async fn retry(&self, order: i64) -> TestResponse {
+    pub async fn retry(&self, order: i64) -> TestResponse {
         let path = format!("/api/v1/admin/acquisitions/{order}/retry");
         self.admin(post(&path, json!({}))).await
     }
 
-    async fn wrong_album(&self, order: i64) -> TestResponse {
+    pub async fn wrong_album(&self, order: i64) -> TestResponse {
         let path = format!("/api/v1/admin/acquisitions/{order}/wrong-album");
         self.admin(post(&path, json!({}))).await
     }
@@ -94,7 +94,7 @@ fn day() -> TimeDelta {
 }
 
 /// OK Computer is wanted by Noah; its order.
-async fn wanted() -> (Setup, i64) {
+pub async fn wanted() -> (Setup, i64) {
     let s = interface::setup().await;
     s.waits(OK_COMPUTER).await;
     let order = s.order("OK Computer").await;

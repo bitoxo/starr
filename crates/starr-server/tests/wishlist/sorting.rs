@@ -248,9 +248,11 @@ async fn an_album_goes_through_starrs_sorter_into_the_music_folder() {
         s.entry("OK Computer").await["report"]["code"],
         "already_there"
     );
-    // Only the music server ends the request.
-    assert_eq!(s.journey(&s.noah).await["state"], "submitted");
+    // The music server shows the wrong one: only the admin can say that it
+    // was right.
     s.scan(&[(OK_COMPUTER, 40)]).await;
+    assert_eq!(s.journey(&s.noah).await["state"], "submitted");
+    assert_eq!(s.mark("OK Computer").await.status, StatusCode::NO_CONTENT);
     assert_eq!(s.journey(&s.noah).await["state"], "available");
 }
 

@@ -226,7 +226,7 @@ Repeating a report does no harm. After `not_found` or `unavailable` the album is
 
 After `delivered` the album leaves your list and stays with you until your music server has it, however long that takes. Starr reads your libraries early then, at most every 5 minutes and for an hour, instead of once an hour. With a sorter, that begins once it has sorted them. Let your music server scan the files: Starr doesn't start its scan. If you bring new files later, report `downloading` or `importing` first, then `delivered` again.
 
-An admin or the sorter can say that you delivered the wrong album. Then it comes back to you with `again`. An admin can also start an album over with the first service, whoever has it.
+An admin or the sorter can say that you delivered the wrong album. Then it comes back to you with `again`, even if your music server had it already. An admin can also start an album over with the first service, whoever has it.
 
 ## Where the files go
 

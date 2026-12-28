@@ -165,7 +165,8 @@ impl OrderedRow {
 
 /// SQL: the columns of an [`OrderedRow`] for acquisition `a` of album `c` by
 /// artist `p`. A part of the album under its own ID, wherever, means that
-/// the files without one are asked about.
+/// the files without one are asked about, as does a wrong album: they may be
+/// it.
 macro_rules! ordered_columns {
     () => {
         concat!(
@@ -183,7 +184,9 @@ macro_rules! ordered_columns {
                               WHERE ti.kind = 'album' AND ti.present_since IS NOT NULL
                                 AND ti.natural_key = 'album:mbrg:' || ",
             mb_release_group_key!("c.id"),
-            ") AS unasked,
+            ") AND NOT EXISTS (SELECT 1 FROM acquisition_sorting q
+                              WHERE q.acquisition_id = a.id
+                                AND q.wrong_since >= coalesce(a.submitted_at, '')) AS unasked,
               a.state = 'available' AND NOT EXISTS (
                   SELECT 1 FROM server_album_match g
                   WHERE g.catalog_item_id = c.id AND g.state = 'confirmed'

@@ -125,8 +125,35 @@ macro_rules! in_role_libraries {
     };
 }
 
+/// SQL: an admin said that the album in row `$row` of the inventory is
+/// another one, and still waits for the right one. That ends with the word of
+/// an admin that it is there, or once other files are in place and the server
+/// was read after that. A server that shows the album only now may still show
+/// the wrong one.
+macro_rules! is_wrong_there {
+    ($row:literal) => {
+        concat!(
+            // CROSS: from the few wrong ones, not from all acquisitions.
+            "EXISTS (SELECT 1 FROM acquisition_sorting wq
+                     CROSS JOIN acquisition wa ON wa.id = wq.acquisition_id
+                     WHERE wq.wrong_since IS NOT NULL
+                       AND wq.wrong_since >= coalesce(wa.submitted_at, '')
+                       AND (wq.replaced_at IS NULL OR wq.replaced_at > ",
+            $row,
+            ".last_seen)
+                       AND wa.state NOT IN ('available', 'cancelled')
+                       AND ",
+            $row,
+            ".natural_key = 'album:mbrg:' || ",
+            mb_release_group_key!("wa.catalog_item_id"),
+            ")"
+        )
+    };
+}
+
 /// SQL: the most tracks a music server has of album `$album` (its id); 0
-/// when none lists it by its release group. Gone rows do not count.
+/// when none lists it by its release group, or only a wrong one
+/// ([`is_wrong_there`]). Gone rows do not count.
 macro_rules! tracks_there {
     ($album:literal) => {
         concat!(
@@ -138,6 +165,8 @@ macro_rules! tracks_there {
             mb_release_group_key!($album),
             " AND ",
             in_role_libraries!("tr", "ti"),
+            " AND NOT ",
+            is_wrong_there!("ti"),
             "), 0)"
         )
     };
