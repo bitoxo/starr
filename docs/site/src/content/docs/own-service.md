@@ -271,7 +271,7 @@ The body is `{ "code": "…" }`.
 | 409 | Starr has no MusicBrainz to read the editions from. | `requests.category_not_ready` |
 | 413 | The body is larger than 16 KB (256 KB for a sorter). | `acquisition.report_too_large` |
 | 422 | `since` is not from an answer of Starr. | `acquisition.since_invalid` |
-| 422 | Not JSON, or an unknown status, state or field; from a sorter also: no `delivery`, or `findings` or an `album` that are not as described. | `acquisition.report_invalid` |
+| 422 | Not JSON, or an unknown status, state or field; from a sorter also: no `delivery`, or `findings`, `decisions`, `delivered` or an `album` that are not as described. | `acquisition.report_invalid` |
 | 422 | Only a sorter reports this status. | `acquisition.status_of_other_role` |
 | 422 | `progress` is not between 0 and 1. | `acquisition.progress_invalid` |
 | 422 | `message` or `version` is too long. | `acquisition.message_too_long` |
@@ -318,6 +318,55 @@ With `sorted`, `album` says what is in the music folder now, also if it was ther
 
 `tracks` is how many the edition has, and `missing` those without a file, with up to 20 names in `first`: number and title, and with several discs the disc before it (`2-12 …`). Starr then expects this number instead of the usual one, and the album hasn't arrived while tracks are missing. Without `album`, the usual number counts. A Starr that doesn't know the field yet refuses the report: send it again without.
 
+With `sorted` and `returned`, `decisions` say what the sorter decided by itself and why. With every report but `sorting`, `delivered` lists the audio files as they came, since they carry the tags of the album later. Starr keeps both for the admin:
+
+```json
+{
+  "status": "sorted",
+  "delivery": 1,
+  "decisions": [
+    {
+      "kind": "several_editions",
+      "files": 11,
+      "edition": { "id": "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29", "date": "1997-06-16", "tracks": 12, "fit": 11 },
+      "others": [{ "id": "b1392450-e666-3926-a536-22c65f834433", "date": "1997-07-01", "tracks": 13, "fit": 11 }],
+      "allKnown": true
+    }
+  ],
+  "delivered": {
+    "count": 11,
+    "files": [
+      {
+        "path": "01 - Airbag.flac", "format": "flac", "lengthMs": 284000, "whole": true,
+        "title": "Airbag", "artist": "Radiohead", "disc": null, "number": 1
+      }
+    ]
+  }
+}
+```
+
+| `kind` | With | What it says |
+| --- | --- | --- |
+| `several_editions` | `sorted` | Of several editions, or because not all are known (`allKnown`), the likeliest was taken. `others` has up to 10 more. |
+| `edition_chosen` | `sorted` | The edition the admin chose for an earlier delivery was taken. |
+| `files_left` | `sorted` | The files in `left` belong to no track of it. |
+| `same_track` | `sorted` | `doubles` names for each track that came more than once which file was `taken` and which were `left`. |
+| `lengths_believed` | `sorted` | The files in `lengths` don't have the length in the catalog, but another service brought the same. |
+| `by_number` | `sorted` | Without titles, number, order and length fit one edition only. |
+| `other_length` | `returned` | The files in `lengths` are much shorter or longer than their track. `whole` is `false` if a file may be cut off. |
+| `other_names` | `returned` | The files name `namedArtist` and `namedAlbum`. |
+| `wrong_album` | `returned` | Most files are another album, as far as they say `namedArtist` and `namedAlbum`. |
+| `too_little`, `not_all_fit` | `returned` | The files don't say enough, or no edition has enough of them. `edition` is the one they fit best. |
+| `damaged`, `no_audio` | `returned` | `damaged` names the files that can't be used. |
+
+`left` and `damaged` are `{ "count": 1, "first": ["…"] }`, as in `missing`. An entry of `lengths` has `file`, `track`, `recording`, `lengthMs`, `trackMs` and `whole`. A file in `delivered` can also have `album`, `albumArtist`, `bitrate` (kbit/s), `bitDepth`, `sampleRate`, `audio` (SHA-256 of the file without its tags) and the `track` it was taken for: `disc`, `position`, `title`, `lengthMs`. Only the first 100 files are listed; `count` is how many came. **A Starr that doesn't know these fields refuses the report:** send it again without them.
+
+An order of the sorter can say three things about earlier deliveries. Each is absent if there is nothing to say:
+
+- `earlierEdition`: the edition the admin chose for one of them. It counts more than any other.
+- `earlierLengths`: `[{ "recording": "…", "lengthMs": 61400 }]`, lengths another service brought and that went back for it.
+- `revived`: all services had their turn. The files that went back as this delivery are in question again; Starr's sorter finds them in `.starr-returned`. Report `unclear`, not `returned`. If they are gone, `returned` with `incomplete` ends it.
+
 `GET /api/v1/acquisition/open` tells a sorter which folders it may touch. `ids` are the orders for which it may start on files the admin put there. `abandoned` are those that an adapter loaded, that no sorter had and that nobody has now, so that what they left can be put away. Do that only after a day without a change, and ask again right before.
 
 With `unclear`, `findings` say what the admin can decide:
@@ -325,7 +374,7 @@ With `unclear`, `findings` say what the admin can decide:
 ```json
 {
   "status": "unclear",
-  "code": "several_editions",
+  "code": "not_all_fit",
   "delivery": 1,
   "findings": {
     "basis": "5f3a…",
@@ -336,8 +385,8 @@ With `unclear`, `findings` say what the admin can decide:
         "tracks": 12,
         "fit": 11,
         "missing": { "count": 1, "first": ["12 The Tourist"] },
-        "left": { "count": 0, "first": [] },
-        "reason": "several_editions"
+        "left": { "count": 4, "first": ["13 Live.mp3", "14 Live.mp3", "15 Live.mp3", "16 Live.mp3"] },
+        "reason": "not_all_fit"
       }
     ],
     "replacement": null

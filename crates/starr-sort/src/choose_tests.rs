@@ -16,8 +16,27 @@ fn bare(path: &str, title: &str) -> AudioFile {
             },
             tags: Tags::default(),
             cover: None,
+            whole: true,
+            bitrate: None,
         },
     }
+}
+
+fn choose(
+    files: &[AudioFile],
+    album: &Album,
+    preferred: Option<Uuid>,
+    chosen: Option<Uuid>,
+) -> Choice {
+    let wishes = Wishes {
+        chosen,
+        ..Wishes::default()
+    };
+    super::choose(files, album, preferred, &wishes)
+}
+
+fn wished(files: &[AudioFile], editions: Vec<Edition>, wishes: &Wishes) -> Choice {
+    super::choose(files, &album(editions), None, wishes)
 }
 
 /// `01 - Title.flac` and so on.
@@ -54,28 +73,29 @@ fn a_whole_album_fits() {
     assert!(fit.missing.is_empty() && fit.spare.is_empty());
 }
 
-/// Another edition may fit better: only IDs or the admin's word count.
+/// Another edition may fit better: the likeliest known one is taken, and it
+/// is said that not all were known.
 #[test]
-fn nothing_is_guessed_from_a_part_of_the_editions() {
+fn a_part_of_the_editions_is_enough() {
     let mut album = album(vec![edition(1, &[SIX])]);
     album.complete = false;
     let mut files = named(SIX);
-    let choice = choose(&files, &album, None, None);
-    let reason = Unclear::EditionsMissing;
-    assert!(
-        matches!(choice, Choice::Unclear { reason: found, .. } if found == reason),
-        "{choice:?}"
-    );
-    let sure = |files: &[AudioFile], chosen| match choose(files, &album, None, chosen) {
-        Choice::Fits(fit) => fit.sure,
+    let found = |files: &[AudioFile], chosen| match choose(files, &album, None, chosen) {
+        Choice::Fits(fit) => (fit.sure, fit.decisions),
         other => panic!("{other:?}"),
     };
-    assert_eq!(sure(&files, Some(id(1))), Sure::Chosen);
+    let decision = Decision::Edition {
+        rivals: Vec::new(),
+        all_known: false,
+    };
+    assert_eq!(found(&files, None), (Sure::Titles, vec![decision]));
+    assert_eq!(found(&files, Some(id(1))), (Sure::Chosen, Vec::new()));
     let tracks = album.editions[0].discs[0].iter();
     for (file, track) in files.iter_mut().zip(tracks) {
         file.facts.tags.recording = Some(track.recording.to_string());
     }
-    assert_eq!(sure(&files, None), Sure::Ids);
+    // The IDs say which one it is.
+    assert_eq!(found(&files, None), (Sure::Ids, Vec::new()));
 }
 
 #[test]
@@ -87,27 +107,52 @@ fn one_track_less_is_incomplete() {
     assert_eq!(fit.tracks.len(), 5);
 }
 
+/// The edition is whole without the rest, which is set aside.
 #[test]
-fn one_track_more_is_unclear() {
+fn one_track_more_stays_behind() {
     let mut files = named(SIX);
     files.push(bare("07 - Bonus.flac", "Bonus"));
-    let choice = choose(&files, &album(vec![edition(1, &[SIX])]), None, None);
-    let Choice::Unclear {
-        reason, candidates, ..
-    } = choice
-    else {
-        panic!("{choice:?}");
+    let found = fit(&files, vec![edition(1, &[SIX])]);
+    assert_eq!((found.tracks, found.missing), (straight(6), Vec::new()));
+    let left = vec!["07 - Bonus.flac".to_owned()];
+    assert_eq!(found.decisions, [Decision::FilesLeft { left }]);
+}
+
+/// However many are left over, if the edition is whole; else at least three
+/// quarters of the files have to fit.
+#[test]
+fn how_many_files_have_to_fit() {
+    const TWELVE: &[&str] = &[
+        "One",
+        "Second",
+        "Third Man",
+        "Fourth",
+        "Five Alive",
+        "Sixth",
+        "Seven",
+        "Ocho",
+        "Nine Lives",
+        "Tenth",
+        "Eleven",
+        "Dozen",
+    ];
+    const OTHERS: &[&str] = &[
+        "Else", "Other", "Nothing", "Of It", "Belongs", "Here", "Now",
+    ];
+    let with_others = |tracks: usize, others: usize| {
+        let mut files = named(&TWELVE[..tracks]);
+        let others = (20..).zip(&OTHERS[..others]);
+        files.extend(others.map(|(n, title)| bare(&format!("{n} - {title}.flac"), title)));
+        files
     };
-    assert_eq!(reason, Unclear::NotAllFit);
-    let expected = Candidate {
-        release: id(1),
-        tracks: 6,
-        fit: 6,
-        missing: Vec::new(),
-        left: vec!["07 - Bonus.flac".to_owned()],
-        reason: Unclear::NotAllFit,
-    };
-    assert_eq!(candidates, [expected]);
+    let twelve = || vec![edition(1, &[TWELVE])];
+    // Nine of twelve files are just enough, eight of eleven are not.
+    let enough = fit(&with_others(9, 3), twelve());
+    assert_eq!((enough.tracks.len(), enough.missing.len()), (9, 3));
+    assert_eq!(unclear(&with_others(8, 3), twelve()), Unclear::NotAllFit);
+    // Whole with seven strangers beside it.
+    let whole = fit(&with_others(6, 7), vec![edition(1, &[&TWELVE[..6]])]);
+    assert_eq!((whole.tracks.len(), whole.missing.len()), (6, 0));
 }
 
 /// The number of tracks decides between the plain and the longer edition.
@@ -146,23 +191,81 @@ fn editions_with_the_same_tracks() {
     assert!(matches!(choice, Choice::Fits(fit) if fit.release == id(5)));
 }
 
-/// Half an album that two different editions begin with.
+/// Half an album that several different editions begin with: official before
+/// earliest, and the same whatever order they come in.
 #[test]
 fn different_editions_that_fit_equally_well() {
-    let other = ["One", "Second", "Third Man", "Fourth", "Five Alive", "Else"];
-    let mut second = edition(2, &[&other]);
-    second.discs[0][5].recording = id(77);
-    let both = || vec![edition(1, &[SIX]), second.clone()];
+    let ending = |number: u128, last: &str, date: &str, official| {
+        let titles = ["One", "Second", "Third Man", "Fourth", "Five Alive", last];
+        let mut edition = edition(number, &[&titles]);
+        edition.discs[0][5].recording = id(70 + number);
+        (edition.date, edition.official) = (Some(date.parse().unwrap()), official);
+        edition
+    };
+    let mut editions = vec![
+        ending(1, "Late", "2017-05-05", true),
+        ending(2, "Bootleg", "1980", false),
+        ending(3, "Early", "1999-03-01", true),
+        ending(4, "Middle", "2001", true),
+    ];
     let files = named(&SIX[..4]);
-    assert_eq!(unclear(&files, both()), Unclear::SeveralEditions);
+    let mut backwards = files.clone();
+    backwards.reverse();
+    for _ in 0..editions.len() {
+        editions.rotate_left(1);
+        for files in [&files, &backwards] {
+            let found = fit(files, editions.clone());
+            assert_eq!(found.release, id(3));
+            let [Decision::Edition { rivals, all_known }] = &found.decisions[..] else {
+                panic!("{:?}", found.decisions);
+            };
+            let named: Vec<_> = rivals.iter().map(|rival| rival.release).collect();
+            assert_eq!((named, *all_known), (vec![id(4), id(1), id(2)], true));
+            assert_eq!((rivals[0].tracks, rivals[0].fit), (6, 4));
+        }
+    }
     for release in [1, 2] {
         for choice in [
-            choose(&files, &album(both()), Some(id(release)), None),
-            choose(&files, &album(both()), None, Some(id(release))),
+            choose(&files, &album(editions.clone()), Some(id(release)), None),
+            choose(&files, &album(editions.clone()), None, Some(id(release))),
         ] {
             assert!(matches!(choice, Choice::Fits(fit) if fit.release == id(release)));
         }
     }
+}
+
+/// What the admin chose for an earlier delivery decides between editions,
+/// also against the one in the music folder. It does not make files fit that
+/// do not.
+#[test]
+fn an_edition_chosen_earlier_outranks_the_rules() {
+    let more = ["Bonus", "Extra", "More"];
+    let long: Vec<&str> = SIX.iter().copied().chain(more).collect();
+    let both = || vec![edition(1, &[SIX]), edition(2, &[&long])];
+    let wishes = Wishes {
+        wanted: Some(id(2)),
+        ..Wishes::default()
+    };
+    let found = super::choose(&named(SIX), &album(both()), Some(id(1)), &wishes);
+    let Choice::Fits(found) = found else {
+        panic!("{found:?}");
+    };
+    assert_eq!((found.release, found.missing.len()), (id(2), 3));
+    assert_eq!(found.decisions, [Decision::AsChosen]);
+    // Of six files that are this album, two are of that edition.
+    let mut other = edition(2, &[&["One", "Second", "New", "Newer", "Newest", "Last"]]);
+    for track in &mut other.discs[0][2..] {
+        track.recording = id(track.recording.as_u128() + 500);
+    }
+    let found = wished(&named(SIX), vec![edition(1, &[SIX]), other], &wishes);
+    let reason = Unclear::NotAllFit;
+    assert!(
+        matches!(found, Choice::Unclear { reason: found, .. } if found == reason),
+        "{found:?}"
+    );
+    // No edition of this album is no word at all.
+    let found = wished(&named(SIX), vec![edition(1, &[SIX])], &wishes);
+    assert!(matches!(found, Choice::Fits(_)), "{found:?}");
 }
 
 const FIRST: &[&str] = &["Sunrise", "Church", "Trouble", "Broken"];
@@ -193,8 +296,8 @@ fn two_discs_however_they_are_laid_out() {
     }
 }
 
-/// `01.flac` and so on: numbers and lengths of all tracks are enough, of a
-/// few they are not, and lengths alone never are.
+/// `01.flac` and so on: numbers and lengths are enough if they are those of
+/// one edition only; lengths alone never are.
 #[test]
 fn files_without_any_title() {
     let files: Vec<AudioFile> = (1..)
@@ -204,7 +307,25 @@ fn files_without_any_title() {
     let editions = || vec![edition(1, &[SIX])];
     let all = fit(&files, editions());
     assert_eq!((all.sure, all.tracks), (Sure::Numbers, straight(6)));
-    assert_eq!(unclear(&files[..4], editions()), Unclear::TooLittle);
+    assert_eq!(all.decisions, [Decision::ByNumber]);
+    let some = fit(&files[..4], editions());
+    assert_eq!((some.sure, some.tracks), (Sure::Numbers, straight(4)));
+    assert_eq!(unclear(&files[..2], editions()), Unclear::TooLittle);
+    // Another one that begins the same way.
+    let begins = ["One", "Second", "Third Man", "Fourth", "Else"];
+    let mut second = edition(2, &[&begins]);
+    second.discs[0][4].recording = id(77);
+    let both = || vec![edition(1, &[SIX]), second.clone()];
+    assert_eq!(unclear(&files[..4], both()), Unclear::TooLittle);
+    // All six are one of them only.
+    assert_eq!(fit(&files, both()).release, id(1));
+    // Not all editions are known, so nobody knows whether it is one only.
+    let mut part = album(editions());
+    part.complete = false;
+    assert!(!matches!(
+        choose(&files[..4], &part, None, None),
+        Choice::Fits(_)
+    ));
 
     let unnumbered: Vec<AudioFile> = files
         .iter()
@@ -361,6 +482,19 @@ fn other_titles_of_this_album_are_asked_about() {
     assert_eq!(unclear(&files, wanted.editions), Unclear::NotAllFit);
 }
 
+/// Also without a number in its name.
+#[test]
+fn a_file_much_too_short_is_not_just_left_out() {
+    let mut files: Vec<_> = SIX.iter().map(|t| bare(&format!("{t}.flac"), t)).collect();
+    files[2].facts.sound.length_ms /= 2;
+    let six = || vec![edition(1, &[SIX])];
+    assert_eq!(unclear(&files, six()), Unclear::OtherLength);
+    // The right one came too.
+    files.push(bare("03 - Third Man.flac", "Third Man"));
+    let found = fit(&files, six());
+    assert_eq!((found.missing, found.spare), (Vec::new(), vec![2]));
+}
+
 /// The same titles, but each of another length: a live album.
 #[test]
 fn the_same_songs_live() {
@@ -393,23 +527,82 @@ fn ids_decide_whatever_the_names_say() {
     assert_eq!(found.release, id(2));
 }
 
+fn sounding(mut file: AudioFile, format: Format, depth: Option<u8>, bitrate: u32) -> AudioFile {
+    file.facts.format = format;
+    file.facts.sound.bit_depth = depth;
+    file.facts.bitrate = Some(bitrate);
+    file.path = format!("{bitrate}/{}", file.path);
+    file
+}
+
 #[test]
 fn a_track_that_came_twice() {
-    // The better match is taken, the other one named.
+    // Named otherwise.
     let mut files = named(SIX);
     files.push(bare("06 - Sixth (Album Version).flac", "Sixth"));
     let found = fit(&files, vec![edition(1, &[SIX])]);
-    assert_eq!((found.tracks, found.spare), (straight(6), vec![6]));
-    // The whole album in two formats: which one is not Starr's choice.
-    let mut files = named(SIX);
-    files.extend(named(SIX).into_iter().map(|mut file| {
-        file.path = file.path.replace(".flac", ".mp3");
-        file
-    }));
-    assert_eq!(
-        unclear(&files, vec![edition(1, &[SIX])]),
-        Unclear::SeveralFilesPerTrack
-    );
+    assert_eq!(found.spare.len(), 1);
+    // The whole album in several formats: as the admin wants it.
+    let formats = [
+        (Format::Mp3, None, 128),
+        (Format::Flac, Some(16), 900),
+        (Format::Mp3, None, 320),
+        (Format::Flac, Some(24), 2_800),
+    ];
+    let mut files = Vec::new();
+    for (format, depth, rate) in formats {
+        let copy = named(SIX).into_iter();
+        files.extend(copy.map(|file| sounding(file, format, depth, rate)));
+    }
+    for (quality, best) in [
+        (Quality::Best, 3),
+        (Quality::Lossless, 3),
+        (Quality::Compact, 2),
+    ] {
+        let wishes = Wishes {
+            quality,
+            ..Wishes::default()
+        };
+        let found = wished(&files, vec![edition(1, &[SIX])], &wishes);
+        let Choice::Fits(found) = found else {
+            panic!("{found:?}");
+        };
+        let expected: Vec<_> = (0..6).map(|n| (best * 6 + n, n)).collect();
+        assert_eq!((found.tracks, found.spare.len()), (expected, 18));
+        let [Decision::SameTrack { tracks }] = &found.decisions[..] else {
+            panic!("{:?}", found.decisions);
+        };
+        assert_eq!((tracks.len(), tracks[0].left.len()), (6, 3));
+        assert_eq!(tracks[0].taken, files[best * 6].path);
+    }
+    // The right length comes first, however good the other one is.
+    files.truncate(12);
+    files[6 + 2].facts.sound.length_ms += 8_000;
+    files[6 + 3].facts.sound.length_ms += 60_000;
+    let found = fit(&files, vec![edition(1, &[SIX])]);
+    let taken: Vec<usize> = found.tracks.iter().map(|&(file, _)| file).collect();
+    assert_eq!(taken, [6, 7, 2, 3, 10, 11]);
+    // With only large ones, the smaller of them saves the space.
+    let one = || bare("01 - One.flac", "One");
+    let files = [
+        sounding(one(), Format::Flac, Some(24), 2_800),
+        sounding(one(), Format::Flac, Some(16), 900),
+    ];
+    let wishes = Wishes {
+        quality: Quality::Compact,
+        ..Wishes::default()
+    };
+    let found = wished(&files, vec![edition(1, &[&["One"]])], &wishes);
+    assert!(matches!(found, Choice::Fits(fit) if fit.tracks == [(1, 0)]));
+}
+
+/// Two files of the same name can be two tracks as well.
+#[test]
+fn two_files_for_two_tracks_of_one_title() {
+    let twice = ["Intro", "Song", "Intro"];
+    let files = [bare("Intro.flac", "Intro"), bare("Intro.mp3", "Intro")];
+    let choice = choose(&files, &album(vec![edition(1, &[&twice])]), None, None);
+    assert!(!matches!(choice, Choice::Fits(_)), "{choice:?}");
 }
 
 #[test]
@@ -471,10 +664,9 @@ fn another_version_of_the_album() {
     // One of them beside the real track is no spare copy of it.
     let mut mixed = named(SIX);
     mixed.push(files.remove(0));
-    assert_eq!(
-        unclear(&mixed, vec![edition(1, &[SIX])]),
-        Unclear::NotAllFit
-    );
+    let found = fit(&mixed, vec![edition(1, &[SIX])]);
+    assert_eq!((found.tracks, found.spare), (straight(6), Vec::new()));
+    assert!(matches!(&found.decisions[..], [Decision::FilesLeft { left }] if left.len() == 1));
 }
 
 /// The files say themselves that they are another album.
@@ -500,10 +692,8 @@ fn files_of_another_release_group() {
 fn one_song_that_is_another() {
     let mut files = named(SIX);
     files[4] = bare("05 - Regional Bonus.flac", "Five Alive");
-    assert_eq!(
-        unclear(&files, vec![edition(1, &[SIX])]),
-        Unclear::NotAllFit
-    );
+    let found = fit(&files, vec![edition(1, &[SIX])]);
+    assert_eq!((found.tracks.len(), found.missing), (5, vec![4]));
 }
 
 /// Stereo and mono on two discs: a disc that comes alone does not say which
@@ -542,6 +732,9 @@ fn one_file_that_is_much_shorter() {
         path: "03 - Third Man.flac".to_owned(),
         length_ms: length("Third Man") / 2,
         track_ms: length("Third Man"),
+        track: "Third Man".to_owned(),
+        recording: id(1003),
+        whole: true,
     };
     assert_eq!(lengths, [cut]);
 }
@@ -663,11 +856,54 @@ fn an_edition_does_not_win_by_knowing_its_lengths() {
         track.length_ms = None;
         track.recording = id(track.recording.as_u128() + 50_000);
     }
-    let files = named(&SIX[..4]);
+    let found = fit(&named(&SIX[..4]), vec![edition(1, &[SIX]), vague]);
+    let rivals = match &found.decisions[..] {
+        [Decision::Edition { rivals, .. }] => rivals.len(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!((found.release, rivals), (id(1), 1));
+}
+
+/// A length that another service delivered too: the catalog is wrong. Not
+/// for a file that may be cut off, and only for that recording.
+#[test]
+fn a_length_that_came_twice_is_believed() {
+    let mut files = named(SIX);
+    let (track_ms, short) = (length("Third Man"), length("Third Man") - 40_000);
+    files[2].facts.sound.length_ms = short;
+    let six = || vec![edition(1, &[SIX])];
+    assert_eq!(unclear(&files, six()), Unclear::OtherLength);
+    let heard = |recording, length_ms| Wishes {
+        heard: vec![HeardLength {
+            recording: id(recording),
+            length_ms,
+        }],
+        ..Wishes::default()
+    };
+    let choice = wished(&files, six(), &heard(1003, short + 2_000));
+    let Choice::Fits(found) = choice else {
+        panic!("{choice:?}");
+    };
+    assert_eq!(found.tracks, straight(6));
+    let [Decision::LengthsBelieved { lengths }] = &found.decisions[..] else {
+        panic!("{:?}", found.decisions);
+    };
     assert_eq!(
-        unclear(&files, vec![edition(1, &[SIX]), vague]),
-        Unclear::SeveralEditions
+        (lengths[0].length_ms, lengths[0].track_ms),
+        (short, track_ms)
     );
+    for wishes in [heard(1003, short + 9_000), heard(1004, short)] {
+        let choice = wished(&files, six(), &wishes);
+        assert!(matches!(choice, Choice::Unclear { .. }), "{choice:?}");
+    }
+    // Nobody can tell whether the end of this one is missing.
+    files[2].facts.whole = false;
+    let choice = wished(&files, six(), &heard(1003, short));
+    assert!(matches!(choice, Choice::Unclear { .. }), "{choice:?}");
+    // One that is too long misses nothing.
+    files[2].facts.sound.length_ms = track_ms + 40_000;
+    let choice = wished(&files, six(), &heard(1003, track_ms + 40_000));
+    assert!(matches!(choice, Choice::Fits(_)), "{choice:?}");
 }
 
 /// The list for the admin: what each edition would make of the files, those
@@ -680,7 +916,8 @@ fn candidates_say_what_comes_of_them() {
     let foreign = edition(60, &[&["Nothing", "Of This"]]);
     let same = (1..=20).map(|number| edition(number, &[SIX]));
     let editions: Vec<Edition> = same.chain([second, foreign]).collect();
-    let files = named(&SIX[..5]);
+    let mut files = named(&SIX[..5]);
+    files[0].facts.sound.length_ms += 60_000;
     let choice = choose(&files, &album(editions.clone()), None, None);
     let Choice::Unclear {
         reason, candidates, ..
@@ -688,7 +925,7 @@ fn candidates_say_what_comes_of_them() {
     else {
         panic!("{choice:?}");
     };
-    assert_eq!(reason, Unclear::SeveralEditions);
+    assert_eq!(reason, Unclear::OtherLength);
     assert_eq!(candidates.len(), MAX_CANDIDATES);
     assert_eq!(candidates[1].release, id(50));
     assert_eq!(candidates[1].missing[0].title, "Else");

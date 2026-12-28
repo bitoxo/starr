@@ -19,7 +19,7 @@ use serde_json::json;
 use starr_adapter_musicbrainz::ALL_EDITION_PAGES;
 use starr_core::editions::Edition;
 use starr_core::sorting::{Candidate, Findings, Names, Replacement};
-use starr_db::acquisition_sorting::{Answer, Answered, Sorting};
+use starr_db::acquisition_sorting::{Answer, Answered, PastDelivery, Sorting};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -27,6 +27,7 @@ use uuid::Uuid;
 
 use super::acquisition::ReportStatusDto;
 use super::common::audit;
+use super::decisions::SorterDelivery;
 use super::error::{ApiError, ErrorBody};
 use crate::AppState;
 use crate::auth::AdminSession;
@@ -84,6 +85,13 @@ pub struct AlbumSorting {
     question: Option<SortingQuestion>,
     /// The admin's last answer for these files.
     decision: Option<SortingDecision>,
+    /// Every delivery for the album that is remembered, the first one first,
+    /// with what was decided about it. The last can be the one above.
+    deliveries: Vec<SorterDelivery>,
+    /// The files in question were sent back as this delivery. No service
+    /// brought anything better, so the admin can take them as they are, or
+    /// start the album over.
+    revived: Option<i64>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -182,7 +190,8 @@ pub async fn get_sorting(
         }
         _ => Some(HashMap::new()),
     };
-    Ok(Json(AlbumSorting::new(found, editions)))
+    let past = state.db.past_deliveries(&[id]).await?;
+    Ok(Json(AlbumSorting::new(found, past, editions)))
 }
 
 /// How long the admin waits for the titles and dates of the editions. Many of
@@ -212,7 +221,11 @@ async fn editions(state: &AppState, album: Option<Uuid>) -> Option<HashMap<Uuid,
 }
 
 impl AlbumSorting {
-    fn new(found: Sorting, editions: Option<HashMap<Uuid, Edition>>) -> Self {
+    fn new(
+        found: Sorting,
+        past: Vec<PastDelivery>,
+        editions: Option<HashMap<Uuid, Edition>>,
+    ) -> Self {
         let editions_known = editions.is_some();
         let mut editions = editions.unwrap_or_default();
         let decided = found.edition.is_some() || found.replace;
@@ -230,6 +243,8 @@ impl AlbumSorting {
                 replace: found.replace,
                 at: found.decided_at,
             }),
+            deliveries: past.into_iter().map(Into::into).collect(),
+            revived: found.revived,
         }
     }
 }
@@ -301,8 +316,9 @@ pub struct ChooseEdition {
 
 /// EXPERIMENTAL. Say which edition an album's files are, one of those the
 /// sorter names. It tries again by itself and takes this one; files that are
-/// no track of it stay in the incoming folder. The choice holds for these
-/// files: it ends when they change, or the album is started over.
+/// no track of it stay in the incoming folder. For later deliveries of the
+/// album it counts more than any other edition, but enough of the files have
+/// to fit it.
 #[utoipa::path(put, path = "/api/v1/admin/acquisitions/{id}/sorting/edition", tag = "requests",
     params(("id" = i64, Path, description = "Acquisition id")),
     request_body = ChooseEdition,

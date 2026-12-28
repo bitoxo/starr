@@ -21,8 +21,8 @@ use uuid::Uuid;
 
 use crate::acquisition_services::Caller;
 use crate::acquisition_sorting::{
-    Decision, SorterWord, begin_delivery, forget_album, forget_answers, is_current, keep_album,
-    note,
+    Decision, SorterWord, begin_delivery, best_returned, forget_album, forget_answers, is_current,
+    keep_album, note, remember, revive,
 };
 use crate::requests::{Actor, by_hand, mbid};
 use crate::{Database, DbError, ts};
@@ -56,6 +56,20 @@ pub struct WantedAlbum {
     /// For the sorter: the number of the delivery, and the admin's last
     /// answer about it.
     pub sorting: Option<(i64, Option<Decision>)>,
+    /// For the sorter: what it has to know of earlier deliveries.
+    pub earlier: Earlier,
+}
+
+/// What earlier deliveries of an album say about the one the sorter has.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Earlier {
+    /// The edition an admin chose last.
+    pub edition: Option<Uuid>,
+    /// Lengths that files of other services had which were sent back for it,
+    /// by recording. Never of files that may be cut off.
+    pub lengths: Vec<(Uuid, u32)>,
+    /// The delivery that was sent back whose files are in question again.
+    pub revived: Option<i64>,
 }
 
 /// Up to [`PAGE_SIZE`] albums.
@@ -122,6 +136,9 @@ struct WantedRow {
     basis: Option<String>,
     edition: Option<String>,
     replace: Option<String>,
+    revived: Option<i64>,
+    earlier_edition: Option<String>,
+    earlier_lengths: Option<String>,
 }
 
 /// SQL: the acquisitions that stand on the wishlist: from when they were put
@@ -294,6 +311,7 @@ impl Database {
         .fetch_optional(&mut *tx)
         .await?;
         if has_it {
+            remember(&mut tx, id, word, report.at).await?;
             take_report(&mut tx, caller.id, id, report).await?;
             if caller.role == ServiceRole::Sorter {
                 note(&mut tx, id, report, word.findings.as_ref()).await?;
@@ -551,7 +569,22 @@ async fn orders(
                     coalesce(iif(?7 AND n.at <= q.replaced_at, NULL, n.reason),
                              iif(?7 AND q.wrong_since IS NOT NULL AND q.replaced_at IS NULL,
                                  'wrong_album', NULL)) AS again,
-                    coalesce(q.delivery, 0) AS delivery, q.decision, q.basis, q.edition, q.replace
+                    coalesce(q.delivery, 0) AS delivery, q.decision, q.basis, q.edition, q.replace,
+                    q.revived,
+                    iif(?7, (SELECT d.detail ->> '$.edition.id' FROM sorter_decision d
+                             WHERE d.acquisition_id = a.id AND d.kind = 'admin_chose'
+                             ORDER BY d.id DESC LIMIT 1), NULL) AS earlier_edition,
+                    -- One service that brings the same twice proves nothing.
+                    iif(?7, (SELECT json_group_array(json_array(l.value ->> 'recording',
+                                                                l.value ->> 'lengthMs'))
+                             FROM sorter_decision d
+                             JOIN sorter_delivery v ON v.acquisition_id = d.acquisition_id
+                                  AND v.delivery = d.delivery AND v.service_id <> o.delivered_by
+                             JOIN json_each(d.detail, '$.lengths') l
+                             WHERE d.acquisition_id = a.id AND d.kind = 'other_length'
+                               AND (l.value ->> 'whole'
+                                    OR l.value ->> 'lengthMs' > l.value ->> 'trackMs')),
+                        NULL) AS earlier_lengths
              FROM acquisition_offer o
              JOIN acquisition a ON a.id = o.acquisition_id
              JOIN catalog_item c ON c.id = a.catalog_item_id
@@ -1246,6 +1279,7 @@ async fn hand_to_adapters(conn: &mut SqliteConnection, now: DateTime<Utc>) -> Re
                     .await?;
                 offer(conn, album.id, service, now).await?;
             }
+            Turn::Rest { .. } if ask_about_the_best(conn, album.id, now).await? => {}
             Turn::Rest { unavailable } => {
                 let status = if unavailable {
                     ReportStatus::Unavailable
@@ -1274,6 +1308,38 @@ async fn hand_to_adapters(conn: &mut SqliteConnection, now: DateTime<Utc>) -> Re
     Ok(())
 }
 
+/// All services had their turn with order `id`. If they brought something and
+/// none of it could be used, the sorter gets the best of it again, to ask
+/// the admin. Returns whether that is so.
+async fn ask_about_the_best(
+    conn: &mut SqliteConnection,
+    id: i64,
+    now: DateTime<Utc>,
+) -> Result<bool, DbError> {
+    let sorter: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM acquisition_service WHERE role = 'sorter'")
+            .fetch_optional(&mut *conn)
+            .await?;
+    let Some(sorter) = sorter else {
+        return Ok(false);
+    };
+    let Some(best) = best_returned(conn, id, now).await? else {
+        return Ok(false);
+    };
+    offer(conn, id, sorter, now).await?;
+    // With nobody who brought it: nobody gets it back.
+    sqlx::query(
+        "UPDATE acquisition_offer SET status = 'delivered', reported_at = ?
+         WHERE acquisition_id = ?",
+    )
+    .bind(ts(now))
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    revive(conn, id, best).await?;
+    Ok(true)
+}
+
 fn wanted_album(row: WantedRow, reader: ServiceRole) -> WantedAlbum {
     let basis = row.basis.unwrap_or_default();
     let decision = row.decision.map(|id| Decision {
@@ -1282,7 +1348,17 @@ fn wanted_album(row: WantedRow, reader: ServiceRole) -> WantedAlbum {
         edition: mbid(row.edition.as_deref()),
         replace: row.replace,
     });
+    // Of a newer release, whatever cannot be read says nothing.
+    let lengths: Vec<(Uuid, u32)> = row
+        .earlier_lengths
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default();
     WantedAlbum {
+        earlier: Earlier {
+            edition: mbid(row.earlier_edition.as_deref()),
+            lengths,
+            revived: row.revived,
+        },
         sorting: (reader == ServiceRole::Sorter).then_some((row.delivery, decision)),
         id: row.id,
         release_group: mbid(row.release_group.as_deref()),

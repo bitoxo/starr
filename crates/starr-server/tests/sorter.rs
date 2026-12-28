@@ -66,6 +66,12 @@ struct Fake {
     refuse: Vec<&'static str>,
     /// A Starr from before reports had an `album`.
     no_album: bool,
+    /// One from before they said what was decided and what had come.
+    no_decisions: bool,
+    /// What else an order says.
+    extra: BTreeMap<&'static str, Value>,
+    /// How long the catalog says every track is.
+    length: Option<u32>,
     /// Why what was delivered before was not right.
     again: Option<&'static str>,
     /// One answer instead of the next one.
@@ -105,13 +111,17 @@ fn album_id(order: i64) -> Uuid {
 }
 
 fn order_json(id: i64, status: Option<&str>, fake: &Fake) -> Value {
-    json!({
+    let mut order = json!({
         "delivery": fake.delivery, "decision": fake.decision,
         "id": id, "releaseGroup": album_id(id), "artist": "Nobody", "title": format!("Tones {id}"),
         "primaryType": "album", "secondaryTypes": [], "releaseDate": "2020-02-01",
         "releaseDatePrecision": "month", "released": true, "tracks": TRACKS, "tracksOnServer": 0,
         "quality": "best", "status": status, "again": null,
-    })
+    });
+    for (name, value) in &fake.extra {
+        order[*name] = value.clone();
+    }
+    order
 }
 
 fn details_json(id: i64, status: Option<&str>, version: u32, fake: &Fake) -> Value {
@@ -120,7 +130,7 @@ fn details_json(id: i64, status: Option<&str>, version: u32, fake: &Fake) -> Val
         json!({
             "id": Uuid::from_u128(base + u128::from(at)),
             "recording": Uuid::from_u128(base + 50 + u128::from(at)),
-            "position": at, "title": format!("Tone {at}x"), "lengthMs": null, "artists": [],
+            "position": at, "title": format!("Tone {at}x"), "lengthMs": fake.length, "artists": [],
         })
     };
     let mut order = order_json(id, status, fake);
@@ -279,7 +289,10 @@ impl Respond for Shared {
             fake.lose.remove(at);
             return ResponseTemplate::new(502);
         }
-        if fake.refuse.contains(&reported.as_str()) || fake.no_album && body.get("album").is_some()
+        if fake.refuse.contains(&reported.as_str())
+            || fake.no_album && body.get("album").is_some()
+            || (fake.no_album || fake.no_decisions)
+                && (body.get("decisions").is_some() || body.get("delivered").is_some())
         {
             return ResponseTemplate::new(422);
         }
@@ -697,20 +710,15 @@ async fn what_starr_does_not_take_back_returns_to_its_place() {
 #[tokio::test]
 async fn an_unclear_delivery_is_tried_again_only_when_it_is_marked_anew() {
     let bench = Bench::new().await;
-    // One track twice.
-    bench.put("42/01 - Tone 1x (1).flac", &tone());
-    bench.put("42/extra/01 - Tone 1x.flac", &tone());
-    bench.deliver(42, 1..=4);
     let mut sorter = bench.sorter();
-    rounds(&mut sorter).await;
+    in_the_way(&bench, &mut sorter).await;
     rounds(&mut sorter).await;
     let reported = bench.reported(42);
     assert_eq!(reported.len(), 2, "{reported:?}");
     assert_eq!(reported[1].0, "unclear");
-    assert_eq!(bench.album(42), [""; 0]);
+    assert_eq!(bench.album(42), ["Old.flac"]);
 
-    fs::remove_dir_all(bench.dir.join("incoming/42/extra")).unwrap();
-    fs::remove_file(bench.dir.join("incoming/42/01 - Tone 1x (1).flac")).unwrap();
+    fs::remove_file(bench.dir.join("music/Nobody/Tones 42 (2020)/Old.flac")).unwrap();
     rounds(&mut sorter).await;
     assert_eq!(bench.reported(42).len(), 2);
     fs::remove_file(bench.dir.join("incoming/42/.done")).unwrap();
@@ -1023,7 +1031,7 @@ async fn files_the_admin_is_changing_are_never_set_aside() {
     for marked in [false, true] {
         let bench = Bench::new().await;
         bench.bring("42", "Tone");
-        bench.put("42/extra/01 - Tone 1x.flac", &tone());
+        bench.old_music();
         bench.fake(|fake| fake.orders.insert(42, Some("delivered")));
         let mut sorter = bench.sorter_with(Timing {
             whole_list: Duration::ZERO,
@@ -1035,7 +1043,6 @@ async fn files_the_admin_is_changing_are_never_set_aside() {
             let old = format!("incoming/42/0{at} - Tone {at}x.flac");
             fs::remove_file(bench.dir.join(old)).unwrap();
         }
-        fs::remove_dir_all(bench.dir.join("incoming/42/extra")).unwrap();
         if marked {
             bench.bring("42", OTHER);
         } else {
@@ -1084,7 +1091,7 @@ async fn a_folder_of_the_admin_that_cannot_be_opened_is_named() {
 async fn an_order_that_was_started_over_is_not_taken_back() {
     let bench = Bench::new().await;
     bench.bring("42", "Tone");
-    bench.put("42/extra/01 - Tone 1x.flac", &tone());
+    bench.old_music();
     bench.fake(|fake| fake.orders.insert(42, Some("delivered")));
     let mut sorter = bench.sorter();
     rounds(&mut sorter).await;
@@ -1096,7 +1103,7 @@ async fn an_order_that_was_started_over_is_not_taken_back() {
     rounds(&mut sorter).await;
     rounds(&mut bench.sorter()).await;
     assert_eq!(bench.statuses(42), ["sorting", "unclear"]);
-    assert_eq!(bench.lie("42").len(), 6);
+    assert_eq!(bench.lie("42").len(), 5);
 }
 
 /// While the old files are sorted, the order is started over and delivered
@@ -1186,9 +1193,7 @@ async fn a_cover_comes_from_starr_or_not_at_all() {
 /// The album's folder has files that do not say what they are; returns the
 /// question.
 async fn in_the_way(bench: &Bench, sorter: &mut Sorter) -> Value {
-    let old = bench.dir.join("music/Nobody/Tones 42 (2020)");
-    fs::create_dir_all(&old).unwrap();
-    fs::write(old.join("Old.flac"), tone()).unwrap();
+    bench.old_music();
     bench.deliver(42, 1..=4);
     rounds(sorter).await;
     assert_eq!(bench.last(42), is("unclear", "unknown_files"));
@@ -1202,6 +1207,13 @@ fn agreed(question: &Value) -> Value {
 }
 
 impl Bench {
+    /// Where the album belongs, a file that does not say what it is.
+    fn old_music(&self) {
+        let old = self.dir.join("music/Nobody/Tones 42 (2020)");
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join("Old.flac"), tone()).unwrap();
+    }
+
     fn decide(&self, decision: Value) {
         self.fake(|fake| {
             fake.decision = Some(decision);
@@ -1374,9 +1386,13 @@ async fn an_interrupted_move_is_looked_after_without_a_restart() {
 #[tokio::test]
 async fn a_choice_is_not_used_for_files_added_at_the_last_moment() {
     let bench = Bench::new().await;
-    // One track twice, so that somebody must choose.
-    bench.put("42/extra/01 - Tone 1x.flac", &tone());
-    bench.deliver(42, 1..=4);
+    // Half of the admin's files are something else.
+    for at in [1, 2] {
+        bench.put(&format!("own/42/0{at} - Tone {at}x.flac"), &tone());
+        bench.put(&format!("own/42/1{at} - {}.flac", other(at)), &tone());
+    }
+    bench.mark("own/42");
+    bench.fake(|fake| fake.open.push(42));
     let mut sorter = bench.sorter();
     rounds(&mut sorter).await;
     let findings = bench.fake(|fake| fake.reports.last().unwrap().1["findings"].clone());
@@ -1387,7 +1403,7 @@ async fn a_choice_is_not_used_for_files_added_at_the_last_moment() {
                          "replace": null }),
     );
     // The list already says `sorting`, so the only word is the cover's.
-    let late = bench.dir.join("incoming/42/02 - Tone 2x (1).flac");
+    let late = bench.dir.join("incoming/own/42/03 - Tone 3x.flac");
     bench.fake(|fake| fake.add_at_cover = Some(late));
     rounds(&mut sorter).await;
     assert_eq!(bench.album(42), [""; 0]);
@@ -1990,4 +2006,118 @@ async fn an_order_of_the_sorter_is_never_left_over() {
     });
     rounds(&mut bench.sorter()).await;
     assert!(bench.is_there("incoming/42/01.flac"));
+}
+
+/// The kinds of what was decided, by the last report.
+fn decided(bench: &Bench) -> Vec<String> {
+    let told = bench.fake(|fake| fake.reports.last().unwrap().1.clone());
+    let decisions = told["decisions"].as_array().cloned().unwrap_or_default();
+    let kind = |decision: &Value| decision["kind"].as_str().unwrap().to_owned();
+    decisions.iter().map(kind).collect()
+}
+
+/// A Starr that does not know of it gets the same outcome without.
+#[tokio::test]
+async fn starr_hears_what_was_decided_and_what_had_come() {
+    for (no_decisions, no_album) in [(false, false), (true, false), (true, true)] {
+        let bench = Bench::new().await;
+        bench.fake(|fake| (fake.no_decisions, fake.no_album) = (no_decisions, no_album));
+        bench.put("42/05 - Something quite different.flac", &tone());
+        bench.deliver(42, 1..=4);
+        rounds(&mut bench.sorter()).await;
+        assert_eq!(bench.statuses(42), ["sorting", "sorted"]);
+        assert_eq!(bench.album(42), ALL);
+        let told = bench.fake(|fake| fake.reports.last().unwrap().1.clone());
+        assert_eq!(told.get("album").is_some(), !no_album);
+        assert_eq!(told.get("delivered").is_some(), !no_decisions);
+        if no_decisions {
+            assert_eq!(told.get("decisions"), None);
+            continue;
+        }
+        assert_eq!(decided(&bench), ["files_left"]);
+        let left = &told["decisions"][0]["left"];
+        assert_eq!(
+            left,
+            &json!({ "count": 1, "first": ["05 - Something quite different.flac"] })
+        );
+        assert_eq!(told["delivered"]["count"], 5);
+        assert_eq!(told["delivered"]["files"][4]["track"], Value::Null);
+    }
+}
+
+/// What goes back says why, also to a Starr that takes only the outcome.
+#[tokio::test]
+async fn what_goes_back_says_why() {
+    for old in [false, true] {
+        let bench = Bench::new().await;
+        // Its tracks are much longer than what comes.
+        bench.fake(|fake| {
+            fake.length = Some(200_000);
+            fake.no_decisions = old;
+        });
+        bench.deliver(42, 1..=4);
+        rounds(&mut bench.sorter()).await;
+        assert_eq!(bench.last(42), is("returned", "incomplete"));
+        assert_eq!(bench.lie(".starr-returned").len(), 1);
+        let kinds = if old { vec![] } else { vec!["other_length"] };
+        assert_eq!(decided(&bench), kinds);
+    }
+    // Whoever brought the same length before was right, if it was another.
+    let bench = Bench::new().await;
+    let heard: Vec<Value> = (1..=4)
+        .map(|at| json!({ "recording": Uuid::from_u128(4_250 + at), "lengthMs": 8_000 }))
+        .collect();
+    bench.fake(|fake| {
+        fake.length = Some(200_000);
+        fake.extra.insert("earlierLengths", heard.into());
+    });
+    bench.deliver(42, 1..=4);
+    rounds(&mut bench.sorter()).await;
+    assert_eq!(bench.last(42), is("sorted", ""));
+    assert_eq!(decided(&bench), ["lengths_believed"]);
+}
+
+/// Files that went back are looked at once more on Starr's word, and never
+/// go back again.
+#[tokio::test]
+async fn what_went_back_is_asked_about_on_starrs_word() {
+    for (there, restart) in [(true, false), (true, true), (false, false)] {
+        let bench = Bench::new().await;
+        if there {
+            for at in 1..=4 {
+                let name = format!("0{at} - {}.flac", other(at));
+                bench.put(
+                    &format!(".starr-returned/2026-12-01-42-7-0a1b2c3d/{name}"),
+                    &tone(),
+                );
+            }
+            bench.mark(".starr-returned/2026-12-01-42-7-0a1b2c3d");
+        }
+        // Another delivery, and one of an earlier sorter.
+        for name in ["2026-12-01-42-6-0a1b2c3d", "2026-12-01-42-0a1b2c3d"] {
+            bench.put(&format!(".starr-returned/{name}/no.txt"), b"no");
+        }
+        bench.fake(|fake| {
+            fake.extra.insert("revived", json!(7));
+            fake.orders.insert(42, Some("delivered"));
+            if restart {
+                fake.lose.push("sorting");
+            }
+        });
+        let mut sorter = bench.sorter();
+        round(&mut sorter).await;
+        if restart {
+            sorter = bench.sorter();
+        }
+        rounds(&mut sorter).await;
+        rounds(&mut sorter).await;
+        if there {
+            assert_eq!(bench.last(42), is("unclear", "not_all_fit"));
+            assert_eq!(bench.lie("42").len(), 5);
+        } else {
+            assert_eq!(bench.last(42), is("returned", "incomplete"));
+            assert!(!bench.is_there("incoming/42"));
+        }
+        assert_eq!(bench.lie(".starr-returned").len(), 2);
+    }
 }

@@ -34,6 +34,7 @@ use starr_core::service_report::ServiceReport;
 use uuid::Uuid;
 
 use crate::acquisition_interface::ReportRow;
+use crate::acquisition_sorting::move_past;
 use crate::catalog::ItemKind;
 use crate::follows::Cutoff;
 use crate::{Database, DbError, album_notes, follows, notifications, quotas, ts};
@@ -2938,6 +2939,7 @@ impl Database {
                         .bind(id)
                         .execute(&mut *tx)
                         .await?;
+                        move_past(&mut tx, id, other).await?;
                         sqlx::query("DELETE FROM acquisition WHERE id = ?")
                             .bind(id)
                             .execute(&mut *tx)

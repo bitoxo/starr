@@ -20,8 +20,9 @@ use uuid::Uuid;
 /// An empty file in an order's folder: all files are there.
 const DONE: &str = ".done";
 /// Holds deliveries that went back to their adapter:
-/// `pending-<order>-<code>` until Starr knows, then `<day>-<order>-<random>`.
-/// What an adapter left behind has the second name at once.
+/// `pending-<order>-<delivery>-<code>` until Starr knows, then
+/// `<day>-<order>-<delivery>-<random>`. What an adapter left behind has the
+/// second name at once, without a delivery.
 /// Made when the folders are set up, so it also tells that the incoming
 /// folder is mounted.
 const ASIDE: &str = ".starr-returned";
@@ -65,22 +66,27 @@ impl fmt::Display for Place {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pending {
     pub order: i64,
+    /// Its number at Starr.
+    pub delivery: Option<i64>,
     /// `wrong_album` or `incomplete`.
     pub code: &'static str,
 }
 
 impl Pending {
     fn name(&self) -> String {
-        format!("{PENDING}{}-{}", self.order, self.code)
+        let place = numbered(self.order, self.delivery);
+        format!("{PENDING}{place}-{}", self.code)
     }
 
     fn parse(name: &str) -> Option<Self> {
-        let (order, code) = name.strip_prefix(PENDING)?.split_once('-')?;
+        let (place, code) = name.strip_prefix(PENDING)?.rsplit_once('-')?;
+        let (order, delivery) = numbers(place)?;
         let code = ["wrong_album", "incomplete"]
             .into_iter()
             .find(|known| *known == code)?;
         Some(Self {
-            order: order.parse().ok()?,
+            order,
+            delivery,
             code,
         })
     }
@@ -279,7 +285,7 @@ impl Incoming {
             &aside,
             &pending.name(),
             &aside,
-            &settled(pending.order, today),
+            &settled(pending.order, pending.delivery, today),
         )
     }
 
@@ -289,7 +295,7 @@ impl Incoming {
     /// answer is `false`.
     pub fn put_away(&self, order: i64, look: u64, today: NaiveDate) -> io::Result<bool> {
         let (root, aside) = (self.open()?, self.aside()?);
-        let (place, name) = (order.to_string(), settled(order, today));
+        let (place, name) = (order.to_string(), settled(order, None, today));
         rename_new(&root, &place, &aside, &name)?;
         let now = starr_sort::list_below(&self.root, &format!("{ASIDE}/{name}"));
         if now.is_ok_and(|listing| listing.look() == look) {
@@ -315,6 +321,26 @@ impl Incoming {
             Err(err) if err.kind() == ErrorKind::AlreadyExists => self.settle(pending, today),
             result => result,
         }
+    }
+
+    /// Puts what went back as this delivery into its place once more. If a
+    /// service left something there since, that is set aside. Returns whether
+    /// the delivery was still there.
+    pub fn bring_back(&self, order: i64, delivery: i64, today: NaiveDate) -> io::Result<bool> {
+        let names = self.names_aside()?;
+        let is_it = |name: &&String| {
+            read_settled(name)
+                .is_some_and(|(_, of, number)| (of, number) == (order, Some(delivery)))
+        };
+        let Some(name) = names.iter().find(is_it) else {
+            return Ok(false);
+        };
+        let (root, aside, place) = (self.open()?, self.aside()?, order.to_string());
+        if self.is_there(Place { order, own: false })? {
+            rename_new(&root, &place, &aside, &settled(order, None, today))?;
+        }
+        rename_new(&aside, name, &root, &place)?;
+        Ok(true)
     }
 
     fn names_aside(&self) -> io::Result<Vec<String>> {
@@ -343,7 +369,8 @@ impl Incoming {
         let aside = self.aside()?;
         let mut result = Ok(());
         for name in self.names_aside()? {
-            if settled_on(&name).is_some_and(|day| day < oldest && day.year() >= FIRST_YEAR) {
+            let day = read_settled(&name).map(|(day, ..)| day);
+            if day.is_some_and(|day| day < oldest && day.year() >= FIRST_YEAR) {
                 let name = std::ffi::CString::new(name)?;
                 // One that cannot be deleted does not keep the others.
                 result = remove(&aside, &name, 0).and(result);
@@ -398,20 +425,31 @@ fn rename_new(from: &OwnedFd, name: &str, to: &OwnedFd, new: &str) -> io::Result
     Ok(rustix::fs::renameat(from, name, to, new)?)
 }
 
-/// The name of what was set aside on this day.
-fn settled(order: i64, day: NaiveDate) -> String {
-    let random = Uuid::new_v4().simple().to_string();
-    format!("{day}-{order}-{}", &random[..8])
+fn numbered(order: i64, delivery: Option<i64>) -> String {
+    delivery.map_or_else(|| order.to_string(), |number| format!("{order}-{number}"))
 }
 
-/// The day in a name that [`settled`] gave.
-fn settled_on(name: &str) -> Option<NaiveDate> {
+/// What [`numbered`] was made of.
+fn numbers(text: &str) -> Option<(i64, Option<i64>)> {
+    Some(match text.split_once('-') {
+        Some((order, delivery)) => (order.parse().ok()?, Some(delivery.parse().ok()?)),
+        None => (text.parse().ok()?, None),
+    })
+}
+
+/// The name of what was set aside on this day.
+fn settled(order: i64, delivery: Option<i64>, day: NaiveDate) -> String {
+    let random = Uuid::new_v4().simple().to_string();
+    format!("{day}-{}-{}", numbered(order, delivery), &random[..8])
+}
+
+/// Day, order and delivery in a name that [`settled`] gave.
+fn read_settled(name: &str) -> Option<(NaiveDate, i64, Option<i64>)> {
     let (day, rest) = name.split_at_checked(10)?;
-    let (order, random) = rest.strip_prefix('-')?.split_once('-')?;
-    let ours = order.parse::<i64>().is_ok()
-        && random.len() == 8
-        && random.bytes().all(|b| b.is_ascii_hexdigit());
-    ours.then(|| day.parse().ok())?
+    let (place, random) = rest.strip_prefix('-')?.rsplit_once('-')?;
+    let (order, delivery) = numbers(place)?;
+    let ours = random.len() == 8 && random.bytes().all(|b| b.is_ascii_hexdigit());
+    Some((day.parse().ok().filter(|_| ours)?, order, delivery))
 }
 
 /// Deletes a file, or a folder with all in it. Goes from folder to folder by
@@ -555,6 +593,7 @@ mod tests {
         let day = |text: &str| text.parse::<NaiveDate>().unwrap();
         let pending = Pending {
             order: 42,
+            delivery: Some(1),
             code: "wrong_album",
         };
         assert_eq!(incoming.pending().unwrap(), []);
@@ -577,11 +616,39 @@ mod tests {
     }
 
     #[test]
+    fn what_went_back_can_return_by_its_number() {
+        let bench = Bench::new();
+        let (incoming, today) = (&bench.1, DAY.parse().unwrap());
+        for (delivery, file) in [(Some(1), "first"), (Some(2), "second"), (None, "older")] {
+            bench.put(&format!("42/{file}.flac"));
+            let pending = Pending {
+                order: 42,
+                delivery,
+                code: "wrong_album",
+            };
+            incoming.set_aside(&pending).unwrap();
+            assert_eq!(incoming.pending().unwrap(), std::slice::from_ref(&pending));
+            incoming.settle(&pending, today).unwrap();
+        }
+        // Neither another order's nor another number.
+        assert!(!incoming.bring_back(4, 1, today).unwrap());
+        assert!(!incoming.bring_back(42, 3, today).unwrap());
+        assert!(incoming.bring_back(42, 1, today).unwrap());
+        assert_eq!(names(&bench.path("42")), ["first.flac"]);
+        assert!(!incoming.bring_back(42, 1, today).unwrap());
+        // What lies in its place is kept.
+        assert!(incoming.bring_back(42, 2, today).unwrap());
+        assert_eq!(names(&bench.path("42")), ["second.flac"]);
+        assert_eq!(names(&bench.path(ASIDE)).len(), 2);
+    }
+
+    #[test]
     fn undoing_never_mixes_two_deliveries() {
         let bench = Bench::new();
         let today = DAY.parse().unwrap();
         let pending = Pending {
             order: 42,
+            delivery: Some(1),
             code: "incomplete",
         };
         bench.put("42/old.flac");
@@ -650,6 +717,7 @@ mod tests {
         bench.put("42/a.flac");
         let pending = Pending {
             order: 42,
+            delivery: Some(1),
             code: "incomplete",
         };
         assert!(bench.1.set_aside(&pending).is_err());

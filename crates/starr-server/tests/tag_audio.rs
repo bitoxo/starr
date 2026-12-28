@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 use starr_sort::album::{Album, Credit, Edition, Track};
+use starr_sort::choose::Wishes;
 use starr_sort::report::{BadFile, BadReason};
 use starr_sort::{Folders, Order, Problem, Tagger, confirm, set_up, sort};
 use uuid::Uuid;
@@ -101,14 +102,14 @@ fn sorts_an_album_with_the_real_child() {
                 discs: vec![tracks],
             }],
         },
-        edition: None,
+        wishes: Wishes::default(),
         cover: Some(fs::read(cover()).unwrap()),
         replace: None,
         look: None,
     };
     let tagger = Tagger::new(STARR.into());
     let today = "2026-12-27".parse().unwrap();
-    let sorted = sort(&order, &folders, &tagger, today, &|| true).unwrap();
+    let sorted = sort(&order, &folders, &tagger, today, &|| true, &mut Vec::new()).unwrap();
     assert_eq!(
         (sorted.there, sorted.folder.as_str()),
         (4, "Nobody/Tones (2020)")
@@ -132,7 +133,7 @@ fn sorts_an_album_with_the_real_child() {
         path: "1.mp3".to_owned(),
         reason: BadReason::Damaged,
     }];
-    let result = sort(&order, &folders, &tagger, today, &|| true);
+    let result = sort(&order, &folders, &tagger, today, &|| true, &mut Vec::new());
     fs::remove_dir_all(&dir).unwrap();
     assert_eq!(result, Err(Problem::Unreadable { files }));
 }

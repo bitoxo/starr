@@ -8,8 +8,9 @@
 //! 3. plan names, tags and moves ([`plan`]),
 //! 4. work on copies, read them back and move them into place ([`run`]).
 //!
-//! Nothing is guessed: what is unclear comes back as a [`Problem`], and the
-//! delivery stays as it was. No network and no database.
+//! What the files leave open is decided by fixed rules and said in
+//! [`Sorted::decisions`]; what they do not allow comes back as a [`Problem`],
+//! and the delivery stays as it was. No network and no database.
 
 #![cfg(unix)]
 
@@ -31,5 +32,5 @@ mod whole;
 
 pub use child::Tagger;
 pub use disk::{Entry, ListError, Listing, list_below};
-pub use report::{Problem, Sorted};
+pub use report::{Problem, Seen, Sorted};
 pub use run::{Folders, OWN, Order, check, confirm, empty_bin, resume, set_up, sort};

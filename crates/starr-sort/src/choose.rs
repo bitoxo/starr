@@ -15,13 +15,51 @@ use crate::album::credit_line;
 use crate::album::{Album, Credit, Edition, Track};
 use crate::clues::{AudioFile, Clues, Likeness, compare_titles, same_name, telling_words};
 use crate::report::MissingTrack;
+use crate::tags::Format;
 
 /// Lengths this close are the same: encoders and catalogs round.
 const SAME_LENGTH_MS: u32 = 3_000;
 /// Further apart, it is another recording.
 const OTHER_LENGTH_MS: u32 = 12_000;
-/// Most candidates named when it is unclear.
+/// Most candidates named when it is unclear, and most rivals of the one that
+/// was taken.
 const MAX_CANDIDATES: usize = 10;
+/// Of files that no edition has all of, so many have to fit one that is not
+/// whole with them. A guess, to be tested on real deliveries.
+const ENOUGH: (usize, usize) = (3, 4);
+/// Fewer files without a title say nothing, whatever their lengths are.
+const MIN_BY_NUMBER: usize = 3;
+
+/// In which quality music is wanted.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Quality {
+    #[default]
+    Best,
+    Lossless,
+    /// To save space.
+    Compact,
+}
+
+/// The length a recording had in a delivery of another service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeardLength {
+    pub recording: Uuid,
+    pub length_ms: u32,
+}
+
+/// What besides the files and the album decides.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Wishes {
+    /// The admin's word on these very files: only that edition counts,
+    /// numbers are enough, and files that are no track of it are left out.
+    pub chosen: Option<Uuid>,
+    /// What the admin chose for an earlier delivery: no other edition is
+    /// taken, but the files have to fit it as they would have to any other.
+    pub wanted: Option<Uuid>,
+    pub quality: Quality,
+    /// Believed against the catalog.
+    pub heard: Vec<HeardLength>,
+}
 
 /// What a delivery turned out to be.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,6 +93,46 @@ pub struct Fit {
     pub spare: Vec<usize>,
     /// Places of the tracks without a file. The album is incomplete then.
     pub missing: Vec<usize>,
+    /// What was not clear from the files alone.
+    pub decisions: Vec<Decision>,
+}
+
+/// Something the files left open, and what else there was. Paths are those
+/// of the delivered files.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Decision {
+    /// Others with different tracks fit as well, or may.
+    Edition {
+        /// Best first.
+        rivals: Vec<Rival>,
+        all_known: bool,
+    },
+    /// The edition the admin chose earlier.
+    AsChosen,
+    /// Files that are no track of the edition.
+    FilesLeft { left: Vec<String> },
+    /// Several files were the same track.
+    SameTrack { tracks: Vec<Doubles> },
+    /// Not the length the catalog says, but another service had it too.
+    LengthsBelieved { lengths: Vec<OtherLength> },
+    /// Without titles, by number, order and length.
+    ByNumber,
+}
+
+/// Another edition that was in question.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Rival {
+    pub release: Uuid,
+    pub tracks: usize,
+    pub fit: usize,
+}
+
+/// The files of one track.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Doubles {
+    pub taken: String,
+    pub left: Vec<String>,
 }
 
 /// What the choice rests on, from the best to the least.
@@ -77,22 +155,16 @@ pub enum Unclear {
     /// The album came without a single edition to compare with.
     NoEdition,
     /// The files say too little: no titles, or names like `audio_1`, and
-    /// numbers and lengths of only some tracks.
+    /// numbers and lengths that several editions have; or one of them could
+    /// be several tracks.
     TooLittle,
-    /// No edition has all of the files.
+    /// No edition has enough of the files.
     NotAllFit,
     /// Titles and numbers agree, but a file is much shorter or longer than
     /// its track: another version, or cut off.
     OtherLength,
     /// The files name another artist or another album.
     OtherNames,
-    /// Several files are the same track, none better than the other.
-    SeveralFilesPerTrack,
-    /// Editions with different tracks fit equally well.
-    SeveralEditions,
-    /// One fits by its titles, but not all editions are known: another may
-    /// fit better.
-    EditionsMissing,
 }
 
 /// A file much shorter or longer than its track.
@@ -101,6 +173,11 @@ pub struct OtherLength {
     pub path: String,
     pub length_ms: u32,
     pub track_ms: u32,
+    /// The title of the track, and its recording.
+    pub track: String,
+    pub recording: Uuid,
+    /// The file is known to have its end.
+    pub whole: bool,
 }
 
 /// An edition the admin may choose, and what comes of it.
@@ -119,16 +196,18 @@ pub struct Candidate {
 }
 
 /// Finds the edition. `preferred` is the one whose tracks lie in the music
-/// folder already: it wins if it has all the files. `chosen` is the admin's
-/// word: only that edition counts, numbers are enough, and files that are no
-/// track of it are left out. One that is no edition of the album is no word
-/// at all.
+/// folder already: it wins if it has all the files. An edition in `wishes`
+/// that is none of the album is no word at all.
+///
+/// Otherwise the likeliest edition wins: that most files fit, then with the
+/// fewest tracks missing, official, and the earliest. The same files give the
+/// same answer, in whatever order they and the editions come.
 #[must_use]
 pub fn choose(
     files: &[AudioFile],
     album: &Album,
     preferred: Option<Uuid>,
-    chosen: Option<Uuid>,
+    wishes: &Wishes,
 ) -> Choice {
     let clues: Vec<Clues> = files.iter().map(|file| clues_of(file, album)).collect();
     let versions = album.versions();
@@ -143,101 +222,185 @@ pub fn choose(
         let editions = album.editions.iter();
         editions.filter(|edition| edition.tracks().next().is_some())
     };
-    let by_choice = |edition| Match::new(&clues, edition, &recordings, &versions, true);
-    let chosen = with_tracks().find(|edition| Some(edition.id) == chosen);
-    if let Some(found) = chosen.map(by_choice).filter(|m| !m.pairs.is_empty()) {
-        return Choice::Fits(found.fit(Sure::Chosen));
+    let facts = Known {
+        files,
+        clues: &clues,
+        recordings: &recordings,
+        versions: &versions,
+        wishes,
+    };
+    let find = |id: Option<Uuid>| with_tracks().find(|edition| Some(edition.id) == id);
+    let (chosen, wanted) = (find(wishes.chosen), find(wishes.wanted));
+    if let Some(found) = chosen
+        .map(|edition| Match::new(&facts, edition, true))
+        .filter(|m| !m.pairs.is_empty())
+    {
+        return Choice::Fits(found.fit(Sure::Chosen, Vec::new()));
     }
 
     let mut matches: Vec<Match> = with_tracks()
-        .map(|edition| Match::new(&clues, edition, &recordings, &versions, false))
+        .map(|edition| Match::new(&facts, edition, false))
         .collect();
     // An edition must not win because the catalog knows more about it.
     let lengths = matches
         .iter()
         .filter(|m| m.homeless.is_empty())
         .all(|m| m.pairs.iter().all(|p| p.same_length.is_some()));
-    matches.sort_by_cached_key(|m| Reverse(m.rank(&clues, lengths, preferred)));
+    matches.sort_by_cached_key(|m| {
+        let is_wanted = wanted.is_some_and(|edition| edition.id == m.edition.id);
+        Reverse((is_wanted, m.rank(&clues, lengths, preferred)))
+    });
 
-    let is_foreign = |c: &Clues| c.release_group.is_some_and(|group| group != album.id);
-    let telling = telling(files, &clues, album, &versions);
-    // What speaks against an edition, whatever the others are.
-    let doubt = |m: &Match| {
-        if !m.homeless.is_empty() {
-            return Some(
-                match (m.tied, m.homeless.iter().any(|&file| telling[file])) {
-                    (true, _) => Unclear::SeveralFilesPerTrack,
-                    (false, false) => Unclear::TooLittle,
-                    (false, true) => Unclear::NotAllFit,
-                },
-            );
+    let case = Case {
+        known: facts,
+        album,
+        matches: &matches,
+        wanted,
+        telling: telling(files, &clues, album, &versions),
+        lengths,
+    };
+    case.decide(preferred)
+}
+
+/// The files, and every edition compared with them, the likeliest first.
+struct Case<'a> {
+    known: Known<'a>,
+    album: &'a Album,
+    matches: &'a [Match<'a>],
+    /// The admin chose it earlier.
+    wanted: Option<&'a Edition>,
+    /// For each file whether it says anything.
+    telling: Vec<bool>,
+    /// Every edition in question knows its lengths.
+    lengths: bool,
+}
+
+impl Case<'_> {
+    fn decide(&self, preferred: Option<Uuid>) -> Choice {
+        let (files, clues) = (self.known.files, self.known.clues);
+        // The files name another album. IDs do get merged, so the admin may
+        // know better.
+        let foreign = clues.iter().filter(|c| self.is_foreign(c)).count();
+        if foreign * 2 > files.len() {
+            return self.wrong();
+        }
+        let Some(best) = self.matches.first() else {
+            return self.unclear(Unclear::NoEdition, Vec::new());
+        };
+        if let Some(reason) = self.doubt(best) {
+            // Files that say themselves that they are of another album, and
+            // of no edition of this one.
+            let others = best.homeless.iter().filter(|&file| {
+                self.telling[*file]
+                    && !names_album(&files[*file], self.album, self.known.versions)
+                    && self.matches.iter().all(|m| m.homeless.contains(file))
+            });
+            if reason == Unclear::NotAllFit && others.count() * 2 > files.len() {
+                return self.wrong();
+            }
+            return self.unclear(reason, best.other_lengths(files));
+        }
+        let quality = best.quality(clues, self.lengths);
+        let as_good = |other: &&Match| other.quality(clues, self.lengths) == quality;
+        let rivals = || self.matches[1..].iter().filter(as_good);
+        if let Some(rival) = rivals().find(|m| m.count(Kind::Weak) > 0) {
+            return self.unclear(Unclear::OtherLength, rival.other_lengths(files));
+        }
+        let sure = if best.count(Kind::Id) == best.pairs.len() {
+            Sure::Ids
+        } else if best.count(Kind::Number) > 0 {
+            Sure::Numbers
+        } else {
+            Sure::Titles
+        };
+        let mut decisions = Vec::new();
+        if self.wanted.is_some() {
+            decisions.push(Decision::AsChosen);
+        } else {
+            let is_there = preferred == Some(best.edition.id);
+            let others = rivals().filter(|m| !is_there && !same_tracks(best.edition, m.edition));
+            let rivals: Vec<Rival> = others.take(MAX_CANDIDATES).map(Match::rival).collect();
+            let all_known = self.album.complete || is_there || sure == Sure::Ids;
+            if !rivals.is_empty() || !all_known {
+                decisions.push(Decision::Edition { rivals, all_known });
+            }
+        }
+        decisions.extend(best.decisions(files));
+        Choice::Fits(best.fit(sure, decisions))
+    }
+
+    fn is_foreign(&self, clues: &Clues) -> bool {
+        clues
+            .release_group
+            .is_some_and(|group| group != self.album.id)
+    }
+
+    /// Whether no edition with other tracks has all the files too; beside one
+    /// that is whole with them, only another whole one counts.
+    fn is_only(&self, m: &Match) -> bool {
+        let is_rival = |other: &&Match| {
+            other.homeless.is_empty() && (!m.missing.is_empty() || other.missing.is_empty())
+        };
+        let mut rivals = self.matches.iter().filter(is_rival);
+        self.wanted
+            .is_some_and(|edition| edition.id == m.edition.id)
+            || (self.album.complete || m.missing.is_empty())
+                && rivals.all(|other| same_tracks(m.edition, other.edition))
+    }
+
+    /// What speaks against an edition.
+    fn doubt(&self, m: &Match) -> Option<Unclear> {
+        let Known {
+            files,
+            clues,
+            versions,
+            ..
+        } = self.known;
+        let fitting = files.len() - m.homeless.len();
+        if m.tied {
+            return Some(Unclear::TooLittle);
+        }
+        if !m.missing.is_empty() && fitting * ENOUGH.1 < files.len() * ENOUGH.0 {
+            let says = m.homeless.iter().any(|&file| self.telling[file]);
+            return Some(if says {
+                Unclear::NotAllFit
+            } else {
+                Unclear::TooLittle
+            });
         }
         let tracks: Vec<&Track> = m.edition.tracks().map(|(_, track)| track).collect();
         let foreign = |p: &Pair| {
             p.kind != Kind::Id
-                && (is_foreign(&clues[p.file])
-                    || other_names(&files[p.file], album, tracks[p.track], &versions))
+                && (self.is_foreign(&clues[p.file])
+                    || other_names(&files[p.file], self.album, tracks[p.track], versions))
         };
-        m.doubt()
+        m.doubt(|| self.is_only(m))
             .or_else(|| m.pairs.iter().any(foreign).then_some(Unclear::OtherNames))
-    };
-    let candidates = |reason: Unclear| -> Vec<Candidate> {
-        let possible = others_first(&matches).filter_map(|m| {
-            let found = by_choice(m.edition);
-            let reason = doubt(m).unwrap_or(reason);
-            (!found.pairs.is_empty()).then(|| found.candidate(files, reason))
+    }
+
+    /// What the admin may choose; `reason` is that of an edition nothing
+    /// speaks against.
+    fn candidates(&self, reason: Unclear) -> Vec<Candidate> {
+        let possible = others_first(self.matches).filter_map(|m| {
+            let found = Match::new(&self.known, m.edition, true);
+            let reason = self.doubt(m).unwrap_or(reason);
+            (!found.pairs.is_empty()).then(|| found.candidate(self.known.files, reason))
         });
         possible.take(MAX_CANDIDATES).collect()
-    };
-    let unclear_about = |reason, lengths| Choice::Unclear {
-        reason,
-        candidates: candidates(reason),
-        lengths,
-    };
-    let unclear = |reason| unclear_about(reason, Vec::new());
-    let wrong = || wrong_album(files, &clues, candidates(Unclear::NotAllFit));
+    }
 
-    // The files name another album. IDs do get merged, so the admin may know
-    // better.
-    let foreign = clues.iter().filter(|c| is_foreign(c)).count();
-    if foreign * 2 > files.len() {
-        return wrong();
-    }
-    let Some(best) = matches.first() else {
-        return unclear(Unclear::NoEdition);
-    };
-    if let Some(reason) = doubt(best) {
-        // Files that say themselves that they are of another album.
-        let others = best
-            .homeless
-            .iter()
-            .filter(|&&file| telling[file] && !names_album(&files[file], album, &versions));
-        if reason == Unclear::NotAllFit && others.count() * 2 > files.len() {
-            return wrong();
+    fn unclear(&self, reason: Unclear, lengths: Vec<OtherLength>) -> Choice {
+        Choice::Unclear {
+            reason,
+            candidates: self.candidates(reason),
+            lengths,
         }
-        return unclear_about(reason, best.other_lengths(files));
     }
-    let equal = |other: &&Match| other.quality(&clues, lengths) == best.quality(&clues, lengths);
-    let mut rivals = matches[1..].iter().filter(equal);
-    if let Some(rival) = rivals.clone().find(|m| m.count(Kind::Weak) > 0) {
-        return unclear_about(Unclear::OtherLength, rival.other_lengths(files));
+
+    fn wrong(&self) -> Choice {
+        let candidates = self.candidates(Unclear::NotAllFit);
+        wrong_album(self.known.files, self.known.clues, candidates)
     }
-    if preferred != Some(best.edition.id)
-        && rivals.any(|other| !same_tracks(best.edition, other.edition))
-    {
-        return unclear(Unclear::SeveralEditions);
-    }
-    let sure = if best.count(Kind::Id) == best.pairs.len() {
-        Sure::Ids
-    } else if best.count(Kind::Number) > 0 {
-        Sure::Numbers
-    } else {
-        Sure::Titles
-    };
-    if !album.complete && sure != Sure::Ids {
-        return unclear(Unclear::EditionsMissing);
-    }
-    Choice::Fits(best.fit(sure))
 }
 
 /// Editions with other tracks first: which of the same it is matters less.
@@ -372,30 +535,44 @@ struct Pair {
     /// `None`: the catalog knows no length.
     same_length: Option<bool>,
     track_ms: Option<u32>,
+    /// Another length than the catalog's, but believed.
+    believed: bool,
+}
+
+/// What every edition is compared with.
+#[derive(Clone, Copy)]
+struct Known<'a> {
+    files: &'a [AudioFile],
+    clues: &'a [Clues],
+    recordings: &'a HashMap<Uuid, u32>,
+    versions: &'a [&'a str],
+    wishes: &'a Wishes,
 }
 
 struct Match<'a> {
     edition: &'a Edition,
     pairs: Vec<Pair>,
     missing: Vec<usize>,
-    spare: Vec<usize>,
+    /// With its track, as a place in the edition.
+    spare: Vec<(usize, usize)>,
     /// Files that are no track of this edition.
     homeless: Vec<usize>,
-    /// Some of them because two files or two tracks were equally good.
+    /// Some of them because they could be several tracks.
     tied: bool,
 }
 
 /// How well an edition fits; the bigger the better.
-type Quality = (Reverse<usize>, usize, Reverse<usize>, Reverse<usize>, usize);
+type Fitness = (Reverse<usize>, usize, Reverse<usize>, Reverse<usize>);
 
 impl<'a> Match<'a> {
-    fn new(
-        clues: &[Clues],
-        edition: &'a Edition,
-        recordings: &HashMap<Uuid, u32>,
-        versions: &[&str],
-        chosen: bool,
-    ) -> Self {
+    fn new(known: &Known, edition: &'a Edition, chosen: bool) -> Self {
+        let &Known {
+            files,
+            clues,
+            recordings,
+            versions,
+            wishes,
+        } = known;
         let tracks: Vec<(u32, &Track)> = edition.tracks().collect();
         let discs = edition.discs.len();
         // Counted through all discs: a number no single disc has says so.
@@ -416,7 +593,18 @@ impl<'a> Match<'a> {
                 let known = track
                     .length_ms
                     .or_else(|| recordings.get(&track.recording).copied());
-                let apart = known.map(|ms| ms.abs_diff(clue.length_ms));
+                let mut apart = known.map(|ms| ms.abs_diff(clue.length_ms));
+                // One that is too short and may be cut off says nothing.
+                let ends = files[file].facts.whole || known.is_some_and(|ms| ms < clue.length_ms);
+                let believed = ends
+                    && apart.is_some_and(|ms| ms > OTHER_LENGTH_MS)
+                    && wishes.heard.iter().any(|heard| {
+                        heard.recording == track.recording
+                            && heard.length_ms.abs_diff(clue.length_ms) <= SAME_LENGTH_MS
+                    });
+                if believed {
+                    apart = Some(0);
+                }
                 if let Some((kind, points)) = judge(clue, place, track, apart, versions, chosen) {
                     possible.push(Pair {
                         file,
@@ -425,20 +613,29 @@ impl<'a> Match<'a> {
                         points,
                         same_length: apart.map(|ms| ms <= SAME_LENGTH_MS),
                         track_ms: known,
+                        believed,
                     });
                 }
             }
         }
-        let (pairs, tied) = pair_up(possible.clone());
-        let files: HashSet<usize> = pairs.iter().map(|p| p.file).collect();
+        let better = |file: usize| {
+            (
+                worth(&files[file], wishes.quality),
+                Reverse(&files[file].path),
+            )
+        };
+        let (mut pairs, tied) = pair_up(possible.clone(), &better);
+        take_the_better(&mut pairs, &possible, &better);
+        let paired: HashSet<usize> = pairs.iter().map(|p| p.file).collect();
         let taken: HashSet<usize> = pairs.iter().map(|p| p.track).collect();
-        let (spare, homeless) = (0..clues.len())
-            .filter(|file| !files.contains(file))
-            .partition(|&file| {
-                possible
-                    .iter()
-                    .any(|p| p.file == file && p.kind >= Kind::Title && taken.contains(&p.track))
-            });
+        let (mut spare, mut homeless) = (Vec::new(), Vec::new());
+        for file in (0..clues.len()).filter(|file| !paired.contains(file)) {
+            let mut of = possible.iter().filter(|p| p.file == file);
+            match of.find(|p| p.kind != Kind::Little && taken.contains(&p.track)) {
+                Some(pair) => spare.push((file, pair.track)),
+                None => homeless.push(file),
+            }
+        }
         Self {
             edition,
             missing: (0..tracks.len()).filter(|t| !taken.contains(t)).collect(),
@@ -454,21 +651,17 @@ impl<'a> Match<'a> {
     }
 
     /// `lengths`: every edition in question knows them.
-    fn quality(&self, clues: &[Clues], lengths: bool) -> Quality {
+    fn quality(&self, clues: &[Clues], lengths: bool) -> Fitness {
         let named = clues
             .iter()
             .filter(|c| c.release == Some(self.edition.id))
             .count();
-        let points = |p: &Pair| {
-            let by_id = if p.kind == Kind::Id { 10 } else { 0 };
-            by_id + usize::from(p.points) + usize::from(lengths && p.same_length == Some(true))
-        };
         (
             Reverse(self.homeless.len()),
             named,
-            Reverse(self.missing.len()),
+            // A file of another length is not really that track.
             Reverse(if lengths { self.count(Kind::Weak) } else { 0 }),
-            self.pairs.iter().map(points).sum(),
+            Reverse(self.missing.len()),
         )
     }
 
@@ -478,21 +671,27 @@ impl<'a> Match<'a> {
         let date = edition
             .date
             .map_or((u16::MAX, 0, 0), crate::album::ReleaseDate::order);
+        let points = |p: &Pair| {
+            let by_id = if p.kind == Kind::Id { 10 } else { 0 };
+            by_id + usize::from(p.points) + usize::from(lengths && p.same_length == Some(true))
+        };
         (
             preferred == Some(edition.id) && self.homeless.is_empty(),
             self.quality(clues, lengths),
             Reverse(self.count(Kind::Little)),
+            edition.official,
+            // Titles and numbers as in the files.
+            self.pairs.iter().map(points).sum::<usize>(),
             // Rather the CD than the four sides of the vinyl.
             Reverse(edition.discs.len()),
-            edition.official,
             Reverse(date),
             Reverse(edition.id),
         )
     }
 
-    /// What speaks against taking this edition although every file has a
-    /// track.
-    fn doubt(&self) -> Option<Unclear> {
+    /// What speaks against taking this edition although enough files have a
+    /// track. `is_only`: no other could be meant.
+    fn doubt(&self, is_only: impl Fn() -> bool) -> Option<Unclear> {
         let files = self.pairs.len();
         if self.count(Kind::Weak) > 0 {
             return Some(Unclear::OtherLength);
@@ -500,36 +699,81 @@ impl<'a> Match<'a> {
         if self.count(Kind::Little) > 0 {
             return Some(Unclear::TooLittle);
         }
-        let by_number = self.count(Kind::Number);
-        let whole = files >= 3 && self.missing.is_empty();
-        (by_number > files / 4 && !whole).then_some(Unclear::TooLittle)
+        let by_number = self.count(Kind::Number) > files / 4;
+        let enough = files >= MIN_BY_NUMBER
+            && (self.missing.is_empty() || self.homeless.is_empty())
+            && is_only();
+        (by_number && !enough).then_some(Unclear::TooLittle)
+    }
+
+    fn rival(&self) -> Rival {
+        Rival {
+            release: self.edition.id,
+            tracks: self.edition.tracks().count(),
+            fit: self.pairs.len(),
+        }
+    }
+
+    /// What was decided about single files.
+    fn decisions(&self, files: &[AudioFile]) -> Vec<Decision> {
+        let path = |file: usize| files[file].path.clone();
+        let mut pairs: Vec<&Pair> = self.pairs.iter().collect();
+        pairs.sort_by_key(|p| p.track);
+        let doubles = |p: &&Pair| {
+            let left = self.spare.iter().filter(|(_, track)| *track == p.track);
+            let left: Vec<String> = left.map(|&(file, _)| path(file)).collect();
+            let taken = path(p.file);
+            (!left.is_empty()).then_some(Doubles { taken, left })
+        };
+        let tracks: Vec<Doubles> = pairs.iter().filter_map(doubles).collect();
+        let left: Vec<String> = self.homeless.iter().copied().map(path).collect();
+        let lengths = self.lengths(files, |p| p.believed);
+        let by_number = self.count(Kind::Number) > self.pairs.len() / 4;
+        [
+            by_number.then_some(Decision::ByNumber),
+            (!tracks.is_empty()).then_some(Decision::SameTrack { tracks }),
+            (!lengths.is_empty()).then_some(Decision::LengthsBelieved { lengths }),
+            (!left.is_empty()).then_some(Decision::FilesLeft { left }),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+
+    fn other_lengths(&self, files: &[AudioFile]) -> Vec<OtherLength> {
+        self.lengths(files, |p| p.kind == Kind::Weak)
     }
 
     /// In the order of the tracks.
-    fn other_lengths(&self, files: &[AudioFile]) -> Vec<OtherLength> {
-        let mut weak: Vec<&Pair> = self.pairs.iter().collect();
-        weak.retain(|p| p.kind == Kind::Weak);
-        weak.sort_by_key(|p| p.track);
-        weak.iter()
+    fn lengths(&self, files: &[AudioFile], which: fn(&Pair) -> bool) -> Vec<OtherLength> {
+        let tracks: Vec<&Track> = self.edition.tracks().map(|(_, track)| track).collect();
+        let mut found: Vec<&Pair> = self.pairs.iter().filter(|p| which(p)).collect();
+        found.sort_by_key(|p| p.track);
+        found
+            .iter()
             .filter_map(|p| {
                 Some(OtherLength {
                     path: files[p.file].path.clone(),
                     length_ms: files[p.file].facts.sound.length_ms,
                     track_ms: p.track_ms?,
+                    track: tracks[p.track].title.clone(),
+                    recording: tracks[p.track].recording,
+                    whole: files[p.file].facts.whole,
                 })
             })
             .collect()
     }
 
-    fn fit(&self, sure: Sure) -> Fit {
+    fn fit(&self, sure: Sure, decisions: Vec<Decision>) -> Fit {
         let mut tracks: Vec<_> = self.pairs.iter().map(|p| (p.file, p.track)).collect();
         tracks.sort_by_key(|&(_, track)| track);
         Fit {
             release: self.edition.id,
             sure,
             tracks,
-            spare: self.spare.clone(),
+            spare: self.spare.iter().map(|&(file, _)| file).collect(),
             missing: self.missing.clone(),
+            decisions,
         }
     }
 
@@ -539,7 +783,8 @@ impl<'a> Match<'a> {
             .missing
             .iter()
             .map(|&at| MissingTrack::new(self.edition, tracks[at].0, tracks[at].1));
-        let mut left: Vec<usize> = self.spare.iter().chain(&self.homeless).copied().collect();
+        let spare = self.spare.iter().map(|(file, _)| file);
+        let mut left: Vec<usize> = spare.chain(&self.homeless).copied().collect();
         left.sort_unstable();
         Candidate {
             release: self.edition.id,
@@ -552,31 +797,78 @@ impl<'a> Match<'a> {
     }
 }
 
-/// Gives every file its track, the surest pairs first. Two files for one
-/// track, or two tracks for one file, that are equally good stay open.
-fn pair_up(mut possible: Vec<Pair>) -> (Vec<Pair>, bool) {
+/// How good a file is for whoever wants this quality; the bigger the better.
+fn worth(file: &AudioFile, quality: Quality) -> (bool, i64, i64, i64) {
+    let sound = &file.facts.sound;
+    // Of M4A, only the lossless kind says a depth.
+    let lossless = file.facts.format == Format::Flac
+        || file.facts.format == Format::M4a && sound.bit_depth.is_some();
+    let bitrate = i64::from(file.facts.bitrate.unwrap_or(0));
+    let depth = i64::from(sound.bit_depth.unwrap_or(0));
+    let rate = i64::from(sound.sample_rate.unwrap_or(0));
+    match (quality, lossless) {
+        (Quality::Compact, true) => (false, -depth, -rate, -bitrate),
+        (Quality::Compact, false) => (true, 0, 0, bitrate),
+        (_, true) => (true, depth, rate, bitrate),
+        (_, false) => (false, 0, 0, bitrate),
+    }
+}
+
+/// Of the files that are one track and nothing else, takes the one of the
+/// right length, then the better one: names say more or less, but all of
+/// them say enough.
+fn take_the_better<B: Ord>(pairs: &mut [Pair], possible: &[Pair], better: &impl Fn(usize) -> B) {
+    let paired: HashSet<usize> = pairs.iter().map(|p| p.file).collect();
+    let is_only = |file: usize, track: usize| {
+        let mut of = possible.iter().filter(|p| p.file == file);
+        of.all(|p| p.track == track)
+    };
+    for pair in pairs.iter_mut().filter(|p| p.kind >= Kind::Number) {
+        let rivals = possible.iter().filter(|p| {
+            p.track == pair.track
+                && p.kind >= Kind::Number
+                && !paired.contains(&p.file)
+                && is_only(p.file, p.track)
+        });
+        let rank = |p: &Pair| (p.same_length == Some(true), better(p.file));
+        if let Some(best) = rivals.max_by_key(|p| rank(p))
+            && rank(best) > rank(pair)
+        {
+            *pair = *best;
+        }
+    }
+}
+
+/// Gives every file its track, the surest pairs first. Of files that are
+/// equally surely one track the better one is taken; one that could be
+/// several tracks stays open.
+fn pair_up<B: Ord>(mut possible: Vec<Pair>, better: &impl Fn(usize) -> B) -> (Vec<Pair>, bool) {
     let rank = |p: &Pair| (p.kind, p.points, p.same_length == Some(true));
     possible.sort_by_key(|p| Reverse(rank(p)));
     let (mut files, mut tracks) = (HashSet::new(), HashSet::new());
     let (mut pairs, mut tied) = (Vec::new(), false);
     for group in possible.chunk_by(|a, b| rank(a) == rank(b)) {
         let mut open: Vec<Pair> = group.to_vec();
-        loop {
-            open.retain(|p| !files.contains(&p.file) && !tracks.contains(&p.track));
-            let alone = open.iter().find(|p| {
+        open.retain(|p| !files.contains(&p.file) && !tracks.contains(&p.track));
+        for pair in &open {
+            let of_track = || open.iter().filter(|p| p.track == pair.track);
+            let is_clear = of_track().all(|p| {
                 open.iter()
-                    .all(|q| (q.file == p.file) == (q.track == p.track))
+                    .all(|other| other.file != p.file || other.track == p.track)
             });
-            let Some(&pair) = alone else { break };
-            files.insert(pair.file);
-            tracks.insert(pair.track);
-            pairs.push(pair);
+            if !is_clear {
+                tied = true;
+            } else if !tracks.contains(&pair.track)
+                && let Some(best) = of_track().max_by_key(|p| better(p.file))
+            {
+                pairs.push(*best);
+                tracks.insert(pair.track);
+            }
         }
         // Closed for the less sure pairs too.
         for pair in open {
             files.insert(pair.file);
             tracks.insert(pair.track);
-            tied = true;
         }
     }
     (pairs, tied)
@@ -619,8 +911,7 @@ fn judge(
         Some(Likeness::Different) if by_id && other_length => return None,
         _ if by_id && other_length => Kind::Weak,
         _ if by_id => Kind::Id,
-        Some(Likeness::Same) if other_length && numbered => Kind::Weak,
-        Some(Likeness::Same) if other_length => return None,
+        Some(Likeness::Same) if other_length => Kind::Weak,
         Some(Likeness::Same) if numbered || apart.is_some() => Kind::Title,
         Some(Likeness::Same) => Kind::Little,
         Some(Likeness::Similar) if same_length || (numbered && !other_length) => Kind::Title,

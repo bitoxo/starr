@@ -21,7 +21,11 @@ pub enum Verdict {
     /// The order stays, and so do its files, until somebody does something.
     Stays(Report),
     /// Back to the adapter: the folder is set aside first.
-    Back(Report),
+    Back {
+        report: Report,
+        /// What to ask instead where nobody gets the files back.
+        question: Option<Report>,
+    },
     /// The files changed meanwhile: look again later.
     Wait,
     /// The order is not at fault. `all`: nor would any other fare better.
@@ -37,6 +41,8 @@ pub struct Asked {
     pub complete: bool,
     /// Another album was delivered for it before.
     pub was_wrong: bool,
+    /// The files went back once already, and nothing better came.
+    pub revived: bool,
 }
 
 pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked) -> Verdict {
@@ -47,7 +53,6 @@ pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked) -> Verdict {
     let stays =
         |status, code, text: &str| Verdict::Stays(Report::new(status, Some(code), Some(text)));
     let rejected = |code, text: &str| stays("rejected", code, text);
-    let back = |code, text: &str| Verdict::Back(Report::new("returned", Some(code), Some(text)));
     let trouble = |line: String, all| Verdict::Trouble { line, all };
     match problem {
         Problem::AlreadyThere { .. } if asked.was_wrong => there_though_wrong(problem),
@@ -61,7 +66,9 @@ pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked) -> Verdict {
                 ..Report::new("sorted", None, Some(&text))
             })
         }
-        Problem::NoAudio { .. } => back("incomplete", "There is no audio file Starr can sort"),
+        Problem::NoAudio { .. } => {
+            back("incomplete", "There is no audio file Starr can sort", None)
+        }
         Problem::Unreadable { files } => unreadable(files),
         Problem::WrongAlbum {
             album,
@@ -141,11 +148,19 @@ pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked) -> Verdict {
 
 fn unreadable(files: &[BadFile]) -> Verdict {
     let text = with_list("Cannot be read: ", &paths(files), MAX_TEXT);
-    let report = |status, code| Report::new(status, Some(code), Some(&text));
     if files.iter().all(|file| file.reason == BadReason::Damaged) {
-        Verdict::Back(report("returned", "incomplete"))
+        back("incomplete", &text, None)
     } else {
-        Verdict::Stays(report("rejected", "unreadable"))
+        Verdict::Stays(Report::new("rejected", Some("unreadable"), Some(&text)))
+    }
+}
+
+/// `asks`: the code of the question to an admin who could take the files as
+/// they are.
+fn back(code: &'static str, text: &str, asks: Option<&'static str>) -> Verdict {
+    Verdict::Back {
+        report: Report::new("returned", Some(code), Some(text)),
+        question: asks.map(|asks| Report::new("unclear", Some(asks), Some(text))),
     }
 }
 
@@ -156,11 +171,12 @@ fn wrong_album(
     release_group: Option<Uuid>,
     asked: Asked,
 ) -> Verdict {
+    let not_all_fit = code(Unclear::NotAllFit);
     // The files say that they are this album, or may be an edition that was
     // not named.
     if release_group == Some(asked.album) || !asked.complete && release_group.is_none() {
         let text = "The files fit none of the editions Starr knows";
-        return Verdict::Stays(Report::new("unclear", Some("not_all_fit"), Some(text)));
+        return back("wrong_album", text, Some(not_all_fit));
     }
     let text = if artist.is_none() && album.is_none() {
         "The titles of the files are none of this album's".to_owned()
@@ -169,7 +185,9 @@ fn wrong_album(
         let known = |name: Option<&String>| start(name.map_or("?", String::as_str), 90);
         format!("The files say: {} – {}", known(artist), known(album))
     };
-    Verdict::Back(Report::new("returned", Some("wrong_album"), Some(&text)))
+    // The admin's own files say plainly enough that they are in the wrong
+    // folder.
+    back("wrong_album", &text, asked.revived.then_some(not_all_fit))
 }
 
 /// The wrong files may carry the IDs of this album by now.
@@ -217,24 +235,18 @@ fn other_length(files: &[OtherLength]) -> Verdict {
     });
     let files: Vec<String> = files.collect();
     let text = with_list("Another length than the track: ", &files, MAX_QUESTION);
-    let code = code(Unclear::OtherLength);
-    Verdict::Stays(Report::new("unclear", Some(code), Some(&text)))
+    back("incomplete", &text, Some(code(Unclear::OtherLength)))
 }
 
 fn which(reason: Unclear) -> Verdict {
     let text = match reason {
         Unclear::NoEdition => return no_editions(),
         Unclear::TooLittle => "The files say too little about what they are",
-        Unclear::NotAllFit => "No edition has all of the files",
+        Unclear::NotAllFit => "No edition has enough of the files",
         Unclear::OtherLength => "A file is much shorter or longer than its track",
         Unclear::OtherNames => "The files name another artist or album",
-        Unclear::SeveralFilesPerTrack => "Several files are the same track",
-        Unclear::EditionsMissing => {
-            "Starr does not know all editions, and the files have no IDs that tell which one they are"
-        }
-        Unclear::SeveralEditions => "Several editions fit equally well",
     };
-    Verdict::Stays(Report::new("unclear", Some(code(reason)), Some(text)))
+    back("wrong_album", text, Some(code(reason)))
 }
 
 /// The word for it in Starr.
@@ -245,9 +257,6 @@ pub fn code(reason: Unclear) -> &'static str {
         Unclear::NotAllFit => "not_all_fit",
         Unclear::OtherLength => "other_length",
         Unclear::OtherNames => "other_names",
-        Unclear::SeveralFilesPerTrack => "several_files_per_track",
-        Unclear::EditionsMissing => "editions_missing",
-        Unclear::SeveralEditions => "several_editions",
     }
 }
 
@@ -315,9 +324,10 @@ mod tests {
             album: WANTED,
             complete,
             was_wrong: false,
+            revived: false,
         };
         match verdict(&Err(problem), asked) {
-            Verdict::Done(report) | Verdict::Stays(report) | Verdict::Back(report) => {
+            Verdict::Done(report) | Verdict::Stays(report) | Verdict::Back { report, .. } => {
                 (report.status, report.code)
             }
             Verdict::Wait => ("wait", None),
@@ -325,31 +335,106 @@ mod tests {
         }
     }
 
+    /// Of files nobody gets back, those that may still be the album are asked
+    /// about; of others only if nothing better came.
     #[test]
-    fn another_album_goes_back_unless_an_unknown_edition_may_be_it() {
+    fn what_is_of_no_use_goes_back_or_is_asked_about() {
         let wrong = |release_group| Problem::WrongAlbum {
             album: Some("Other".to_owned()),
             artist: None,
             release_group,
             candidates: Vec::new(),
         };
-        let back = ("returned", Some("wrong_album"));
-        assert_eq!(code(wrong(None), true), back);
-        assert_eq!(code(wrong(Some(Uuid::nil())), false), back);
-        assert_eq!(
-            code(wrong(Some(WANTED)), true),
-            ("unclear", Some("not_all_fit"))
-        );
+        let unclear = |reason| Problem::Unclear {
+            reason,
+            candidates: Vec::new(),
+            lengths: Vec::new(),
+        };
+        let none = Problem::NoAudio { other: Vec::new() };
+        for (problem, complete, revived, returned, question) in [
+            (wrong(None), true, false, "wrong_album", None),
+            (wrong(None), true, true, "wrong_album", Some("not_all_fit")),
+            (wrong(Some(Uuid::nil())), false, false, "wrong_album", None),
+            (
+                wrong(Some(WANTED)),
+                true,
+                false,
+                "wrong_album",
+                Some("not_all_fit"),
+            ),
+            (
+                wrong(None),
+                false,
+                false,
+                "wrong_album",
+                Some("not_all_fit"),
+            ),
+            (
+                unclear(Unclear::NotAllFit),
+                true,
+                false,
+                "wrong_album",
+                Some("not_all_fit"),
+            ),
+            (
+                unclear(Unclear::OtherNames),
+                true,
+                false,
+                "wrong_album",
+                Some("other_names"),
+            ),
+            (
+                unclear(Unclear::TooLittle),
+                true,
+                false,
+                "wrong_album",
+                Some("too_little"),
+            ),
+            (
+                unclear(Unclear::OtherLength),
+                true,
+                false,
+                "incomplete",
+                Some("other_length"),
+            ),
+            (none, true, true, "incomplete", None),
+        ] {
+            let asked = Asked {
+                album: WANTED,
+                complete,
+                was_wrong: false,
+                revived,
+            };
+            let told = format!("{problem:?}");
+            let Verdict::Back {
+                report,
+                question: asks,
+            } = verdict(&Err(problem), asked)
+            else {
+                panic!("{told} stays");
+            };
+            assert_eq!(
+                (report.status, report.code),
+                ("returned", Some(returned)),
+                "{told}"
+            );
+            let asks = asks.map(|asks| (asks.status, asks.code));
+            assert_eq!(asks, question.map(|code| ("unclear", Some(code))), "{told}");
+        }
+        // The catalog is at fault, not the files.
+        let found = code(unclear(Unclear::NoEdition), true);
+        assert_eq!(found, ("rejected", Some("no_editions")));
         let failed = Problem::Tagger {
             detail: "killed".to_owned(),
         };
         assert_eq!(code(failed, true), ("trouble", None));
-        assert_eq!(code(wrong(None), false), ("unclear", Some("not_all_fit")));
     }
 
     #[test]
     fn old_files_that_stayed_are_named_however_long_the_rest_is() {
         let sorted = Sorted {
+            decisions: Vec::new(),
+            seen: Vec::new(),
             folder: "a/b".to_owned(),
             release: WANTED,
             sure: starr_sort::choose::Sure::Ids,
@@ -399,6 +484,7 @@ mod tests {
                 album: WANTED,
                 complete: true,
                 was_wrong: false,
+                revived: false,
             };
             let Verdict::Stays(report) = verdict(&Err(problem), asked) else {
                 panic!("it stays");
@@ -443,9 +529,10 @@ mod tests {
                 album: WANTED,
                 complete: true,
                 was_wrong: false,
+                revived: false,
             };
             match verdict(&Err(problem), asked) {
-                Verdict::Stays(report) => report.message.unwrap(),
+                Verdict::Back { report, .. } => report.message.unwrap(),
                 other => panic!("{other:?}"),
             }
         };
@@ -453,6 +540,9 @@ mod tests {
             path: path.to_owned(),
             length_ms: 61_400,
             track_ms: 302_000,
+            track: "Third".to_owned(),
+            recording: WANTED,
+            whole: true,
         };
         assert_eq!(
             text(vec![cut("03 - Third.flac")]),
@@ -468,6 +558,8 @@ mod tests {
     /// What a report says about these tracks and files, as Starr takes it.
     fn told(missing: usize, left: &[&str]) -> String {
         let sorted = Sorted {
+            decisions: Vec::new(),
+            seen: Vec::new(),
             folder: "a/b".to_owned(),
             release: WANTED,
             sure: starr_sort::choose::Sure::Ids,

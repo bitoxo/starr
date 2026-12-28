@@ -144,6 +144,12 @@ starr /api/v1/admin/acquisitions/42/sorting/edition -X PUT -d '{"question":"…"
 starr /api/v1/admin/acquisitions/42/sorting/replace -X POST -d '{"question":"…"}'
 ```
 
+**What the sorter decided by itself,** and why, is under `deliveries` of the request, with what the files were when they came. `7` is the number of the request, not of the album:
+
+```sh
+starr /api/v1/admin/requests/7
+```
+
 **Start an album over,** if it failed or nobody found it and you have removed the cause. You need not revoke it and request it again. The first of your services that isn't paused gets it at once, even if another one has it or has delivered it already:
 
 ```sh

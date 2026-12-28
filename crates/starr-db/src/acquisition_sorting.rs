@@ -1,6 +1,8 @@
 //! What the sorter and the admin settle about the files of an album
 //! (`acquisition_sorting`): the number of the delivery, the sorter's
-//! question and the admin's answer.
+//! question and the admin's answer. And what is remembered of it: each
+//! delivery as it came (`sorter_delivery`) and what was decided about it
+//! (`sorter_decision`), also after the album is there.
 //!
 //! The rules, all kept in the transaction that reads or writes an answer:
 //! an answer is for the question it names, a question is answered once, and
@@ -8,10 +10,14 @@
 //! (`album`) counts until the next files are in place there, or an admin does
 //! not want them.
 
-use chrono::{DateTime, Utc};
+use std::collections::BTreeMap;
+
+use chrono::{DateTime, TimeDelta, Utc};
 use sqlx::SqliteConnection;
 use starr_core::service_report::{ReportStatus, ServiceReport};
-use starr_core::sorting::{Findings, Replacement, SortedAlbum};
+use starr_core::sorting::{
+    DecidedEdition, DecisionKind, Delivered, Findings, Replacement, SortedAlbum, SorterDecision,
+};
 use uuid::Uuid;
 
 use crate::acquisition_interface::{is_wanted, to_the_end};
@@ -31,6 +37,10 @@ pub struct SorterWord {
     pub findings: Option<Findings>,
     /// With `sorted`; `None` from an older sorter.
     pub album: Option<SortedAlbum>,
+    /// With `sorted` and `returned`; empty from an older sorter.
+    pub decisions: Vec<SorterDecision>,
+    /// With every outcome; `None` from an older sorter.
+    pub delivered: Option<Delivered>,
 }
 
 /// The admin's last answer, as the sorter gets it.
@@ -42,6 +52,25 @@ pub struct Decision {
     pub edition: Option<Uuid>,
     /// The sorter's permit.
     pub replace: Option<String>,
+}
+
+/// Deliveries of one album that are remembered file by file.
+const MAX_REMEMBERED: i64 = 20;
+/// So long the sorter keeps what was sent back, less a day or two: a
+/// question about files that are about to go helps nobody.
+const KEPT_FOR: TimeDelta = TimeDelta::days(28);
+
+/// A delivery as it came, and what was decided about it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PastDelivery {
+    pub acquisition_id: i64,
+    pub delivery: i64,
+    /// Who brought it; `None` for the admin.
+    pub service: Option<String>,
+    pub brought_at: Option<DateTime<Utc>>,
+    /// `None` when only decisions are left of it.
+    pub delivered: Option<Delivered>,
+    pub decisions: Vec<(SorterDecision, DateTime<Utc>)>,
 }
 
 /// Where the sorter is with an album, for the admin.
@@ -61,6 +90,8 @@ pub struct Sorting {
     pub edition: Option<Uuid>,
     pub replace: bool,
     pub decided_at: Option<DateTime<Utc>>,
+    /// The files are those of this delivery, which was sent back.
+    pub revived: Option<i64>,
 }
 
 /// The admin's answer.
@@ -107,6 +138,7 @@ struct Row {
     edition: Option<String>,
     replace: Option<String>,
     decided_at: Option<DateTime<Utc>>,
+    revived: Option<i64>,
 }
 
 impl Row {
@@ -135,6 +167,7 @@ impl Row {
             edition: mbid(self.edition.as_deref()),
             replace: self.replace.is_some(),
             decided_at: self.decided_at,
+            revived: self.revived,
         }
     }
 }
@@ -196,10 +229,228 @@ impl Database {
         .bind(id)
         .execute(&mut *tx)
         .await?;
+        if let Answer::Edition(chosen) = answer
+            && let Some(found) = findings.candidates.iter().find(|c| c.edition == chosen)
+        {
+            let decision = SorterDecision {
+                edition: Some(DecidedEdition {
+                    id: chosen,
+                    date: None,
+                    tracks: found.tracks,
+                    fit: found.fit,
+                }),
+                left: found.left.clone(),
+                ..SorterDecision::new(DecisionKind::AdminChose, found.fit + found.left.count)
+            };
+            keep_decision(&mut tx, id, &decision, now).await?;
+        }
         to_the_end(&mut tx, id).await?;
         tx.commit().await?;
         Ok(Answered::Taken(replacement))
     }
+
+    /// What was delivered for these acquisitions and what was decided about
+    /// it, each from the first on. What a newer release stored is left out.
+    pub async fn past_deliveries(&self, ids: &[i64]) -> Result<Vec<PastDelivery>, DbError> {
+        let ids = serde_json::to_string(ids)?;
+        let mut tx = self.pool().begin().await?;
+        let came: Vec<(i64, i64, Option<String>, DateTime<Utc>, String)> = sqlx::query_as(
+            "SELECT acquisition_id, delivery, service, brought_at, delivered FROM sorter_delivery
+             WHERE acquisition_id IN (SELECT value FROM json_each(?)) ORDER BY id",
+        )
+        .bind(&ids)
+        .fetch_all(&mut *tx)
+        .await?;
+        let decided: Vec<(i64, i64, String, DateTime<Utc>)> = sqlx::query_as(
+            "SELECT acquisition_id, delivery, detail, at FROM sorter_decision
+             WHERE acquisition_id IN (SELECT value FROM json_each(?)) ORDER BY id",
+        )
+        .bind(&ids)
+        .fetch_all(&mut *tx)
+        .await?;
+        let mut past: BTreeMap<(i64, i64), PastDelivery> = BTreeMap::new();
+        let empty = |acquisition_id, delivery| PastDelivery {
+            acquisition_id,
+            delivery,
+            service: None,
+            brought_at: None,
+            delivered: None,
+            decisions: Vec::new(),
+        };
+        for (id, delivery, service, brought_at, delivered) in came {
+            let found = PastDelivery {
+                service,
+                brought_at: Some(brought_at),
+                delivered: serde_json::from_str(&delivered).ok(),
+                ..empty(id, delivery)
+            };
+            past.insert((id, delivery), found);
+        }
+        for (id, delivery, detail, at) in decided {
+            if let Ok(decision) = serde_json::from_str(&detail) {
+                let of = past
+                    .entry((id, delivery))
+                    .or_insert_with(|| empty(id, delivery));
+                of.decisions.push((decision, at));
+            }
+        }
+        Ok(past.into_values().collect())
+    }
+}
+
+/// Keep a decision about the files order `id` has now.
+async fn keep_decision(
+    conn: &mut SqliteConnection,
+    id: i64,
+    decision: &SorterDecision,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    let kind = serde_json::to_value(decision.kind)?;
+    sqlx::query(
+        "INSERT INTO sorter_decision (acquisition_id, delivery, kind, detail, at)
+         SELECT acquisition_id, delivery, ?2, ?3, ?4 FROM acquisition_sorting
+         WHERE acquisition_id = ?1",
+    )
+    .bind(id)
+    .bind(kind.as_str())
+    .bind(serde_json::to_string(decision)?)
+    .bind(ts(now))
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Keep what the sorter says of the files order `id` has, before the report
+/// changes who has it. A report that comes again changes nothing.
+pub(crate) async fn remember(
+    conn: &mut SqliteConnection,
+    id: i64,
+    word: &SorterWord,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    if let Some(delivered) = &word.delivered {
+        sqlx::query(
+            "DELETE FROM sorter_delivery WHERE acquisition_id = ?1 AND delivery =
+                 (SELECT delivery FROM acquisition_sorting WHERE acquisition_id = ?1)",
+        )
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+        // Files that were sent back before are still those of whoever
+        // brought them.
+        sqlx::query(
+            "INSERT INTO sorter_delivery
+                 (acquisition_id, delivery, service_id, service, brought_at, delivered, at)
+             SELECT q.acquisition_id, q.delivery, coalesce(old.service_id, s.id),
+                    coalesce(old.service, s.name), coalesce(old.brought_at, h.brought_at, ?3),
+                    ?2, ?3
+             FROM acquisition_sorting q
+             LEFT JOIN acquisition_offer o ON o.acquisition_id = q.acquisition_id
+             LEFT JOIN acquisition_service s ON s.id = o.delivered_by
+             LEFT JOIN acquisition_had h ON h.acquisition_id = q.acquisition_id
+                  AND h.service_id = s.id
+             LEFT JOIN sorter_delivery old ON old.acquisition_id = q.acquisition_id
+                  AND old.delivery = q.revived
+             WHERE q.acquisition_id = ?1",
+        )
+        .bind(id)
+        .bind(serde_json::to_string(delivered)?)
+        .bind(ts(now))
+        .execute(&mut *conn)
+        .await?;
+        sqlx::query(
+            "DELETE FROM sorter_delivery WHERE acquisition_id = ?1 AND id NOT IN
+                 (SELECT id FROM sorter_delivery WHERE acquisition_id = ?1
+                  ORDER BY id DESC LIMIT ?2)",
+        )
+        .bind(id)
+        .bind(MAX_REMEMBERED)
+        .execute(&mut *conn)
+        .await?;
+    }
+    if !word.decisions.is_empty() {
+        sqlx::query(
+            "DELETE FROM sorter_decision WHERE acquisition_id = ?1 AND kind <> 'admin_chose'
+                 AND delivery = (SELECT delivery FROM acquisition_sorting
+                                 WHERE acquisition_id = ?1)",
+        )
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+        for decision in &word.decisions {
+            keep_decision(conn, id, decision, now).await?;
+        }
+    }
+    Ok(())
+}
+
+/// The best delivery for order `id` that was sent back in this round and that
+/// the admin could take as it is: the number of it, unless it was asked
+/// about already. One without a single track, or with files that cannot be
+/// read, is none; and with a part of the album in place there is no question.
+pub(crate) async fn best_returned(
+    conn: &mut SqliteConnection,
+    id: i64,
+    now: DateTime<Utc>,
+) -> Result<Option<i64>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT d.delivery FROM sorter_decision d
+         JOIN acquisition a ON a.id = d.acquisition_id
+         JOIN acquisition_sorting q ON q.acquisition_id = d.acquisition_id
+         JOIN sorter_delivery v ON v.acquisition_id = d.acquisition_id
+              AND v.delivery = d.delivery AND v.service IS NOT NULL
+         WHERE d.acquisition_id = ?1 AND q.album IS NULL
+           AND d.kind IN ('other_length', 'other_names', 'too_little', 'not_all_fit',
+                          'wrong_album')
+           AND d.detail ->> '$.edition.fit' > 0
+           AND d.delivery > coalesce(q.revived_until, 0)
+           AND d.at >= coalesce(a.submitted_at, '') AND d.at > coalesce(q.refused_at, '')
+           AND d.at > ?2
+         ORDER BY 1.0 * (d.detail ->> '$.edition.fit') / (d.detail ->> '$.edition.tracks') DESC,
+                  d.detail ->> '$.edition.fit' DESC, d.detail ->> '$.left.count', d.delivery DESC
+         LIMIT 1",
+    )
+    .bind(id)
+    .bind(ts(now - KEPT_FOR))
+    .fetch_optional(conn)
+    .await?)
+}
+
+/// The sorter has delivery `old` of order `id` once more, as a new one.
+pub(crate) async fn revive(conn: &mut SqliteConnection, id: i64, old: i64) -> Result<(), DbError> {
+    sqlx::query("UPDATE acquisition_sorting SET revived_until = delivery WHERE acquisition_id = ?")
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    begin_delivery(conn, id).await?;
+    sqlx::query("UPDATE acquisition_sorting SET revived = ? WHERE acquisition_id = ?")
+        .bind(old)
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Acquisition `from` is about to go, as `to` is the same album.
+pub(crate) async fn move_past(
+    conn: &mut SqliteConnection,
+    from: i64,
+    to: i64,
+) -> Result<(), DbError> {
+    // The numbers count for each apart.
+    for moved in [
+        "UPDATE sorter_delivery SET acquisition_id = ?2, delivery = -abs(delivery)
+         WHERE acquisition_id = ?1",
+        "UPDATE sorter_decision SET acquisition_id = ?2, delivery = -abs(delivery)
+         WHERE acquisition_id = ?1",
+    ] {
+        sqlx::query(moved)
+            .bind(from)
+            .bind(to)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
 }
 
 async fn read(conn: &mut SqliteConnection, id: i64) -> Result<Option<Row>, DbError> {
@@ -208,7 +459,7 @@ async fn read(conn: &mut SqliteConnection, id: i64) -> Result<Option<Row>, DbErr
         mb_release_group_key!("c.id"),
         " AS release_group, coalesce(q.delivery, 0) AS delivery, o.status, o.code, o.message,
                 o.reported_at, q.question, q.findings, q.decision, q.edition, q.replace,
-                q.decided_at
+                q.decided_at, q.revived
          FROM acquisition_offer o
          JOIN acquisition a ON a.id = o.acquisition_id
          JOIN catalog_item c ON c.id = a.catalog_item_id
@@ -229,7 +480,7 @@ pub(crate) async fn begin_delivery(conn: &mut SqliteConnection, id: i64) -> Resu
         "INSERT INTO acquisition_sorting (acquisition_id, delivery) VALUES (?, 1)
          ON CONFLICT (acquisition_id) DO UPDATE SET delivery = delivery + 1, question = NULL,
              findings = NULL, decision = NULL, basis = NULL, edition = NULL, replace = NULL,
-             decided_at = NULL",
+             decided_at = NULL, revived = NULL",
     )
     .bind(id)
     .execute(conn)

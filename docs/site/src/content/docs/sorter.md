@@ -86,7 +86,22 @@ It sorts FLAC, MP3, M4A, Ogg Vorbis and Opus. A `cover.jpg` or `cover.png` comes
 
 If only some tracks came, the sorter puts those in place and tells Starr which are missing. The rest can come later.
 
-From then on Starr expects as many tracks as **this edition** has, not as many as the usual one: 10 of 10 are the whole album even if most releases have 11, and 13 of 18 are not. While the sorter says that tracks are missing, the album stays on the list, whatever else your music server shows. So bring the rest through the sorter too, or select **Mark arrived**.
+### How it decides
+
+If the files leave a choice, the sorter makes it by fixed rules. The same files always get the same answer:
+
+- **Several editions fit equally well:** it takes the one that lacks the fewest tracks, then an official one, then the earliest. It does so too if Starr doesn't have all editions of the album.
+- **Some files belong to no edition:** it takes the edition most of them fit, if that is complete then or at least three quarters of the files fit. The others stay in `incoming`.
+- **A track came twice:** it takes the file with the right length, then the quality you chose for music, then the better one. The other stays in `incoming`.
+- **The files have no titles:** number, order and length together are enough if they fit exactly one edition.
+- **It isn't right:** a track is much too short or too long, the files name another artist or album, or say too little. Then they [go back to your service](#it-goes-back-to-your-service). If a second service brings a track in the same wrong length, the sorter believes the files and not MusicBrainz.
+- **You chose an edition for the album before:** that one counts more than any rule.
+
+Starr remembers each of these decisions with its reasons, and what the files were before they got their tags, also when the request has long ended. **The page doesn't show it yet**; a signed-in admin finds it under `deliveries` in [Starr's API](/music-without-lidarr/#call-starrs-api): `GET /api/v1/admin/requests/<id>`. Members don't see any of it.
+
+### How many tracks Starr expects
+
+After that Starr expects as many tracks as **this edition** has, not as many as the usual one: 10 of 10 are the whole album even if most releases have 11, and 13 of 18 are not. While the sorter says that tracks are missing, the album stays on the list, whatever else your music server shows. So bring the rest through the sorter too, or select **Mark arrived**.
 
 You can stop or restart the sorter at any time. It finishes the album it works on, or does it again after the next start. If Starr doesn't answer, it keeps trying.
 
@@ -132,7 +147,7 @@ The first kind isn't named after the number of an album. The second is finished,
 
 ## What it never does
 
-- **It guesses nothing.** If it isn't clear which edition the files are, they stay where they are and you hear about it.
+- **It never takes files that don't fit.** What it decides follows [fixed rules](#how-it-decides). Where they aren't enough, the files go back to your service, or stay and you hear about it.
 - It never overwrites or deletes music you have, and replaces it only [on your word](#replace-old-files). To an album that is there already it only adds missing tracks, and a cover if there is none. If you have all of it, the new files stay in `incoming`.
 - It never renames or tags the rest of your collection.
 - It never talks to the internet, only to Starr.
@@ -148,19 +163,20 @@ If you know which edition the files are, or that they shall replace old ones, a 
 
 To do it by hand, tag the files yourself, put them into your music folder and delete the folder in `incoming`.
 
-### It isn't clear what the files are
+### It asks you
+
+This happens in three cases: with files you put there or changed yourself, with old music in the way, and when all your services had their turn and nothing they brought could be used. Then the sorter gets out the best of what it had sent back, and asks whether you want it as it is.
 
 | Code | What it means | What you can do |
 | --- | --- | --- |
-| `too_little` | The files have hardly any tags, and their names say too little, like `audio_1.flac`. | [Choose the edition](#choose-the-edition). If none is offered, name the files by number and title (`01 - Title.flac`), or tag them with MusicBrainz Picard. |
-| `not_all_fit` | No edition has all of the files. | [Choose the edition](#choose-the-edition), or take out what doesn't belong to the album. |
-| `other_length` | A file is much shorter or longer than its track: another version, or cut off. The message names the file and both lengths. | Listen to it. Replace or remove it. |
-| `other_names` | The files name another artist or another album. | Check whether it is the right album, and correct the tags. |
-| `several_files_per_track` | Two files are the same track. | Remove one. |
-| `several_editions` | Editions with different tracks fit equally well. | [Choose the edition](#choose-the-edition), or tag the files with it in Picard. |
-| `editions_missing` | Starr doesn't have all editions of the album, and the files don't say which one they are. It reads about 500 of a usual album, and the list can also change while it reads. | [Choose the edition](#choose-the-edition), or tag the files in Picard. |
+| `not_all_fit` | No edition has enough of the files. | [Choose the edition](#choose-the-edition), or take out what doesn't belong to the album. |
+| `too_little` | The files have hardly any tags, and their names say too little, like `audio_1.flac`. | [Choose the edition](#choose-the-edition), or name the files by number and title (`01 - Title.flac`). |
+| `other_length` | A file is much shorter or longer than its track. The message names the file and both lengths. | Listen to it. [Choose the edition](#choose-the-edition) if it is right. |
+| `other_names` | The files name another artist or another album. | [Choose the edition](#choose-the-edition) if it is the right album after all. |
 | `other_edition` | The music folder has another edition of this album. | Keep yours, or [replace it](#replace-old-files). |
 | `unknown_files` | There is music without MusicBrainz IDs where the album belongs. | Tag those files, move them away, or [replace them](#replace-old-files). |
+
+If you don't want what your services brought, start the album over [with the API](/music-without-lidarr/#call-starrs-api): they search again, and the sorter doesn't ask about the old files any more. While it asks, nobody searches for the album.
 
 ### It can't sort them
 
@@ -195,7 +211,8 @@ An album you or the sorter found wrong comes again. If the wrong files are in yo
 When it isn't clear which edition the files are, the sorter names up to ten that come into question: how many tracks each has, how many of your files fit, which tracks would be missing and which files left over. You choose one of them, and the sorter goes on by itself; you don't need to make `.done` again.
 
 - The sorter takes the edition as you say. Tracks you have no file for are missing, and files that are no track of it stay in `incoming`.
-- Your choice counts for these files only. If you change them, or start the album over, the sorter decides anew and asks again if it has to.
+- If you change the files, or start the album over, the sorter decides anew and asks again if it has to.
+- For later deliveries of the album, the edition you chose counts more than any other. Enough of the files still have to fit it.
 
 As long as the page doesn't offer it, a signed-in admin can do it [with the API](/music-without-lidarr/#call-starrs-api):
 
@@ -226,8 +243,10 @@ The service then hears why, and brings something else. You have nothing to do.
 
 | Code | What it means |
 | --- | --- |
-| `wrong_album` | The tags or names of most files say that they are another album. |
-| `incomplete` | There is no music in the folder that Starr can sort, or files are damaged. |
+| `wrong_album` | The files say that they are another album or name another artist, fit no edition well enough, or don't say what they are. |
+| `incomplete` | A track is much too short or too long, files are damaged, or there is no music in the folder that Starr can sort. |
+
+The service gets a second try, then the next one has its turn. If the last one fails too, [the sorter asks you](#it-asks-you) about the best of what had come, once. It doesn't ask about damaged files, or about what is older than four weeks.
 
 Only what a service delivered goes back. What was returned lies in `incoming/.starr-returned` for 30 days and is then deleted, like [what a service left behind](#what-your-services-leave-behind).
 

@@ -16,6 +16,8 @@ fn file(path: &str, tags: Tags) -> AudioFile {
             },
             tags,
             cover: None,
+            whole: true,
+            bitrate: None,
         },
     }
 }
@@ -32,6 +34,7 @@ fn whole(edition: &Edition) -> (Vec<AudioFile>, Fit) {
         tracks: (0..count).map(|n| (n, n)).collect(),
         spare: Vec::new(),
         missing: Vec::new(),
+        decisions: Vec::new(),
     };
     (files, fit)
 }

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use starr_adapter_kit::ServiceClient;
 use starr_core::adapters::{AdapterError, RateLimit};
-use starr_core::sorting::{Findings, SortedAlbum};
+use starr_core::sorting::{Delivered, Findings, SortedAlbum, SorterDecision};
 use url::Url;
 use uuid::Uuid;
 
@@ -112,6 +112,34 @@ pub struct Listed {
     /// reports on another one.
     pub delivery: i64,
     pub decision: Option<Decision>,
+    /// In which quality the admin wants music.
+    #[serde(default)]
+    pub quality: Quality,
+    /// The edition the admin chose for an earlier delivery.
+    pub earlier_edition: Option<Uuid>,
+    /// Lengths that files of other services had which went back for it.
+    #[serde(default)]
+    pub earlier_lengths: Vec<EarlierLength>,
+    /// These are the files that went back as this delivery: nothing better
+    /// came, and the admin is to be asked about them.
+    pub revived: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Quality {
+    Lossless,
+    Compact,
+    #[default]
+    #[serde(other)]
+    Best,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EarlierLength {
+    pub recording: Uuid,
+    pub length_ms: u32,
 }
 
 /// The admin's last answer.
@@ -185,6 +213,12 @@ pub struct Report {
     /// What is in the music folder now, with `sorted`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub album: Option<SortedAlbum>,
+    /// What was decided without asking, with `sorted` and `returned`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub decisions: Vec<SorterDecision>,
+    /// The files as they came.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delivered: Option<Delivered>,
 }
 
 /// Which files a report is about, and the last answer it takes into account.
@@ -204,6 +238,8 @@ impl Report {
             message: message.map(one_line),
             findings: None,
             album: None,
+            decisions: Vec::new(),
+            delivered: None,
         }
     }
 }
@@ -294,18 +330,22 @@ impl Starr {
         }
     }
 
+    /// A Starr from before it took a field refuses all of the report: then
+    /// it goes without what that Starr may not know, the newest first. Such
+    /// a one remembers less, but takes the outcome.
     pub async fn report(&self, id: i64, report: &Report, about: &About) -> Result<Standing, Trip> {
-        match self.send(id, report, about).await {
-            // A Starr from before it took `album` knows no such field.
-            Err(Trip::Refused(_)) if report.album.is_some() => {
-                let known = Report {
-                    album: None,
-                    ..report.clone()
-                };
-                self.send(id, &known, about).await
-            }
-            answer => answer,
+        let mut known = report.clone();
+        let mut answer = self.send(id, &known, about).await;
+        if matches!(answer, Err(Trip::Refused(_)))
+            && (!known.decisions.is_empty() || known.delivered.is_some())
+        {
+            (known.decisions, known.delivered) = (Vec::new(), None);
+            answer = self.send(id, &known, about).await;
         }
+        if matches!(answer, Err(Trip::Refused(_))) && known.album.take().is_some() {
+            answer = self.send(id, &known, about).await;
+        }
+        answer
     }
 
     async fn send(&self, id: i64, report: &Report, about: &About) -> Result<Standing, Trip> {
