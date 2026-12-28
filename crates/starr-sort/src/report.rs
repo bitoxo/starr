@@ -6,6 +6,7 @@ use std::io;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::album::{Edition, Track};
 use crate::choose::{Candidate, OtherLength, Sure, Unclear};
 use crate::names::shown;
 
@@ -36,9 +37,20 @@ pub struct Sorted {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MissingTrack {
-    pub disc: u32,
+    /// `None` if the edition has only one.
+    pub disc: Option<u32>,
     pub position: u32,
     pub title: String,
+}
+
+impl MissingTrack {
+    pub(crate) fn new(edition: &Edition, disc: u32, track: &Track) -> Self {
+        Self {
+            disc: (edition.discs.len() > 1).then_some(disc),
+            position: track.position,
+            title: track.title.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

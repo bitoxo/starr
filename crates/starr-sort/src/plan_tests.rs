@@ -116,3 +116,15 @@ fn names_never_collide() {
         assert!(plan.files.iter().all(|f| !f.name.contains(['/', '\0'])));
     }
 }
+
+#[test]
+fn a_track_has_a_disc_only_where_there_are_several() {
+    for (edition, disc) in [
+        (edition(1, &[&["One", "Two"]]), None),
+        (edition(1, &[&["One"], &["Two"]]), Some(2)),
+    ] {
+        let tracks: Vec<_> = edition.tracks().collect();
+        let missing = missing(&edition, &tracks, &HashSet::from([0]));
+        assert_eq!((missing.len(), missing[0].disc), (1, disc));
+    }
+}

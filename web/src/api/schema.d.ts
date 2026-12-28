@@ -126,7 +126,8 @@ export interface paths {
      *     tracks: what to compare files with. Read from `MusicBrainz`, so ask once
      *     for an album you work on, not for the whole list. Needs the service's key
      *     (`Authorization: Bearer`), not a session; at most 5 calls a minute, and
-     *     10 for all services together.
+     *     10 for all services together. For the sorter, an album with more than
+     *     about 100 editions counts as 4 and can take minutes.
      */
     get: operations['get_wanted']
     put?: never
@@ -9947,7 +9948,7 @@ export interface components {
        */
       changed: boolean
       /**
-       * @description `false` when the catalog did not answer: titles, dates, countries and
+       * @description `false` when the catalog did not answer in time: titles, dates, countries and
        *     formats are missing then.
        */
       editionsKnown: boolean
@@ -10611,7 +10612,10 @@ export interface components {
        *     the order says, then official ones, then the earliest.
        */
       editions: components['schemas']['AcquisitionEdition'][]
-      /** @description `false` when there are more editions than listed here. */
+      /**
+       * @description `false` when there are more editions than listed here: Starr reads
+       *     about 100 of a usual album, and about 500 for the sorter.
+       */
       editionsComplete: boolean
       order: components['schemas']['WantedOrder']
       /**

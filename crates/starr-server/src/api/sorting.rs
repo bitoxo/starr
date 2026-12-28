@@ -8,6 +8,7 @@
 //! late, twice or from an old page does nothing.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -15,6 +16,7 @@ use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use starr_adapter_musicbrainz::ALL_EDITION_PAGES;
 use starr_core::editions::Edition;
 use starr_core::sorting::{Candidate, Findings, Names, Replacement};
 use starr_db::acquisition_sorting::{Answer, Answered, Sorting};
@@ -97,7 +99,7 @@ pub struct SortingQuestion {
     candidates: Vec<SortingCandidate>,
     /// Old files that are in the way and may be replaced.
     replacement: Option<SortingReplacement>,
-    /// `false` when the catalog did not answer: titles, dates, countries and
+    /// `false` when the catalog did not answer in time: titles, dates, countries and
     /// formats are missing then.
     editions_known: bool,
 }
@@ -183,11 +185,19 @@ pub async fn get_sorting(
     Ok(Json(AlbumSorting::new(found, editions)))
 }
 
+/// How long the admin waits for the titles and dates of the editions. Many of
+/// them can take minutes; what was read by then is at hand the next time.
+const EDITIONS_WAIT: Duration = Duration::from_secs(10);
+
 /// The album's editions by ID; `None` if they cannot be read now. The sorter
 /// asked for them before, so mostly they are at hand.
 async fn editions(state: &AppState, album: Option<Uuid>) -> Option<HashMap<Uuid, Edition>> {
     let musicbrainz = state.catalog.musicbrainz_lookups(&state.db).await.ok()?;
-    let found = musicbrainz.catalog.editions(album?).await;
+    let reading = musicbrainz.catalog.editions(album?, ALL_EDITION_PAGES);
+    let Ok(found) = tokio::time::timeout(EDITIONS_WAIT, reading).await else {
+        tracing::info!("the editions the sorter asks about take too long to read");
+        return None;
+    };
     let found = found.inspect_err(|err| {
         tracing::warn!(error = %err, "cannot read the editions the sorter asks about");
     });

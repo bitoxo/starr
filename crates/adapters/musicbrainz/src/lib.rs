@@ -26,7 +26,7 @@ mod songs;
 mod titled;
 mod wire;
 
-pub use editions::EDITION_PAGES;
+pub use editions::{ALL_EDITION_PAGES, EDITION_PAGES};
 pub use mapping::{BARCODE_BATCH, URL_BATCH, UrlLinks};
 pub use similar::SIMILAR_ARTISTS;
 pub use songs::SONGS;

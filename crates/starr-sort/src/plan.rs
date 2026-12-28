@@ -84,11 +84,7 @@ impl PlannedFile {
             file,
             name: names::track_file(place, &track.title, extension),
             tags: tags(album, edition, place, track),
-            track: MissingTrack {
-                disc,
-                position: track.position,
-                title: track.title.clone(),
-            },
+            track: MissingTrack::new(edition, disc, track),
         }
     }
 }
@@ -143,7 +139,7 @@ pub fn plan(
     if !replace && !unknown.is_empty() {
         return Err(Problem::UnknownFiles {
             folder: shelf.folder.clone(),
-            missing: missing(&tracks, &delivered),
+            missing: missing(edition, &tracks, &delivered),
             replacement: None,
         });
     }
@@ -152,7 +148,7 @@ pub fn plan(
             folder: shelf.folder.clone(),
             there: shelf.release(),
             delivered: edition.id,
-            missing: missing(&tracks, &delivered),
+            missing: missing(edition, &tracks, &delivered),
             replacement: None,
         });
     }
@@ -194,7 +190,7 @@ pub fn plan(
         kept: Vec::new(),
         there: now.len(),
         expected: tracks.len(),
-        missing: missing(&tracks, &now),
+        missing: missing(edition, &tracks, &now),
         left: Some(Vec::new()),
     };
     if planned.is_empty() {
@@ -211,15 +207,15 @@ pub fn plan(
     })
 }
 
-fn missing(tracks: &[(u32, &Track)], there: &HashSet<usize>) -> Vec<MissingTrack> {
+fn missing(
+    edition: &Edition,
+    tracks: &[(u32, &Track)],
+    there: &HashSet<usize>,
+) -> Vec<MissingTrack> {
     (0..)
         .zip(tracks)
         .filter(|(at, _)| !there.contains(at))
-        .map(|(_, (disc, track))| MissingTrack {
-            disc: *disc,
-            position: track.position,
-            title: track.title.clone(),
-        })
+        .map(|(_, (disc, track))| MissingTrack::new(edition, *disc, track))
         .collect()
 }
 
@@ -252,7 +248,7 @@ pub fn on_shelf(shelf: &Shelf, edition: &Edition) -> Sorted {
         kept: Vec::new(),
         there: there.len(),
         expected: tracks.len(),
-        missing: missing(&tracks, &there),
+        missing: missing(edition, &tracks, &there),
         left: Some(Vec::new()),
     }
 }

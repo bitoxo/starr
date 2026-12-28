@@ -128,7 +128,7 @@ mod tests {
     #[test]
     fn what_is_asked_passes_the_check_of_starr() {
         let missing = (1..=50).map(|position| MissingTrack {
-            disc: 1,
+            disc: Some(1),
             position,
             title: "a\u{202e}\n\u{61c}".repeat(100),
         });

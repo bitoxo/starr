@@ -186,9 +186,9 @@ For an album you have, this gives the order again and its editions with all thei
 - `join` is what stands between an artist and the next, such as ` & `. A track without `artists` is by the artists of the album.
 - `date` can be only a year or a month. Not every `format` holds music: a `DVD-Video` doesn't.
 - `date`, `country`, `status`, `barcode`, `format`, `recording` and `lengthMs` can be `null`.
-- `editionsComplete` is `false` when there are more editions than Starr reads, about 100 of a usual album.
+- `editionsComplete` is `false` when there are more editions than Starr reads, about 100 of a usual album. For a sorter it is about 500.
 
-Starr reads this from MusicBrainz, which allows one request a second for all of Starr. So ask only for an album you are working on. One service can ask **5 times a minute**, and all of them together 10 times. Without a `releaseGroup` there are no editions.
+Starr reads this from MusicBrainz, which allows one request a second for all of Starr. So ask only for an album you are working on. One service can ask **5 times a minute**, and all of them together 10 times. For a sorter, an album with more than about 100 editions counts as 4, and the answer can take some minutes when MusicBrainz is busy. If it fails, ask again later: Starr keeps what it has read. Without a `releaseGroup` there are no editions.
 
 ## Report how far you are
 
@@ -311,12 +311,12 @@ With `sorted`, `album` says what is in the music folder now, also if it was ther
   "album": {
     "edition": "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29",
     "tracks": 12,
-    "missing": { "count": 1, "first": ["1-12 The Tourist"] }
+    "missing": { "count": 1, "first": ["12 The Tourist"] }
   }
 }
 ```
 
-`tracks` is how many the edition has, and `missing` those without a file, with up to 20 names in `first`. Starr then expects this number instead of the usual one, and the album hasn't arrived while tracks are missing. Without `album`, the usual number counts. A Starr that doesn't know the field yet refuses the report: send it again without.
+`tracks` is how many the edition has, and `missing` those without a file, with up to 20 names in `first`: number and title, and with several discs the disc before it (`2-12 …`). Starr then expects this number instead of the usual one, and the album hasn't arrived while tracks are missing. Without `album`, the usual number counts. A Starr that doesn't know the field yet refuses the report: send it again without.
 
 `GET /api/v1/acquisition/open` tells a sorter which folders it may touch. `ids` are the orders for which it may start on files the admin put there. `abandoned` are those that an adapter loaded, that no sorter had and that nobody has now, so that what they left can be put away. Do that only after a day without a change, and ask again right before.
 
@@ -335,7 +335,7 @@ With `unclear`, `findings` say what the admin can decide:
         "edition": "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29",
         "tracks": 12,
         "fit": 11,
-        "missing": { "count": 1, "first": ["1-12 The Tourist"] },
+        "missing": { "count": 1, "first": ["12 The Tourist"] },
         "left": { "count": 0, "first": [] },
         "reason": "several_editions"
       }

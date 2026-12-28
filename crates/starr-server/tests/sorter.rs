@@ -729,7 +729,7 @@ async fn an_album_can_come_in_parts() {
     let mut sorter = bench.sorter();
     rounds(&mut sorter).await;
     let message = bench.fake(|fake| fake.reports[1].1["message"].clone());
-    assert_eq!(message, "3 of 4 tracks. Missing: 1-4 Tone 4x");
+    assert_eq!(message, "3 of 4 tracks. Missing: 4 Tone 4x");
 
     bench.deliver(42, [4]);
     let mut sorter = bench.sorter();
@@ -1769,6 +1769,18 @@ async fn the_process_sorts_for_others_to_read_and_stops_when_asked() {
     assert_eq!(first.child.wait().unwrap().code(), Some(0));
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn the_log_names_every_folder_without_an_order() {
+    let bench = Bench::new().await;
+    for n in 1..=25 {
+        bench.put(&format!("own/Album {n:02}/1.flac"), b"");
+        bench.put(&format!("own/{}/.done", 100 + n), b"");
+    }
+    let sorter = Process::start(&mut bench.command(&[]));
+    sorter.wait_for("own/Album 25");
+    sorter.wait_for("own/125");
+}
+
 /// Killed while it sorts, and then other files come for the same order.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_delivery_after_a_kill_is_sorted_too() {
@@ -1815,7 +1827,7 @@ async fn starr_hears_which_edition_is_there_and_what_it_lacks() {
         rounds(&mut bench.sorter()).await;
         assert_eq!(bench.statuses(42), ["sorting", "sorted"]);
         let album = json!({ "edition": Uuid::from_u128(4_200), "tracks": 4,
-                            "missing": { "count": 1, "first": ["1-4 Tone 4x"] } });
+                            "missing": { "count": 1, "first": ["4 Tone 4x"] } });
         let told = bench.fake(|fake| fake.reports.last().unwrap().1.clone());
         assert_eq!(told.get("album"), (!old).then_some(&album));
         assert!(!bench.is_there("incoming/42"));

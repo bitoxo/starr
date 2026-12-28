@@ -15,6 +15,7 @@ use url::Url;
 use uuid::Uuid;
 
 use super::Stop;
+use super::text::{MAX_TEXT, start};
 
 const VERSION: u64 = 2;
 /// Half of what Starr allows one key.
@@ -24,8 +25,10 @@ const CALLS: RateLimit = RateLimit {
 };
 /// After a 429 that does not say how long.
 const SLOW: Duration = Duration::from_secs(60);
-/// Longest text Starr takes, in characters.
-const MAX_TEXT: usize = 200;
+/// An album with hundreds of editions: Starr asks `MusicBrainz` a dozen times
+/// then, and on a busy day each answer takes more than ten seconds.
+const LONG: Duration = Duration::from_mins(3);
+const MAX_DETAILS: usize = 32 * 1024 * 1024;
 /// Largest cover, in bytes.
 const MAX_COVER: usize = 10 * 1024 * 1024;
 const WANTED: &str = "api/v1/acquisition/wanted";
@@ -207,12 +210,11 @@ impl Report {
 
 /// `text` as Starr takes it: file names and tags end up in there.
 fn one_line(text: &str) -> String {
-    let plain = text.chars().map(|c| if c.is_control() { ' ' } else { c });
-    if text.chars().count() <= MAX_TEXT {
-        plain.collect()
-    } else {
-        plain.take(MAX_TEXT - 1).chain(['…']).collect()
-    }
+    let plain: String = text
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    start(&plain, MAX_TEXT)
 }
 
 /// Where Starr says the order stands after a report.
@@ -267,7 +269,15 @@ impl Starr {
     }
 
     pub async fn details(&self, id: i64) -> Result<Details, Trip> {
-        read(self.0.get_json(&format!("{WANTED}/{id}")).await?)
+        let path = format!("{WANTED}/{id}");
+        read(self.0.get_json_large(&path, MAX_DETAILS, LONG).await?)
+    }
+
+    /// Whether the order is no longer the sorter's. An answer that takes long
+    /// is one, too.
+    pub async fn is_gone(&self, id: i64) -> bool {
+        let answer = self.0.get_json::<Value>(&format!("{WANTED}/{id}")).await;
+        matches!(answer, Err(AdapterError::NotFound(_)))
     }
 
     /// The album's cover; `None` if there is none now. Only a key that is

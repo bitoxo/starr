@@ -15,12 +15,14 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
+use starr_adapter_musicbrainz::{ALL_EDITION_PAGES, EDITION_PAGES};
 use starr_core::adapters::AdapterError;
 use starr_core::editions::{Credit, Edition, Editions};
 use starr_core::service_report::{Again, Hello, InvalidReport, ReportStatus, ServiceReport};
 use starr_core::sorting::{Candidate, Findings, Replacement, SortedAlbum};
 use starr_core::turns::ServiceRole;
 use starr_db::acquisition_interface::{OrderState, WantedAlbum};
+use starr_db::acquisition_services::Caller;
 use starr_db::acquisition_sorting::{Decision, SorterWord};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
@@ -45,6 +47,8 @@ const VERSION: u32 = 2;
 const EDITION_READS_PER_MINUTE: usize = 10;
 /// Of those for one service, so that none uses up what the others need.
 const EDITION_READS_PER_SERVICE: usize = 5;
+/// What the requests for the rest of an album's many editions count for.
+const MORE_EDITIONS: usize = (ALL_EDITION_PAGES - EDITION_PAGES) / EDITION_PAGES;
 /// Of an album that is not known at `MusicBrainz`.
 const NO_EDITIONS: Editions = Editions {
     artists: Vec::new(),
@@ -474,7 +478,8 @@ pub struct WantedDetails {
     /// The editions there are, the likeliest first: with as many tracks as
     /// the order says, then official ones, then the earliest.
     editions: Vec<EditionDto>,
-    /// `false` when there are more editions than listed here.
+    /// `false` when there are more editions than listed here: Starr reads
+    /// about 100 of a usual album, and about 500 for the sorter.
     editions_complete: bool,
 }
 
@@ -527,7 +532,8 @@ impl From<Edition> for EditionDto {
 /// tracks: what to compare files with. Read from `MusicBrainz`, so ask once
 /// for an album you work on, not for the whole list. Needs the service's key
 /// (`Authorization: Bearer`), not a session; at most 5 calls a minute, and
-/// 10 for all services together.
+/// 10 for all services together. For the sorter, an album with more than
+/// about 100 editions counts as 4 and can take minutes.
 #[utoipa::path(get, path = "/api/v1/acquisition/wanted/{id}", tag = "acquisition",
     params(("id" = i64, Path, description = "ID of an order from the list")),
     responses(
@@ -551,7 +557,7 @@ pub async fn get_wanted(
     }
     .ok_or(ApiError::NotFound("acquisition.order_not_found"))?;
     let mut found = match album.release_group {
-        Some(release_group) => read_editions(&state, caller.id, release_group).await?,
+        Some(release_group) => read_editions(&state, caller, release_group).await?,
         None => NO_EDITIONS,
     };
     found.sort(album.tracks);
@@ -603,18 +609,39 @@ pub async fn get_cover(
 }
 
 /// The editions of an album, from a share of the `MusicBrainz` budget that
-/// leaves enough for members.
+/// leaves enough for members. Only the sorter needs all there are.
 async fn read_editions(
     state: &AppState,
-    service: i64,
+    caller: Caller,
     release_group: Uuid,
 ) -> Result<Editions, ApiError> {
+    spend_edition_reads(state, caller.id, 1)?;
+    let musicbrainz = state
+        .catalog
+        .musicbrainz_lookups(&state.db)
+        .await
+        .map_err(|err| open_error(None, err))?;
+    let read = async |pages| match musicbrainz.catalog.editions(release_group, pages).await {
+        // Gone at `MusicBrainz` since it was requested.
+        Err(AdapterError::NotFound(_)) => Ok(NO_EDITIONS),
+        found => found.map_err(|err| adapter_error(&err)),
+    };
+    let found = read(EDITION_PAGES).await?;
+    if found.complete || caller.role != ServiceRole::Sorter {
+        return Ok(found);
+    }
+    spend_edition_reads(state, caller.id, MORE_EDITIONS)?;
+    // What was just read is in the cache.
+    read(ALL_EDITION_PAGES).await
+}
+
+fn spend_edition_reads(state: &AppState, service: i64, amount: usize) -> Result<(), ApiError> {
     for (sender, amount, limit) in [
-        // First whether any are left for all, which uses none: to be refused
-        // for the others costs a service nothing of its own.
-        (None, 0, EDITION_READS_PER_MINUTE - 1),
-        (Some(service), 1, EDITION_READS_PER_SERVICE),
-        (None, 1, EDITION_READS_PER_MINUTE),
+        // First whether enough are left for all, which uses none: to be
+        // refused for the others costs a service nothing of its own.
+        (None, 0, EDITION_READS_PER_MINUTE - amount),
+        (Some(service), amount, EDITION_READS_PER_SERVICE),
+        (None, amount, EDITION_READS_PER_MINUTE),
     ] {
         state
             .edition_limits
@@ -624,16 +651,7 @@ async fn read_editions(
                 retry_after,
             })?;
     }
-    let musicbrainz = state
-        .catalog
-        .musicbrainz_lookups(&state.db)
-        .await
-        .map_err(|err| open_error(None, err))?;
-    match musicbrainz.catalog.editions(release_group).await {
-        // Gone at `MusicBrainz` since it was requested.
-        Err(AdapterError::NotFound(_)) => Ok(NO_EDITIONS),
-        found => found.map_err(|err| adapter_error(&err)),
-    }
+    Ok(())
 }
 
 /// How far a service is with an album. Nothing here ends a request: the

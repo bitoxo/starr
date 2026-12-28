@@ -29,39 +29,60 @@ impl Drop for Dir {
     }
 }
 
+/// A release of OK Computer with four tracks; the last of number 1 is its
+/// own.
+fn release(at: u32, id: &str) -> Value {
+    let credit = json!([{ "name": "Radiohead", "joinphrase": "",
+                          "artist": { "id": RADIOHEAD, "name": "Radiohead" } }]);
+    let tracks: Vec<Value> = (1..=TRACKS)
+        .map(|n| {
+            let (own, title) = match (at, n) {
+                (1, TRACKS) => (100, "Something of its own".to_owned()),
+                _ => (0, format!("Tone {n}x")),
+            };
+            json!({ "id": format!("0000000{at}-0000-4000-8000-{n:012}"), "position": n,
+                    "title": title, "length": null, "artist-credit": credit,
+                    "recording": { "id": format!("00000000-0000-4000-9000-{:012}", own + n) } })
+        })
+        .collect();
+    json!({ "id": id, "title": "OK Computer", "status": "Official",
+            "date": if at == 0 { "1997-06-16" } else { "1997-07-01" },
+            "country": if at == 0 { "GB" } else { "JP" }, "barcode": null,
+            "release-group": { "id": OK_COMPUTER, "artist-credit": credit },
+            "media": [{ "position": 1, "format": "CD", "tracks": tracks }] })
+}
+
 impl Setup {
     /// `MusicBrainz` has the first `editions` of OK Computer, each with four
     /// tracks.
     async fn editions(&self, editions: usize) {
-        let credit = json!([{ "name": "Radiohead", "joinphrase": "",
-                              "artist": { "id": RADIOHEAD, "name": "Radiohead" } }]);
-        let release = |(at, id): (u32, &&str)| {
-            let tracks: Vec<Value> = (1..=TRACKS)
-                .map(|n| {
-                    let (own, title) = match (at, n) {
-                        (1, TRACKS) => (100, "Something of its own".to_owned()),
-                        _ => (0, format!("Tone {n}x")),
-                    };
-                    json!({ "id": format!("0000000{at}-0000-4000-8000-{n:012}"), "position": n,
-                            "title": title, "length": null, "artist-credit": credit,
-                            "recording": { "id": format!("00000000-0000-4000-9000-{:012}", own + n) } })
-                })
-                .collect();
-            json!({ "id": id, "title": "OK Computer", "status": "Official",
-                    "date": if at == 0 { "1997-06-16" } else { "1997-07-01" },
-                    "country": if at == 0 { "GB" } else { "JP" }, "barcode": null,
-                    "release-group": { "id": OK_COMPUTER, "artist-credit": credit },
-                    "media": [{ "position": 1, "format": "CD", "tracks": tracks }] })
-        };
         let releases: Vec<Value> = (0..)
             .zip(&[FIRST, SECOND][..editions])
-            .map(release)
+            .map(|(at, id)| release(at, id))
             .collect();
         Mock::given(path("/ws/2/release"))
             .and(query_param("release-group", OK_COMPUTER))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "release-count": editions, "release-offset": 0, "releases": releases,
             })))
+            .with_priority(2)
+            .mount(&self.m.mb)
+            .await;
+    }
+
+    /// Instead, it has so many of the same tracks that each fills a page.
+    async fn pages_of_editions(&self, pages: u32) {
+        Mock::given(path("/ws/2/release"))
+            .and(query_param("release-group", OK_COMPUTER))
+            .respond_with(move |request: &wiremock::Request| {
+                let mut query = request.url.query_pairs();
+                let offset = query.find(|(name, _)| name == "offset").unwrap().1;
+                let id = format!("00000000-0000-4000-b000-{offset:0>12}");
+                let releases = [release(0, &id)];
+                ResponseTemplate::new(200).set_body_json(json!({
+                    "release-count": pages, "release-offset": 0, "releases": releases,
+                }))
+            })
             .with_priority(1)
             .mount(&self.m.mb)
             .await;
@@ -254,6 +275,82 @@ async fn an_album_goes_through_starrs_sorter_into_the_music_folder() {
     assert_eq!(s.journey(&s.noah).await["state"], "submitted");
     assert_eq!(s.mark("OK Computer").await.status, StatusCode::NO_CONTENT);
     assert_eq!(s.journey(&s.noah).await["state"], "available");
+}
+
+#[tokio::test]
+async fn an_album_with_many_editions_is_sorted_if_all_can_be_read() {
+    for (pages, station) in [(12, "waiting_for_server"), (13, "unclear")] {
+        let mut shop = shop(1).await;
+        shop.s.pages_of_editions(pages).await;
+        shop.deliver(TRACKS, right).await;
+        shop.rounds().await;
+        let entry = shop.s.entry("OK Computer").await;
+        assert_eq!(entry["whereabouts"]["station"], station, "{pages}: {entry}");
+        if pages == 13 {
+            assert_eq!(entry["report"]["code"], "editions_missing");
+        }
+    }
+}
+
+/// All services share what may be asked of `MusicBrainz` in a minute.
+#[tokio::test]
+async fn reading_many_editions_counts_for_more_and_is_for_the_sorter() {
+    let shop = shop(1).await;
+    shop.s.pages_of_editions(12).await;
+    let path = format!("{WANTED}/{}", shop.order);
+    let read = async |key: &str| shop.s.send(as_service(get(&path), key)).await;
+    let editions = |res: &TestResponse| {
+        let listed = res.body["editions"].as_array().unwrap().len();
+        (listed, res.body["editionsComplete"].as_bool().unwrap())
+    };
+    let res = read(&shop.adapter).await;
+    assert_eq!(editions(&res), (3, false), "{}", res.raw);
+
+    shop.deliver(TRACKS, right).await;
+    let res = read(&shop.key).await;
+    assert_eq!(editions(&res), (12, true), "{}", res.raw);
+    let res = read(&shop.key).await;
+    assert_eq!(res.status, StatusCode::TOO_MANY_REQUESTS, "{}", res.raw);
+    shop.s
+        .m
+        .env
+        .app
+        .clock
+        .advance(chrono::TimeDelta::minutes(1));
+    assert_eq!(editions(&read(&shop.key).await), (12, true));
+    // Each page was asked for once.
+    let asked = shop.s.m.mb.received_requests().await.unwrap();
+    let asked = asked.iter().filter(|r| r.url.path() == "/ws/2/release");
+    assert_eq!(asked.count(), 12);
+}
+
+#[tokio::test]
+async fn reading_many_editions_goes_on_where_it_failed() {
+    let shop = shop(1).await;
+    Mock::given(path("/ws/2/release"))
+        .and(query_param("offset", "7"))
+        .respond_with(ResponseTemplate::new(500))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&shop.s.m.mb)
+        .await;
+    shop.s.pages_of_editions(12).await;
+    shop.deliver(TRACKS, right).await;
+    let path = format!("{WANTED}/{}", shop.order);
+    let read = async || shop.s.send(as_service(get(&path), &shop.key)).await;
+    let res = read().await;
+    assert_eq!(res.status, StatusCode::SERVICE_UNAVAILABLE, "{}", res.raw);
+    shop.s
+        .m
+        .env
+        .app
+        .clock
+        .advance(chrono::TimeDelta::minutes(1));
+    let res = read().await;
+    assert_eq!(res.body["editionsComplete"], true, "{}", res.raw);
+    let asked = shop.s.m.mb.received_requests().await.unwrap();
+    let asked = asked.iter().filter(|r| r.url.path() == "/ws/2/release");
+    assert_eq!(asked.count(), 13);
 }
 
 /// From the withdrawn order to the folder that is out of the way, with the
