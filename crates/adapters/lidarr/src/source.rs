@@ -451,8 +451,16 @@ impl Lidarr {
             .client
             .serialize(&NaturalKey::MbArtist(artist).to_string())
             .await;
-        let Some(found) = self.find(artist).await? else {
+        let Some((artist, raw)) = self.find_artist(artist).await? else {
             return Ok(false);
+        };
+        // The queue before the files, as in `progress`: an import that ends
+        // in between must not look like an album still missing.
+        let queue = self.queue(artist.id).await?;
+        let found = InLidarr {
+            albums: self.albums(artist.id).await?,
+            artist,
+            raw,
         };
         let wanted = found
             .album(release_group)
@@ -460,7 +468,6 @@ impl Lidarr {
         let Some(album) = wanted else {
             return Ok(false);
         };
-        let queue = self.queue(found.artist.id).await?;
         if queue.iter().any(|entry| entry.album_id() == Some(album.id)) {
             return Ok(false);
         }

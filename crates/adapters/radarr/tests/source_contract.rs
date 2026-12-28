@@ -3,12 +3,22 @@
 //! a live instance yet, see `docs/concept/capabilities.md`).
 #![allow(clippy::unwrap_used)]
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use secrecy::SecretString;
+use serde_json::{Value, json};
 use starr_adapter_kit::contract::RecordedResponse;
 use starr_adapter_kit::contract::source::{Fixture, SourceContract, run_source_contract};
+use starr_adapter_kit::{Endpoint, ServiceClient};
 use starr_adapter_radarr::{AUTH, DESCRIPTOR, Radarr};
 use starr_core::source::{
-    AddRequest, Files, MonitorScope, NaturalKey, QualityProfile, QueueEntry, QueueState, RootFolder,
+    AddRequest, Files, MonitorScope, NaturalKey, QualityProfile, QueueEntry, QueueState,
+    RootFolder, Source,
 };
+use url::Url;
+use wiremock::matchers::path_regex;
+use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
 /// The `/api/v3` surface Starr uses is identical in v5 and v6 (checked in
 /// source: `MovieController.AllMovie`, `QueueDetailsController.GetQueue`);
@@ -147,4 +157,54 @@ async fn radarr_passes_the_source_contract_on_v7() {
 #[tokio::test]
 async fn radarr_passes_the_source_contract_on_v5() {
     run_source_contract(&contract("5.28.0.10274")).await;
+}
+
+/// The movie and its queue while an import ends: the first read of either
+/// still shows the import running, every later one the file, and in the queue
+/// only another download that is stuck.
+#[derive(Clone)]
+struct ImportEnds(Arc<AtomicBool>);
+
+impl Respond for ImportEnds {
+    fn respond(&self, request: &Request) -> ResponseTemplate {
+        let ended = self.0.swap(true, Ordering::SeqCst);
+        let body = if request.url.path() == "/api/v3/movie" {
+            let mut movie: Value = serde_json::from_str(&read(SHAPES, "movie.json")).unwrap();
+            movie["hasFile"] = json!(ended);
+            json!([movie])
+        } else {
+            let mut queue: Vec<Value> =
+                serde_json::from_str(&read(SHAPES, "queue_details.json")).unwrap();
+            if ended {
+                queue.remove(0);
+            }
+            Value::Array(queue)
+        };
+        ResponseTemplate::new(200).set_body_json(body)
+    }
+}
+
+/// An import that ends between the two reads shows as the file, never as
+/// "no file", whatever else is in the queue.
+#[tokio::test]
+async fn an_import_that_ends_between_the_reads_is_not_missed() {
+    let server = MockServer::start().await;
+    Mock::given(path_regex("^/api/v3/(movie|queue/details)$"))
+        .respond_with(ImportEnds(Arc::default()))
+        .mount(&server)
+        .await;
+    let client = ServiceClient::new(
+        &DESCRIPTOR,
+        Endpoint {
+            base_url: Url::parse(&server.uri()).unwrap(),
+            auth: AUTH,
+            credential: SecretString::from("k".to_owned()),
+        },
+    )
+    .unwrap();
+    let progress = Radarr::new(client)
+        .progress(NaturalKey::TmdbMovie(603))
+        .await
+        .unwrap();
+    assert_eq!(progress.files, Files::Movie { has_file: true });
 }

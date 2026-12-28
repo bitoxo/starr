@@ -389,11 +389,16 @@ impl Source for Whisparr {
 
     async fn progress(&self, key: NaturalKey) -> Result<Progress, AdapterError> {
         let id = scene_id(key)?;
-        let found = self.find_required(id).await?;
+        let mut found = self.find_required(id).await?;
         let records: Vec<QueueRecord> = self
             .client
             .get_json(&format!("api/v3/queue/details?movieId={}", found.scene.id))
             .await?;
+        // The queue needs the scene's id, so the file was read first: an
+        // import that ended in between would show in neither. Look again.
+        if found.scene.has_file == Some(false) {
+            found = self.find_required(id).await?;
+        }
         // Starr's only evidence of a scene's availability: a library entry
         // without it is not the shape Starr knows, never "no file" (that
         // would remove available scenes).

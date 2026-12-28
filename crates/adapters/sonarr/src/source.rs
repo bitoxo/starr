@@ -416,13 +416,15 @@ impl Source for Sonarr {
         let series = self.find_required(tvdb_id(key)?).await?;
         let id = series.id;
         let item = series.into_item();
-        let episodes: Vec<Episode> = self
-            .client
-            .get_json(&format!("api/v3/episode?seriesId={id}"))
-            .await?;
+        // The queue before the files: an import that ends in between then
+        // shows in both, never in neither (which reads as "nothing there").
         let records: Vec<QueueRecord> = self
             .client
             .get_json(&format!("api/v3/queue/details?seriesId={id}"))
+            .await?;
+        let episodes: Vec<Episode> = self
+            .client
+            .get_json(&format!("api/v3/episode?seriesId={id}"))
             .await?;
         let seasons = season_progress(&item, &episodes, Utc::now());
         Ok(Progress {

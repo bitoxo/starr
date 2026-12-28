@@ -3,7 +3,11 @@
 //! a live instance yet, see `docs/concept/capabilities.md`).
 #![allow(clippy::unwrap_used)]
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use secrecy::SecretString;
+use serde_json::{Value, json};
 use starr_adapter_kit::contract::source::{Fixture, SourceContract, run_source_contract};
 use starr_adapter_kit::contract::{self, ProbeContract, RecordedResponse, run_probe_contract};
 use starr_adapter_kit::{Endpoint, ServiceClient};
@@ -14,8 +18,8 @@ use starr_core::source::{
     RootFolder, Source, UnitId, UnitProgress,
 };
 use url::Url;
-use wiremock::matchers::{header, path};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::matchers::{header, path, path_regex};
+use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
 const SUPPORTED: &str = "4.0.20.3014";
 const NEWER: &str = "5.0.0.2907";
@@ -305,4 +309,58 @@ fn descriptor_declares_requests_and_a_minimum_version() {
             .check_version(Version::new(5, 0, 0, 3041))
             .is_ok()
     );
+}
+
+/// The episodes and the queue of a series while an import ends: the first
+/// read of either still shows the import running, every later one the files
+/// and no queue.
+#[derive(Clone)]
+struct ImportEnds(Arc<AtomicBool>);
+
+impl Respond for ImportEnds {
+    fn respond(&self, request: &Request) -> ResponseTemplate {
+        let ended = self.0.swap(true, Ordering::SeqCst);
+        let body = if request.url.path() == "/api/v3/episode" {
+            let mut episodes: Vec<Value> =
+                serde_json::from_str(&read(SUPPORTED, "episode.json")).unwrap();
+            for episode in &mut episodes {
+                episode["hasFile"] = json!(ended);
+            }
+            Value::Array(episodes)
+        } else if ended {
+            json!([])
+        } else {
+            serde_json::from_str(&read(SUPPORTED, "queue_details.json")).unwrap()
+        };
+        ResponseTemplate::new(200).set_body_json(body)
+    }
+}
+
+/// An import that ends between the two reads shows in the files, never as
+/// "no files and nothing loading".
+#[tokio::test]
+async fn an_import_that_ends_between_the_reads_is_not_missed() {
+    let server = MockServer::start().await;
+    let series: Value = serde_json::from_str(&read(SUPPORTED, "series.json")).unwrap();
+    Mock::given(path("/api/v3/series"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([series])))
+        .mount(&server)
+        .await;
+    Mock::given(path_regex("^/api/v3/(episode|queue/details)$"))
+        .respond_with(ImportEnds(Arc::default()))
+        .mount(&server)
+        .await;
+    let progress = Sonarr::new(client(&server))
+        .progress(NaturalKey::TvdbSeries(81189))
+        .await
+        .unwrap();
+    let Files::Units(seasons) = progress.files else {
+        panic!("a series has seasons");
+    };
+    let second = seasons
+        .items
+        .iter()
+        .find(|s| s.unit == UnitId::Season(2))
+        .unwrap();
+    assert_eq!((second.expected, second.with_file), (3, 3));
 }
