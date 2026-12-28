@@ -322,7 +322,12 @@ impl Database {
             return Ok(false);
         }
         // One that only waits is no word on files.
-        let had_files = was_delivered(&mut tx, id).await?;
+        let (counted,): (bool,) =
+            sqlx::query_as("SELECT source_tracks IS NOT NULL FROM acquisition WHERE id = ?")
+                .bind(id)
+                .fetch_one(&mut *tx)
+                .await?;
+        let had_files = counted || was_delivered(&mut tx, id).await?;
         forget_turns(&mut tx, id).await?;
         if had_files {
             refuse_files(&mut tx, id, now).await?;

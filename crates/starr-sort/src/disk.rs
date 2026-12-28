@@ -214,16 +214,14 @@ impl Disk {
             return Ok(false);
         }
         copied()?;
-        let went = if is_same()? {
-            self.remove_file(&from)
-        } else {
-            Err(ErrorKind::NotFound.into())
-        };
-        match went {
-            Err(err) if err.kind() == ErrorKind::NotFound => {
-                self.remove_file(to)?;
-                Ok(false)
-            }
+        if !is_same()? {
+            self.remove_file(to)?;
+            return Ok(false);
+        }
+        match self.remove_file(&from) {
+            // Somebody was faster, or a network share lost its first answer.
+            // The copy may be the only one, so it stays.
+            Err(err) if err.kind() == ErrorKind::NotFound => Ok(false),
             result => result.map(|()| true),
         }
     }
@@ -534,6 +532,37 @@ mod tests {
             stayed += 1;
         }
         assert!(stayed > 3, "{stayed}");
+    }
+
+    /// On a network share, a deletion can be carried out and still be
+    /// answered "not there": the copy may be the only one left.
+    #[test]
+    fn a_deletion_whose_answer_was_lost_leaves_the_copy() {
+        let dir = TempDir::new();
+        let mount = dir.path().join("mount");
+        fs::create_dir(&mount).unwrap();
+        let (from, to) = (dir.path().join("a"), mount.join("a"));
+        fs::write(&from, "old").unwrap();
+        let (_, stamp) = open_below(dir.path(), "a").unwrap();
+        let copied = std::rc::Rc::new(std::cell::Cell::new(false));
+        let (path, now) = (from.clone(), copied.clone());
+        let disk = Disk {
+            before: Box::new(move || {
+                if now.get() {
+                    fs::remove_file(&path)?;
+                }
+                Ok(())
+            }),
+            mount: Some(mount),
+            ..Disk::real()
+        };
+        let note = || {
+            copied.set(true);
+            Ok(())
+        };
+        let moved = disk.move_file(dir.path(), "a", &stamp, &to, &note);
+        assert!(!moved.unwrap());
+        assert_eq!(fs::read(&to).unwrap(), b"old");
     }
 
     /// As a tag editor does that keeps the time of a file.

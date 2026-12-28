@@ -1830,6 +1830,46 @@ fn a_file_that_goes_while_it_is_copied_begins_nothing() {
     }
 }
 
+/// The copy is in the bin, but the original cannot be deleted, as somebody
+/// has it open. Then they delete it themselves: that is no work of the
+/// sorter's either.
+#[test]
+fn a_file_that_could_not_be_moved_begins_nothing() {
+    for at in 0..2 {
+        let mut bench = six();
+        bench.deliver(SIX, 0..6);
+        bench.sort().unwrap();
+        bench.recording = 1;
+        bench.deliver(SIX, 0..6);
+        bench.agree();
+        let before = bench.files("music");
+        let first = format!("{PLACE}/01 - One.flac");
+        let workshop = bench.path("music").join(WORKSHOP);
+        let calls = Cell::new(0);
+        let mut disk = roomy();
+        disk.mount = Some(bench.path("bin"));
+        disk.before = Box::new(move || {
+            let mut runs = fs::read_dir(&workshop)?;
+            if runs.any(|run| run.unwrap().path().join(DELETING).exists()) {
+                calls.set(calls.get() + 1);
+                if calls.get() == at + 1 {
+                    return Err(ErrorKind::PermissionDenied.into());
+                }
+            }
+            Ok(())
+        });
+        let result = bench.sort_on(&disk);
+        assert!(
+            matches!(result, Err(Problem::Unfinished { .. })),
+            "{at}: {result:?}"
+        );
+        fs::remove_file(bench.path("music").join(&first)).unwrap();
+        assert_eq!(resume(&bench.folders(), today()), Ok(()));
+        only_lost(&bench, &before, &first);
+        assert_eq!(bench.names("incoming/500").len(), 6, "{at}");
+    }
+}
+
 /// What a file manager leaves in the bin does not stop the sorter from
 /// finishing its work.
 #[test]

@@ -320,38 +320,7 @@ fn sort_on(
             .join(WORKSHOP)
             .join(Uuid::new_v4().to_string()),
     };
-    // Everything the admin was shown is looked up again: a file that came
-    // since is not on the list. Reading all of it takes a while, so Starr is
-    // asked afterwards, and whether anything happened meanwhile is seen from
-    // the names and times.
-    let last_look = || {
-        let changed = |path: &str| {
-            let path = path.to_owned();
-            Err(Problem::StillWriting { path })
-        };
-        let folder = &plan.result.folder;
-        let looks =
-            || Ok::<_, Problem>((look(&folders.music, folder)?, delivered(order, folders)?));
-        let (album, _) = looks()?;
-        let shelf = find(&folders.music, tagger, &order.album)?;
-        let shelf = &shelf;
-        match (Delivery { shelf, ..delivery }.planned()) {
-            Ok((now, _)) if now.result == plan.result => {}
-            Err(problem) if !problem.has_offer() => return Err(problem),
-            _ => return changed(folder),
-        }
-        if !still() {
-            return Err(Problem::Withdrawn);
-        }
-        let (album_now, delivery_now) = looks()?;
-        if delivery_now.look() != listing.look() {
-            return changed(&order.folder);
-        }
-        if album_now != album {
-            return changed(folder);
-        }
-        Ok(())
-    };
+    let last_look = || delivery.last_look(&plan, &listing, tagger, still);
     match run.prepare(&plan, old, &files, &audio, cover, &last_look) {
         Ok(journal) => commit(disk, folders, &run.folder, journal, today, false),
         Err(problem) => {
@@ -427,6 +396,48 @@ struct Delivery<'a> {
 }
 
 impl Delivery<'_> {
+    /// Whether old files may go, asked right before they do.
+    ///
+    /// Everything the admin was shown is looked up again: a file that came
+    /// since is not on the list. Reading all of it takes a while, so Starr is
+    /// asked (`still`) afterwards, and whether anything happened meanwhile is
+    /// seen from the names and times.
+    fn last_look(
+        &self,
+        plan: &Plan,
+        listing: &Listing,
+        tagger: &Tagger,
+        still: &dyn Fn() -> bool,
+    ) -> Result<(), Problem> {
+        let changed = |path: &str| {
+            let path = path.to_owned();
+            Err(Problem::StillWriting { path })
+        };
+        let (order, folders, folder) = (self.order, self.folders, &plan.result.folder);
+        let album = look(&folders.music, folder)?;
+        let found = find(&folders.music, tagger, &order.album)?;
+        match (Delivery {
+            shelf: &found,
+            ..*self
+        }
+        .planned())
+        {
+            Ok((now, _)) if now.result == plan.result => {}
+            Err(problem) if !problem.has_offer() => return Err(problem),
+            _ => return changed(folder),
+        }
+        if !still() {
+            return Err(Problem::Withdrawn);
+        }
+        if delivered(order, folders)?.look() != listing.look() {
+            return changed(&order.folder);
+        }
+        if look(&folders.music, folder)? != album {
+            return changed(folder);
+        }
+        Ok(())
+    }
+
     /// The plan, and the stamps of the old files it puts into the bin: none
     /// without the admin's word for exactly these.
     fn planned(&self) -> Result<(Plan, Vec<(String, String)>), Problem> {
@@ -1283,7 +1294,13 @@ fn to_bin(
         let folder = to.rsplit_once('/').map_or("", |(folder, _)| folder);
         disk.create_folder(&bin, folder)?;
         let folder = bin.join(folder);
-        if disk.move_file(&folders.music, &from, stamp, &bin.join(to), &deleting)? {
+        let moved = disk.move_file(&folders.music, &from, stamp, &bin.join(to), &deleting);
+        if moved.is_err() && !begun && is_there(&folders.music.join(&from))? {
+            // It did not go. If somebody deletes it before the next try, that
+            // must not look like this run's work.
+            let _ = disk.remove_file(&run.join(DELETING));
+        }
+        if moved? {
             begun = true;
         } else if !begun {
             return Ok(None);

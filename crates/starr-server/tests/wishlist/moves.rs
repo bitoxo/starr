@@ -381,6 +381,24 @@ async fn files_the_admin_does_not_want_are_not_in_place_again() {
     }
 }
 
+/// The number of Lidarr's files goes with a start over even if no service
+/// has the order's files any more.
+#[tokio::test]
+async fn a_start_over_forgets_the_number_without_a_delivery() {
+    let l = complete_but_not_shown().await;
+    let s = &l.s;
+    s.move_all().await;
+    let numbers = "SELECT count(*) FROM acquisition WHERE source_tracks IS NOT NULL";
+    assert_eq!(s.count(numbers).await, 1);
+    // As after a sorter that sent back what a service had brought.
+    s.sql("DELETE FROM acquisition_offer").await;
+    let order = s.order("OK Computer").await;
+    let path = format!("/api/v1/admin/acquisitions/{order}/retry");
+    let res = s.admin(post(&path, json!({}))).await;
+    assert!(res.status.is_success(), "{}", res.raw);
+    assert_eq!(s.count(numbers).await, 0);
+}
+
 /// Started over although nothing was there, only to try again: what Lidarr
 /// completes afterwards is not loaded a second time.
 #[tokio::test]
