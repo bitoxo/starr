@@ -1767,6 +1767,125 @@ fn a_file_somebody_deleted_does_not_carry_out_a_replacement() {
     }
 }
 
+/// With the bin on another disk, the first old file or its folder goes at any
+/// moment while the sorter copies it: the sorter has not moved it, so it
+/// moves none, now or later.
+#[test]
+fn a_file_that_goes_while_it_is_copied_begins_nothing() {
+    for folder in [false, true] {
+        let mut at = 0;
+        loop {
+            let mut bench = six();
+            bench.deliver(SIX, 0..6);
+            bench.sort().unwrap();
+            bench.recording = 1;
+            bench.deliver(SIX, 0..6);
+            bench.agree();
+            let before = bench.files("music");
+            let (music, workshop) = (bench.path("music"), bench.path("music").join(WORKSHOP));
+            let first = format!("{PLACE}/01 - One.flac");
+            let (left, went) = (Cell::new(at), Rc::new(Cell::new(false)));
+            let mut disk = roomy();
+            disk.mount = Some(bench.path("bin"));
+            let (there, gone) = (first.clone(), went.clone());
+            disk.before = Box::new(move || {
+                let mut runs = fs::read_dir(&workshop)?;
+                if gone.get() || !runs.any(|run| run.unwrap().path().join(JOURNAL).exists()) {
+                    return Ok(());
+                }
+                if !music.join(&there).exists() {
+                    // The sorter was first: another file will have its name.
+                    left.set(usize::MAX);
+                }
+                if left.get() > 0 {
+                    left.set(left.get() - 1);
+                } else {
+                    gone.set(true);
+                    if folder {
+                        fs::rename(music.join(PLACE), music.join("The Band/Mine"))?;
+                    } else {
+                        fs::remove_file(music.join(&there))?;
+                    }
+                }
+                Ok(())
+            });
+            let result = bench.sort_on(&disk);
+            if !went.get() {
+                result.unwrap();
+                assert!(at > 8, "{at}");
+                break;
+            }
+            assert!(result.is_err(), "{folder} {at}: {result:?}");
+            assert_eq!(resume(&bench.folders(), today()), Ok(()));
+            assert_eq!(bench.names("incoming/500").len(), 6, "{folder} {at}");
+            if folder {
+                let moved = bench.files("music/The Band/Mine");
+                assert_eq!(moved.len(), before.len(), "{at}");
+                assert!(!bench.path("music").join(PLACE).exists(), "{at}");
+            } else {
+                only_lost(&bench, &before, &first);
+            }
+            at += 1;
+        }
+    }
+}
+
+/// What a file manager leaves in the bin does not stop the sorter from
+/// finishing its work.
+#[test]
+fn other_files_in_the_bin_are_no_obstacle() {
+    let mut bench = six();
+    bench.deliver(SIX, 0..6);
+    bench.sort().unwrap();
+    bench.recording = 1;
+    bench.deliver(SIX, 0..6);
+    bench.agree();
+    let first = bench.path("music").join(PLACE).join("01 - One.flac");
+    let mut disk = roomy();
+    disk.before = Box::new(move || {
+        if first.exists() {
+            return Ok(());
+        }
+        Err(ErrorKind::Other.into())
+    });
+    let result = bench.sort_on(&disk);
+    assert!(
+        matches!(result, Err(Problem::Unfinished { .. })),
+        "{result:?}"
+    );
+    fs::write(bench.path("bin/starr-bin/.DS_Store"), "x").unwrap();
+    assert_eq!(resume(&bench.folders(), today()), Ok(()));
+    assert_eq!(bench.names("incoming/500"), [""; 0]);
+}
+
+/// A new version of a delivered file, or a new `.done`, comes while the
+/// copies are made: what was copied is not what is wanted any more.
+#[test]
+fn a_delivery_that_changes_during_the_copies_replaces_nothing() {
+    for path in ["01 - One.flac", ".done"] {
+        let mut bench = six();
+        bench.deliver(SIX, 0..6);
+        bench.sort().unwrap();
+        bench.recording = 1;
+        bench.deliver(SIX, 0..6);
+        bench.agree();
+        let before = bench.files("music");
+        let changed = bench.path("incoming/500").join(path);
+        let still = || {
+            fs::write(&changed, flac(1_000)).unwrap();
+            true
+        };
+        let folders = bench.folders();
+        let tagger = Tagger::inside();
+        let result = sort_on(&roomy(), &bench.order, &folders, &tagger, today(), &still);
+        assert!(
+            matches!(result, Err(Problem::StillWriting { .. })),
+            "{path}: {result:?}"
+        );
+        assert_eq!(bench.files("music"), before, "{path}");
+    }
+}
+
 /// The first old file is in the bin, and somebody puts another one in its
 /// place: the sorter still finishes what it began.
 #[test]
@@ -1830,7 +1949,8 @@ fn a_folder_that_changes_during_the_copies_is_asked_about_anew() {
             fs::remove_file(place.join("04 - Fourth.flac")).unwrap();
         }),
     ];
-    for (what, count, change) in changes {
+    let when = [false, true];
+    for ((what, count, change), asked) in changes.into_iter().flat_map(|c| when.map(|w| (c, w))) {
         let mut bench = six();
         bench.deliver(SIX, 0..6);
         bench.sort().unwrap();
@@ -1840,10 +1960,27 @@ fn a_folder_that_changes_during_the_copies_is_asked_about_anew() {
         let place = bench.path("music").join(PLACE);
         let (folders, tagger) = (bench.folders(), Tagger::inside());
         let still = || {
-            change(&place);
+            if asked {
+                change(&place);
+            } else {
+                panic!("{what}: asked although the folder had changed");
+            }
             true
         };
-        let result = sort_on(&roomy(), &bench.order, &folders, &tagger, today(), &still);
+        let mut disk = roomy();
+        if !asked {
+            let (place, once) = (place.clone(), Cell::new(false));
+            let workshop = bench.path("music").join(WORKSHOP);
+            disk.before = Box::new(move || {
+                let mut runs = fs::read_dir(&workshop)?;
+                if !once.get() && runs.any(|run| run.unwrap().path().join(STAGED).exists()) {
+                    once.set(true);
+                    change(&place);
+                }
+                Ok(())
+            });
+        }
+        let result = sort_on(&disk, &bench.order, &folders, &tagger, today(), &still);
         assert!(
             matches!(result, Err(Problem::StillWriting { .. })),
             "{what}: {result:?}"

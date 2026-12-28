@@ -176,7 +176,11 @@ impl Disk {
         copied: &dyn Fn() -> io::Result<()>,
     ) -> io::Result<bool> {
         let from = root.join(below);
-        let is_same = || open_below(root, below).map(|(_, now)| now == stamp);
+        let is_same = || match open_below(root, below) {
+            Ok((_, now)) => Ok(now == stamp),
+            Err(err) if err.kind() == ErrorKind::NotFound => Ok(false),
+            Err(err) => Err(err),
+        };
         if !is_same()? {
             return Ok(false);
         }
@@ -203,13 +207,25 @@ impl Disk {
             }
         }
         self.sync_folder(folder)?;
-        copied()?;
-        // Copying takes its time, and somebody may have saved the file.
+        // Copying takes its time, and somebody may have saved or deleted the
+        // file. `copied` says that it goes now: only if it does.
         if !is_same()? {
             self.remove_file(to)?;
             return Ok(false);
         }
-        self.remove_file(&from).map(|()| true)
+        copied()?;
+        let went = if is_same()? {
+            self.remove_file(&from)
+        } else {
+            Err(ErrorKind::NotFound.into())
+        };
+        match went {
+            Err(err) if err.kind() == ErrorKind::NotFound => {
+                self.remove_file(to)?;
+                Ok(false)
+            }
+            result => result.map(|()| true),
+        }
     }
 
     /// Makes a rename survive a power cut. A file system that cannot do it

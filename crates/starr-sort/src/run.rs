@@ -315,30 +315,60 @@ fn sort_on(
         order,
         folders,
         tagger,
-        still,
         folder: folders
             .music
             .join(WORKSHOP)
             .join(Uuid::new_v4().to_string()),
     };
     // Everything the admin was shown is looked up again: a file that came
-    // since is not on the list.
-    let is_same = || {
+    // since is not on the list. Reading all of it takes a while, so Starr is
+    // asked afterwards, and whether anything happened meanwhile is seen from
+    // the names and times.
+    let last_look = || {
+        let changed = |path: &str| {
+            let path = path.to_owned();
+            Err(Problem::StillWriting { path })
+        };
+        let folder = &plan.result.folder;
+        let looks =
+            || Ok::<_, Problem>((look(&folders.music, folder)?, delivered(order, folders)?));
+        let (album, _) = looks()?;
         let shelf = find(&folders.music, tagger, &order.album)?;
         let shelf = &shelf;
         match (Delivery { shelf, ..delivery }.planned()) {
-            Ok((now, _)) => Ok(now.result == plan.result),
-            Err(problem) if problem.has_offer() => Ok(false),
-            Err(problem) => Err(problem),
+            Ok((now, _)) if now.result == plan.result => {}
+            Err(problem) if !problem.has_offer() => return Err(problem),
+            _ => return changed(folder),
         }
+        if !still() {
+            return Err(Problem::Withdrawn);
+        }
+        let (album_now, delivery_now) = looks()?;
+        if delivery_now.look() != listing.look() {
+            return changed(&order.folder);
+        }
+        if album_now != album {
+            return changed(folder);
+        }
+        Ok(())
     };
-    match run.prepare(&plan, old, &files, &audio, cover, &is_same) {
+    match run.prepare(&plan, old, &files, &audio, cover, &last_look) {
         Ok(journal) => commit(disk, folders, &run.folder, journal, today, false),
         Err(problem) => {
             // The journal may be there although writing it reported an error.
             let _ = clear_run(disk, &run.folder);
             Err(problem)
         }
+    }
+}
+
+/// Another value whenever a file in this folder, which may be missing, changed.
+fn look(root: &Path, below: &str) -> Result<u64, Problem> {
+    match disk::list_below(root, below) {
+        Ok(listing) => Ok(listing.look()),
+        Err(ListError::Io(err)) if err.kind() == ErrorKind::NotFound => Ok(0),
+        Err(ListError::Io(err)) => Err(err.into()),
+        Err(ListError::TooMuch) => Err(Problem::TooMuch),
     }
 }
 
@@ -670,8 +700,6 @@ struct Run<'a> {
     order: &'a Order,
     folders: &'a Folders,
     tagger: &'a Tagger,
-    /// Whether old files may still be replaced.
-    still: &'a dyn Fn() -> bool,
     folder: PathBuf,
 }
 
@@ -685,7 +713,7 @@ impl Run<'_> {
         files: &[AudioFile],
         audio: &[&Entry],
         delivered_cover: Option<Cover>,
-        is_same: &dyn Fn() -> Result<bool, Problem>,
+        last_look: &dyn Fn() -> Result<(), Problem>,
     ) -> Result<Journal, Problem> {
         let cover = delivered_cover.as_ref().map(|cover| &cover.bytes[..]);
         self.check_target(plan, audio, cover.map_or(0, <[u8]>::len))?;
@@ -747,14 +775,7 @@ impl Run<'_> {
 
         // The copies took their time.
         if !old.is_empty() {
-            if !(self.still)() {
-                return Err(Problem::Withdrawn);
-            }
-            if !is_same()? {
-                return Err(Problem::StillWriting {
-                    path: plan.result.folder.clone(),
-                });
-            }
+            last_look()?;
         }
 
         // A name of its own: the same album may be replaced twice a day.
@@ -992,7 +1013,12 @@ fn has_begun(folders: &Folders, run: &Path, journal: &Journal) -> io::Result<boo
     }
     let folder = &journal.result.folder;
     for day in fs::read_dir(folders.bin.join(BIN))? {
-        let binned = day?.path().join(&journal.bin);
+        let day = day?;
+        // Whatever a file manager left there.
+        if !day.file_type()?.is_dir() {
+            continue;
+        }
+        let binned = day.path().join(&journal.bin);
         if !is_there(&binned)? {
             continue;
         }
@@ -1259,10 +1285,10 @@ fn to_bin(
         let folder = bin.join(folder);
         if disk.move_file(&folders.music, &from, stamp, &bin.join(to), &deleting)? {
             begun = true;
-        } else if begun {
-            kept.push(old.clone());
-        } else {
+        } else if !begun {
             return Ok(None);
+        } else if is_there(&folders.music.join(&from))? {
+            kept.push(old.clone());
         }
         disk.sync_folder(&folder)?;
     }

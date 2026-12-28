@@ -381,6 +381,32 @@ async fn files_the_admin_does_not_want_are_not_in_place_again() {
     }
 }
 
+/// Started over although nothing was there, only to try again: what Lidarr
+/// completes afterwards is not loaded a second time.
+#[tokio::test]
+async fn a_start_over_without_files_refuses_none() {
+    let m = music_at_wall_clock(Some(json!({}))).await;
+    let l = at_lidarr_in(without_source_in(m).await, &[OK_COMPUTER]).await;
+    let s = &l.s;
+    let (_, key) = s.new_service("Fetcher", "adapter").await;
+    let olga = member(
+        &s.m.env,
+        "olga",
+        json!([{ "category": "music", "enabled": true, "requestMode": "auto" }]),
+    )
+    .await;
+    s.listed(&olga, OK_COMPUTER).await;
+    let order = s.order("OK Computer").await;
+    let path = format!("/api/v1/admin/acquisitions/{order}/retry");
+    let res = s.admin(post(&path, json!({}))).await;
+    assert!(res.status.is_success(), "{}", res.raw);
+    l.lidarr.state().complete(OK_COMPUTER, 11);
+    s.run("acquisitions.sync").await;
+    s.move_all().await;
+    assert_eq!(s.wishlist().await.len(), 1);
+    assert_eq!(s.wanted(&key, None).await["orders"], json!([]));
+}
+
 /// Withdrawn and moved to Lidarr, which has it now: that is news, whatever
 /// was said of files before.
 #[tokio::test]

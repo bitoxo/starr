@@ -321,8 +321,12 @@ impl Database {
         if !is_wanted(&mut tx, id).await? {
             return Ok(false);
         }
+        // One that only waits is no word on files.
+        let had_files = was_delivered(&mut tx, id).await?;
         forget_turns(&mut tx, id).await?;
-        refuse_files(&mut tx, id, now).await?;
+        if had_files {
+            refuse_files(&mut tx, id, now).await?;
+        }
         give_out(&mut tx, now).await?;
         tx.commit().await?;
         Ok(true)
@@ -335,17 +339,7 @@ impl Database {
         if !is_wanted(&mut tx, id).await? {
             return Ok(WrongAlbum::NotWanted);
         }
-        // A part of an album may have been passed on already.
-        let (delivered,): (bool,) = sqlx::query_as(concat!(
-            "SELECT EXISTS (SELECT 1 FROM acquisition_offer o WHERE o.acquisition_id = ?1 AND ",
-            has_files!(),
-            ") OR EXISTS (SELECT 1 FROM acquisition_pass p WHERE p.acquisition_id = ?1
-                                AND p.how = 'partial')",
-        ))
-        .bind(id)
-        .fetch_one(&mut *tx)
-        .await?;
-        if !delivered {
+        if !was_delivered(&mut tx, id).await? {
             return Ok(WrongAlbum::NothingDelivered);
         }
         send_back(&mut tx, id, Again::WrongAlbum, None, now).await?;
@@ -714,6 +708,20 @@ async fn not_in_place(conn: &mut SqliteConnection, id: i64) -> Result<(), DbErro
         .execute(conn)
         .await?;
     Ok(())
+}
+
+/// Whether files were brought for order `id`. A part of the album may have
+/// been passed on already.
+async fn was_delivered(conn: &mut SqliteConnection, id: i64) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(concat!(
+        "SELECT EXISTS (SELECT 1 FROM acquisition_offer o WHERE o.acquisition_id = ?1 AND ",
+        has_files!(),
+        ") OR EXISTS (SELECT 1 FROM acquisition_pass p WHERE p.acquisition_id = ?1
+                            AND p.how = 'partial')",
+    ))
+    .bind(id)
+    .fetch_one(conn)
+    .await?)
 }
 
 /// An admin does not want the files order `id` has, whoever brought them: the
