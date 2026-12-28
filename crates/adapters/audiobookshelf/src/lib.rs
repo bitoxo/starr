@@ -363,6 +363,7 @@ fn media_item(item: WireItem) -> Option<MediaItem> {
         artist: None,
         year,
         units: UnitCounts::Whole,
+        play_time: None,
     })
 }
 

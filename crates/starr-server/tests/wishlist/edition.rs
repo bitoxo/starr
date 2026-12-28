@@ -354,9 +354,9 @@ async fn a_service_gets_the_number_of_the_edition() {
             .await;
         shop.sorts(18, missing).await;
         shop.shows(12).await;
-        // Read after that also by the app's clock, which is days ahead.
+        // New files also by the app's clock, which is days ahead.
         shop.s
-            .sql("UPDATE inventory SET last_seen = '9999-12-31T00:00:00.000Z'")
+            .sql("UPDATE inventory SET files_since = '9999-12-31T00:00:00.000Z'")
             .await;
         shop.s.run("acquisitions.sync").await;
         assert_eq!(shop.asked_for(&next).await, json!([null, null]));

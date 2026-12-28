@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
@@ -377,6 +378,10 @@ pub struct Item {
     /// expected to (not seen yet).
     #[serde(default)]
     album_artist: Option<String>,
+    /// Music albums: all their tracks together, in units of 100 ns. Both send
+    /// it without being asked (seen with Jellyfin 12.4.0 and Emby 4.10.3).
+    #[serde(default)]
+    run_time_ticks: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -579,6 +584,10 @@ pub fn assemble(primary: Listing<Item>, episodes: Option<Listing<Item>>) -> List
                 _ => UnitCounts::Whole,
             };
             Some(MediaItem {
+                play_time: item
+                    .run_time_ticks
+                    .filter(|ticks| kind == ItemKind::Album && *ticks > 0)
+                    .map(|ticks| Duration::from_micros(ticks / 10)),
                 provider_ids: provider_ids(&item),
                 remote_id: item.id,
                 kind,
@@ -660,7 +669,7 @@ mod tests {
     fn music_albums_carry_their_release_group_and_track_count() {
         let primary = Listing {
             items: [
-                r#"{"Id":"a1","Name":"OK Computer","Type":"MusicAlbum","AlbumArtist":"Radiohead","ProductionYear":1997,"ChildCount":12,"ProviderIds":{"MusicBrainzReleaseGroup":"b1392450-e666-3926-a536-22c65f834433","MusicBrainzAlbumArtist":"a74b1b7f-71a5-4011-9441-d0b5e4122711","MusicBrainzAlbum":"x"}}"#,
+                r#"{"Id":"a1","Name":"OK Computer","Type":"MusicAlbum","AlbumArtist":"Radiohead","ProductionYear":1997,"ChildCount":12,"RunTimeTicks":32120000000,"ProviderIds":{"MusicBrainzReleaseGroup":"b1392450-e666-3926-a536-22c65f834433","MusicBrainzAlbumArtist":"a74b1b7f-71a5-4011-9441-d0b5e4122711","MusicBrainzAlbum":"x"}}"#,
                 // In two disc folders.
                 r#"{"Id":"a3","Name":"Double","Type":"MusicAlbum","ChildCount":2,"RecursiveItemCount":30,"UserData":{"PlayCount":3,"IsFavorite":true}}"#,
                 // Not tagged: listed, but without a release group.
@@ -678,6 +687,8 @@ mod tests {
         let ok = &listing.items[0];
         assert_eq!(ok.kind, ItemKind::Album);
         assert_eq!(ok.units, UnitCounts::Tracks(12));
+        assert_eq!(ok.play_time, Some(Duration::from_secs(3212)));
+        assert_eq!(listing.items[1].play_time, None);
         assert_eq!(ok.year, Some(1997));
         assert_eq!(ok.artist.as_deref(), Some("Radiohead"));
         assert_eq!(

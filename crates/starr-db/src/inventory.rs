@@ -35,6 +35,12 @@ pub struct InventoryRow {
     pub library_ids: Option<Vec<String>>,
     /// Albums: present tracks; `None` for other kinds and while gone.
     pub tracks: Option<u32>,
+    /// Albums: how long the tracks last together; stays while gone.
+    pub play_time_ms: Option<u64>,
+    /// Albums: when Starr first saw the files the server shows now
+    /// ([`starr_core::inventory::AlbumFiles`]). `None` when it saw no change
+    /// since a release that did not look.
+    pub files_since: Option<DateTime<Utc>>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -55,6 +61,8 @@ struct Row {
     gone_since: Option<DateTime<Utc>>,
     library_ids: Option<String>,
     tracks: Option<i64>,
+    play_time_ms: Option<i64>,
+    files_since: Option<DateTime<Utc>>,
 }
 
 fn small(value: Option<i64>, column: &str) -> Result<Option<u32>, DbError> {
@@ -75,6 +83,8 @@ impl TryFrom<Row> for InventoryRow {
             year: small(row.year, "year")?,
             // An older binary leaves the count of a row it marks gone.
             tracks: small(row.tracks, "tracks")?.filter(|_| row.present_since.is_some()),
+            play_time_ms: row.play_time_ms.and_then(|ms| u64::try_from(ms).ok()),
+            files_since: row.files_since,
             missing_runs: small(Some(row.missing_runs), "missing_runs")?.unwrap_or(0),
             seasons: serde_json::from_str(&row.seasons)?,
             natural_key: row.natural_key,
@@ -171,7 +181,7 @@ impl Database {
         let rows: Vec<Row> = sqlx::query_as(
             "SELECT natural_key, kind, tmdb_id, tvdb_id, imdb_id, remote_id, server_id, title,
                     year, seasons, present_since, last_seen, missing_runs, gone_since, library_ids,
-                    tracks
+                    tracks, play_time_ms, files_since
              FROM inventory WHERE service_instance_id = ? ORDER BY natural_key",
         )
         .bind(instance_id)
@@ -200,8 +210,9 @@ impl Database {
             sqlx::query(
                 "INSERT INTO inventory (service_instance_id, natural_key, kind, tmdb_id, tvdb_id,
                      imdb_id, remote_id, server_id, title, year, seasons, present_since, last_seen,
-                     missing_runs, gone_since, library_ids, tracks)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     missing_runs, gone_since, library_ids, tracks, play_time_ms,
+                     files_since)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  ON CONFLICT (service_instance_id, natural_key) DO UPDATE SET
                      kind = excluded.kind,
                      tmdb_id = excluded.tmdb_id,
@@ -217,7 +228,9 @@ impl Database {
                      missing_runs = excluded.missing_runs,
                      gone_since = excluded.gone_since,
                      library_ids = excluded.library_ids,
-                     tracks = excluded.tracks",
+                     tracks = excluded.tracks,
+                     play_time_ms = excluded.play_time_ms,
+                     files_since = excluded.files_since",
             )
             .bind(instance_id)
             .bind(&row.natural_key)
@@ -241,6 +254,8 @@ impl Database {
                     .transpose()?,
             )
             .bind(row.tracks)
+            .bind(row.play_time_ms.map(u64::cast_signed))
+            .bind(row.files_since.map(ts))
             .execute(&mut *tx)
             .await?;
         }
@@ -725,6 +740,8 @@ mod tests {
             gone_since: None,
             library_ids: Some(vec!["6".to_owned()]),
             tracks: None,
+            play_time_ms: None,
+            files_since: None,
         }
     }
 
@@ -787,6 +804,8 @@ mod tests {
         // Episode or track counts are not stored for them.
         let counted = InventoryRow {
             tracks: Some(2),
+            play_time_ms: Some(480_250),
+            files_since: Some(t0()),
             ..item("podcast:itunes:2", "podcast")
         };
         assert!(db.store_inventory(id, &[counted]).await.is_err());

@@ -12,6 +12,7 @@
     "IsFolder": true,
     "Type": "MusicAlbum",
     "ChildCount": 12,
+    "RunTimeTicks": 32094100000,
     "LocationType": "FileSystem",
     "MediaType": "Unknown",
     "AlbumArtist": "Radiohead"

@@ -48,8 +48,22 @@ async fn emby_passes_the_probe_contract() {
     .await;
 }
 
+fn movie(id: &str, title: &str, year: u32, ids: ProviderIds) -> MediaItem {
+    MediaItem {
+        remote_id: id.to_owned(),
+        kind: ItemKind::Movie,
+        provider_ids: ids,
+        title: title.to_owned(),
+        artist: None,
+        year: Some(year),
+        units: UnitCounts::Whole,
+        play_time: None,
+    }
+}
+
 fn series(id: &str, title: &str, year: u32, ids: ProviderIds, seasons: &[(u32, u32)]) -> MediaItem {
     MediaItem {
+        play_time: None,
         remote_id: id.to_owned(),
         kind: ItemKind::Series,
         provider_ids: ids,
@@ -120,20 +134,17 @@ async fn emby_passes_the_library_contract() {
         primary_items: read(LIBRARY_VERSION, "items_movies_series.json"),
         episodes: read(LIBRARY_VERSION, "items_episodes.json"),
         expected_items: vec![
-            MediaItem {
-                remote_id: "40".into(),
-                kind: ItemKind::Movie,
-                provider_ids: ProviderIds {
+            movie(
+                "40",
+                "The Matrix",
+                1999,
+                ProviderIds {
                     tmdb: Some(603),
                     tvdb: None,
                     imdb: Some("tt0133093".into()),
                     ..ProviderIds::default()
                 },
-                title: "The Matrix".into(),
-                artist: None,
-                year: Some(1999),
-                units: UnitCounts::Whole,
-            },
+            ),
             series(
                 "51",
                 "Breaking Bad",
@@ -146,15 +157,7 @@ async fn emby_passes_the_library_contract() {
                 },
                 &[(1, 2), (2, 1)],
             ),
-            MediaItem {
-                remote_id: "60".into(),
-                kind: ItemKind::Movie,
-                provider_ids: ProviderIds::default(),
-                title: "Unmatched Film".into(),
-                artist: None,
-                year: Some(2020),
-                units: UnitCounts::Whole,
-            },
+            movie("60", "Unmatched Film", 2020, ProviderIds::default()),
             series(
                 "61",
                 "Severance",

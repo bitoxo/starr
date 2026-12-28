@@ -13,6 +13,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::future::Future;
+use std::time::Duration;
 
 use uuid::Uuid;
 
@@ -305,6 +306,9 @@ pub struct MediaItem {
     pub year: Option<u32>,
     /// What of it is present: episodes per season, or an album's tracks.
     pub units: UnitCounts,
+    /// Albums: how long the tracks last together, if the service says so.
+    /// It tells other files in the place of the old ones apart.
+    pub play_time: Option<Duration>,
 }
 
 /// The natural key Starr keeps inventory under: the provider ID that

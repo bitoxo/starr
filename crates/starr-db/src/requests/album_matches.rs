@@ -198,7 +198,7 @@ macro_rules! ordered_columns {
             mb_release_group_key!("c.id"),
             ") AND NOT EXISTS (SELECT 1 FROM acquisition_sorting q
                               WHERE q.acquisition_id = a.id
-                                AND q.wrong_since IS NOT NULL AND q.replaced_at IS NULL) AS unasked,
+                                AND q.wrong_since IS NOT NULL) AS unasked,
               a.state = 'available' AND NOT EXISTS (
                   SELECT 1 FROM server_album_match g
                   WHERE g.catalog_item_id = c.id AND g.state = 'confirmed'

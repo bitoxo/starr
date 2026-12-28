@@ -40,13 +40,24 @@ impl NavidromeState {
         self.albums.retain(|a| a["id"] != id);
         let mut album = json!({
             "id": id, "libraryId": 1, "name": name, "albumArtist": "Radiohead",
-            "maxYear": 1997, "songCount": songs, "missing": false,
+            "maxYear": 1997, "songCount": songs, "duration": f64::from(songs) * 240.0,
+            "missing": false,
             "mbzAlbumArtistId": "a74b1b7f-71a5-4011-9441-d0b5e4122711"
         });
         if let Some(rg) = release_group {
             album["mbzReleaseGroupId"] = json!(rg);
         }
         self.albums.push(album);
+    }
+
+    /// The server has scanned other files in the album's place: as many tracks
+    /// under the same ID, but not as long.
+    pub fn replace(&mut self, id: &str) {
+        for album in &mut self.albums {
+            if album["id"] == id {
+                album["duration"] = json!(album["duration"].as_f64().unwrap() + 7.25);
+            }
+        }
     }
 
     /// The album's files are gone (Navidrome flags it missing).
