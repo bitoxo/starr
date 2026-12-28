@@ -453,4 +453,17 @@ async fn an_order_moved_from_lidarr_does_not_overrule_the_sorter() {
     let entry = s.entry("OK Computer").await;
     assert_eq!(entry["state"], "partially_available", "{entry}");
     assert_eq!(entry["tracks"], json!({ "have": 13, "total": 18 }));
+
+    // Nor by an order that is still open there, once this one starts afresh.
+    s.sql(
+        "UPDATE acquisition SET state = 'downloading', source_tracks = 12
+         WHERE service_instance_id IN
+             (SELECT id FROM service_instance WHERE adapter_type = 'lidarr')",
+    )
+    .await;
+    assert!(s.mark("OK Computer").await.status.is_success());
+    let res = s.unmark("OK Computer").await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    let entry = s.entry("OK Computer").await;
+    assert_eq!(entry["tracks"], json!({ "have": 13, "total": 18 }));
 }
