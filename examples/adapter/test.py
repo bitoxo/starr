@@ -80,7 +80,7 @@ MISTAKES = [
     ),
     ("429", "wait = int(seconds) if seconds.isdigit() else 60", "wait = 0.2", "Wait the seconds"),
     ("429", "wait = int(seconds) if seconds.isdigit() else 60", "wait = 2", "Wait the seconds"),
-    ("new", "    found = bring(", "    raise OSError(1, 'x')\n    found = bring(", "`failed` ("),
+    ("new", "    found = look(", "    raise OSError(1, 'x')\n    found = look(", "`failed` ("),
     (
         "new",
         "    new.write_text(",
@@ -199,26 +199,61 @@ class Kit(unittest.TestCase):
                 self.assertEqual(code, "symlink" in link, said)
                 self.assertEqual([f.read_bytes() for f in sorted(album.iterdir())], before)
 
+    def three_alike(self, temp):
+        """Three albums that could be the one ordered, and a Starr to order it."""
+        (temp / "incoming").mkdir()
+        for title in ("Title", "Title!", "Title?"):
+            check.put_album(temp / "music" / "Artist" / title)
+        starr = check.Starr()
+        server = check.serve(starr)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return starr, {
+            **os.environ,
+            "ADAPTER_STARR_URL": f"http://127.0.0.1:{server.server_port}",
+            "ADAPTER_KEY": starr.key,
+            "ADAPTER_INCOMING": str(temp / "incoming"),
+            "ADAPTER_MUSIC": str(temp / "music"),
+            "ADAPTER_STATE": str(temp / "state.json"),
+            "ADAPTER_EVERY": "0.1",
+        }
+
+    def test_after_try_again_it_first_brings_what_was_not_wrong_yet(self):
+        with tempfile.TemporaryDirectory() as temp:
+            starr, env = self.three_alike(Path(temp))
+            order, brought, asked = check.Order(5, "Artist", "Title"), [], threading.Semaphore(0)
+
+            def before(_, status):
+                if status == "delivered":
+                    brought.append(which(Path(temp)))
+                    asked.release()
+
+            starr.before = before
+            starr.add(order)
+            program = subprocess.Popen(
+                [sys.executable, str(HERE / "adapter.py")], env=env, stdout=subprocess.DEVNULL
+            )
+            try:
+                # The admin's "Try again" starts anew: nothing is said to be wrong.
+                for again in (True, False, False):
+                    self.assertTrue(asked.acquire(timeout=20))
+                    time.sleep(0.3)
+                    if again:
+                        starr.wrong_album(order)
+                    else:
+                        order.again = None
+                        starr.add(order)
+                self.assertTrue(asked.acquire(timeout=20))
+            finally:
+                program.kill()
+                program.wait()
+            # At last once more what there is: somebody may have put it right.
+            self.assertEqual(brought, ["Title", "Title!", "Title?", "Title"])
+
     def test_a_restart_does_not_forget_what_was_wrong(self):
         """The sample is stopped while it reports the second try for an album."""
         with tempfile.TemporaryDirectory() as temp:
-            music, incoming = Path(temp) / "music", Path(temp) / "incoming"
-            incoming.mkdir()
-            for title in ("Title", "Title!", "Title?"):
-                check.put_album(music / "Artist" / title)
-            starr = check.Starr()
-            server = check.serve(starr)
-            self.addCleanup(server.server_close)
-            self.addCleanup(server.shutdown)
-            env = {
-                **os.environ,
-                "ADAPTER_STARR_URL": f"http://127.0.0.1:{server.server_port}",
-                "ADAPTER_KEY": starr.key,
-                "ADAPTER_INCOMING": str(incoming),
-                "ADAPTER_MUSIC": str(music),
-                "ADAPTER_STATE": str(Path(temp) / "state.json"),
-                "ADAPTER_EVERY": "0.1",
-            }
+            starr, env = self.three_alike(Path(temp))
             order = check.Order(5, "Artist", "Title")
             starr.add(order)
             brought = []
@@ -227,16 +262,7 @@ class Kit(unittest.TestCase):
 
                 def before(_, status, stop=stop, asked=asked):
                     if status == "delivered":
-                        brought.append(
-                            next(
-                                f.name
-                                for f in (music / "Artist").iterdir()
-                                if all(
-                                    (f / n.name).read_bytes() == n.read_bytes()
-                                    for n in (incoming / "5").glob("*.flac")
-                                )
-                            )
-                        )
+                        brought.append(which(Path(temp)))
                         asked.set()
                         if stop:
                             raise check.Refused(503, "away")
@@ -314,6 +340,17 @@ class Kit(unittest.TestCase):
                     self.assertEqual(status, step["status"], got)
                     if "answer" in step:
                         self.assertEqual(got, fill(step["answer"], got, known))
+
+
+def which(temp):
+    """Whose files lie in the incoming folder."""
+    brought = list((temp / "incoming" / "5").glob("*.flac"))
+    albums = (temp / "music" / "Artist").iterdir()
+    return next(
+        a.name
+        for a in albums
+        if all((a / f.name).read_bytes() == f.read_bytes() for f in brought)
+    )
 
 
 def fill(expected, got, known):

@@ -65,7 +65,8 @@ def bring(order, folder, tried, progress):
 
     order      what Starr says about it: "artist", "title", "tracks", "quality", ...
                https://bitoxo.github.io/starr/own-service/#get-your-albums
-    tried      what this function returned for the album before, and it was wrong
+    tried      what this function returned for the album before, and Starr wants
+               something else. Empty after "Try again" if there is nothing else.
     progress   call it with a number from 0 to 1 now and then: at least once a
                day, and not for every block of a file (Starr takes 120 calls a
                minute). It ends this function if Starr doesn't want the album
@@ -219,7 +220,14 @@ def deliver(order):
     remove(folder)  # left behind by a restart, or by another adapter
     folder.mkdir()
     report(order, "searching")
-    found = bring(order, folder, wrong, lambda p: report(order, "downloading", progress=p))
+
+    def look(tried):
+        return bring(order, folder, tried, lambda p: report(order, "downloading", progress=p))
+
+    found = look(wrong)
+    if found is None and wrong and not order["again"]:
+        # "Try again" of an admin: the files may be right by now.
+        wrong, found = [], look([])
     if found is None:
         remove(folder)
         report(order, "not_found")
@@ -233,12 +241,14 @@ def deliver(order):
 
 
 def brought_in_vain(order):
-    """What was delivered for this order before, and was wrong."""
-    if not order["again"]:
-        return []
+    """What was delivered for this order before, and wasn't right.
+
+    Also what was right, if the album is wanted a second time: Starr doesn't
+    tell these apart, and `deliver` brings it again if there is nothing else.
+    """
     known = read_state().get(str(order["id"]), {"wrong": [], "last": None})
-    # Without a status the order just came back, so the last delivery was wrong
-    # too. With one it is the same try, going on after a restart.
+    # Without a status the order just came back, so the last delivery wasn't
+    # right either. With one it is the same try, going on after a restart.
     if order["status"] is None and known["last"]:
         known = {"wrong": [*known["wrong"], known["last"]], "last": None}
         remember(order, **known)
