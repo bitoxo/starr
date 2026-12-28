@@ -275,6 +275,20 @@ async fn a_wrong_album_stays_wrong_without_its_request() {
         shop.shows(13).await;
         s.run("acquisitions.sync").await;
         if elsewhere {
+            // Whether it has taken the order by now is a matter of time.
+            s.sql(
+                "UPDATE acquisition SET state = 'pending', submitted_at = NULL
+                 WHERE service_instance_id IN
+                     (SELECT id FROM service_instance WHERE adapter_type = 'lidarr')",
+            )
+            .await;
+            assert_ne!(shop.on_pages(&s.m.mia).await, both("available"));
+            s.sql(
+                "UPDATE acquisition SET state = 'submitted',
+                     submitted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                 WHERE submitted_at IS NULL",
+            )
+            .await;
             assert_eq!(shop.on_pages(&s.m.mia).await, both("available"));
         } else {
             assert_eq!(s.my_requests(&s.m.mia).await[0]["state"], "submitted");
