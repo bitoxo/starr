@@ -20,6 +20,8 @@
 
 mod fake;
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use fake::*;
 
 /// What a queue message becomes (Whisparr's own words are private).
@@ -777,6 +779,49 @@ async fn the_queue_is_read_for_the_scene_only() {
         .await
         .unwrap();
     assert_eq!(progress.queue.items, Vec::new());
+}
+
+/// The scene and its queue while an import ends: the first read of either
+/// still shows the import running, every later one the file, and in the queue
+/// only another download that is stuck.
+#[derive(Clone)]
+struct ImportEnds(Arc<AtomicBool>);
+
+impl Respond for ImportEnds {
+    fn respond(&self, request: &Request) -> ResponseTemplate {
+        let ended = self.0.swap(true, Ordering::SeqCst);
+        let body = if request.url.path() == "/api/v3/movie" {
+            let mut scene = scene_a();
+            scene["hasFile"] = json!(ended);
+            json!([scene])
+        } else {
+            let mut queue = derived_json("queue_details.json");
+            if ended {
+                queue.as_array_mut().unwrap().remove(0);
+            }
+            queue
+        };
+        json_response(200, &body)
+    }
+}
+
+/// An import that ends between the two reads shows as the file, never as
+/// "no file", whatever else is in the queue.
+#[tokio::test]
+async fn an_import_that_ends_between_the_reads_is_not_missed() {
+    let fake = whisparr().await;
+    Mock::given(method("GET"))
+        .and(path_regex("^/api/v3/(movie|queue/details)$"))
+        .respond_with(ImportEnds(Arc::default()))
+        .with_priority(1)
+        .mount(&fake.server)
+        .await;
+    let progress = fake
+        .adapter()
+        .progress(NaturalKey::StashScene(SCENE_A))
+        .await
+        .unwrap();
+    assert_eq!(progress.files, Files::Movie { has_file: true });
 }
 
 /// A queue entry's `errorMessage`, or a status message with only a title,

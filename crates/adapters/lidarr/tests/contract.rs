@@ -137,6 +137,9 @@ struct State {
     albums: Vec<Value>,
     /// `GET /queue/details?artistId=` of the artist.
     queue: Vec<Value>,
+    /// An import that ends between two reads: once the albums or the queue
+    /// were read, this album has every track and the queue is empty.
+    import_ends: Option<Uuid>,
     /// `GET /artist?mbId=` pretends the artist is absent although it
     /// exists (someone else added it between our lookup and our add).
     hidden: bool,
@@ -205,6 +208,16 @@ impl State {
     fn artist_mut(&mut self) -> &mut Value {
         self.artist.as_mut().unwrap()
     }
+
+    fn end_import(&mut self) {
+        if let Some(release_group) = self.import_ends.take() {
+            self.album_mut_by_release_group(release_group).insert(
+                "statistics".into(),
+                json!({ "trackFileCount": 14, "trackCount": 14, "totalTrackCount": 14 }),
+            );
+            self.queue.clear();
+        }
+    }
 }
 
 fn query(request: &Request, name: &str) -> Option<String> {
@@ -246,11 +259,13 @@ struct AlbumsOfArtist(Shared);
 
 impl Respond for AlbumsOfArtist {
     fn respond(&self, request: &Request) -> ResponseTemplate {
-        let state = lock(&self.0);
-        match state.artist_matching(request, "artistId", "id") {
+        let mut state = lock(&self.0);
+        let answer = match state.artist_matching(request, "artistId", "id") {
             Some(_) => json_response(200, &Value::Array(state.albums.clone())),
             None => json_response(200, &json!([])),
-        }
+        };
+        state.end_import();
+        answer
     }
 }
 
@@ -259,11 +274,13 @@ struct QueueOfArtist(Shared);
 
 impl Respond for QueueOfArtist {
     fn respond(&self, request: &Request) -> ResponseTemplate {
-        let state = lock(&self.0);
-        match state.artist_matching(request, "artistId", "id") {
+        let mut state = lock(&self.0);
+        let answer = match state.artist_matching(request, "artistId", "id") {
             Some(_) => json_response(200, &Value::Array(state.queue.clone())),
             None => json_response(200, &json!([])),
-        }
+        };
+        state.end_import();
+        answer
     }
 }
 
@@ -1115,6 +1132,29 @@ async fn searching_again_never_switches_monitoring_on() {
     }
     assert!(!again(GHOST_STORIES).await.unwrap());
     assert_eq!(lock(&fake.state).commands.len(), 1);
+}
+
+/// An album whose import ends between the two reads is not searched again:
+/// it must not look as if it were neither loading nor there.
+#[tokio::test]
+async fn an_import_that_ends_between_the_reads_is_not_searched_again() {
+    let fake = start_monitored_coldplay().await;
+    {
+        let mut state = lock(&fake.state);
+        state
+            .album_mut_by_release_group(GHOST_STORIES)
+            .insert("monitored".into(), json!(true));
+        let mut entry =
+            serde_json::from_str::<Value>(&derived("queue_details.json")).unwrap()[0].clone();
+        entry["albumId"] = json!(2);
+        state.queue = vec![entry];
+        state.import_ends = Some(GHOST_STORIES);
+    }
+    let searched = adapter(&fake).search_again(COLDPLAY, GHOST_STORIES).await;
+    assert!(!searched.unwrap());
+    let state = lock(&fake.state);
+    assert_eq!(state.import_ends, None, "the import ended meanwhile");
+    assert_eq!(state.writes(), 0);
 }
 
 #[tokio::test]

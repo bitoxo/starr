@@ -250,11 +250,17 @@ impl Source for Radarr {
     }
 
     async fn progress(&self, key: NaturalKey) -> Result<Progress, AdapterError> {
-        let movie = self.find_required(tmdb_id(key)?).await?;
+        let tmdb = tmdb_id(key)?;
+        let mut movie = self.find_required(tmdb).await?;
         let records: Vec<QueueRecord> = self
             .client
             .get_json(&format!("api/v3/queue/details?movieId={}", movie.id))
             .await?;
+        // The queue needs the movie's id, so the file was read first: an
+        // import that ended in between would show in neither. Look again.
+        if movie.has_file != Some(true) {
+            movie = self.find_required(tmdb).await?;
+        }
         let has_file = movie.has_file.unwrap_or(false);
         Ok(Progress {
             item: movie.into_item(),

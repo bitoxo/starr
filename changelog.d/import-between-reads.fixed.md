@@ -1,0 +1,1 @@
+- **Requests**: movies, seasons and albums imported at the very moment Starr checks no longer show as still searched, and such an album is not searched again in Lidarr.
