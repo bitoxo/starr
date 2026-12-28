@@ -31,6 +31,8 @@ pub enum Choice {
         reason: Unclear,
         /// Best first.
         candidates: Vec<Candidate>,
+        /// With [`Unclear::OtherLength`]: which files.
+        lengths: Vec<OtherLength>,
     },
     /// Most files are tracks of no edition.
     WrongAlbum {
@@ -91,6 +93,14 @@ pub enum Unclear {
     /// One fits by its titles, but not all editions are known: another may
     /// fit better.
     EditionsMissing,
+}
+
+/// A file much shorter or longer than its track.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OtherLength {
+    pub path: String,
+    pub length_ms: u32,
+    pub track_ms: u32,
 }
 
 /// An edition the admin may choose, and what comes of it.
@@ -180,6 +190,12 @@ pub fn choose(
     let unclear = |reason| Choice::Unclear {
         reason,
         candidates: candidates(reason),
+        lengths: Vec::new(),
+    };
+    let other_length = |m: &Match| Choice::Unclear {
+        reason: Unclear::OtherLength,
+        candidates: candidates(Unclear::OtherLength),
+        lengths: m.other_lengths(files),
     };
     let wrong = || wrong_album(files, &clues, candidates(Unclear::NotAllFit));
 
@@ -196,12 +212,15 @@ pub fn choose(
         if reason == Unclear::NotAllFit && best.pairs.len() * 2 < files.len() {
             return wrong();
         }
+        if reason == Unclear::OtherLength {
+            return other_length(best);
+        }
         return unclear(reason);
     }
     let equal = |other: &&Match| other.quality(&clues, lengths) == best.quality(&clues, lengths);
     let mut rivals = matches[1..].iter().filter(equal);
-    if rivals.clone().any(|m| m.count(Kind::Weak) > 0) {
-        return unclear(Unclear::OtherLength);
+    if let Some(rival) = rivals.clone().find(|m| m.count(Kind::Weak) > 0) {
+        return other_length(rival);
     }
     if preferred != Some(best.edition.id)
         && rivals.any(|other| !same_tracks(best.edition, other.edition))
@@ -291,6 +310,7 @@ struct Pair {
     points: u8,
     /// `None`: the catalog knows no length.
     same_length: Option<bool>,
+    track_ms: Option<u32>,
 }
 
 struct Match<'a> {
@@ -343,6 +363,7 @@ impl<'a> Match<'a> {
                         kind,
                         points,
                         same_length: apart.map(|ms| ms <= SAME_LENGTH_MS),
+                        track_ms: known,
                     });
                 }
             }
@@ -421,6 +442,22 @@ impl<'a> Match<'a> {
         let by_number = self.count(Kind::Number);
         let whole = files >= 3 && self.missing.is_empty();
         (by_number > files / 4 && !whole).then_some(Unclear::TooLittle)
+    }
+
+    /// In the order of the tracks.
+    fn other_lengths(&self, files: &[AudioFile]) -> Vec<OtherLength> {
+        let mut weak: Vec<&Pair> = self.pairs.iter().collect();
+        weak.retain(|p| p.kind == Kind::Weak);
+        weak.sort_by_key(|p| p.track);
+        weak.iter()
+            .filter_map(|p| {
+                Some(OtherLength {
+                    path: files[p.file].path.clone(),
+                    length_ms: files[p.file].facts.sound.length_ms,
+                    track_ms: p.track_ms?,
+                })
+            })
+            .collect()
     }
 
     fn fit(&self, sure: Sure) -> Fit {

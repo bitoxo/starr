@@ -6,7 +6,7 @@ use std::io;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::choose::{Candidate, Sure, Unclear};
+use crate::choose::{Candidate, OtherLength, Sure, Unclear};
 use crate::names::shown;
 
 /// The album as it now lies in the music folder. Names of files are made
@@ -91,6 +91,9 @@ pub enum Problem {
     Unclear {
         reason: Unclear,
         candidates: Vec<Candidate>,
+        /// With [`Unclear::OtherLength`]: which files.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        lengths: Vec<OtherLength>,
     },
     #[error("another album")]
     WrongAlbum {
@@ -248,7 +251,16 @@ impl Problem {
             Self::UnknownFiles { folder, .. }
             | Self::OtherEdition { folder, .. }
             | Self::Unfinished { folder, .. } => *folder = shown(folder),
-            Self::Unclear { candidates, .. } => show_candidates(candidates),
+            Self::Unclear {
+                candidates,
+                lengths,
+                ..
+            } => {
+                show_candidates(candidates);
+                for file in lengths {
+                    file.path = shown(&file.path);
+                }
+            }
             Self::WrongAlbum {
                 album,
                 artist,

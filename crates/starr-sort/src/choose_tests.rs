@@ -92,7 +92,10 @@ fn one_track_more_is_unclear() {
     let mut files = named(SIX);
     files.push(bare("07 - Bonus.flac", "Bonus"));
     let choice = choose(&files, &album(vec![edition(1, &[SIX])]), None, None);
-    let Choice::Unclear { reason, candidates } = choice else {
+    let Choice::Unclear {
+        reason, candidates, ..
+    } = choice
+    else {
         panic!("{choice:?}");
     };
     assert_eq!(reason, Unclear::NotAllFit);
@@ -418,10 +421,20 @@ fn a_disc_that_could_be_either() {
 fn one_file_that_is_much_shorter() {
     let mut files = named(SIX);
     files[2].facts.sound.length_ms /= 2;
-    assert_eq!(
-        unclear(&files, vec![edition(1, &[SIX])]),
-        Unclear::OtherLength
-    );
+    let choice = choose(&files, &album(vec![edition(1, &[SIX])]), None, None);
+    let Choice::Unclear {
+        reason, lengths, ..
+    } = choice
+    else {
+        panic!("{choice:?}");
+    };
+    assert_eq!(reason, Unclear::OtherLength);
+    let cut = OtherLength {
+        path: "03 - Third Man.flac".to_owned(),
+        length_ms: length("Third Man") / 2,
+        track_ms: length("Third Man"),
+    };
+    assert_eq!(lengths, [cut]);
 }
 
 #[test]
@@ -560,7 +573,10 @@ fn candidates_say_what_comes_of_them() {
     let editions: Vec<Edition> = same.chain([second, foreign]).collect();
     let files = named(&SIX[..5]);
     let choice = choose(&files, &album(editions.clone()), None, None);
-    let Choice::Unclear { reason, candidates } = choice else {
+    let Choice::Unclear {
+        reason, candidates, ..
+    } = choice
+    else {
         panic!("{choice:?}");
     };
     assert_eq!(reason, Unclear::SeveralEditions);

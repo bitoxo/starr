@@ -4,7 +4,7 @@
 use std::fmt::Write;
 
 use starr_sort::Problem;
-use starr_sort::choose::Unclear;
+use starr_sort::choose::{OtherLength, Unclear};
 use starr_sort::report::{BadReason, MissingTrack, Sorted};
 use uuid::Uuid;
 
@@ -71,6 +71,11 @@ pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked) -> Verdict {
             release_group,
             ..
         } => wrong_album(album.as_ref(), artist.as_ref(), *release_group, asked),
+        Problem::Unclear {
+            reason: Unclear::OtherLength,
+            lengths,
+            ..
+        } => other_length(lengths),
         Problem::Unclear { reason, .. } => which(*reason),
         Problem::OtherEdition {
             folder, missing, ..
@@ -183,6 +188,24 @@ fn in_the_way(
         "The new files lack tracks, so they cannot replace the old ones"
     };
     let text = format!("{way}. {what} in {folder}");
+    Verdict::Stays(Report::new("unclear", Some(code), Some(&text)))
+}
+
+fn other_length(files: &[OtherLength]) -> Verdict {
+    /// Of a path, its end, so that there is room for the lengths.
+    const MOST: usize = 60;
+    let clock = |ms: u32| format!("{}:{:02}", ms / 60_000, ms / 1_000 % 60);
+    let files = files.iter().map(|file| {
+        let before = file.path.chars().count().saturating_sub(MOST);
+        let mut name: String = file.path.chars().skip(before).collect();
+        if before > 0 {
+            name.insert(0, '…');
+        }
+        let (is, should) = (clock(file.length_ms), clock(file.track_ms));
+        format!("{name} ({is}, not {should})")
+    });
+    let text = format!("Another length than the track: {}", names(files));
+    let code = code(Unclear::OtherLength);
     Verdict::Stays(Report::new("unclear", Some(code), Some(&text)))
 }
 
@@ -379,6 +402,40 @@ mod tests {
         );
         let rejected = ("rejected", Some("unreadable"));
         assert_eq!(unreadable(&[damaged, BadReason::Crashed]), rejected);
+    }
+
+    #[test]
+    fn a_file_of_another_length_is_named_with_both_lengths() {
+        let text = |lengths| {
+            let problem = Problem::Unclear {
+                reason: Unclear::OtherLength,
+                candidates: Vec::new(),
+                lengths,
+            };
+            let asked = Asked {
+                album: WANTED,
+                complete: true,
+                was_wrong: false,
+            };
+            match verdict(&Err(problem), asked) {
+                Verdict::Stays(report) => report.message.unwrap(),
+                other => panic!("{other:?}"),
+            }
+        };
+        let cut = |path: &str| OtherLength {
+            path: path.to_owned(),
+            length_ms: 61_400,
+            track_ms: 302_000,
+        };
+        assert_eq!(
+            text(vec![cut("03 - Third.flac")]),
+            "Another length than the track: 03 - Third.flac (1:01, not 5:02)"
+        );
+        // However long the path is, the file is there with its lengths.
+        let long = format!("{}/03 - Third.flac", "Long ".repeat(50));
+        let long = text(vec![cut(&long); 7]);
+        let first = long.find("/03 - Third.flac (1:01, not 5:02), …");
+        assert!(first.is_some_and(|at| at < 100), "{long}");
     }
 
     #[test]

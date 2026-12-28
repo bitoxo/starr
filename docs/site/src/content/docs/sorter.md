@@ -140,7 +140,7 @@ To do it by hand, tag the files yourself, put them into your music folder and de
 | --- | --- | --- |
 | `too_little` | The files have hardly any tags, and their names say too little. | [Choose the edition](#choose-the-edition), or tag them with MusicBrainz Picard. |
 | `not_all_fit` | No edition has all of the files. | [Choose the edition](#choose-the-edition), or take out what doesn't belong to the album. |
-| `other_length` | A file is much shorter or longer than its track: another version, or cut off. | Listen to it. Replace or remove it. |
+| `other_length` | A file is much shorter or longer than its track: another version, or cut off. The message names the file and both lengths. | Listen to it. Replace or remove it. |
 | `other_names` | The files name another artist or another album. | Check whether it is the right album, and correct the tags. |
 | `several_files_per_track` | Two files are the same track. | Remove one. |
 | `several_editions` | Editions with different tracks fit equally well. | [Choose the edition](#choose-the-edition), or tag the files with it in Picard. |

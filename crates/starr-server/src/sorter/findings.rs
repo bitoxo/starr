@@ -133,6 +133,7 @@ mod tests {
         let unclear = Problem::Unclear {
             reason: Unclear::SeveralEditions,
             candidates: vec![candidate; 12],
+            lengths: Vec::new(),
         };
         let found = findings(&unclear, basis("mark", 7), true);
         assert_eq!(found.check(), Ok(()));
