@@ -4,7 +4,7 @@
 use sha2::{Digest, Sha256};
 use starr_core::sorting::{
     Candidate, Findings, MAX_CANDIDATES, MAX_FIRST_NAMES, MAX_OLD_BYTES, MAX_OLD_FILES, Names,
-    Replacement, plain,
+    Replacement, SortedAlbum, plain,
 };
 use starr_sort::Problem;
 use starr_sort::choose;
@@ -62,6 +62,16 @@ pub fn offered(problem: &Problem) -> Option<&report::Replacement> {
         | Problem::UnknownFiles { replacement, .. } => replacement.as_deref(),
         _ => None,
     }
+}
+
+/// What is in the music folder now. `None` if the numbers say nothing.
+pub fn album(sorted: &report::Sorted) -> Option<SortedAlbum> {
+    let album = SortedAlbum {
+        edition: sorted.release,
+        tracks: count(sorted.expected),
+        missing: names(&sorted.missing.iter().map(title).collect::<Vec<_>>()),
+    };
+    album.check().is_ok().then_some(album)
 }
 
 fn candidate(found: &choose::Candidate) -> Candidate {

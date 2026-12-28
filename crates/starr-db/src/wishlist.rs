@@ -80,6 +80,8 @@ pub struct WishlistEntry {
     pub next_try_at: Option<DateTime<Utc>>,
     /// Since when the files are said to be in place. Outlives the report.
     pub delivered_at: Option<DateTime<Utc>>,
+    /// By the word of the sorter no track is missing.
+    pub complete: bool,
 }
 
 /// One of the services an admin runs, by its name.
@@ -92,15 +94,17 @@ pub struct ServiceName {
 }
 
 impl WishlistEntry {
-    /// Whether it was delivered and no music server shows any of it, though
-    /// the libraries were read since (last at `library_read_at`).
+    /// Whether it was delivered and no music server shows any of it (or not
+    /// all, though all of it is there), and the libraries were read since
+    /// (last at `library_read_at`).
     #[must_use]
     pub fn not_recognised(
         &self,
         library_read_at: Option<DateTime<Utc>>,
         now: DateTime<Utc>,
     ) -> bool {
-        self.state == AcquisitionState::Submitted
+        (self.state == AcquisitionState::Submitted
+            || self.state == AcquisitionState::PartiallyAvailable && self.complete)
             && self
                 .delivered_at
                 .is_some_and(|at| not_recognised(at, library_read_at, now))
@@ -153,6 +157,7 @@ impl WishlistEntry {
             sorter_paused: self.service.as_ref().is_some_and(|s| s.sorter && s.paused)
                 && self.report.as_ref().map(|r| r.status) == Some(ReportStatus::Delivered),
             adapters,
+            complete: self.complete,
             not_recognised: self.not_recognised(library_read_at, now),
         }
     }
@@ -200,6 +205,7 @@ struct EntryRow {
     since: DateTime<Utc>,
     requests: String,
     delivered_at: Option<DateTime<Utc>>,
+    complete: bool,
     service_id: Option<i64>,
     service_name: Option<String>,
     service_sorts: Option<bool>,
@@ -355,7 +361,9 @@ impl Database {
                      JOIN member m ON m.id = r.member_id
                      WHERE i.acquisition_id = a.id AND i.decision = 'approved') AS requests, ",
             delivered_at!(),
-            " AS delivered_at, holder.id AS service_id, holder.name AS service_name,
+            " AS delivered_at, ",
+            sorted_whole!("a.id"),
+            " AS complete, holder.id AS service_id, holder.name AS service_name,
                     holder.role = 'sorter' AS service_sorts,
                     holder.paused_at IS NOT NULL AS service_paused, offer.rest_until AS next_try_at, ",
             report_columns!(),
@@ -406,8 +414,7 @@ impl Database {
     }
 
     /// The albums of the artist whose album acquisition `id` is for, by
-    /// release group, with their tracks as far as the catalog told; of one
-    /// whose files another source had, as many as it had.
+    /// release group, with the tracks they should have, if anybody told.
     pub async fn artist_track_counts(
         &self,
         id: i64,
@@ -415,11 +422,9 @@ impl Database {
         let rows: Vec<(Option<String>, Option<i64>)> = sqlx::query_as(concat!(
             "SELECT ",
             mb_release_group_key!("c.id"),
-            ", coalesce((SELECT w.source_tracks FROM acquisition w
-                         WHERE w.catalog_item_id = c.id
-                           AND w.service_instance_id = a.service_instance_id),
-                        json_extract(c.metadata, '$.trackCount'))
-             FROM acquisition a JOIN catalog_item u ON u.id = a.catalog_item_id
+            ", ",
+            expected_tracks!("c", "c.id"),
+            " FROM acquisition a JOIN catalog_item u ON u.id = a.catalog_item_id
              JOIN catalog_item c ON c.id = u.id OR c.parent_id = u.parent_id
              WHERE a.id = ? AND c.kind = 'album'"
         ))
@@ -440,8 +445,8 @@ impl Database {
 
 impl Database {
     /// The albums that wait at the same source under the same artist as
-    /// album acquisition `id`, without those whose number of tracks another
-    /// source has settled.
+    /// album acquisition `id`, without those whose number of tracks is that
+    /// of their edition: the usual one does not matter to them.
     pub async fn waiting_albums(&self, id: i64) -> Result<Vec<Uuid>, DbError> {
         let rows: Vec<(Option<String>,)> = sqlx::query_as(concat!(
             "SELECT DISTINCT ",
@@ -451,8 +456,9 @@ impl Database {
              JOIN acquisition w ON w.catalog_item_id = c.id
                   AND w.service_instance_id = a.service_instance_id
                   AND w.state NOT IN ('available', 'cancelled')
-                  AND w.source_tracks IS NULL
-             WHERE a.id = ? AND c.kind = 'album'"
+             WHERE a.id = ? AND c.kind = 'album' AND ",
+            edition_tracks!("c.id"),
+            " IS NULL"
         ))
         .bind(id)
         .fetch_all(self.pool())
@@ -499,21 +505,22 @@ impl Database {
         .await?)
     }
 
-    /// How many tracks the albums `release_groups` have, as far as Starr
-    /// has recorded them with a count.
+    /// How many tracks the albums `release_groups` should have, as far as
+    /// Starr has recorded them with a count.
     pub async fn track_counts(
         &self,
         release_groups: &[Uuid],
     ) -> Result<BTreeMap<Uuid, u32>, DbError> {
         let ids: Vec<String> = release_groups.iter().map(Uuid::to_string).collect();
-        let rows: Vec<(String, u32)> = sqlx::query_as(
-            "SELECT k.value, max(json_extract(c.metadata, '$.trackCount'))
-             FROM catalog_key k JOIN catalog_item c ON c.id = k.catalog_item_id
-             WHERE k.scheme = 'mb_release_group' AND c.kind = 'album'
-               AND k.value IN (SELECT value FROM json_each(?))
-               AND json_extract(c.metadata, '$.trackCount') IS NOT NULL
-             GROUP BY k.value",
-        )
+        let rows: Vec<(String, u32)> = sqlx::query_as(concat!(
+            "SELECT value, max(tracks) FROM (SELECT k.value, ",
+            expected_tracks!("c", "c.id"),
+            " AS tracks
+                 FROM catalog_key k JOIN catalog_item c ON c.id = k.catalog_item_id
+                 WHERE k.scheme = 'mb_release_group' AND c.kind = 'album'
+                   AND k.value IN (SELECT value FROM json_each(?)))
+             WHERE tracks IS NOT NULL GROUP BY value",
+        ))
         .bind(serde_json::to_string(&ids)?)
         .fetch_all(self.pool())
         .await?;
@@ -579,6 +586,7 @@ fn entry(row: EntryRow) -> Result<WishlistEntry, DbError> {
         report: row.report.read(),
         tracks: TracksThere::partly(row.tracks_have, row.tracks_total),
         delivered_at: row.delivered_at,
+        complete: row.complete,
         service: row
             .service_id
             .zip(row.service_name)

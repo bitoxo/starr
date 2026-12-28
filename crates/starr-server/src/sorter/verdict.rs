@@ -9,7 +9,7 @@ use starr_sort::report::{BadReason, MissingTrack, Sorted};
 use uuid::Uuid;
 
 use super::client::Report;
-use super::findings::{offered, replacement};
+use super::findings::{album, offered, replacement};
 
 /// What to do next.
 #[derive(Debug, PartialEq, Eq)]
@@ -49,12 +49,15 @@ pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked) -> Verdict {
     let trouble = |line: String, all| Verdict::Trouble { line, all };
     match problem {
         Problem::AlreadyThere { .. } if asked.was_wrong => there_though_wrong(problem),
-        Problem::AlreadyThere { album, .. } => {
+        Problem::AlreadyThere { album: old, .. } => {
             let text = format!(
                 "The music folder had it already ({} of {} tracks). The delivered files stay in incoming",
-                album.there, album.expected
+                old.there, old.expected
             );
-            Verdict::Done(Report::new("sorted", None, Some(&text)))
+            Verdict::Done(Report {
+                album: album(old),
+                ..Report::new("sorted", None, Some(&text))
+            })
         }
         Problem::NoAudio { .. } => back("incomplete", "There is no audio file Starr can sort"),
         Problem::Unreadable { files } => {
@@ -259,7 +262,10 @@ fn done(sorted: &Sorted) -> Report {
         }
     }
     let text = text.trim_start();
-    Report::new("sorted", None, (!text.is_empty()).then_some(text))
+    Report {
+        album: album(sorted),
+        ..Report::new("sorted", None, (!text.is_empty()).then_some(text))
+    }
 }
 
 fn dot(before: &str) -> &'static str {

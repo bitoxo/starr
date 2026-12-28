@@ -82,6 +82,8 @@ It sorts FLAC, MP3, M4A, Ogg Vorbis and Opus. A `cover.jpg` or `cover.png` comes
 
 If only some tracks came, the sorter puts those in place and tells Starr which are missing. The rest can come later.
 
+From then on Starr expects as many tracks as **this edition** has, not as many as the usual one: 10 of 10 are the whole album even if most releases have 11, and 13 of 18 are not. While the sorter says that tracks are missing, the album stays on the list, whatever else your music server shows. So bring the rest through the sorter too, or select **Mark arrived**.
+
 You can stop or restart the sorter at any time. It finishes the album it works on, or does it again after the next start. If Starr doesn't answer, it keeps trying.
 
 ### What your services leave behind
