@@ -316,6 +316,39 @@ fn names_that_begin_with_the_artist() {
     assert!(matches!(choice, Choice::Fits(_)), "{choice:?}");
 }
 
+/// `Artist - Title` on an album by many.
+#[test]
+fn names_that_begin_with_the_artist_of_the_track() {
+    let mut wanted = album(vec![edition(1, &[SIX])]);
+    let artists = ["Ann", "Ben", "Cleo", "Dan", "Eve", "Finn"];
+    for (track, name) in wanted.editions[0].discs[0].iter_mut().zip(artists) {
+        track.artists = vec![Credit {
+            id: id(99),
+            name: name.to_owned(),
+            join: String::new(),
+        }];
+    }
+    let files: Vec<AudioFile> = (1..)
+        .zip(artists.iter().zip(SIX))
+        .map(|(n, (artist, title))| bare(&format!("{n:02}. {artist} - {title}.mp3"), title))
+        .collect();
+    let choice = choose(&files, &wanted, None, None);
+    assert!(matches!(choice, Choice::Fits(_)), "{choice:?}");
+}
+
+/// Many albums are called `Live`.
+#[test]
+fn an_album_of_that_name_by_somebody_else_is_another() {
+    let wanted = album(vec![edition(1, &[SIX])]);
+    let mut files = named(&["Eins", "Zwei", "Drei", "Vier", "Lebendig", "Sechs"]);
+    for file in &mut files {
+        file.facts.tags.album = Some(wanted.title.clone());
+        file.facts.tags.artist = Some("Nobody Of Them".to_owned());
+    }
+    let choice = choose(&files, &wanted, None, None);
+    assert!(matches!(choice, Choice::WrongAlbum { .. }), "{choice:?}");
+}
+
 /// The tags name the very album, its titles are in another language.
 #[test]
 fn other_titles_of_this_album_are_asked_about() {

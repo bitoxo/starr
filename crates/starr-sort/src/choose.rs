@@ -294,7 +294,7 @@ fn telling(files: &[AudioFile], clues: &[Clues], album: &Album, versions: &[&str
 fn clues_of(file: &AudioFile, album: &Album) -> Clues {
     let mut clues = Clues::new(file);
     if let Some((name, title)) = clues.title.as_deref().and_then(|t| t.split_once(" - "))
-        && is_one_of(name, &album.artists)
+        && is_on_album(name, album)
         && !title.trim().is_empty()
     {
         clues.title = Some(title.trim().to_owned());
@@ -322,9 +322,23 @@ fn other_album(file: &AudioFile, album: &Album, versions: &[&str]) -> bool {
 }
 
 /// Whether the tags of a file name this very album. Its titles may be in
-/// another language.
+/// another language. Without an album artist the artist has to be on it: many
+/// albums are called `Live`.
 fn names_album(file: &AudioFile, album: &Album, versions: &[&str]) -> bool {
-    file.facts.tags.album.is_some() && !other_album(file, album, versions)
+    let tags = &file.facts.tags;
+    let artist = tags.artist.as_deref();
+    tags.album.is_some()
+        && !other_album(file, album, versions)
+        && (tags.album_artist.is_some() || artist.is_none_or(|name| is_on_album(name, album)))
+}
+
+/// Whether the album or a track of it is by the artist.
+fn is_on_album(name: &str, album: &Album) -> bool {
+    let discs = album.editions.iter().flat_map(|edition| &edition.discs);
+    is_one_of(name, &album.artists)
+        || discs
+            .flatten()
+            .any(|track| !track.artists.is_empty() && is_one_of(name, &track.artists))
 }
 
 fn is_one_of(name: &str, credit: &[Credit]) -> bool {
