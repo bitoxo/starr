@@ -463,6 +463,32 @@ async fn auto_download_turned_off_by_audiobookshelf_reads_as_not_monitored() {
     assert_eq!(progress.files, Files::Movie { has_file: true });
 }
 
+/// An episode stored between the two reads shows as there, never as
+/// "nothing there and nothing loading".
+#[tokio::test]
+async fn an_episode_stored_between_the_reads_is_not_missed() {
+    let fake = fake().await;
+    let abs = source(&fake, None);
+    abs.add(&add_request(FOLDER)).await.unwrap();
+    fake.finish_downloads_after_next_read();
+    let progress = abs.progress(key()).await.unwrap();
+    assert!(fake.downloads().is_empty(), "stored meanwhile");
+    assert_eq!(progress.files, Files::Movie { has_file: true });
+}
+
+/// A library that is gone is a wrong setting, not a podcast that left it.
+#[tokio::test]
+async fn progress_in_a_library_that_is_gone_is_refused_not_not_found() {
+    let fake = fake().await;
+    let gone =
+        Audiobookshelf::new(fake.client(&DESCRIPTOR, AUTH)).podcast_source("gone".to_owned(), None);
+    let progress = gone.progress(key()).await;
+    assert!(
+        matches!(progress, Err(AdapterError::Rejected(_))),
+        "{progress:?}"
+    );
+}
+
 #[tokio::test]
 async fn only_an_admin_key_subscribes_and_nothing_is_sent_without_one() {
     // `dave` is a plain user.
