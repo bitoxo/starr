@@ -11,10 +11,14 @@ mod common;
 mod by_hand;
 #[path = "wishlist/decisions.rs"]
 mod decisions;
+#[path = "wishlist/exchanges.rs"]
+mod exchanges;
 #[path = "wishlist/feedback.rs"]
 mod feedback;
 #[path = "wishlist/interface.rs"]
 mod interface;
+#[path = "wishlist/leaving.rs"]
+mod leaving;
 #[path = "wishlist/matching.rs"]
 mod matching;
 #[path = "wishlist/moves.rs"]

@@ -15,7 +15,6 @@ on:
       - '!**.md'
       - '!docs/images/**'
       - '!docs/site/**'
-      - '!docs/own-service-example.py'
       - 'docs/configuration.md'
       - 'web/src/**.md'
   pull_request:
@@ -101,6 +100,7 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - run: python3 examples/adapter/test.py
       # starr-server's integration tests built the binary: it prints the API
       # description here and serves the rollback check, instead of compiling
       # again (a separate `cargo build -p starr-server` resolves other

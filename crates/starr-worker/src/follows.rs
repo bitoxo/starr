@@ -86,7 +86,7 @@ use starr_core::categories::{RoleKind, is_private};
 use starr_core::follows;
 use starr_core::jobs::{Expectation, ItemOutcome, JobKind, Report, ReportItem, Trigger};
 use starr_core::members::{Category, MemberStatus, RequestMode};
-use starr_core::requests::{self as rules, Availability};
+use starr_core::requests::{self as rules, AcquisitionState, Availability, ConsumePresence};
 use starr_db::artist_releases::ArtistRelease;
 use starr_db::catalog::{CatalogItem, ItemKind, Provenance};
 use starr_db::follows::{Cutoff, FollowRecord};
@@ -100,6 +100,7 @@ use uuid::Uuid;
 
 use crate::catalog::{CatalogOpenError, Discography, DiscographyRead};
 use crate::handlers::SystemJobs;
+use crate::requests::read_track_count;
 use crate::{JobContext, JobError};
 
 mod record;
@@ -705,7 +706,7 @@ async fn check_artist(
     let albums = db
         .upsert_albums(artist.id, &fresh, &provenance, now)
         .await?;
-    let units = wanted_albums(db, follow, artist.id, &albums).await?;
+    let units = wanted_albums(ctx, jobs, follow, artist.id, &albums).await?;
     if units.is_empty() {
         db.follow_checked(follow.id, follow.member_id, None, now)
             .await?;
@@ -818,7 +819,8 @@ async fn check_label(
 
 /// The new albums still to ask for: asked for once (by any follow or by
 /// hand), never again by the follow; available ones are not asked for
-/// either.
+/// either. One that is there and has never been counted stays among them:
+/// [`request_album`] finds out whether it is complete.
 async fn unasked_albums<'a>(
     db: &Database,
     follow: &FollowRecord,
@@ -830,13 +832,18 @@ async fn unasked_albums<'a>(
         .filter_map(|a| Uuid::parse_str(&a.item.id).ok())
         .collect();
     let presence = db.album_presence(follow.category, &release_groups).await?;
+    let counts = db.track_counts(&release_groups).await?;
     Ok(new
         .iter()
         .filter(|a| {
             Uuid::parse_str(&a.item.id).is_ok_and(|rg| {
                 !asked.contains(&rg)
-                    && rules::unit_availability(None, false, presence.unit(None, Some(rg)), None)
-                        != Availability::Available
+                    && rules::unit_availability(
+                        None,
+                        false,
+                        presence.unit(None, Some(rg)),
+                        Some(rules::album_tracks(counts.get(&rg).copied())),
+                    ) != Availability::Available
             })
         })
         .collect())
@@ -875,7 +882,7 @@ async fn request_album(
     let albums = db
         .upsert_albums(artist.id, &[album], &provenance(ready), now)
         .await?;
-    let units = wanted_albums(db, follow, artist.id, &albums).await?;
+    let units = wanted_albums(ctx, jobs, follow, artist.id, &albums).await?;
     if units.is_empty() {
         return Ok(Ok(None));
     }
@@ -1337,6 +1344,12 @@ fn wanted(f: &UnitFacts, presence: &starr_db::requests::TitlePresence) -> bool {
         ) != Availability::Available
 }
 
+/// Whether the number of tracks decides if the member wants album `f`: not
+/// if they asked for it, or if it counts as available whatever is there.
+fn wanted_once_counted(f: &UnitFacts) -> bool {
+    !f.mine && f.acquisition != Some(AcquisitionState::Available)
+}
+
 /// The units of the `new` seasons of `title` to request for the member:
 /// without those available already or with an open request of theirs.
 async fn wanted_seasons(
@@ -1368,13 +1381,19 @@ async fn wanted_seasons(
 
 /// The units of `albums` (stored under artist `artist_id`, or under the
 /// artist they were first requested through) to request for the member:
-/// without those available already or with an open request of theirs.
+/// without those available already or with an open request of theirs. Of an
+/// album that is there and has no stored track count (the lists follows go
+/// by never have one), `MusicBrainz` is asked how many tracks it has; while
+/// it does not say, the album may be complete and is not asked for: it
+/// stays new, and the next check tries again.
 async fn wanted_albums(
-    db: &Database,
+    ctx: &JobContext,
+    jobs: &SystemJobs,
     follow: &FollowRecord,
     artist_id: i64,
     albums: &[CatalogItem],
-) -> Result<Vec<Unit>, DbError> {
+) -> Result<Vec<Unit>, JobError> {
+    let db = &ctx.db;
     let ids: BTreeSet<i64> = albums.iter().map(|a| a.id).collect();
     let parents: BTreeSet<i64> = albums
         .iter()
@@ -1391,6 +1410,43 @@ async fn wanted_albums(
     }
     let release_groups: Vec<uuid::Uuid> = facts.iter().filter_map(|f| f.release_group).collect();
     let presence = db.album_presence(follow.category, &release_groups).await?;
+    for fact in &mut facts {
+        let there = presence.unit(None, fact.release_group);
+        let Some(album) = fact.release_group else {
+            continue;
+        };
+        if fact.expected_episodes.is_some_and(|tracks| tracks > 0)
+            || !matches!(there, ConsumePresence::Present { episodes } if episodes > 0)
+            || !wanted_once_counted(fact)
+        {
+            continue;
+        }
+        let read = tokio::select! {
+            count = read_track_count(ctx, jobs.openers(), album) => count,
+            () = ctx.cancel.cancelled() => return Err(JobError::Cancelled),
+        };
+        match read {
+            Ok(Some(tracks)) if tracks > 0 => {
+                db.record_track_count(album, tracks).await?;
+                fact.expected_episodes = Some(tracks);
+            }
+            Ok(_) => {
+                tracing::warn!(
+                    follow = follow.id,
+                    "MusicBrainz counts no tracks of a new album of which some are there"
+                );
+                fact.expected_episodes = None;
+            }
+            Err(reason) => {
+                tracing::warn!(
+                    follow = follow.id,
+                    reason,
+                    "the track count of a new album that is there could not be read"
+                );
+                fact.expected_episodes = None;
+            }
+        }
+    }
     Ok(facts
         .iter()
         .filter(|f| wanted(f, &presence))

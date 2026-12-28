@@ -7,7 +7,8 @@
 #   just ci rust web        # only the named jobs
 #
 # Jobs: rust, web, audit, migrations, changelog, rollback.
-#   rust        fmt check, clippy (-D warnings, --locked), tests (--locked)
+#   rust        fmt check, clippy (-D warnings, --locked), tests (--locked),
+#               the sample adapter and its check program
 #   web         API types up to date, format, lint, typecheck, tests, build
 #   audit       `just audit`: cargo-deny, cargo-audit, pnpm audit --prod
 #   migrations  committed migrations unchanged against the merge base with
@@ -66,6 +67,7 @@ job_rust() {
   cargo fmt --all --check &&
     cargo clippy --workspace --all-targets --locked -- -D warnings &&
     cargo test --workspace --locked &&
+    python3 examples/adapter/test.py &&
     cargo build -p starr-server --locked
 }
 

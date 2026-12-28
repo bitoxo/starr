@@ -773,6 +773,30 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/admin/leaving-lidarr': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * The way out of Lidarr, step by step. Changes nothing, and asks no service:
+     *     `watched-artists/refresh` of a Lidarr reads its artists. A step that was
+     *     done opens again when what it stands for is gone.
+     * @description `remove_lidarr` is `open` once nothing fails or is forgotten when Lidarr
+     *     goes. It does not wait for `first_album`: that one shows that the new way
+     *     works before anything is moved, but nothing is lost without it.
+     */
+    get: operations['get_leaving_lidarr']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/admin/me': {
     parameters: {
       query?: never
@@ -4221,6 +4245,28 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/services/{id}/watched-artists/settled': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Say that the artists the service watches are dealt with: those that matter
+     *     are followed in Starr, the others are left on purpose. Or take it back. It
+     *     follows and unfollows nobody, and the service stays as it is; a later read
+     *     does not change it.
+     */
+    put: operations['settle_watched_artists']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/services/{id}/writes-paused': {
     parameters: {
       query?: never
@@ -6825,6 +6871,145 @@ export interface components {
       labelType?: string | null
       name: string
     }
+    /** @description An open album that stands somewhere else than on the wishlist. */
+    LeavingAlbum: {
+      artist: string
+      /**
+       * @description Why the last move left it there: a `code` of `notMoved` in
+       *     `GET /api/v1/categories/music/source/move`.
+       */
+      code?: string | null
+      /**
+       * @description The service has every track of it, but no music server shows it: it
+       *     moves without being loaded again.
+       */
+      complete: boolean
+      /** @description The reason in the service's or Starr's words. */
+      detail?: string | null
+      /** @description Absent when its service was removed from Starr. */
+      service?: string | null
+      state: components['schemas']['LeavingAlbumState']
+      title: string
+    }
+    /**
+     * @description Whether an open album can leave its service.
+     * @enum {string}
+     */
+    LeavingAlbumState: 'can_move' | 'moving' | 'loading' | 'partly_there'
+    /** @description An album that went the whole way since music uses the wishlist. */
+    LeavingArrival: {
+      /**
+       * @description The services that had it, " / " between several; absent when the
+       *     admin brought it.
+       */
+      adapters?: string | null
+      artist: string
+      /** Format: date-time */
+      at: string
+      title: string
+    }
+    /** @description The artists a Lidarr looks for new albums of by itself, as numbers. */
+    LeavingArtists: {
+      /** @description Error code of the last read, if it failed. */
+      error?: string | null
+      /**
+       * Format: date-time
+       * @description Last successful read; absent if there was none yet.
+       */
+      fetchedAt?: string | null
+      /**
+       * Format: int32
+       * @description Followed in Starr by at least one active member.
+       */
+      followed: number
+      /**
+       * Format: int32
+       * @description Followed by nobody, although Starr could.
+       */
+      left: number
+      /**
+       * Format: date-time
+       * @description An admin said that they are dealt with, whatever is left.
+       */
+      settledAt?: string | null
+      settledBy?: string | null
+      /** Format: int32 */
+      total: number
+      /**
+       * Format: int32
+       * @description Cannot be followed in Starr (no `MusicBrainz` ID, "Various Artists").
+       */
+      unfollowable: number
+    }
+    /** @description A Lidarr that is still connected. */
+    LeavingLidarr: {
+      artists: components['schemas']['LeavingArtists']
+      /**
+       * Format: int64
+       * @description Its service id.
+       */
+      id: number
+      name: string
+      /**
+       * @description What would fail if it were removed now, as in
+       *     `GET /api/v1/services/{id}/removal`; empty without any.
+       */
+      open: components['schemas']['OpenRequests'][]
+    }
+    /**
+     * @description The way out of Lidarr: the steps in the order an admin does them, and
+     *     what is known about each.
+     */
+    LeavingLidarrState: {
+      /** @description The services that bring albums (step `adapters`). */
+      adapters: components['schemas']['AcquisitionService'][]
+      firstAlbum?: components['schemas']['LeavingArrival'] | null
+      /**
+       * Format: date-time
+       * @description When one of them was last read; absent before the first time.
+       */
+      libraryReadAt?: string | null
+      /**
+       * @description Every Lidarr still connected (steps `watched_artists` and
+       *     `remove_lidarr`).
+       */
+      lidarr: components['schemas']['LeavingLidarr'][]
+      /** @description The names of the music servers (step `music_server`). */
+      musicServers: string[]
+      /** @description What still waits elsewhere, by artist (step `open_albums`). */
+      openAlbums: components['schemas']['LeavingAlbum'][]
+      sorter?: components['schemas']['AcquisitionService'] | null
+      /**
+       * @description The name of the service music uses instead of the wishlist (step
+       *     `wishlist`); absent on the wishlist and without a source.
+       */
+      source?: string | null
+      steps: components['schemas']['LeavingStep'][]
+    }
+    /**
+     * @description How a step stands.
+     * @enum {string}
+     */
+    LeavingStatus: 'done' | 'open' | 'not_needed' | 'blocked'
+    LeavingStep: {
+      /** @description The steps to do first; empty unless `blocked`. */
+      blockedBy: components['schemas']['LeavingStepName'][]
+      status: components['schemas']['LeavingStatus']
+      step: components['schemas']['LeavingStepName']
+    }
+    /**
+     * @description A step on the way out of Lidarr.
+     * @enum {string}
+     */
+    LeavingStepName:
+      | 'music_server'
+      | 'adapters'
+      | 'sorter'
+      | 'wishlist'
+      | 'first_album'
+      | 'open_albums'
+      | 'watched_artists'
+      | 'remove_lidarr'
     /**
      * @description What a library holds, as the service reports its type.
      * @enum {string}
@@ -7959,7 +8144,7 @@ export interface components {
       /** Format: date-time */
       at: string
       /**
-       * @description `in_progress` (it is loading there or has files), `writes_paused`,
+       * @description `in_progress` (it is loading there, or partly there), `writes_paused`,
        *     `not_ours` (monitored there, not switched on by Starr),
        *     `still_monitored`, `stop_unconfirmed` (the service did not answer to
        *     the stop), `no_music_server` (none for the wishlist),
@@ -8163,7 +8348,8 @@ export interface components {
       underWay: number
       /**
        * Format: int32
-       * @description Requests with something the service has nothing of yet.
+       * @description Requests with something the service has nothing of yet, or an album
+       *     it has all of and no music server shows: both can go elsewhere.
        */
       waiting: number
     }
@@ -9559,6 +9745,11 @@ export interface components {
     SetWritesPaused: {
       paused: boolean
     }
+    /** @description Whether an admin is done with the watched artists. */
+    SettleWatchedArtists: {
+      /** @description `false` takes it back. */
+      settled: boolean
+    }
     SetupAdminRequest: {
       /** @description Defaults to the username. */
       displayName?: string | null
@@ -9801,7 +9992,8 @@ export interface components {
       service?: string | null
       /**
        * Format: int32
-       * @description Albums that stay where they are: downloading, or partly there.
+       * @description Albums that stay where they are: downloading, or partly there. One
+       *     the service has every track of, but no music server shows, moves.
        */
       staying: number
       to?: components['schemas']['MoveTo'] | null
@@ -10523,6 +10715,15 @@ export interface components {
        * @description Last successful read; absent if there was none yet.
        */
       fetchedAt?: string | null
+      /**
+       * Format: date-time
+       * @description Since when an admin is done with them: those that matter are
+       *     followed, the others are left on purpose. Absent while nobody said so
+       *     (`PUT …/watched-artists/settled`).
+       */
+      settledAt?: string | null
+      /** @description Who said so. */
+      settledBy?: string | null
     }
     WatchedArtistsFollowed: {
       /** @description One for each artist asked for, in that order, repeated ones once. */
@@ -13168,6 +13369,51 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['AdminAttention']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  get_leaving_lidarr: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['LeavingLidarrState']
         }
       }
       /** @description `auth.unauthenticated` */
@@ -24400,6 +24646,85 @@ export interface operations {
       }
       /** @description `services.not_found` */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `services.watches_no_artists` (not Lidarr) */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  settle_watched_artists: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Service id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SettleWatchedArtists']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['WatchedArtistsDto']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `services.not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `services.artists_not_read` (nobody ever had them read) */
+      409: {
         headers: {
           [name: string]: unknown
         }

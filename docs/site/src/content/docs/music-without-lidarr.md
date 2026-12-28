@@ -63,25 +63,14 @@ You can switch at any time, in the same place: **Use the wishlist** or **Use Lid
 
 Open requests stay with the source they started with; only later ones go to the other. To take them along, select **Move … albums** in the block **Open albums**, which appears after switching:
 
-- **To the wishlist:** Starr first stops Lidarr from looking for the album. An album stays with Lidarr if it is loading there, already has files, or is monitored without Starr having switched that on. While writing to Lidarr is paused, albums Starr has to stop there first stay too.
+- **To the wishlist:** Starr first stops Lidarr from looking for the album. An album stays with Lidarr if it is loading there, is only partly there, or is monitored without Starr having switched that on. An album that is complete there but that your music server doesn't show moves too, and nobody loads it again. While writing to Lidarr is paused, albums Starr has to stop there first stay too.
 - **To Lidarr:** choose quality profile, metadata profile and root folder first. Albums that are partly there stay on the wishlist.
 
 While you use the wishlist, you can't remove the last music server from the category.
 
 ## Leave Lidarr for good
 
-Do it in this order, so that no request fails:
-
-1. **Switch.** Select **Use the wishlist**, as above. From now on, new requests go there.
-2. **Move the open albums.** Select **Move … albums** in the block **Open albums**. If albums stay with Lidarr, the block says why.
-3. **Wait for what is still loading.** Albums that are loading or partly there can't move. Under **Requests → Downloads** you see what is still with Lidarr. If an album is complete there but never arrives, its files probably have no MusicBrainz tags: [tag them](#tag-your-files) and let your music server scan again.
-4. **Remove Lidarr** under **Media stack → Services**. Starr first says how many requests are still open there. It should say nothing of them now.
-
-If you remove Lidarr earlier, the requests still open there fail. The members who made them see that and usually get a message. You can still repair it: while you use the wishlist, the block **Open albums** offers to move them. That is also the way out for an album that never gets done; on the wishlist you can then select **Mark arrived**.
-
-Removing Lidarr from Starr changes nothing in Lidarr. It keeps looking for what it monitors, also for albums you move only afterwards, until you turn that off there or stop Lidarr.
-
-The files Lidarr sorted stay where they are, and Starr keeps working with them. But Navidrome shows Starr only albums whose files carry MusicBrainz tags, and Lidarr doesn't write them by default. Albums without them don't show as available, unless they were on the wishlist and [Starr matched them](#files-without-musicbrainz-tags). Before you leave, you can let [Lidarr tag all files](/music/#6-let-lidarr-tag-the-files); afterwards, [tag them yourself](#tag-your-files). Then let Navidrome scan again.
+[Leaving Lidarr](/leaving-lidarr/) takes you through it in the right order: no request fails, no album is loaded twice, and the artists Lidarr watches aren't forgotten.
 
 ## Albums MusicBrainz doesn't have yet
 

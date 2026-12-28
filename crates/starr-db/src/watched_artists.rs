@@ -21,6 +21,16 @@ pub struct WatchedArtists {
     /// successful read stays).
     pub error: Option<String>,
     pub attempted_at: DateTime<Utc>,
+    /// An admin is done with them: those that matter are followed, the
+    /// others are left on purpose.
+    pub settled: Option<Settled>,
+}
+
+/// Since when an admin is done with the watched artists, and who said so.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Settled {
+    pub at: DateTime<Utc>,
+    pub by: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -29,8 +39,15 @@ struct ArtistJson {
     mbid: Option<String>,
 }
 
-/// Artists JSON, fetched at, error, attempted at.
-type Row = (String, Option<DateTime<Utc>>, Option<String>, DateTime<Utc>);
+/// Artists JSON, fetched at, error, attempted at, settled at and by.
+type Row = (
+    String,
+    Option<DateTime<Utc>>,
+    Option<String>,
+    DateTime<Utc>,
+    Option<DateTime<Utc>>,
+    Option<String>,
+);
 
 impl Database {
     /// The artists source `instance_id` watches, as last read; `None` if
@@ -40,13 +57,13 @@ impl Database {
         instance_id: i64,
     ) -> Result<Option<WatchedArtists>, DbError> {
         let row: Option<Row> = sqlx::query_as(
-            "SELECT artists, fetched_at, error, attempted_at
+            "SELECT artists, fetched_at, error, attempted_at, settled_at, settled_by
              FROM source_watched_artists WHERE service_instance_id = ?",
         )
         .bind(instance_id)
         .fetch_optional(self.pool())
         .await?;
-        let Some((artists, fetched_at, error, attempted_at)) = row else {
+        let Some((artists, fetched_at, error, attempted_at, settled_at, settled_by)) = row else {
             return Ok(None);
         };
         let artists: Vec<ArtistJson> = serde_json::from_str(&artists)?;
@@ -61,6 +78,9 @@ impl Database {
             fetched_at,
             error,
             attempted_at,
+            settled: settled_at
+                .zip(settled_by)
+                .map(|(at, by)| Settled { at, by }),
         }))
     }
 
@@ -116,6 +136,27 @@ impl Database {
         .execute(self.pool())
         .await?;
         Ok(())
+    }
+
+    /// Note that `by` is done with the artists source `instance_id` watches,
+    /// or no longer (`None`). `false` when nobody ever had them read.
+    pub async fn settle_watched_artists(
+        &self,
+        instance_id: i64,
+        by: Option<&str>,
+        now: DateTime<Utc>,
+    ) -> Result<bool, DbError> {
+        let res = sqlx::query(
+            "UPDATE source_watched_artists
+             SET settled_at = iif(?1 IS NULL, NULL, ?2), settled_by = ?1
+             WHERE service_instance_id = ?3",
+        )
+        .bind(by)
+        .bind(ts(now))
+        .bind(instance_id)
+        .execute(self.pool())
+        .await?;
+        Ok(res.rows_affected() > 0)
     }
 
     /// How many active members follow each artist, by MBID; artists nobody
@@ -195,12 +236,30 @@ mod tests {
                 fetched_at: Some(t0()),
                 error: Some("transient".into()),
                 attempted_at: later,
+                settled: None,
             })
+        );
+        // Done with them, whatever a later read says, until taken back.
+        assert!(
+            db.settle_watched_artists(id, Some("root"), t0())
+                .await
+                .unwrap()
         );
         db.store_watched_artists(id, artists.clone(), later)
             .await
             .unwrap();
-        assert_eq!(db.watched_artists(id).await.unwrap().unwrap().error, None);
+        let read = db.watched_artists(id).await.unwrap().unwrap();
+        assert_eq!(read.error, None);
+        let settled = Settled {
+            at: t0(),
+            by: "root".into(),
+        };
+        assert_eq!(read.settled, Some(settled));
+        assert!(db.settle_watched_artists(id, None, later).await.unwrap());
+        assert_eq!(db.watched_artists(id).await.unwrap().unwrap().settled, None);
+        db.settle_watched_artists(id, Some("root"), later)
+            .await
+            .unwrap();
 
         // A new address may be another Lidarr.
         let update = ServiceUpdate {
@@ -211,6 +270,11 @@ mod tests {
         assert_eq!(db.watched_artists(id).await.unwrap(), None);
 
         // Nothing is stored for a service that is gone.
+        assert!(
+            !db.settle_watched_artists(999, Some("root"), later)
+                .await
+                .unwrap()
+        );
         db.store_watched_artists(999, artists, later).await.unwrap();
         db.store_watched_artists_error(999, "transient", later)
             .await

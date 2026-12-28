@@ -478,6 +478,11 @@ cur.execute(
     (at,),
 )
 assert cur.rowcount == 1, "no album to move"
+# Its source has all of it (a column releases before 0.17.0 do not know).
+cur.execute(
+    "UPDATE acquisition SET source_tracks = 12 WHERE root_folder_path = 'wishlist'"
+    " AND state = 'submitted'"
+)
 # A podcast as the current build records it from the directory: kind
 # `podcast`, keyed by its iTunes id and its feed hash (placeholders).
 cur.execute(

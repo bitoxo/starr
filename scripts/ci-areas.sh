@@ -23,8 +23,9 @@ area() { # path -> none, rust, web or all
     # Prettier checks the Markdown beside the web sources too.
     web/src/*.md) echo web ;;
     *.md | docs/images/*) echo none ;;
-    # The documentation site, and an example no job runs.
-    docs/site/* | docs/own-service-example.py) echo none ;;
+    docs/site/*) echo none ;;
+    # The rust job compares them with the server, and runs their own tests.
+    examples/adapter/*) echo rust ;;
     # The API types check (in the rust job) reads the generated types and
     # uses the generator pinned in package.json and the lock file; a Rust
     # test reads the list of languages.
@@ -69,7 +70,9 @@ self_test() {
   done <<'CASES'
 none README.md changelog.d/x.fixed.md docs/images/a/b.png
 none docs/site/astro.config.mjs docs/site/pnpm-lock.yaml docs/site/src/content/docs/index.md
-none docs/own-service-example.py docs/own-service.md
+none docs/own-service.md examples/adapter/README.md
+rust examples/adapter/adapter.py
+rust examples/adapter/exchanges.json
 rust docs/configuration.md
 rust docs/configuration.md docs/site/package.json
 rust crates/starr-db/migrations/1_x.sql README.md

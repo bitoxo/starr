@@ -7,7 +7,7 @@ default:
     @just --list
 
 # Everything CI checks. Run before every commit/PR.
-check: changelog-check fmt-check lint test web-check
+check: changelog-check fmt-check lint test adapter-check web-check
 
 # Move the fragments of changelog.d/ into "## Unreleased" of CHANGELOG.md.
 changelog:
@@ -38,6 +38,10 @@ lint:
 
 test:
     cargo test --workspace
+
+# The sample adapter and the program that checks adapters (examples/adapter).
+adapter-check:
+    python3 examples/adapter/test.py
 
 # Fast compile feedback (no codegen).
 c:

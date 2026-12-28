@@ -7,7 +7,7 @@
 //! an acquisition back, and the check for removed titles leaves it out, so
 //! it lasts until an admin takes it back.
 
-use super::{AcquisitionState, Actor, album_matches, note, requests_wanting, wanted};
+use super::{AcquisitionState, Actor, album_matches, moves, note, requests_wanting, wanted};
 use crate::{Database, DbError, ts};
 use chrono::{DateTime, Utc};
 use sqlx::SqliteConnection;
@@ -166,6 +166,9 @@ pub(super) async fn put_back(
     .bind(id)
     .execute(&mut *conn)
     .await?;
+    if state != AcquisitionState::Cancelled {
+        moves::known_files_in_place(&mut *conn, id, now).await?;
+    }
     let line = format!("“{title}” put back on the wishlist");
     for request in requests_wanting(&mut *conn, id).await? {
         note(&mut *conn, request, actor, &line, |_| false, now).await?;

@@ -26,6 +26,7 @@ pub(crate) mod images;
 mod invitations;
 mod jobs;
 mod journey;
+mod leaving;
 mod libraries;
 mod login_art;
 pub(crate) use login_art::LoginArtMemo;
@@ -395,6 +396,8 @@ fn service_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(watched_artists::list_watched_artists))
         .routes(routes!(watched_artists::refresh_watched_artists))
         .routes(routes!(watched_artists::follow_watched_artists))
+        .routes(routes!(watched_artists::settle_watched_artists))
+        .routes(routes!(leaving::get_leaving_lidarr))
         .routes(routes!(
             audio_analysis::get_audio_analysis,
             audio_analysis::set_audio_analysis

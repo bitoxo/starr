@@ -117,7 +117,11 @@ pub struct AcquisitionServiceDto {
 }
 
 impl AcquisitionServiceDto {
-    fn new(service: AcquisitionService, now: DateTime<Utc>) -> Self {
+    pub(super) fn state(&self) -> ServiceStateDto {
+        self.state
+    }
+
+    pub(super) fn new(service: AcquisitionService, now: DateTime<Utc>) -> Self {
         let state = ServiceStateDto::of(&service, now);
         let (version, message) = service
             .hello

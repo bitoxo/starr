@@ -1,0 +1,277 @@
+{
+  "about": [
+    "What a service calls and what Starr answers. A test of the server (crates/starr-server/tests/wishlist/exchanges.rs)",
+    "and one of check.py (test.py) go through these steps, so the two can't drift apart.",
+    "\"<name>\" stands for a value that is only known later: the first answer sets it. \"admin\" is something the admin does;",
+    "\"minute\" lets a minute pass. \"times\" repeats a call. \"raw\" is a body as it is, sent as \"type\"; \"<17000 bytes>\" is that much text."
+  ],
+  "albums": {
+    "one": {
+      "artist": "Radiohead",
+      "title": "OK Computer",
+      "releaseGroup": "b1392450-e666-3926-a536-22c65f834433",
+      "primaryType": "album",
+      "secondaryTypes": [],
+      "releaseDate": "1997-05-21",
+      "releaseDatePrecision": null,
+      "tracks": null
+    },
+    "two": {
+      "artist": "Radiohead",
+      "title": "A Moon Shaped Pool",
+      "releaseGroup": "c4d5e6f7-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+      "primaryType": "album",
+      "secondaryTypes": [],
+      "releaseDate": "2016-05-08",
+      "releaseDatePrecision": null,
+      "tracks": null
+    }
+  },
+  "steps": [
+    { "call": "POST /hello", "body": { "version": "1.0", "state": "ready", "message": null }, "status": 200,
+      "answer": { "version": 2, "name": "Checked", "role": "adapter", "paused": false } },
+    { "call": "POST /hello", "body": { "state": "attention", "message": "The login\nexpired" }, "status": 200,
+      "answer": { "version": 2, "name": "Checked", "role": "adapter", "paused": false } },
+    { "call": "POST /hello", "body": { "state": "fine" }, "status": 422, "answer": { "code": "acquisition.report_invalid" } },
+    { "call": "POST /hello", "body": {}, "status": 422, "answer": { "code": "acquisition.report_invalid" } },
+    { "call": "POST /hello", "body": { "state": "ready", "name": "Mine" }, "status": 422, "answer": { "code": "acquisition.report_invalid" } },
+    { "call": "POST /hello", "body": { "state": "ready", "version": "12345678901234567890123456789012345678901" }, "status": 422,
+      "answer": { "code": "acquisition.message_too_long" } },
+
+    { "call": "GET /wanted", "status": 200, "answer": { "version": 2, "orders": [], "next": "<next0>", "more": false } },
+    { "admin": "want one" },
+    { "call": "GET /wanted?since=<next0>", "status": 200,
+      "answer": {
+        "version": 2,
+        "orders": [
+          {
+            "id": "<one>",
+            "releaseGroup": "b1392450-e666-3926-a536-22c65f834433",
+            "artist": "Radiohead",
+            "title": "OK Computer",
+            "primaryType": "album",
+            "secondaryTypes": [],
+            "releaseDate": "1997-05-21",
+            "releaseDatePrecision": null,
+            "released": true,
+            "tracks": null,
+            "tracksOnServer": 0,
+            "quality": "best",
+            "status": null,
+            "again": null
+          }
+        ],
+        "next": "<next1>",
+        "more": false
+      } },
+    { "admin": "want two" },
+    { "call": "GET /wanted?since=<next1>", "status": 200,
+      "answer": {
+        "version": 2,
+        "orders": [
+          {
+            "id": "<two>",
+            "releaseGroup": "c4d5e6f7-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+            "artist": "Radiohead",
+            "title": "A Moon Shaped Pool",
+            "primaryType": "album",
+            "secondaryTypes": [],
+            "releaseDate": "2016-05-08",
+            "releaseDatePrecision": null,
+            "released": true,
+            "tracks": null,
+            "tracksOnServer": 0,
+            "quality": "best",
+            "status": null,
+            "again": null
+          }
+        ],
+        "next": "<next2>",
+        "more": false
+      } },
+    { "call": "GET /wanted?since=<next2>", "status": 200, "answer": { "version": 2, "orders": [], "next": "<next2>", "more": false } },
+    { "call": "GET /wanted?since=yesterday", "status": 422, "answer": { "code": "acquisition.since_invalid" } },
+    { "call": "GET /wanted?since=-1", "status": 422, "answer": { "code": "acquisition.since_invalid" } },
+
+    { "call": "GET /wanted/<one>", "status": 200,
+      "answer": {
+        "version": 2,
+        "order": {
+          "id": "<one>",
+          "releaseGroup": "b1392450-e666-3926-a536-22c65f834433",
+          "artist": "Radiohead",
+          "title": "OK Computer",
+          "primaryType": "album",
+          "secondaryTypes": [],
+          "releaseDate": "1997-05-21",
+          "releaseDatePrecision": null,
+          "released": true,
+          "tracks": null,
+          "tracksOnServer": 0,
+          "quality": "best",
+          "status": null,
+          "again": null
+        },
+        "artists": [{ "id": "00000000-0000-4000-b000-000000000001", "name": "Radiohead", "join": "" }],
+        "editions": [
+          {
+            "id": "00000000-0000-4000-a000-000000000001",
+            "title": "OK Computer",
+            "date": "1997-05-21",
+            "country": "XW",
+            "status": "Official",
+            "barcode": null,
+            "tracks": 1,
+            "media": [
+              {
+                "position": 1,
+                "format": "CD",
+                "tracks": [
+                  {
+                    "id": "00000000-0000-4000-8000-000000000001",
+                    "recording": "00000000-0000-4000-9000-000000000001",
+                    "position": 1,
+                    "title": "Track 1",
+                    "lengthMs": 200000,
+                    "artists": []
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "editionsComplete": true
+      } },
+    { "call": "GET /wanted/<one>", "times": 4, "status": 200 },
+    { "call": "GET /wanted/<one>", "status": 429, "answer": { "code": "acquisition.too_many_requests" } },
+    { "call": "GET /wanted/4711", "status": 404, "answer": { "code": "acquisition.order_not_found" } },
+    { "call": "GET /open", "status": 403, "answer": { "code": "auth.forbidden" } },
+    { "call": "GET /orders", "status": 401, "answer": { "code": "auth.unauthenticated" } },
+    { "call": "GET /wanted", "key": "another", "status": 401, "answer": { "code": "auth.unauthenticated" } },
+
+    { "call": "POST /wanted/<one>/status", "body": { "status": "accepted" }, "status": 200, "answer": { "order": "open" } },
+    { "call": "POST /wanted/<one>/status", "body": { "status": "searching" }, "status": 200, "answer": { "order": "open" } },
+    { "call": "POST /wanted/<one>/status", "body": { "status": "downloading", "progress": 1 }, "status": 200, "answer": { "order": "open" } },
+    { "call": "POST /wanted/<one>/status", "body": { "status": "importing", "progress": null, "message": "half way" }, "status": 200, "answer": { "order": "open" } },
+    { "call": "POST /wanted/<one>/status", "body": { "status": "failed", "message": "The disk is full" }, "status": 200, "answer": { "order": "open" } },
+    { "call": "POST /wanted/<one>/status", "body": { "status": "downloading", "progress": 60 }, "status": 422, "answer": { "code": "acquisition.progress_invalid" } },
+    { "call": "POST /wanted/<one>/status", "body": { "status": "downloading", "progress": "0.6" }, "status": 422, "answer": { "code": "acquisition.report_invalid" } },
+    { "call": "POST /wanted/<one>/status", "body": { "status": "finished" }, "status": 422, "answer": { "code": "acquisition.report_invalid" } },
+    { "call": "POST /wanted/<one>/status", "body": { "status": "searching", "url": "x" }, "status": 422, "answer": { "code": "acquisition.report_invalid" } },
+    { "call": "POST /wanted/<one>/status", "body": { "status": "failed", "message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }, "status": 422, "answer": { "code": "acquisition.message_too_long" } },
+    { "call": "POST /wanted/<one>/status", "body": { "status": "failed", "message": "\u200b\u007fxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }, "status": 200, "answer": { "order": "open" } },
+    { "call": "POST /wanted/<one>/status", "raw": "{ \"status\": \"failed\", \"message\": \"\\udcff\" }", "type": "application/json", "status": 422, "answer": { "code": "acquisition.report_invalid" } },
+    { "call": "POST /wanted/<one>/status", "raw": "status=failed", "type": "application/json", "status": 422, "answer": { "code": "acquisition.report_invalid" } },
+    { "call": "POST /wanted/<one>/status", "raw": "{ \"status\": \"failed\" }", "type": "text/plain", "status": 422, "answer": { "code": "acquisition.report_invalid" } },
+    { "call": "POST /wanted/<one>/status", "raw": "<17000 bytes>", "type": "application/json", "status": 413, "answer": { "code": "acquisition.report_too_large" } },
+    { "call": "POST /wanted/<one>/status", "body": { "status": "unclear" }, "status": 422, "answer": { "code": "acquisition.code_invalid" } },
+    { "call": "POST /wanted/<one>/status", "body": { "status": "returned", "code": "ugly" }, "status": 422, "answer": { "code": "acquisition.code_invalid" } },
+    { "call": "POST /wanted/<one>/status", "body": { "status": "sorting" }, "status": 422, "answer": { "code": "acquisition.status_of_other_role" } },
+    { "call": "POST /wanted/<one>/status", "body": { "status": "sorted" }, "status": 422, "answer": { "code": "acquisition.status_of_other_role" } },
+    { "call": "POST /wanted/<one>/status", "body": { "status": "rejected", "code": "too_much" }, "status": 422, "answer": { "code": "acquisition.status_of_other_role" } },
+    { "call": "POST /wanted/4711/status", "body": { "status": "accepted" }, "status": 404, "answer": { "code": "acquisition.order_not_found" } },
+    { "call": "POST /wanted/one/status", "body": { "status": "accepted" }, "status": 404, "answer": { "code": "acquisition.order_not_found" } },
+    { "call": "GET /wanted?since=<next0>", "status": 200,
+      "answer": {
+        "version": 2,
+        "orders": [
+          {
+            "id": "<one>",
+            "releaseGroup": "b1392450-e666-3926-a536-22c65f834433",
+            "artist": "Radiohead",
+            "title": "OK Computer",
+            "primaryType": "album",
+            "secondaryTypes": [],
+            "releaseDate": "1997-05-21",
+            "releaseDatePrecision": null,
+            "released": true,
+            "tracks": null,
+            "tracksOnServer": 0,
+            "quality": "best",
+            "status": "failed",
+            "again": null
+          },
+          {
+            "id": "<two>",
+            "releaseGroup": "c4d5e6f7-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+            "artist": "Radiohead",
+            "title": "A Moon Shaped Pool",
+            "primaryType": "album",
+            "secondaryTypes": [],
+            "releaseDate": "2016-05-08",
+            "releaseDatePrecision": null,
+            "released": true,
+            "tracks": null,
+            "tracksOnServer": 0,
+            "quality": "best",
+            "status": null,
+            "again": null
+          }
+        ],
+        "next": "<next2>",
+        "more": false
+      } },
+
+    { "admin": "pause" },
+    { "call": "POST /hello", "body": { "state": "ready" }, "status": 200, "answer": { "version": 2, "name": "Checked", "role": "adapter", "paused": true } },
+    { "call": "POST /wanted/<one>/status", "body": { "status": "delivered" }, "status": 200, "answer": { "order": "open" } },
+    { "call": "GET /wanted", "status": 200, "answer": { "version": 2, "orders": [], "next": "<next0>", "more": false } },
+    { "call": "POST /wanted/<two>/status", "body": { "status": "accepted" }, "status": 200, "answer": { "order": "withdrawn" } },
+    { "admin": "resume" },
+    { "call": "POST /wanted/<one>/status", "body": { "status": "delivered" }, "status": 200, "answer": { "order": "open" } },
+    { "call": "GET /wanted/<one>", "status": 404, "answer": { "code": "acquisition.order_not_found" } },
+
+    { "admin": "wrong album one" },
+    { "call": "GET /wanted?since=<next2>", "status": 200,
+      "answer": {
+        "version": 2,
+        "orders": [
+          {
+            "id": "<two>",
+            "releaseGroup": "c4d5e6f7-0a1b-4c2d-8e3f-4a5b6c7d8e9f",
+            "artist": "Radiohead",
+            "title": "A Moon Shaped Pool",
+            "primaryType": "album",
+            "secondaryTypes": [],
+            "releaseDate": "2016-05-08",
+            "releaseDatePrecision": null,
+            "released": true,
+            "tracks": null,
+            "tracksOnServer": 0,
+            "quality": "best",
+            "status": null,
+            "again": null
+          },
+          {
+            "id": "<one>",
+            "releaseGroup": "b1392450-e666-3926-a536-22c65f834433",
+            "artist": "Radiohead",
+            "title": "OK Computer",
+            "primaryType": "album",
+            "secondaryTypes": [],
+            "releaseDate": "1997-05-21",
+            "releaseDatePrecision": null,
+            "released": true,
+            "tracks": null,
+            "tracksOnServer": 0,
+            "quality": "best",
+            "status": null,
+            "again": { "reason": "wrong_album", "message": null }
+          }
+        ],
+        "next": "<next3>",
+        "more": false
+      } },
+    { "call": "POST /wanted/<one>/status", "body": { "status": "not_found" }, "status": 200, "answer": { "order": "open" } },
+    { "call": "POST /wanted/<one>/status", "body": { "status": "not_found" }, "status": 200, "answer": { "order": "withdrawn" } },
+    { "admin": "arrived two" },
+    { "call": "POST /wanted/<two>/status", "body": { "status": "unavailable" }, "status": 200, "answer": { "order": "arrived" } },
+    { "call": "GET /wanted?since=<next3>", "status": 200, "answer": { "version": 2, "orders": [], "next": "<next3>", "more": false } },
+
+    { "admin": "minute" },
+    { "call": "GET /wanted", "times": 120, "status": 200 },
+    { "call": "GET /wanted", "status": 429, "answer": { "code": "acquisition.too_many_requests" } },
+    { "admin": "minute" },
+    { "call": "GET /wanted", "status": 200 }
+  ]
+}
