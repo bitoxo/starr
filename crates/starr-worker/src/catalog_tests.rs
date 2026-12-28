@@ -292,7 +292,9 @@ async fn refresh_lists_fetches_every_genre_lane_into_the_cache() {
         CatalogAccess::new(CatalogTokenKey::generate())
             .with_listenbrainz_base(&url::Url::parse(&lb.uri()).unwrap()),
     );
-    let jobs = SystemJobs::new(CredentialKey::ephemeral()).with_catalog(Arc::clone(&access));
+    let jobs = SystemJobs::new(CredentialKey::ephemeral())
+        .with_catalog(Arc::clone(&access))
+        .with_list_runs_of(Duration::from_mins(1));
     let credential = seal_catalog(&access, "");
     let id = insert(&db, "musicbrainz", &mb.uri(), &credential).await;
 
@@ -873,7 +875,9 @@ async fn refresh_lists_stops_at_a_503_and_keeps_the_cached_lanes() {
         CatalogAccess::new(CatalogTokenKey::generate())
             .with_listenbrainz_base(&url::Url::parse(&lb.uri()).unwrap()),
     );
-    let jobs = SystemJobs::new(CredentialKey::ephemeral()).with_catalog(Arc::clone(&access));
+    let jobs = SystemJobs::new(CredentialKey::ephemeral())
+        .with_catalog(Arc::clone(&access))
+        .with_list_runs_of(Duration::from_mins(1));
     let credential = seal_catalog(&access, "");
     let id = insert(&db, "musicbrainz", &mb.uri(), &credential).await;
     db.add_role(
@@ -936,7 +940,7 @@ async fn refresh_lists_stops_at_a_503_and_keeps_the_cached_lanes() {
 /// The `ListenBrainz` answers of `catalog.refresh-lists`: the popularity
 /// lookup ranking the genre lanes (only OK Computer has listens) and
 /// page 1 of Trending, Popular and Fresh releases.
-async fn mount_listenbrainz_lanes(lb: &MockServer) {
+pub(crate) async fn mount_listenbrainz_lanes(lb: &MockServer) {
     Mock::given(path("/1/popularity/release-group"))
         .respond_with(ResponseTemplate::new(200).set_body_string(
             r#"[{"release_group_mbid":"b1392450-e666-3926-a536-22c65f834433","total_listen_count":5,"total_user_count":1}]"#,
@@ -982,7 +986,7 @@ async fn mount_covers(caa: &MockServer) {
 }
 
 /// Music on with `instance` as its catalog.
-async fn music_on(db: &Database, instance: i64) {
+pub(crate) async fn music_on(db: &Database, instance: i64) {
     db.add_role(
         &starr_db::categories::NewRole {
             category: starr_core::members::Category::Music,
@@ -1026,6 +1030,7 @@ async fn refresh_lists_refreshes_the_listenbrainz_lanes_and_warms_lane_covers() 
     let jobs = SystemJobs::new(CredentialKey::ephemeral())
         .with_catalog(Arc::clone(&access))
         .with_image_cache(cache.clone(), u64::MAX)
+        .with_list_runs_of(Duration::from_mins(1))
         .with_covers(
             starr_adapter_musicbrainz::covers::CoverArchive::with_base(
                 url::Url::parse(&caa.uri()).unwrap(),
@@ -1103,6 +1108,284 @@ async fn refresh_lists_refreshes_the_listenbrainz_lanes_and_warms_lane_covers() 
         assert!(!page.items.is_empty(), "{list:?}");
     }
     assert_eq!(lb.received_requests().await.unwrap().len(), requests);
+}
+
+/// A refresh in short runs: music on, one album in every genre lane, and
+/// the covers from `caa`.
+struct Refresh {
+    db: Database,
+    mb: MockServer,
+    lb: MockServer,
+    caa: MockServer,
+    access: Arc<CatalogAccess>,
+    jobs: SystemJobs,
+    service: i64,
+    _images: TempDir,
+}
+
+const EVERY_GENRE: &str = r#"{"count":1,"offset":0,"release-groups":[{"id":"b1392450-e666-3926-a536-22c65f834433","title":"OK Computer","primary-type":"Album"}]}"#;
+
+impl Refresh {
+    async fn new(name: &str, runs: Duration) -> Self {
+        let db = Database::open_in_memory().await.unwrap();
+        let (mb, lb) = (MockServer::start().await, MockServer::start().await);
+        let caa = MockServer::start().await;
+        mount_listenbrainz_lanes(&lb).await;
+        let images = TempDir::new(name);
+        let access = Arc::new(
+            CatalogAccess::new(CatalogTokenKey::generate())
+                .with_listenbrainz_base(&url::Url::parse(&lb.uri()).unwrap()),
+        );
+        let archive = starr_adapter_musicbrainz::covers::CoverArchive::with_base(
+            url::Url::parse(&caa.uri()).unwrap(),
+            100,
+        );
+        let jobs = SystemJobs::new(CredentialKey::ephemeral())
+            .with_catalog(Arc::clone(&access))
+            .with_image_cache(ImageCache::new(images.0.clone()), u64::MAX)
+            .with_covers(archive.unwrap())
+            .with_list_runs_of(runs);
+        let credential = seal_catalog(&access, "");
+        let service = insert(&db, "musicbrainz", &mb.uri(), &credential).await;
+        music_on(&db, service).await;
+        Self {
+            db,
+            mb,
+            lb,
+            caa,
+            access,
+            jobs,
+            service,
+            _images: images,
+        }
+    }
+
+    async fn genres_answer(&self, answer: ResponseTemplate) {
+        Mock::given(path("/ws/2/release-group"))
+            .respond_with(answer)
+            .mount(&self.mb)
+            .await;
+    }
+
+    async fn web(&self) -> starr_adapter_musicbrainz::MusicBrainz {
+        match self.access.catalog(&self.db, self.service).await.unwrap() {
+            AnyCatalog::MusicBrainz(web) => web,
+            _ => panic!("not MusicBrainz"),
+        }
+    }
+
+    async fn run(&self, payload: serde_json::Value) -> Report {
+        self.jobs
+            .run(JobKind::CatalogRefreshLists, ctx(&self.db, payload))
+            .await
+            .unwrap()
+    }
+
+    /// Every run of one refresh, from `payload` on.
+    async fn through(&self, mut payload: serde_json::Value) -> Vec<Report> {
+        let mut runs = Vec::new();
+        loop {
+            let report = self.run(payload).await;
+            let next = report.goes_on_with().map(ToOwned::to_owned);
+            runs.push(report);
+            assert!(runs.len() < 50, "the refresh never ends");
+            match next {
+                Some(next) => payload = serde_json::from_str(&next).unwrap(),
+                None => return runs,
+            }
+        }
+    }
+
+    /// The `ListenBrainz` lanes are in the cache: the payload of a run that
+    /// comes to their covers (four albums, eight covers), with `limits`.
+    async fn at_the_covers(&self, limits: serde_json::Value) -> serde_json::Value {
+        let web = self.web().await;
+        let relevance = starr_core::catalog::Relevance::music_default();
+        let mut payload = json!({
+            "lanes": starr_adapter_musicbrainz::GENRES.len() + 3,
+            "refreshed": ["trending", "fresh_releases", "popular"],
+        });
+        for list in [
+            starr_core::catalog::ListKind::Trending,
+            starr_core::catalog::ListKind::FreshReleases,
+            starr_core::catalog::ListKind::Popular,
+        ] {
+            web.refresh_list(list, &relevance).await.unwrap();
+        }
+        for (key, value) in limits.as_object().unwrap() {
+            payload[key] = value.clone();
+        }
+        payload
+    }
+}
+
+fn sum(runs: &[Report], counter: &str) -> u64 {
+    runs.iter().filter_map(|r| r.counter(counter)).sum()
+}
+
+/// A refresh in many short runs does what one long run does: every lane and
+/// every cover once.
+#[tokio::test]
+async fn a_refresh_in_short_runs_asks_for_every_lane_and_cover_once() {
+    let w = Refresh::new("refresh-short", Duration::from_secs(1)).await;
+    w.genres_answer(ResponseTemplate::new(200).set_body_string(EVERY_GENRE))
+        .await;
+    mount_covers(&w.caa).await;
+    let runs = w.through(json!({})).await;
+    assert!(runs.len() > 3, "{}", runs.len());
+    let genres = starr_adapter_musicbrainz::GENRES.len();
+    let lanes: Vec<&str> = runs
+        .iter()
+        .flat_map(starr_core::jobs::Report::items)
+        .map(|i| i.target.as_str())
+        .collect();
+    assert_eq!(lanes.len(), genres + 3, "{lanes:?}");
+    assert_eq!(w.mb.received_requests().await.unwrap().len(), genres);
+    assert_eq!(sum(&runs, "covers_fetched"), 10);
+    assert_eq!(w.caa.received_requests().await.unwrap().len(), 10);
+    // Trending, Fresh releases and Popular, and one ranking per genre lane.
+    assert_eq!(w.lb.received_requests().await.unwrap().len(), genres + 3);
+}
+
+/// Between two runs members see every lane: the new one where it was
+/// refreshed, else the one from before.
+#[tokio::test]
+async fn a_half_finished_refresh_keeps_the_lanes_it_did_not_come_to() {
+    let w = Refresh::new("refresh-half", Duration::ZERO).await;
+    let before = EVERY_GENRE.replace("OK Computer", "From before");
+    Mock::given(path("/ws/2/release-group"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(before))
+        .up_to_n_times(2)
+        .with_priority(1)
+        .mount(&w.mb)
+        .await;
+    w.genres_answer(ResponseTemplate::new(200).set_body_string(EVERY_GENRE))
+        .await;
+    let web = w.web().await;
+    for genre in ["indie", "punk"] {
+        web.refresh_genre_lane(genre).await.unwrap();
+    }
+    let report = w.run(json!({})).await;
+    assert!(report.goes_on_with().is_some(), "{report:?}");
+    let title = async |genre| {
+        web.cached_genre_lane(genre).await.unwrap().items[0]
+            .title
+            .clone()
+    };
+    assert_eq!(title("indie").await, "OK Computer");
+    assert_eq!(title("punk").await, "From before");
+}
+
+/// `MusicBrainz` asks to slow down: the genre lanes are over for this
+/// refresh, the other lanes follow, and the refresh ends.
+#[tokio::test]
+async fn a_refresh_in_short_runs_ends_while_musicbrainz_is_down() {
+    let w = Refresh::new("refresh-down", Duration::from_millis(300)).await;
+    w.genres_answer(ResponseTemplate::new(503)).await;
+    mount_covers(&w.caa).await;
+    let runs = w.through(json!({})).await;
+    let outcomes: Vec<ItemOutcome> = runs
+        .iter()
+        .flat_map(starr_core::jobs::Report::items)
+        .map(|i| i.outcome)
+        .collect();
+    let genres = starr_adapter_musicbrainz::GENRES.len();
+    assert_eq!(outcomes.len(), genres + 3);
+    assert_eq!(outcomes[0], ItemOutcome::Failed);
+    assert!(
+        outcomes[1..genres]
+            .iter()
+            .all(|o| *o == ItemOutcome::Skipped)
+    );
+    assert!(
+        outcomes[genres..]
+            .iter()
+            .all(|o| *o == ItemOutcome::Succeeded)
+    );
+    // The one search, tried twice.
+    assert_eq!(w.mb.received_requests().await.unwrap().len(), 2);
+}
+
+/// Covers that fail count against the allowance of the whole refresh and
+/// are not tried again by its next runs.
+#[tokio::test]
+async fn failing_covers_end_the_refresh_within_its_allowance() {
+    let w = Refresh::new("refresh-covers-fail", Duration::from_millis(300)).await;
+    Mock::given(wiremock::matchers::any())
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "text/html")
+                .set_body_string("<html>")
+                .set_delay(Duration::from_millis(400)),
+        )
+        .mount(&w.caa)
+        .await;
+    let all = w.at_the_covers(json!({})).await;
+    let runs = w.through(all.clone()).await;
+    assert!(runs.len() > 1, "{runs:?}");
+    assert_eq!(sum(&runs, "covers_failed"), 8);
+    assert_eq!(w.caa.received_requests().await.unwrap().len(), 8);
+
+    let mut few = all;
+    few["coversLeft"] = json!(5);
+    let runs = w.through(few).await;
+    assert_eq!(sum(&runs, "covers_failed"), 5);
+    assert_eq!(w.caa.received_requests().await.unwrap().len(), 8 + 5);
+}
+
+/// The time for covers is that of the whole refresh, not of each run.
+#[tokio::test]
+async fn slow_covers_end_the_refresh_when_its_time_is_used_up() {
+    let w = Refresh::new("refresh-covers-slow", Duration::from_secs(10)).await;
+    Mock::given(wiremock::matchers::any())
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "image/jpeg")
+                .set_body_bytes(b"JPEG".to_vec())
+                .set_delay(Duration::from_secs(3)),
+        )
+        .mount(&w.caa)
+        .await;
+    let payload = w.at_the_covers(json!({ "coversMsLeft": 2000 })).await;
+    let runs = w.through(payload).await;
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    assert_eq!(sum(&runs, "covers_fetched"), 4);
+    assert_eq!(sum(&runs, "covers_skipped"), 4);
+}
+
+/// Runs that get nothing done use up the time as well.
+#[tokio::test]
+async fn covers_without_progress_end_the_refresh() {
+    let w = Refresh::new("refresh-covers-none", Duration::ZERO).await;
+    let payload = w.at_the_covers(json!({ "coversMsLeft": 2000 })).await;
+    let runs = w.through(payload).await;
+    assert_eq!(runs.len(), 2, "{runs:?}");
+    assert_eq!(w.caa.received_requests().await.unwrap().len(), 0);
+}
+
+/// A lane `ListenBrainz` has nothing for yet is not cached. The runs for the
+/// covers do not ask for it again.
+#[tokio::test]
+async fn an_empty_lane_is_asked_for_once_per_refresh() {
+    let w = Refresh::new("refresh-empty", Duration::from_millis(300)).await;
+    let statistics = "/1/stats/sitewide/release-groups";
+    Mock::given(path(statistics))
+        .respond_with(ResponseTemplate::new(204))
+        .with_priority(1)
+        .mount(&w.lb)
+        .await;
+    Mock::given(wiremock::matchers::any())
+        .respond_with(ResponseTemplate::new(404).set_delay(Duration::from_millis(400)))
+        .mount(&w.caa)
+        .await;
+    let lists = json!({ "lanes": starr_adapter_musicbrainz::GENRES.len() });
+    let runs = w.through(lists).await;
+    // Both sizes of the two fresh releases.
+    assert_eq!(sum(&runs, "covers_missing"), 4);
+    let asked = w.lb.received_requests().await.unwrap();
+    let asked = asked.iter().filter(|r| r.url.path() == statistics);
+    // Trending and Popular.
+    assert_eq!(asked.count(), 2);
 }
 
 /// The iTunes directory opens without a credential, searches in the

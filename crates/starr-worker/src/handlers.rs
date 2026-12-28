@@ -73,6 +73,8 @@ pub struct SystemJobs {
     /// After how long `follows.check` and `follows.record` go on in another
     /// run.
     pub(crate) follow_runs: Duration,
+    /// After how long `catalog.refresh-lists` goes on in another run.
+    pub(crate) list_runs: Duration,
     /// Measures tracks for `audio.analyse`, one at a time.
     #[cfg(unix)]
     analyser: Option<AudioAnalyser>,
@@ -93,6 +95,7 @@ impl SystemJobs {
             uploads: None,
             play_logins: PlayLogins::default(),
             follow_runs: follows::RUN_FOR,
+            list_runs: crate::catalog::REFRESH_RUN_FOR,
             #[cfg(unix)]
             analyser: None,
         }
@@ -211,6 +214,15 @@ impl SystemJobs {
     #[must_use]
     pub fn with_follow_runs_of(mut self, length: Duration) -> Self {
         self.follow_runs = length;
+        self
+    }
+
+    /// Let `catalog.refresh-lists` go on in another run after `length`
+    /// (tests; ten seconds otherwise).
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_list_runs_of(mut self, length: Duration) -> Self {
+        self.list_runs = length;
         self
     }
 

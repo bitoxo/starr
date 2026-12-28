@@ -1,0 +1,1 @@
+- **Requests**: an approved request no longer waits until Starr has loaded all the Discover lists and their covers, which could take minutes on a new installation.

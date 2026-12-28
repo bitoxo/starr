@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use secrecy::SecretString;
+use serde::{Deserialize, Serialize};
 use starr_adapter_deezer::Deezer;
 use starr_adapter_itunes::ITunes;
 use starr_adapter_kit::{AgedBody, BoxFuture, ClientPool, ResponseCache, ServiceClient};
@@ -33,6 +34,7 @@ use starr_core::members::Category;
 use starr_db::services::ServiceConnection;
 use starr_db::{Database, DbError};
 use starr_secrets::CatalogTokenKey;
+use tokio::time::Instant;
 use url::Url;
 
 use crate::covers::WarmReport;
@@ -754,45 +756,111 @@ const LISTENBRAINZ_LANES: [ListKind; 3] = [
     ListKind::Popular,
 ];
 
-/// Covers fetched at most per `catalog.refresh-lists` run; the rest waits
-/// for the next run (steady state is only the lanes' newcomers).
+/// A run of `catalog.refresh-lists` goes on in another one after this long:
+/// the worker does one job at a time, and somebody may be waiting for theirs.
+pub(crate) const REFRESH_RUN_FOR: Duration = Duration::from_secs(10);
+
+/// Covers fetched at most per refresh, over all its runs; the rest waits
+/// for the next refresh (steady state is only the lanes' newcomers).
 pub const COVER_WARM_MAX: usize = 200;
-/// The cover warm-up starts no fetch after this, well within the job's
-/// timeout; the rest waits for the next run.
+/// A refresh starts no cover fetch after it spent this long on covers, over
+/// all its runs; the rest waits for the next refresh.
 pub const COVER_WARM_FOR: Duration = Duration::from_mins(5);
+/// A run counts for at least this much of [`COVER_WARM_FOR`], so that a
+/// refresh ends however little its runs get done.
+const COVER_RUN_MIN: Duration = Duration::from_secs(1);
 /// Cover fetches of the warm-up at once.
 const COVER_WARM_CONCURRENT: usize = 4;
+
+/// How far a refresh is that takes several runs: the payload of the next.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct Refresh {
+    /// Lanes dealt with: [`GENRES`], then [`LISTENBRAINZ_LANES`].
+    lanes: usize,
+    /// The `ListenBrainz` lanes among them that brought albums, by name.
+    refreshed: Vec<String>,
+    /// Covers dealt with, in lane order. A lane that leaves the cache between
+    /// two runs shifts the order: some covers then wait for the next refresh.
+    covers: usize,
+    /// What is left of [`COVER_WARM_MAX`].
+    covers_left: usize,
+    /// What is left of [`COVER_WARM_FOR`].
+    covers_ms_left: u64,
+}
+
+impl Default for Refresh {
+    fn default() -> Self {
+        Self {
+            lanes: 0,
+            refreshed: Vec::new(),
+            covers: 0,
+            covers_left: COVER_WARM_MAX,
+            covers_ms_left: millis(COVER_WARM_FOR),
+        }
+    }
+}
+
+fn millis(time: Duration) -> u64 {
+    u64::try_from(time.as_millis()).unwrap_or(u64::MAX)
+}
+
+impl Refresh {
+    /// Take a run's covers off the allowance. True if some are left to ask
+    /// for and it is not used up.
+    fn count(&mut self, covers: &crate::covers::WarmReport, took: Duration) -> bool {
+        let asked = covers.fetched + covers.missing + covers.failed;
+        self.covers_left = self
+            .covers_left
+            .saturating_sub(usize::try_from(asked).unwrap_or(usize::MAX));
+        self.covers_ms_left = self
+            .covers_ms_left
+            .saturating_sub(millis(took.max(COVER_RUN_MIN)));
+        self.covers += covers.goes_on_at.unwrap_or(0);
+        covers.goes_on_at.is_some() && self.covers_left > 0 && self.covers_ms_left > 0
+    }
+}
 
 /// `catalog.refresh-lists`: refreshes the music lanes at this process's
 /// (the worker's) share of the budgets, so the web process reads them from
 /// the cache:
 /// - the genre lanes, one `MusicBrainz` search per genre of [`GENRES`],
 ///   each cached a day. Once `MusicBrainz` asks to slow down, the rest
-///   wait for the next run;
+///   wait for the next refresh;
 /// - page 1 of the `ListenBrainz` lanes (Trending, Fresh releases,
 ///   Popular), each cached a day. Once `ListenBrainz` asks to slow down,
-///   the rest wait for the next run;
+///   the rest wait for the next refresh;
 /// - then the covers of every lane in both card sizes, into the image
 ///   cache the proxy reads, at most [`COVER_WARM_MAX`] fetches and none
 ///   after [`COVER_WARM_FOR`] or once the archive or the budget says to
 ///   slow down (counters `covers_*`). Only with an image
 ///   cache and a Cover Art Archive client ([`SystemJobs::with_covers`]).
 ///
+/// A run ends after [`REFRESH_RUN_FOR`], between two lanes or two covers,
+/// and the next goes on from there ([`Refresh`]) behind the jobs that became
+/// due meanwhile. Each lane is replaced as a whole and on its own, so members
+/// see the one from before until then. Every lane and cover is asked for
+/// once per refresh, whatever came of it.
+///
 /// Failures of single lanes are part of the report.
 pub(crate) async fn refresh_lists(ctx: &JobContext, jobs: &SystemJobs) -> Result<Report, JobError> {
-    let total = (GENRES.len() + LISTENBRAINZ_LANES.len()) as u64;
+    let until = Instant::now() + jobs.list_runs;
+    let mut refresh = Refresh::deserialize(&ctx.payload).unwrap_or_default();
+    let total = GENRES.len() + LISTENBRAINZ_LANES.len();
+    let first = refresh.lanes.min(total);
+    let left = (total - first) as u64;
     let Some((instance, relevance)) = music_lanes_catalog(&ctx.db).await? else {
-        return Ok(Report::new(total, 0, 0, total, Expectation::NotApplicable)?);
+        return Ok(Report::new(left, 0, 0, left, Expectation::NotApplicable)?);
     };
     let mb = match jobs.catalog(&ctx.db, instance).await {
         Ok(AnyCatalog::MusicBrainz(mb)) => mb,
         Ok(_) => {
-            return Ok(Report::new(total, 0, 0, total, Expectation::NotApplicable)?);
+            return Ok(Report::new(left, 0, 0, left, Expectation::NotApplicable)?);
         }
         Err(CatalogOpenError::Db(err)) => return Err(err.into()),
         Err(err) => {
             let detail = err.to_string();
-            let report = Report::new(total, 0, total, 0, Expectation::Unmet(detail.clone()))?;
+            let report = Report::new(left, 0, left, 0, Expectation::Unmet(detail.clone()))?;
             return Ok(report.with_item(ReportItem {
                 target: format!("service #{instance}"),
                 outcome: ItemOutcome::Failed,
@@ -803,45 +871,94 @@ pub(crate) async fn refresh_lists(ctx: &JobContext, jobs: &SystemJobs) -> Result
     };
     let mut lanes = Lanes::default();
     let mut throttled = false;
-    for (genre, _) in GENRES {
+    let all = GENRES
+        .iter()
+        .map(|genre| Lane::Genre(genre.0))
+        .chain(LISTENBRAINZ_LANES.iter().map(|list| Lane::List(*list)));
+    for (at, lane) in all.enumerate().skip(first) {
         if ctx.cancel.is_cancelled() {
             return Err(JobError::Cancelled);
         }
-        let target = format!("genre lane {genre}");
+        // The two kinds of lanes come from different hosts.
+        throttled &= at != GENRES.len();
+        // At least one lane per run. Those skipped take no time.
+        if at > first && !throttled && Instant::now() >= until {
+            return lanes.report(None, Some(&refresh));
+        }
+        let target = match lane {
+            Lane::Genre(genre) => format!("genre lane {genre}"),
+            Lane::List(list) => format!("list {}", list.as_str()),
+        };
+        refresh.lanes = at + 1;
         if throttled {
             lanes.skipped(target);
             continue;
         }
-        match mb.refresh_genre_lane(genre).await {
-            Ok(page) => lanes.succeeded(target, page.items.len()),
+        let page = match lane {
+            Lane::Genre(genre) => mb.refresh_genre_lane(genre).await,
+            Lane::List(list) => mb.refresh_list(list, &relevance).await,
+        };
+        match page {
+            Ok(page) => {
+                lanes.succeeded(target, page.items.len());
+                // An empty lane has no covers and is not cached either.
+                if let Lane::List(list) = lane
+                    && !page.items.is_empty()
+                {
+                    refresh.refreshed.push(list.as_str().to_owned());
+                }
+            }
             Err(err) => {
                 throttled = matches!(err, AdapterError::Throttled { .. });
                 lanes.failed(target, &err);
             }
         }
     }
-    // Lanes as the web process will show them, for the covers: Discover's
-    // lanes first, then the genre lanes as last cached.
-    let mut shown: Vec<CatalogEntry> = Vec::new();
-    let mut throttled = false;
+    let (Some(archive), Some((cache, _))) = (jobs.covers.as_ref(), jobs.image_cache.as_ref())
+    else {
+        return lanes.report(None, None);
+    };
+    if first < total && Instant::now() >= until {
+        return lanes.report(None, Some(&refresh));
+    }
+    let started = Instant::now();
+    let wanted = lane_covers(&shown(&mb, &refresh.refreshed, &relevance).await);
+    let covers = crate::covers::warm(
+        archive,
+        cache,
+        wanted.into_iter().skip(refresh.covers).collect(),
+        crate::covers::WarmLimits {
+            max_fetches: refresh.covers_left,
+            until: until.min(started + Duration::from_millis(refresh.covers_ms_left)),
+            concurrent: COVER_WARM_CONCURRENT,
+        },
+        &ctx.cancel,
+    )
+    .await?;
+    let goes_on = refresh.count(&covers, started.elapsed());
+    lanes.report(Some(covers), goes_on.then_some(&refresh))
+}
+
+/// The lanes as the web process shows them, for their covers: Discover's
+/// lanes that this refresh brought (`refreshed`) first, then the genre lanes
+/// as last cached. Read from the cache.
+async fn shown(mb: &MusicBrainz, refreshed: &[String], relevance: &Relevance) -> Vec<CatalogEntry> {
+    let mut shown = Vec::new();
     for list in LISTENBRAINZ_LANES {
-        if ctx.cancel.is_cancelled() {
-            return Err(JobError::Cancelled);
-        }
-        let target = format!("list {}", list.as_str());
-        if throttled {
-            lanes.skipped(target);
+        if !refreshed.iter().any(|name| name == list.as_str()) {
             continue;
         }
-        match mb.refresh_list(list, &relevance).await {
-            Ok(page) => {
-                lanes.succeeded(target, page.items.len());
-                shown.extend(page.items);
-            }
-            Err(err) => {
-                throttled = matches!(err, AdapterError::Throttled { .. });
-                lanes.failed(target, &err);
-            }
+        let query = ListQuery {
+            kind: MediaKind::Album,
+            list,
+            page: 1,
+            language: "en-US",
+            relevance,
+            filter: None,
+        };
+        match mb.list(&query).await {
+            Ok(page) => shown.extend(page.items),
+            Err(err) => tracing::warn!(error = %err, "a refreshed list is not in the cache"),
         }
     }
     for (genre, _) in GENRES {
@@ -849,24 +966,7 @@ pub(crate) async fn refresh_lists(ctx: &JobContext, jobs: &SystemJobs) -> Result
             shown.extend(page.items);
         }
     }
-    let covers = match (jobs.covers.as_ref(), jobs.image_cache.as_ref()) {
-        (Some(archive), Some((cache, _))) => Some(
-            crate::covers::warm(
-                archive,
-                cache,
-                lane_covers(&shown),
-                crate::covers::WarmLimits {
-                    max_fetches: COVER_WARM_MAX,
-                    until: tokio::time::Instant::now() + COVER_WARM_FOR,
-                    concurrent: COVER_WARM_CONCURRENT,
-                },
-                &ctx.cancel,
-            )
-            .await?,
-        ),
-        _ => None,
-    };
-    lanes.report(total, covers)
+    shown
 }
 
 /// Every lane's cover (release-group MBID from the entry's `caa:` poster)
@@ -884,6 +984,13 @@ fn lane_covers(entries: &[CatalogEntry]) -> Vec<(&'static str, String)> {
                 .map(move |size| (*size, mbid.to_owned()))
         })
         .collect()
+}
+
+/// One of the lists `catalog.refresh-lists` refreshes.
+#[derive(Clone, Copy)]
+enum Lane {
+    Genre(&'static str),
+    List(ListKind),
 }
 
 /// The lane outcomes of one `catalog.refresh-lists` run.
@@ -926,22 +1033,40 @@ impl Lanes {
         });
     }
 
-    fn report(self, total: u64, covers: Option<WarmReport>) -> Result<Report, JobError> {
-        let covered = covers.map_or_else(String::new, |c| {
-            format!(
-                "; covers: {} fetched, {} already cached, {} left for the next run",
+    /// The report of a run; `goes_on`: the refresh is not through yet.
+    fn report(
+        self,
+        covers: Option<WarmReport>,
+        goes_on: Option<&Refresh>,
+    ) -> Result<Report, JobError> {
+        let total = self.succeeded + self.failed + self.skipped;
+        let left_for = if goes_on.is_some() { "run" } else { "refresh" };
+        let mut summary = Vec::new();
+        if self.failed + self.skipped > 0 {
+            summary.push(format!(
+                "{} of {total} lanes refreshed; the others stay as cached until the next refresh",
+                self.succeeded
+            ));
+        } else if total > 0 {
+            summary.push(format!("{total} lanes refreshed"));
+        }
+        if let Some(c) = &covers {
+            summary.push(format!(
+                "covers: {} fetched, {} already cached, {} failed, {} left for the next {left_for}",
                 c.fetched + c.missing,
                 c.cached,
-                c.skipped + c.failed
-            )
-        });
+                c.failed,
+                c.skipped
+            ));
+        }
+        if goes_on.is_some() {
+            summary.push("the next run goes on".to_owned());
+        }
+        let summary = summary.join("; ");
         let expectation = if self.failed + self.skipped == 0 {
-            Expectation::Met(format!("{} lanes refreshed{covered}", self.succeeded))
+            Expectation::Met(summary)
         } else {
-            Expectation::Unmet(format!(
-                "{} of {total} lanes refreshed; the others stay as cached until the next run{covered}",
-                self.succeeded
-            ))
+            Expectation::Unmet(summary)
         };
         let mut report = Report::new(
             total,
@@ -960,6 +1085,11 @@ impl Lanes {
                 .with_counter("covers_cached", c.cached)
                 .with_counter("covers_failed", c.failed)
                 .with_counter("covers_skipped", c.skipped);
+        }
+        if let Some(refresh) = goes_on {
+            let payload =
+                serde_json::to_string(refresh).map_err(|e| JobError::Failed(e.to_string()))?;
+            report = report.going_on_with(payload);
         }
         Ok(report)
     }

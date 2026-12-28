@@ -146,6 +146,9 @@ pub struct WarmReport {
     /// Left for the next run: over the limits, or after the archive or the
     /// budget said to slow down.
     pub skipped: u64,
+    /// Only the time was up: another [`warm`] can go on with `wanted` from
+    /// here.
+    pub goes_on_at: Option<usize>,
 }
 
 /// Fetch into `cache` every cover of `wanted` (size, release-group MBID)
@@ -160,13 +163,13 @@ pub async fn warm(
     cancel: &CancellationToken,
 ) -> Result<WarmReport, JobError> {
     let mut report = WarmReport::default();
-    let mut queue = wanted.into_iter();
+    let mut queue = wanted.into_iter().enumerate();
     let mut running: JoinSet<Result<Fetched, FetchError>> = JoinSet::new();
     let mut started = 0;
     let mut throttled = false;
     loop {
         while !throttled && running.len() < limits.concurrent {
-            let Some((size, mbid)) = queue.next() else {
+            let Some((at, (size, mbid))) = queue.next() else {
                 break;
             };
             match known(cache, size, &mbid).await {
@@ -181,7 +184,11 @@ pub async fn warm(
                     continue;
                 }
             }
-            if started >= limits.max_fetches || Instant::now() >= limits.until {
+            let allowed = started < limits.max_fetches;
+            if !allowed || Instant::now() >= limits.until {
+                if allowed && report.goes_on_at.is_none() {
+                    report.goes_on_at = Some(at);
+                }
                 report.skipped += 1;
                 continue;
             }
@@ -213,8 +220,11 @@ pub async fn warm(
             }
         }
     }
-    // After "slow down" the rest waits for the next run.
-    for (size, mbid) in queue {
+    // After "slow down" the rest waits for the next refresh.
+    if throttled {
+        report.goes_on_at = None;
+    }
+    for (_, (size, mbid)) in queue {
         match known(cache, size, &mbid).await {
             Ok(true) => report.cached += 1,
             Ok(false) | Err(_) => report.skipped += 1,
@@ -374,6 +384,7 @@ mod tests {
             WarmReport {
                 cached: 1,
                 skipped: 3,
+                goes_on_at: Some(1),
                 ..WarmReport::default()
             }
         );
@@ -412,6 +423,7 @@ mod tests {
         .unwrap();
         assert_eq!(report.fetched, 1, "{report:?}");
         assert_eq!(report.skipped, 7, "{report:?}");
+        assert_eq!(report.goes_on_at, Some(1));
         assert_eq!(caa.received_requests().await.unwrap().len(), 1);
     }
 

@@ -367,8 +367,10 @@ impl JobKind {
                 schedule: None,
             },
             // Twice a day, so lists cached for a day are replaced before
-            // they expire. Failures of single lists are part of the report;
-            // a retry only happens for Starr-side trouble.
+            // they expire. A run stops after ten seconds and the next goes on
+            // at once, so that other jobs get their turn. Failures of single
+            // lists are part of the report; a retry only happens for
+            // Starr-side trouble.
             Self::CatalogRefreshLists => JobSpec {
                 timeout: Duration::from_mins(10),
                 max_attempts: 2,
