@@ -33,6 +33,7 @@ mod handlers;
 pub mod heard_artists;
 pub mod image_cache;
 mod inventory;
+pub mod library_scans;
 pub mod mix_covers;
 pub mod mixes;
 pub mod notifications;

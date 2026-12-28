@@ -495,7 +495,7 @@ async fn service_types_list_radarr_and_sonarr() {
         let ty = types.iter().find(|t| t["typeId"] == consume).unwrap();
         assert_eq!(
             ty["capabilities"],
-            json!(["libraries", "accounts"]),
+            json!(["libraries", "accounts", "scan"]),
             "{consume}"
         );
     }

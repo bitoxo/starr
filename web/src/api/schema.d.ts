@@ -4127,6 +4127,50 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/services/{id}/library-check': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Look now whether a music server has the albums ("Check now"): Starr has it
+     *     scan and reads its albums after that.
+     * @description Where Starr may not have it scan (switched off, writes paused, another
+     *     source of music), and while the last scan is less than five minutes ago or
+     *     still runs, the albums are read at once as they are.
+     */
+    post: operations['check_library']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/services/{id}/library-scans': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Have Starr start scans on a music server, or not.
+     * @description On until turned off. While on, Starr has the server scan for new music
+     *     once an album's files are in place. Only a change is audit-logged.
+     */
+    put: operations['set_library_scans']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/services/{id}/removal': {
     parameters: {
       query?: never
@@ -5913,6 +5957,7 @@ export interface components {
        * @description When Starr last read what the instance has; absent until it did.
        */
       libraryReadAt?: string | null
+      scans?: components['schemas']['LibraryScans'] | null
       /** Format: int64 */
       serviceId: number
       serviceName: string
@@ -7036,6 +7081,23 @@ export interface components {
       | 'open_albums'
       | 'watched_artists'
       | 'remove_lidarr'
+    /** @description What "Check now" set off. */
+    LibraryCheck: {
+      /**
+       * Format: int64
+       * @description The queued job: a scan with a look at the albums after it
+       *     (`library.scan`), or only that look (`inventory.sync`). Follow it via
+       *     `/api/v1/runs?jobId=`.
+       */
+      jobId: number
+      /**
+       * Format: date-time
+       * @description The job only reads; a scan follows at this time at the earliest, since
+       *     the last one was a moment ago or still runs. Absent if the job scans,
+       *     or if Starr has the server do no scans.
+       */
+      scanAt?: string | null
+    }
     /**
      * @description What a library holds, as the service reports its type.
      * @enum {string}
@@ -7060,6 +7122,26 @@ export interface components {
       id: string
       /** @description The folder's path on the Audiobookshelf server. */
       path: string
+    }
+    /**
+     * @description How far a scan is.
+     * @enum {string}
+     */
+    LibraryScanStage: 'idle' | 'wanted' | 'running'
+    /** @description The scans Starr has a music server do. */
+    LibraryScans: {
+      /**
+       * @description Why the last one could not be asked for, or how it went wrong: codes
+       *     as `lastError` of a service, `scan_failed` (it broke off or ended with
+       *     an error) and `no_music_library`. Absent once one went well, and when
+       *     Starr no longer tries.
+       */
+      error?: string | null
+      /** @description The admin's switch; on until turned off. */
+      on: boolean
+      /** @description Writes to the server are paused: no scans either. */
+      paused: boolean
+      stage: components['schemas']['LibraryScanStage']
     }
     /** @description A one-time link to show to an admin. */
     LinkDto: {
@@ -9755,6 +9837,10 @@ export interface components {
     SetLibraryIgnored: {
       ignored: boolean
     }
+    /** @description Whether Starr has a music server scan. */
+    SetLibraryScans: {
+      on: boolean
+    }
     /** @description The member's own quota setting in a category. */
     SetMemberQuota: {
       mode: components['schemas']['QuotaMode']
@@ -10802,9 +10888,10 @@ export interface components {
        */
       needsAttention: boolean
       /**
-       * @description Delivered an hour ago or longer, and no music server shows any of it
-       *     though its libraries were read since: usually the files have no
-       *     `MusicBrainz` tags, or the server did not scan them.
+       * @description Delivered, and no music server shows any of it though they have
+       *     scanned since (`scanned_at`): usually the files have no `MusicBrainz` tags. Where
+       *     Starr does not know that, once it was delivered an hour ago or longer
+       *     and a library was read since; the server may not have scanned.
        */
       notRecognised: boolean
       primaryType?: components['schemas']['ReleaseType'] | null
@@ -10821,6 +10908,13 @@ export interface components {
        *     /api/v1/admin/requests/revoke` takes to withdraw it.
        */
       requests: components['schemas']['WishlistRequest'][]
+      /**
+       * Format: date-time
+       * @description When the music servers began to scan their files, if that was after
+       *     these were in place and Starr read the libraries since; absent where
+       *     it does not know that.
+       */
+      scannedAt?: string | null
       secondaryTypes: components['schemas']['SecondaryType'][]
       /**
        * Format: date-time
@@ -24306,6 +24400,123 @@ export interface operations {
       }
       /** @description `libraries.unsupported` (the service has no libraries) */
       422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  check_library: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Service id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['LibraryCheck']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `services.not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  set_library_scans: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Service id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SetLibraryScans']
+      }
+    }
+    responses: {
+      /** @description Set */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `services.not_found` (no music server Starr has scans on: it needs Navidrome, Jellyfin or Emby watched by music, with Starr's own list as the source) */
+      404: {
         headers: {
           [name: string]: unknown
         }

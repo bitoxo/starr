@@ -354,7 +354,7 @@ pub async fn get_leaving_lidarr(
             .filter(|r| r.kind == RoleKind::Consume)
             .map(|r| r.service_name.clone())
             .collect(),
-        library_read_at: db.category_library_read_at(Category::Music).await?,
+        library_read_at: db.music_look().await?.read_at,
         adapters: adapters.into_iter().map(dto).collect(),
         sorter: sorters.into_iter().next().map(dto),
         source: source

@@ -1,0 +1,1 @@
+- **Scans for new albums**: without Lidarr, Starr has Navidrome, Jellyfin or Emby scan once an album is in place, and says when the server doesn't recognise it.

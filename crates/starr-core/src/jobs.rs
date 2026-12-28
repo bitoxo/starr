@@ -115,6 +115,11 @@ pub enum JobKind {
     /// other, while an admin has it on and only in its part of the day. The
     /// payload is empty; scheduled while a track waits.
     AudioAnalyse,
+    /// Has the music servers scan once the files of an album of the wishlist
+    /// are in place, or when an admin wants it, waits for the end and reads
+    /// their albums. The payload is empty; scheduled while a scan is due or
+    /// under way.
+    LibraryScan,
 }
 
 /// Jobs that take turns. Each lane does one job at a time, and the lanes run
@@ -143,7 +148,7 @@ pub struct JobSpec {
 
 impl JobKind {
     /// All kinds, in display order.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::Housekeeping,
         Self::Noop,
         Self::ServicesCheck,
@@ -166,6 +171,7 @@ impl JobKind {
         Self::MixesBuild,
         Self::PlaylistsWrite,
         Self::AudioAnalyse,
+        Self::LibraryScan,
     ];
 
     /// Stable name used in the database and the API.
@@ -194,6 +200,7 @@ impl JobKind {
             Self::MixesBuild => "mixes.build",
             Self::PlaylistsWrite => "playlists.write",
             Self::AudioAnalyse => "audio.analyse",
+            Self::LibraryScan => "library.scan",
         }
     }
 
@@ -220,7 +227,8 @@ impl JobKind {
             | Self::AlbumNotesCheck
             | Self::TracksSync
             | Self::MixesBuild
-            | Self::PlaylistsWrite => Lane::Main,
+            | Self::PlaylistsWrite
+            | Self::LibraryScan => Lane::Main,
             Self::AudioAnalyse => Lane::Analysis,
         }
     }
@@ -359,8 +367,10 @@ impl JobKind {
                 schedule: None,
             },
             // Twice a day, so lists cached for a day are replaced before
-            // they expire. Failures of single lists are part of the report;
-            // a retry only happens for Starr-side trouble.
+            // they expire. A run stops after ten seconds and the next goes on
+            // at once, so that other jobs get their turn. Failures of single
+            // lists are part of the report; a retry only happens for
+            // Starr-side trouble.
             Self::CatalogRefreshLists => JobSpec {
                 timeout: Duration::from_mins(10),
                 max_attempts: 2,
@@ -445,6 +455,17 @@ impl JobKind {
                 max_attempts: 2,
                 backoff: Duration::from_mins(5),
                 schedule: Some(Duration::from_mins(15)),
+            },
+            // Looks every five seconds, only while something is due
+            // (`starr_core::scan`): one small query otherwise. A run never
+            // waits for a scan to end; the next one looks again. A server
+            // that takes none is part of the report; a retry only happens for
+            // Starr-side trouble.
+            Self::LibraryScan => JobSpec {
+                timeout: Duration::from_mins(15),
+                max_attempts: 2,
+                backoff: Duration::from_mins(1),
+                schedule: Some(Duration::from_secs(5)),
             },
         }
     }

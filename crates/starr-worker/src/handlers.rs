@@ -25,8 +25,8 @@ use crate::secrets::CredentialKey;
 use crate::services::Openers;
 use crate::{
     JobContext, JobError, JobHandler, accounts, album_notes, audio_analysis, follows,
-    heard_artists, inventory, mixes, notifications, passwords, play_imports, playlists,
-    provisioning, requests, services, sources, tracks,
+    heard_artists, inventory, library_scans, mixes, notifications, passwords, play_imports,
+    playlists, provisioning, requests, services, sources, tracks,
 };
 
 /// Finished runs older than this are deleted by `system.housekeeping`.
@@ -73,6 +73,8 @@ pub struct SystemJobs {
     /// After how long `follows.check` and `follows.record` go on in another
     /// run.
     pub(crate) follow_runs: Duration,
+    /// After how long `catalog.refresh-lists` goes on in another run.
+    pub(crate) list_runs: Duration,
     /// Measures tracks for `audio.analyse`, one at a time.
     #[cfg(unix)]
     analyser: Option<AudioAnalyser>,
@@ -93,6 +95,7 @@ impl SystemJobs {
             uploads: None,
             play_logins: PlayLogins::default(),
             follow_runs: follows::RUN_FOR,
+            list_runs: crate::catalog::REFRESH_RUN_FOR,
             #[cfg(unix)]
             analyser: None,
         }
@@ -214,6 +217,15 @@ impl SystemJobs {
         self
     }
 
+    /// Let `catalog.refresh-lists` go on in another run after `length`
+    /// (tests; ten seconds otherwise).
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_list_runs_of(mut self, length: Duration) -> Self {
+        self.list_runs = length;
+        self
+    }
+
     pub(crate) fn openers(&self) -> Openers<'_> {
         Openers {
             credentials: &self.credentials,
@@ -294,6 +306,7 @@ impl JobHandler for SystemJobs {
             JobKind::ArtistsMatch => heard_artists::run(&ctx, self).await,
             JobKind::AlbumNotesCheck => Box::pin(album_notes::run(&ctx, self)).await,
             JobKind::TracksSync => tracks::sync(&ctx, self.openers(), Utc::now()).await,
+            JobKind::LibraryScan => library_scans::run(&ctx, self.openers()).await,
             JobKind::MixesBuild => mixes::run(&ctx, Utc::now()).await,
             JobKind::PlaylistsWrite => playlists::write(&ctx, self.openers()).await,
             #[cfg(unix)]
@@ -356,6 +369,7 @@ impl JobHandler for SystemJobs {
             }
             JobKind::AlbumNotesCheck => album_notes::has_work(db).await,
             JobKind::TracksSync => tracks::has_work(db).await,
+            JobKind::LibraryScan => library_scans::has_work(db, Utc::now()).await,
             JobKind::MixesBuild => db.has_due_mixes(Utc::now()).await,
             JobKind::PlaylistsWrite => db.has_due_playlists(Utc::now()).await,
             JobKind::AudioAnalyse => audio_analysis::has_work(db, Utc::now()).await,

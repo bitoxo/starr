@@ -125,20 +125,39 @@ export function useRescanLibraries() {
   })
 }
 
-/** Have Starr read the libraries of these servers now; how queueing each went, in the same order. */
+/**
+ * Look on these servers now: each scans, where Starr may have it scan, and is read. How queueing
+ * each went, in the same order.
+ */
 export function useReadLibraries() {
   return useMutation({
     mutationFn: (serviceIds: number[]) =>
       Promise.allSettled(
         serviceIds.map(async (instanceId) => {
           const data = await unwrap(
-            api.POST('/api/v1/jobs/{kind}/trigger', {
-              params: { path: { kind: 'inventory.sync' }, query: { instanceId } },
+            api.POST('/api/v1/services/{id}/library-check', {
+              params: { path: { id: instanceId } },
             }),
           )
           return data.jobId
         }),
       ),
+  })
+}
+
+/** Whether Starr has a music server scan once an album's files are in place. */
+export function useSetLibraryScans() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ serviceId, on }: { serviceId: number; on: boolean }) =>
+      unwrap(
+        api.PUT('/api/v1/services/{id}/library-scans', {
+          params: { path: { id: serviceId } },
+          body: { on },
+        }),
+      ),
+    // Busy until the list says so.
+    onSuccess: () => client.invalidateQueries({ queryKey: ['categories'] }),
   })
 }
 
@@ -148,13 +167,14 @@ export function useReadLibraries() {
  */
 export function useLibrariesRead() {
   const client = useQueryClient()
-  const refresh = () => {
-    for (const queryKey of [['categories'], ['requests'], ATTENTION_KEY]) {
-      void client.invalidateQueries({ queryKey })
-    }
-  }
+  const refresh = () =>
+    Promise.all(
+      [['categories'], ['requests'], ATTENTION_KEY].map((queryKey) =>
+        client.invalidateQueries({ queryKey }),
+      ),
+    )
   return () => {
-    refresh()
-    setTimeout(refresh, 4000)
+    setTimeout(() => void refresh(), 4000)
+    return refresh()
   }
 }

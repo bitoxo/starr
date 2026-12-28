@@ -11,6 +11,7 @@
 use chrono::{DateTime, TimeDelta, Utc};
 use starr_core::adapters::SecretClass;
 
+use crate::library_scans::{forget_scans, retry_scans};
 use crate::outages::{OUTAGE_LASTS, only_busy};
 use crate::{Database, DbError, ts};
 
@@ -493,6 +494,9 @@ impl Database {
         .map_err(name_conflict)?;
         if row.is_some() && update.base_url.is_some() {
             drop_source_lists(&mut tx, id).await?;
+            forget_scans(&mut tx, id).await?;
+        } else if row.is_some() && update.credential.is_some() {
+            retry_scans(&mut tx, id).await?;
         }
         tx.commit().await?;
         row.map(TryInto::try_into).transpose()
@@ -588,6 +592,9 @@ impl Database {
         let applied = res.rows_affected() == 1;
         if applied && checked.changes_base_url() {
             drop_source_lists(&mut tx, checked.connection.id).await?;
+            forget_scans(&mut tx, checked.connection.id).await?;
+        } else if applied {
+            retry_scans(&mut tx, checked.connection.id).await?;
         }
         tx.commit().await?;
         Ok(applied)

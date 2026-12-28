@@ -1,6 +1,6 @@
 //! Emby adapter: [`Probe`] and [`Library`] (read-only availability and
 //! "open in" links) and [`Accounts`] (reads, and writes
-//! via [`mediabrowser::writes`]).
+//! via [`mediabrowser::writes`]) and [`Scan`] ([`scan`]).
 //!
 //! Facts used here and their evidence: `docs/concept/capabilities.md`,
 //! section "Emby".
@@ -11,6 +11,7 @@ use secrecy::SecretString;
 use starr_adapter_kit::mediabrowser::writes::{self, Flavor};
 use starr_adapter_kit::mediabrowser::{
     self, AlbumTracks, GrantKey, LibraryContents, LibraryUser, Lockout, SystemInfo, VirtualFolder,
+    scan,
 };
 use starr_adapter_kit::{AuthScheme, ServiceClient};
 use starr_core::accounts::{
@@ -22,6 +23,7 @@ use starr_core::adapters::{
     ProbeReport, RateLimit, SecretClass, Version,
 };
 use starr_core::library::{ItemLink, Library, MediaItem, MediaLibrary, encode_component};
+use starr_core::scan::{Scan, ScanState};
 
 /// Emby takes the API key in `X-Emby-Token`.
 pub const AUTH: AuthScheme = AuthScheme::ApiKeyHeader("X-Emby-Token");
@@ -36,7 +38,11 @@ const LOCKOUT: Lockout = Lockout::NotReadable;
 pub const DESCRIPTOR: AdapterDescriptor = AdapterDescriptor {
     type_id: "emby",
     display_name: "Emby",
-    capabilities: &[Capability::Libraries, Capability::Accounts],
+    capabilities: &[
+        Capability::Libraries,
+        Capability::Accounts,
+        Capability::Scan,
+    ],
     // Verified 4.10.0.40 (libraries, inventory) and 4.10.1.0 (accounts).
     min_version: Version::new(4, 10, 0, 0),
     budgets: Budgets {
@@ -145,6 +151,16 @@ impl Library for Emby {
             url.push_str(&encode_component(server));
         }
         url
+    }
+}
+
+impl Scan for Emby {
+    async fn scan_state(&self, libraries: &[String]) -> Result<ScanState, AdapterError> {
+        scan::state(&self.client, libraries).await
+    }
+
+    async fn start_scan(&self, libraries: &[String]) -> Result<(), AdapterError> {
+        scan::start(&self.client, libraries).await
     }
 }
 

@@ -33,10 +33,12 @@ pub enum Capability {
     /// Hands out the original files of its music tracks
     /// ([`AudioSource`](crate::audio::AudioSource)).
     Audio,
+    /// Scans its files when asked to ([`Scan`](crate::scan::Scan)).
+    Scan,
 }
 
 impl Capability {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Metadata,
         Self::Requests,
         Self::Accounts,
@@ -45,6 +47,7 @@ impl Capability {
         Self::Tracks,
         Self::Playlists,
         Self::Audio,
+        Self::Scan,
     ];
 
     /// Stable name used in the database and the API.
@@ -59,6 +62,7 @@ impl Capability {
             Self::Tracks => "tracks",
             Self::Playlists => "playlists",
             Self::Audio => "audio",
+            Self::Scan => "scan",
         }
     }
 

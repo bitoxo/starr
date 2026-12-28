@@ -291,17 +291,33 @@ impl ServiceReport {
     }
 }
 
+/// How far what Starr knows of the music servers goes back.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LibraryLook {
+    /// When one of them was last read.
+    pub read_at: Option<DateTime<Utc>>,
+    /// Files in place before this have been looked at by every one of them,
+    /// and Starr read them after that; `None` where it does not know.
+    pub scanned_at: Option<DateTime<Utc>>,
+}
+
+impl LibraryLook {
+    /// Whether every music server has scanned since `delivered_at`.
+    #[must_use]
+    pub fn scanned_since(self, delivered_at: DateTime<Utc>) -> bool {
+        self.scanned_at.is_some_and(|at| at > delivered_at)
+    }
+}
+
 /// Whether an album delivered at `delivered_at`, of which no music server
-/// shows anything, counts as not recognised: it had its time
-/// ([`RECOGNISED_WITHIN`]), and the libraries were read since (last at
-/// `library_read_at`).
+/// shows anything, counts as not recognised: they have scanned since. Where
+/// Starr does not know that, it had its time ([`RECOGNISED_WITHIN`]), and the
+/// libraries were read since.
 #[must_use]
-pub fn not_recognised(
-    delivered_at: DateTime<Utc>,
-    library_read_at: Option<DateTime<Utc>>,
-    now: DateTime<Utc>,
-) -> bool {
-    now - delivered_at >= RECOGNISED_WITHIN && library_read_at.is_some_and(|at| at > delivered_at)
+pub fn not_recognised(delivered_at: DateTime<Utc>, look: LibraryLook, now: DateTime<Utc>) -> bool {
+    look.scanned_since(delivered_at)
+        || now - delivered_at >= RECOGNISED_WITHIN
+            && look.read_at.is_some_and(|at| at > delivered_at)
 }
 
 #[cfg(test)]
@@ -355,10 +371,24 @@ mod tests {
     fn a_delivery_has_an_hour_and_a_look_to_be_recognised() {
         let delivered = DateTime::UNIX_EPOCH;
         let after = |minutes| delivered + TimeDelta::minutes(minutes);
-        assert!(!not_recognised(delivered, Some(after(30)), after(59)));
-        assert!(not_recognised(delivered, Some(after(30)), after(60)));
-        assert!(!not_recognised(delivered, Some(delivered), after(600)));
-        assert!(!not_recognised(delivered, None, after(600)));
+        let read = |read_at| LibraryLook {
+            read_at,
+            scanned_at: None,
+        };
+        assert!(!not_recognised(delivered, read(Some(after(30))), after(59)));
+        assert!(not_recognised(delivered, read(Some(after(30))), after(60)));
+        assert!(!not_recognised(
+            delivered,
+            read(Some(delivered)),
+            after(600)
+        ));
+        assert!(!not_recognised(delivered, read(None), after(600)));
+        let scanned = |at| LibraryLook {
+            read_at: Some(after(5)),
+            scanned_at: Some(at),
+        };
+        assert!(not_recognised(delivered, scanned(after(2)), after(5)));
+        assert!(!not_recognised(delivered, scanned(delivered), after(5)));
     }
 
     #[test]

@@ -214,7 +214,9 @@ export default function WishlistPage() {
           )}
           {a.notRecognised && a.deliveredAt && (
             <span className="text-sm text-warn">
-              {t('wishlist.notRecognised', { when: formatRelative(a.deliveredAt) })}
+              {t(a.scannedAt ? 'wishlist.notShown' : 'wishlist.notRecognised', {
+                when: formatRelative(a.deliveredAt),
+              })}
             </span>
           )}
           {a.matched && (

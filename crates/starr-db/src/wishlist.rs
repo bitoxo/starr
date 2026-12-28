@@ -15,7 +15,7 @@ use starr_core::catalog::{DatePrecision, ReleaseType, SecondaryType};
 use starr_core::categories::WISHLIST;
 use starr_core::members::Category;
 use starr_core::requests::{AcquisitionState, TracksThere};
-use starr_core::service_report::{ReportStatus, ServiceReport, not_recognised};
+use starr_core::service_report::{LibraryLook, ReportStatus, ServiceReport, not_recognised};
 use starr_core::station::Whereabouts;
 use uuid::Uuid;
 
@@ -95,19 +95,14 @@ pub struct ServiceName {
 
 impl WishlistEntry {
     /// Whether it was delivered and no music server shows any of it (or not
-    /// all, though all of it is there), and the libraries were read since
-    /// (last at `library_read_at`).
+    /// all, though all of it is there), by what `look` says of them.
     #[must_use]
-    pub fn not_recognised(
-        &self,
-        library_read_at: Option<DateTime<Utc>>,
-        now: DateTime<Utc>,
-    ) -> bool {
+    pub fn not_recognised(&self, look: LibraryLook, now: DateTime<Utc>) -> bool {
         (self.state == AcquisitionState::Submitted
             || self.state == AcquisitionState::PartiallyAvailable && self.complete)
             && self
                 .delivered_at
-                .is_some_and(|at| not_recognised(at, library_read_at, now))
+                .is_some_and(|at| not_recognised(at, look, now))
     }
 
     /// The report that says that nothing goes on before an admin did
@@ -122,16 +117,12 @@ impl WishlistEntry {
     /// rules, so every album it sends the admin for is among these. It can
     /// name fewer: of a service that is paused or silent it says only that.
     #[must_use]
-    pub fn needs_attention(
-        &self,
-        library_read_at: Option<DateTime<Utc>>,
-        now: DateTime<Utc>,
-    ) -> bool {
+    pub fn needs_attention(&self, look: LibraryLook, now: DateTime<Utc>) -> bool {
         match self.state {
             AcquisitionState::Failed => true,
             // Marked as arrived by hand.
             AcquisitionState::Available => false,
-            _ => self.stuck(now).is_some() || self.not_recognised(library_read_at, now),
+            _ => self.stuck(now).is_some() || self.not_recognised(look, now),
         }
     }
 
@@ -140,7 +131,7 @@ impl WishlistEntry {
     #[must_use]
     pub fn whereabouts(
         &self,
-        library_read_at: Option<DateTime<Utc>>,
+        look: LibraryLook,
         adapters: bool,
         now: DateTime<Utc>,
     ) -> Whereabouts {
@@ -158,7 +149,7 @@ impl WishlistEntry {
                 && self.report.as_ref().map(|r| r.status) == Some(ReportStatus::Delivered),
             adapters,
             complete: self.complete,
-            not_recognised: self.not_recognised(library_read_at, now),
+            not_recognised: self.not_recognised(look, now),
         }
     }
 }
