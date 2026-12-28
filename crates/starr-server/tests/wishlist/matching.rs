@@ -5,14 +5,14 @@
 use super::*;
 
 /// An album without an ID, as the fake Navidrome lists it.
-struct Untagged<'a> {
+pub struct Untagged<'a> {
     id: &'a str,
     title: &'a str,
     year: u32,
     tracks: u32,
 }
 
-const CLEAR: Untagged<'static> = Untagged {
+pub const CLEAR: Untagged<'static> = Untagged {
     id: "nd-1",
     title: "ok computer",
     year: 1997,
@@ -22,12 +22,12 @@ const CLEAR: Untagged<'static> = Untagged {
 const TOLD: &str = "request_available";
 
 impl Setup {
-    fn put_on_server(&self, albums: &[Untagged<'_>]) {
+    pub fn put_on_server(&self, albums: &[Untagged<'_>]) {
         put_on(&self.navidrome, albums);
     }
 
     /// Starr reads the libraries, as often as `times`, hours apart.
-    async fn read(&self, times: usize) {
+    pub async fn read(&self, times: usize) {
         for _ in 0..times {
             self.sql(
                 "UPDATE server_album_match SET last_seen = '2026-01-01T00:00:00.000Z'
@@ -39,7 +39,7 @@ impl Setup {
     }
 
     /// The one Inbox item about matches: its matches.
-    async fn asked(&self) -> Vec<Value> {
+    pub async fn asked(&self) -> Vec<Value> {
         let res = self.admin(get("/api/v1/admin/attention")).await;
         assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
         let items: Vec<&Value> = res.body["items"]
@@ -64,7 +64,7 @@ impl Setup {
         .await
     }
 
-    async fn state(&self, who: &Member) -> String {
+    pub async fn state(&self, who: &Member) -> String {
         let mine = self.my_requests(who).await;
         mine[0]["state"].as_str().unwrap().to_owned()
     }
@@ -73,7 +73,7 @@ impl Setup {
         self.kinds(who).await.iter().filter(|k| *k == TOLD).count()
     }
 
-    async fn counted(&self) {
+    pub async fn counted(&self) {
         self.sql(
             "UPDATE catalog_item SET metadata = json_set(metadata, '$.trackCount', 12)
              WHERE title = 'OK Computer'",

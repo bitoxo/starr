@@ -42,7 +42,7 @@ impl Setup {
             .await
     }
 
-    async fn told(&self, who: &Member, kind: &str) -> usize {
+    pub async fn told(&self, who: &Member, kind: &str) -> usize {
         self.kinds(who).await.iter().filter(|k| *k == kind).count()
     }
 
@@ -61,7 +61,7 @@ impl Setup {
             .await;
     }
 
-    async fn album_page(&self, who: &Member, album: &str) -> Value {
+    pub async fn album_page(&self, who: &Member, album: &str) -> Value {
         let res = self
             .as_member(who, get(&format!("/api/v1/albums/{album}")))
             .await;

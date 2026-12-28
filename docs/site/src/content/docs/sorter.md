@@ -152,9 +152,9 @@ To do it by hand, tag the files yourself, put them into your music folder and de
 
 | Code | What it means | What you can do |
 | --- | --- | --- |
-| `too_little` | The files have hardly any tags, and their names say too little. | [Choose the edition](#choose-the-edition), or tag them with MusicBrainz Picard. |
+| `too_little` | The files have hardly any tags, and their names say too little, like `audio_1.flac`. | [Choose the edition](#choose-the-edition). If none is offered, name the files by number and title (`01 - Title.flac`), or tag them with MusicBrainz Picard. |
 | `not_all_fit` | No edition has all of the files. | [Choose the edition](#choose-the-edition), or take out what doesn't belong to the album. |
-| `other_length` | A file is much shorter or longer than its track: another version, or cut off. | Listen to it. Replace or remove it. |
+| `other_length` | A file is much shorter or longer than its track: another version, or cut off. The message names the file and both lengths. | Listen to it. Replace or remove it. |
 | `other_names` | The files name another artist or another album. | Check whether it is the right album, and correct the tags. |
 | `several_files_per_track` | Two files are the same track. | Remove one. |
 | `several_editions` | Editions with different tracks fit equally well. | [Choose the edition](#choose-the-edition), or tag the files with it in Picard. |
@@ -177,11 +177,17 @@ To do it by hand, tag the files yourself, put them into your music folder and de
 
 ### You reported the wrong album
 
+You can say so while the album is on the wishlist and also once it is there, which is when you hear it. **The page doesn't offer it yet**; a signed-in admin can use the API: `POST /api/v1/admin/acquisitions/<id>/wrong-album`.
+
+- The request is open again, and the service that brought the album gets it once more and hears why. Members see that it is wanted again, but get no message, now or when the right one arrives.
+- Starr touches no file. What your music server still shows of the wrong album doesn't count until other files were delivered, and sorted if you have a sorter, and Starr has read the server after that, even if nobody wants the album in the meantime.
+- If the album was right after all, or you replaced it in the music folder yourself, select **Mark arrived**. If that was a mistake, report the wrong album again.
+
 An album you or the sorter found wrong comes again. If the wrong files are in your music folder, they carry the tags of the right album by now, so the sorter takes them for it. **Remove the wrong album from the music folder first.** If you didn't, you see:
 
 | Code | What it means | What you can do |
 | --- | --- | --- |
-| `already_there` | Another album was brought before, and the music folder has all of the new tracks already. | If those are the wrong ones, [replace them](#replace-old-files), or remove the album there and make `.done` again. If they are right, let your music server scan. |
+| `already_there` | Another album was brought before, and the music folder has all of the new tracks already. | If those are the wrong ones, [replace them](#replace-old-files), or remove the album there and make `.done` again. If they are right, select **Mark arrived**. |
 
 ### Choose the edition
 
@@ -219,7 +225,7 @@ The service then hears why, and brings something else. You have nothing to do.
 
 | Code | What it means |
 | --- | --- |
-| `wrong_album` | The files are another album. |
+| `wrong_album` | The tags or names of most files say that they are another album. |
 | `incomplete` | There is no music in the folder that Starr can sort, or files are damaged. |
 
 Only what a service delivered goes back. What was returned lies in `incoming/.starr-returned` for 30 days and is then deleted, like [what a service left behind](#what-your-services-leave-behind).

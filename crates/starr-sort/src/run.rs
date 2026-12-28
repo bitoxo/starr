@@ -282,8 +282,16 @@ fn sort_on(
 
     let fit = match choose(&files, &order.album, shelf.release(), order.edition) {
         Choice::Fits(fit) => fit,
-        Choice::Unclear { reason, candidates } => {
-            return Err(Problem::Unclear { reason, candidates });
+        Choice::Unclear {
+            reason,
+            candidates,
+            lengths,
+        } => {
+            return Err(Problem::Unclear {
+                reason,
+                candidates,
+                lengths,
+            });
         }
         Choice::WrongAlbum {
             album,

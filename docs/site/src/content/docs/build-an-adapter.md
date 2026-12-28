@@ -102,7 +102,7 @@ def bring(order, folder, tried, progress):
 ```
 
 - `order` has what Starr says about the album, as in [Get your albums](/own-service/#get-your-albums).
-- `tried` names what you brought before for this album, and it was wrong. Bring something else.
+- `tried` names what you brought before for this album. Bring something else. After an admin's "Try again", if you find nothing else, `bring` is called once more with an empty `tried`: the files may be right by now.
 - Call `progress` with a number from 0 to 1 now and then, at least once a day, or the next service gets the album. If Starr doesn't want the album any more, that call ends the function.
 - If something goes wrong, raise an exception. Admins read its text, and the adapter tries again 15 minutes later.
 

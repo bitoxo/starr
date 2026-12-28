@@ -111,6 +111,7 @@ GET /api/v1/acquisition/wanted?since=<next>
 | --- | --- |
 | `id` | Starr's ID of the order, and what you report with. An album that comes back keeps it. |
 | `releaseGroup` | The release group ID at MusicBrainz. May be `null`. Your files need it [as a tag](/music-without-lidarr/#tag-your-files), or Starr doesn't recognize the album on your music server. |
+| `artist` | As MusicBrainz credits the album, with all of its artists: `JAY-Z & Kanye West`. |
 | `primaryType`, `secondaryTypes` | `album`, `single`, `ep`, `broadcast`, `other` or `null`, and for example `live` or `compilation`. |
 | `releaseDate`, `releaseDatePrecision` | May be `null`. With the precision `month` or `year` only that part is known. |
 | `released` | `false` only if the date changed to a later one after you got the album. |
@@ -225,7 +226,7 @@ Repeating a report does no harm. After `not_found` or `unavailable` the album is
 
 After `delivered` the album leaves your list and stays with you until your music server has it, however long that takes. Starr reads your libraries early then, at most every 5 minutes and for an hour, instead of once an hour. With a sorter, that begins once it has sorted them. Let your music server scan the files: Starr doesn't start its scan. If you bring new files later, report `downloading` or `importing` first, then `delivered` again.
 
-An admin or the sorter can say that you delivered the wrong album. Then it comes back to you with `again`. An admin can also start an album over with the first service, whoever has it.
+An admin or the sorter can say that you delivered the wrong album. Then it comes back to you with `again`, even if your music server had it already. An admin can also start an album over with the first service, whoever has it.
 
 ## Where the files go
 

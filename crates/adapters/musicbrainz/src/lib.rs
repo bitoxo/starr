@@ -1503,7 +1503,10 @@ fn discography_query(
 ) -> Vec<(&'static str, String)> {
     let mut query = match request {
         DiscographyRequest::Search(search) => vec![("query", search.clone())],
-        DiscographyRequest::Browse => vec![("artist", mbid_text(id))],
+        DiscographyRequest::Browse => vec![
+            ("artist", mbid_text(id)),
+            ("inc", "artist-credits".to_owned()),
+        ],
     };
     query.extend([
         ("limit", BROWSE_LIMIT.to_string()),

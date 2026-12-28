@@ -125,6 +125,36 @@ macro_rules! in_role_libraries {
     };
 }
 
+/// SQL: an admin said that the album in row `$row` of the inventory is
+/// another one, and still waits for the right one. That ends with the word of
+/// an admin that it is there, or once other files are in place and the server
+/// was read after that. A server that shows the album only now may still show
+/// the wrong one, also when nobody wants it any more. Another source ordered
+/// from since brings its own files, which nobody can tell apart.
+macro_rules! is_wrong_there {
+    ($row:literal) => {
+        concat!(
+            // CROSS: from the few wrong ones, not from all acquisitions.
+            "EXISTS (SELECT 1 FROM acquisition_sorting wq
+                     CROSS JOIN acquisition wa ON wa.id = wq.acquisition_id
+                     WHERE wq.wrong_since IS NOT NULL
+                       AND (wq.replaced_at IS NULL OR wq.replaced_at > ",
+            $row,
+            ".last_seen)
+                       AND wa.state <> 'available'
+                       AND NOT EXISTS (
+                           SELECT 1 FROM acquisition wo
+                           WHERE wo.catalog_item_id = wa.catalog_item_id AND wo.id <> wa.id
+                             AND wo.state <> 'cancelled' AND wo.submitted_at >= wq.wrong_since)
+                       AND ",
+            $row,
+            ".natural_key = 'album:mbrg:' || ",
+            mb_release_group_key!("wa.catalog_item_id"),
+            ")"
+        )
+    };
+}
+
 /// SQL: `$value` of the order for album `$album` (its id) on the wishlist
 /// (`w`, with `q`, what the sorter settled about it).
 macro_rules! of_the_order {
@@ -199,7 +229,8 @@ macro_rules! tracks_at_most {
 
 /// SQL: the most tracks a music server has of album `$album` (its id), as far
 /// as they can be of its edition ([`tracks_at_most`]); 0 when none lists it
-/// by its release group. Gone rows do not count.
+/// by its release group, or only a wrong one ([`is_wrong_there`]). Gone rows
+/// do not count.
 macro_rules! tracks_there {
     ($album:literal) => {
         concat!(
@@ -211,6 +242,8 @@ macro_rules! tracks_there {
             mb_release_group_key!($album),
             " AND ",
             in_role_libraries!("tr", "ti"),
+            " AND NOT ",
+            is_wrong_there!("ti"),
             "), 0), ",
             tracks_at_most!($album),
             ")"

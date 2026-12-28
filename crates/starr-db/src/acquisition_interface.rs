@@ -24,7 +24,7 @@ use crate::acquisition_sorting::{
     Decision, SorterWord, begin_delivery, forget_album, forget_answers, is_current, keep_album,
     note,
 };
-use crate::requests::mbid;
+use crate::requests::{Actor, by_hand, mbid};
 use crate::{Database, DbError, ts};
 
 /// Albums in one answer.
@@ -36,6 +36,7 @@ pub struct WantedAlbum {
     /// Starr's order: its acquisition.
     pub id: i64,
     pub release_group: Option<Uuid>,
+    /// As the album is credited, `A & B`.
     pub artist: String,
     pub title: String,
     pub primary_type: Option<ReleaseType>,
@@ -94,7 +95,7 @@ pub enum OrderState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WrongAlbum {
     SentBack,
-    /// It does not stand on the wishlist.
+    /// It is no album of the wishlist, or nobody wants it.
     NotWanted,
     /// No service brought anything for it.
     NothingDelivered,
@@ -267,6 +268,11 @@ impl Database {
             take_away(&mut tx, id).await?;
             offer(&mut tx, id, caller.id, report.at).await?;
             begin_delivery(&mut tx, id).await?;
+            // No adapter is to blame if these are wrong.
+            sqlx::query("UPDATE acquisition_had SET brought_at = NULL WHERE acquisition_id = ?")
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
             has_it = true;
         } else if has_it && caller.role == ServiceRole::Sorter {
             has_it = is_current(&mut tx, id, report.status, word).await?;
@@ -349,6 +355,10 @@ impl Database {
         .await?;
         let had_files = counted || was_delivered(&mut tx, id).await?;
         forget_turns(&mut tx, id).await?;
+        sqlx::query("UPDATE acquisition_had SET wrong_at = NULL WHERE acquisition_id = ?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
         if had_files {
             refuse_files(&mut tx, id, now).await?;
         }
@@ -357,18 +367,35 @@ impl Database {
         Ok(true)
     }
 
-    /// What was delivered for order `id` is another album: back to the
-    /// adapter that brought it, as if the sorter had said so.
-    pub async fn wrong_album(&self, id: i64, now: DateTime<Utc>) -> Result<WrongAlbum, DbError> {
+    /// What was delivered for order `id` is another album, says the admin
+    /// `actor`: back to the adapter that brought it, as if the sorter had
+    /// said so. One that counts as there is wanted again, and the files the
+    /// music server has of it say nothing any more (`is_wrong_there!`).
+    pub async fn wrong_album(
+        &self,
+        id: i64,
+        actor: Actor<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<WrongAlbum, DbError> {
         let mut tx = self.begin_write().await?;
-        if !is_wanted(&mut tx, id).await? {
-            return Ok(WrongAlbum::NotWanted);
+        let arrived = by_hand::reopen(&mut tx, id, actor, now).await?;
+        if !arrived {
+            if !is_wanted(&mut tx, id).await? {
+                return Ok(WrongAlbum::NotWanted);
+            }
+            if !was_delivered(&mut tx, id).await? {
+                return Ok(WrongAlbum::NothingDelivered);
+            }
         }
-        if !was_delivered(&mut tx, id).await? {
-            return Ok(WrongAlbum::NothingDelivered);
-        }
-        send_back(&mut tx, id, Again::WrongAlbum, None, now).await?;
+        send_back(&mut tx, id, Again::WrongAlbum, None, arrived, now).await?;
         refuse_files(&mut tx, id, now).await?;
+        sqlx::query(
+            "UPDATE acquisition_sorting SET wrong_since = refused_at, replaced_at = NULL
+             WHERE acquisition_id = ?",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
         give_out(&mut tx, now).await?;
         tx.commit().await?;
         Ok(WrongAlbum::SentBack)
@@ -507,7 +534,9 @@ async fn orders(
     let rows = sqlx::query_as(concat!(
         "SELECT o.seq, a.id, ",
         mb_release_group_key!("c.id"),
-        " AS release_group, coalesce(p.title, c.title) AS artist, c.title,
+        " AS release_group,
+                    coalesce(nullif(json_extract(c.metadata, '$.artistCredit'), ''),
+                             p.title, c.title) AS artist, c.title,
                     json_extract(c.metadata, '$.primaryType') AS primary_type,
                     json_extract(c.metadata, '$.secondaryTypes') AS secondary_types,
                     json_extract(c.metadata, '$.releaseDate') AS release_date,
@@ -516,7 +545,12 @@ async fn orders(
         expected_tracks!("c", "c.id"),
         " AS tracks, ",
         tracks_there!("c.id"),
-        " AS tracks_on_server, o.status, n.reason AS again, n.message AS again_text,
+        " AS tracks_on_server, o.status, n.message AS again_text,
+                    -- The sorter asks before it takes what is there for right,
+                    -- until it has put other files in place.
+                    coalesce(iif(?7 AND n.at <= q.replaced_at, NULL, n.reason),
+                             iif(?7 AND q.wrong_since IS NOT NULL AND q.replaced_at IS NULL,
+                                 'wrong_album', NULL)) AS again,
                     coalesce(q.delivery, 0) AS delivery, q.decision, q.basis, q.edition, q.replace
              FROM acquisition_offer o
              JOIN acquisition a ON a.id = o.acquisition_id
@@ -577,7 +611,7 @@ async fn take_report(
         ReportStatus::Returned => {
             let why = report.code.as_deref().and_then(Again::parse);
             let why = why.unwrap_or(Again::WrongAlbum);
-            return send_back(conn, id, why, text, report.at).await;
+            return send_back(conn, id, why, text, false, report.at).await;
         }
         _ => {}
     }
@@ -608,6 +642,18 @@ async fn take_report(
         sqlx::query(
             "UPDATE acquisition_had SET loaded = 1 WHERE acquisition_id = ? AND service_id = ?",
         )
+        .bind(id)
+        .bind(service)
+        .execute(&mut *conn)
+        .await?;
+    }
+    if report.status == ReportStatus::Delivered {
+        sqlx::query(concat!(
+            "UPDATE acquisition_had SET brought_at = ",
+            not_before_wanted!("?1", "?2"),
+            " WHERE acquisition_id = ?2 AND service_id = ?3",
+        ))
+        .bind(ts(report.at))
         .bind(id)
         .bind(service)
         .execute(&mut *conn)
@@ -667,12 +713,14 @@ async fn take_away(conn: &mut SqliteConnection, id: i64) -> Result<(), DbError> 
 
 /// The files of order `id` were not what was wanted. The adapter that
 /// brought them has another try and is told why; the second time it passes
-/// the album on, so that this does not go on for ever.
+/// the album on, so that this does not go on for ever. `arrived`: the turns
+/// may have ended since.
 async fn send_back(
     conn: &mut SqliteConnection,
     id: i64,
     why: Again,
     text: Option<&str>,
+    arrived: bool,
     now: DateTime<Utc>,
 ) -> Result<(), DbError> {
     // The files are those of the last delivery, whose service may be gone;
@@ -680,16 +728,24 @@ async fn send_back(
     let by: Option<(i64, bool)> = sqlx::query_as(concat!(
         "SELECT s.id, EXISTS (SELECT 1 FROM acquisition_again n
                               WHERE n.acquisition_id = ?1 AND n.service_id = s.id)
+             OR ?2 AND EXISTS (SELECT 1 FROM acquisition_had w JOIN acquisition a ON a.id = ?1
+                               WHERE w.acquisition_id = ?1 AND w.service_id = s.id
+                                 AND w.wrong_at >= coalesce(a.submitted_at, ''))
          FROM acquisition_service s
-         WHERE s.paused_at IS NULL AND s.id = iif(
+         WHERE s.paused_at IS NULL AND s.id = coalesce(iif(
              EXISTS (SELECT 1 FROM acquisition_offer o WHERE o.acquisition_id = ?1 AND ",
         has_files!(),
         "),
              (SELECT delivered_by FROM acquisition_offer WHERE acquisition_id = ?1),
              (SELECT service_id FROM acquisition_pass
-              WHERE acquisition_id = ?1 AND how = 'partial' ORDER BY at DESC LIMIT 1))",
+              WHERE acquisition_id = ?1 AND how = 'partial' ORDER BY at DESC LIMIT 1)),
+             (SELECT h.service_id FROM acquisition_had h JOIN acquisition a ON a.id = ?1
+              WHERE ?2 AND h.acquisition_id = ?1
+                AND h.brought_at >= coalesce(a.submitted_at, '')
+              ORDER BY h.brought_at DESC LIMIT 1))",
     ))
     .bind(id)
+    .bind(arrived)
     .fetch_optional(&mut *conn)
     .await?;
     // Only a part of the album is meant, and the next adapter is at work
@@ -722,6 +778,16 @@ async fn send_back(
     .bind(why.as_str())
     .bind(text)
     .bind(ts(now))
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(concat!(
+        "UPDATE acquisition_had SET wrong_at = ",
+        not_before_wanted!("?1", "?2"),
+        " WHERE acquisition_id = ?2 AND service_id = ?3",
+    ))
+    .bind(ts(now))
+    .bind(id)
+    .bind(by)
     .execute(&mut *conn)
     .await?;
     if at_work {
@@ -912,6 +978,15 @@ pub(crate) async fn give_out(
     tidy(conn).await?;
     take_back(conn, now).await?;
     to_the_sorter(conn).await?;
+    // Only now: what goes to the sorter is not in place yet.
+    sqlx::query(
+        "UPDATE acquisition_sorting AS q SET replaced_at =
+             (SELECT delivered_at FROM acquisition_delivery d
+              WHERE d.acquisition_id = q.acquisition_id)
+         WHERE q.wrong_since IS NOT NULL AND q.replaced_at IS NULL",
+    )
+    .execute(&mut *conn)
+    .await?;
     wake_rested(conn, now).await?;
     hand_to_adapters(conn, now).await
 }

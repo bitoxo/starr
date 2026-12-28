@@ -2522,12 +2522,15 @@ pub async fn retry_acquisition(
 }
 
 /// Say that what a service you run delivered is another album: it gets the
-/// album again and is told so. The second time the next service gets it.
+/// album again and is told so. The second time the next service gets it. An
+/// album that counts as arrived, however that came, is wanted again: the
+/// files your music server has of it don't count until others were delivered.
+/// Nobody is notified, and no file is touched.
 #[utoipa::path(post, path = "/api/v1/admin/acquisitions/{id}/wrong-album", tag = "requests",
     params(("id" = i64, Path, description = "Acquisition id")),
     responses(
         (status = 204, description = "Wanted again"),
-        (status = 404, body = ErrorBody, description = "`acquisitions.not_found` (also once it arrived, or when a download service gets it)"),
+        (status = 404, body = ErrorBody, description = "`acquisitions.not_found` (also when a download service gets it)"),
         (status = 409, body = ErrorBody, description = "`acquisitions.nothing_delivered`"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
@@ -2539,7 +2542,10 @@ pub async fn report_wrong_album(
     Path(id): Path<i64>,
 ) -> Result<StatusCode, ApiError> {
     const NOT_FOUND: ApiError = ApiError::NotFound("acquisitions.not_found");
-    match state.db.wrong_album(id, state.clock.now()).await? {
+    let done = state
+        .db
+        .wrong_album(id, admin_actor(&session), state.clock.now());
+    match done.await? {
         WrongAlbum::SentBack => {}
         WrongAlbum::NotWanted => return Err(NOT_FOUND),
         WrongAlbum::NothingDelivered => {

@@ -1231,6 +1231,7 @@ fn problems_are_codes() {
     let problem = Problem::Unclear {
         reason: Unclear::NoEdition,
         candidates: Vec::new(),
+        lengths: Vec::new(),
     };
     assert_eq!(
         serde_json::to_value(problem).unwrap(),

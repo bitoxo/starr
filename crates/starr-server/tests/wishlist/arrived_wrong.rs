@@ -1,0 +1,231 @@
+//! An admin hears that the album is another one only when it is there. The
+//! request is open again, and the wrong files, which the music server still
+//! shows, do not end it a second time.
+
+use super::interface::as_service;
+use super::rotation::{Program, wanted};
+use super::*;
+use chrono::Utc;
+
+/// Tracks, as many as any edition has.
+const ALL: u32 = 40;
+/// No order.
+const NONE: [i64; 0] = [];
+const TOLD: &str = "request_available";
+
+impl Setup {
+    /// The app's clock stands still, the worker's does not.
+    pub fn catch_up(&self) {
+        let clock = &self.m.env.app.clock;
+        clock.advance(Utc::now() - clock.now());
+    }
+
+    pub async fn is_wrong(&self, order: i64) {
+        self.catch_up();
+        let res = self.wrong_album(order).await;
+        assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    }
+
+    async fn delivers(&self, program: &Program, order: i64) {
+        self.catch_up();
+        self.says(program, order, "delivered").await;
+    }
+
+    async fn again(&self, program: &Program) -> Value {
+        let page = self.wanted(&program.key, None).await;
+        page["orders"][0]["again"]["reason"].clone()
+    }
+}
+
+/// [`wanted`], with 12 tracks as [`matching::CLEAR`].
+async fn waiting() -> Setup {
+    let (s, _) = wanted().await;
+    s.counted().await;
+    s
+}
+
+#[tokio::test]
+async fn an_album_recognised_by_its_ids_is_wanted_again() {
+    let (s, order) = wanted().await;
+    s.listed(&s.m.mia, OK_COMPUTER).await;
+    let first = s.adapter("First").await;
+    let second = s.adapter("Second").await;
+    assert_eq!(s.has(&first).await, [order]);
+    s.delivers(&first, order).await;
+    s.scan(&[(OK_COMPUTER, ALL)]).await;
+    for who in [&s.m.mia, &s.noah] {
+        assert_eq!(s.state(who).await, "available");
+        assert_eq!(s.told(who, TOLD).await, 1);
+    }
+    // Nobody has it any more, as after the next look at the services.
+    assert_eq!(s.has(&first).await, NONE);
+
+    s.is_wrong(order).await;
+    assert_eq!(s.has(&first).await, [order]);
+    assert_eq!(s.again(&first).await, "wrong_album");
+    assert_eq!(s.has(&second).await, NONE);
+    let entry = s.entry("OK Computer").await;
+    assert_eq!(entry["state"], "submitted");
+    assert_eq!(entry["marked"], Value::Null);
+
+    // The server still shows the wrong files, however often Starr looks,
+    // and after "Try again" too.
+    s.scan(&[]).await;
+    assert_eq!(s.retry(order).await.status, StatusCode::OK);
+    s.scan(&[]).await;
+    for who in [&s.m.mia, &s.noah] {
+        assert_eq!(s.state(who).await, "submitted");
+        assert_ne!(s.album_page(who, OK_COMPUTER).await["status"], "available");
+    }
+    let page = s.wanted(&first.key, None).await;
+    assert_eq!(page["orders"][0]["tracksOnServer"], 0, "{page}");
+
+    // Other files, and the library read after them.
+    s.delivers(&first, order).await;
+    s.run("acquisitions.sync").await;
+    assert_eq!(s.state(&s.noah).await, "submitted", "not read since");
+    s.scan(&[]).await;
+    for who in [&s.m.mia, &s.noah] {
+        assert_eq!(s.state(who).await, "available");
+        assert_eq!(s.told(who, TOLD).await, 1, "once, not twice");
+    }
+    let id = s.my_requests(&s.noah).await[0]["id"].as_i64().unwrap();
+    let detail = s.admin(get(&format!("/api/v1/admin/requests/{id}"))).await;
+    assert!(detail.raw.contains("is the wrong album"), "{}", detail.raw);
+    let mine = s.as_member(&s.noah, get("/api/v1/requests")).await;
+    assert!(!mine.raw.contains("wrong album"), "{}", mine.raw);
+}
+
+#[tokio::test]
+async fn the_second_time_the_next_service_gets_it() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let second = s.adapter("Second").await;
+    for next in [&first, &second] {
+        assert_eq!(s.has(&first).await, [order]);
+        s.delivers(&first, order).await;
+        s.scan(&[(OK_COMPUTER, ALL)]).await;
+        assert_eq!(s.state(&s.noah).await, "available");
+        assert_eq!(s.has(&first).await, NONE);
+        s.is_wrong(order).await;
+        assert_eq!(s.has(next).await, [order]);
+    }
+}
+
+/// What came after the wrong album stays counted, whoever loads the rest.
+#[tokio::test]
+async fn a_part_of_the_right_album_stays() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    s.scan(&[(OK_COMPUTER, ALL)]).await;
+    s.is_wrong(order).await;
+    assert_eq!(s.has(&first).await, [order]);
+    s.delivers(&first, order).await;
+    s.scan(&[(OK_COMPUTER, 5)]).await;
+    assert_eq!(s.state(&s.noah).await, "partially_available");
+    assert_eq!(s.retry(order).await.status, StatusCode::OK);
+    s.says(&first, order, "searching").await;
+    s.scan(&[]).await;
+    assert_eq!(s.state(&s.noah).await, "partially_available");
+    let page = s.wanted(&first.key, None).await;
+    assert_eq!(page["orders"][0]["tracksOnServer"], 5, "{page}");
+}
+
+#[tokio::test]
+async fn a_match_by_name_is_taken_back_with_it() {
+    let s = waiting().await;
+    s.put_on_server(&[matching::CLEAR]);
+    s.read(1).await;
+    assert_eq!(s.state(&s.noah).await, "available");
+    s.is_wrong(s.order("OK Computer").await).await;
+    s.read(2).await;
+    s.run("acquisitions.sync").await;
+    let entry = s.entry("OK Computer").await;
+    assert_eq!(
+        (&entry["state"], &entry["matched"], &entry["marked"]),
+        (&json!("submitted"), &Value::Null, &Value::Null)
+    );
+}
+
+#[tokio::test]
+async fn a_mark_by_hand_is_taken_back_with_it() {
+    let s = waiting().await;
+    s.mark("OK Computer").await;
+    let order = s.order("OK Computer").await;
+    s.is_wrong(order).await;
+    let entry = s.entry("OK Computer").await;
+    assert_eq!(
+        (&entry["state"], &entry["marked"]),
+        (&json!("submitted"), &Value::Null)
+    );
+    // What looks like it on the server may be the wrong one: Starr asks.
+    s.put_on_server(&[matching::CLEAR]);
+    s.read(1).await;
+    assert_eq!(s.state(&s.noah).await, "submitted");
+    assert_eq!(s.asked().await.len(), 1);
+
+    // The admin's word that it is there after all stands.
+    s.scan(&[(OK_COMPUTER, ALL)]).await;
+    assert_eq!(s.state(&s.noah).await, "submitted");
+    assert_eq!(s.mark("OK Computer").await.status, StatusCode::NO_CONTENT);
+    s.scan(&[]).await;
+    assert_eq!(s.state(&s.noah).await, "available");
+}
+
+#[tokio::test]
+async fn the_sorter_asks_about_the_wrong_files_whoever_brought_them() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let sorter = s.sorter().await;
+    let sorts = async || {
+        for status in ["sorting", "sorted"] {
+            s.catch_up();
+            s.says(&sorter, order, status).await;
+        }
+        s.scan(&[]).await;
+    };
+    s.navidrome
+        .state()
+        .scan(OK_COMPUTER, "Album", Some(OK_COMPUTER), ALL);
+    assert_eq!(s.has(&first).await, [order]);
+    s.delivers(&first, order).await;
+    sorts().await;
+    assert_eq!(s.state(&s.noah).await, "available");
+    s.is_wrong(order).await;
+    assert_eq!(s.again(&first).await, "wrong_album");
+
+    // Now the admin brings files, and those are wrong too.
+    s.catch_up();
+    let path = format!("{}/{order}/status", interface::WANTED);
+    let own = post(&path, json!({ "status": "sorting" }));
+    let res = s.send(as_service(own, &sorter.key)).await;
+    assert_eq!(res.body["order"], "open", "{}", res.raw);
+    s.scan(&[]).await;
+    assert_eq!(s.state(&s.noah).await, "submitted", "not sorted yet");
+    sorts().await;
+    assert_eq!(s.state(&s.noah).await, "available");
+    assert_eq!(s.has(&first).await, NONE);
+    s.is_wrong(order).await;
+    assert_eq!(s.has(&first).await, [order]);
+    assert_eq!(s.again(&first).await, Value::Null, "not its mistake");
+
+    // Whoever is to blame, the sorter does not take what is there for right.
+    s.delivers(&first, order).await;
+    assert_eq!(s.again(&sorter).await, "wrong_album");
+    sorts().await;
+    assert_eq!(s.state(&s.noah).await, "available");
+}
+
+#[tokio::test]
+async fn only_an_album_of_the_wishlist_that_somebody_wants() {
+    let (s, order) = wanted().await;
+    s.scan(&[(OK_COMPUTER, ALL)]).await;
+    s.sql("UPDATE request_item SET decision = 'cancelled', ended_at = decided_at")
+        .await;
+    assert_eq!(s.wrong_album(order).await.code(), "acquisitions.not_found");
+    s.sql("UPDATE request_item SET decision = 'approved', ended_at = NULL")
+        .await;
+    s.sql("UPDATE service_instance SET adapter_type = 'lidarr' WHERE adapter_type = 'wishlist'")
+        .await;
+    assert_eq!(s.wrong_album(order).await.code(), "acquisitions.not_found");
+}

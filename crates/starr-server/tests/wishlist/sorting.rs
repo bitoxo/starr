@@ -165,6 +165,12 @@ pub fn right(n: u32) -> String {
     format!("0{n} - Tone {n}x.flac")
 }
 
+/// Those of another one.
+pub fn other(n: u32) -> String {
+    let titles = ["Something", "Else", "Entirely", "Here"];
+    format!("0{n} - {}.flac", titles[n as usize % 4])
+}
+
 /// Files with these names, then the mark.
 pub fn bring(folder: &Path, tracks: u32, name: impl Fn(u32) -> String) {
     let tone =
@@ -190,7 +196,7 @@ async fn an_album_goes_through_starrs_sorter_into_the_music_folder() {
     // The admin's own files, but of another album: they stay, and the admin
     // hears why. Taken away, the album is with the adapter again.
     let own = shop.folders.incoming.join("own").join(order.to_string());
-    bring(&own, TRACKS, |n| format!("0{n} - Something else {n}.flac"));
+    bring(&own, TRACKS, other);
     shop.rounds().await;
     let s = &shop.s;
     let entry = s.entry("OK Computer").await;
@@ -204,8 +210,7 @@ async fn an_album_goes_through_starrs_sorter_into_the_music_folder() {
 
     // Another album first: it goes back to the adapter, which hears why.
     assert_eq!(ids(&s.wanted(&shop.adapter, None).await), [order]);
-    shop.deliver(TRACKS, |n| format!("0{n} - Something else {n}.flac"))
-        .await;
+    shop.deliver(TRACKS, other).await;
     shop.rounds().await;
     let s = &shop.s;
     assert!(!folder.exists());
@@ -243,9 +248,11 @@ async fn an_album_goes_through_starrs_sorter_into_the_music_folder() {
         s.entry("OK Computer").await["report"]["code"],
         "already_there"
     );
-    // Only the music server ends the request.
-    assert_eq!(s.journey(&s.noah).await["state"], "submitted");
+    // The music server shows the wrong one: only the admin can say that it
+    // was right.
     s.scan(&[(OK_COMPUTER, 40)]).await;
+    assert_eq!(s.journey(&s.noah).await["state"], "submitted");
+    assert_eq!(s.mark("OK Computer").await.status, StatusCode::NO_CONTENT);
     assert_eq!(s.journey(&s.noah).await["state"], "available");
 }
 

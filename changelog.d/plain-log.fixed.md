@@ -1,0 +1,1 @@
+- **Log**: no more colour codes in the log when it isn't read in a terminal, as in `docker logs` and log files.

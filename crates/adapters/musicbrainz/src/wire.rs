@@ -609,17 +609,20 @@ pub fn credit_text(credits: &[CreditWire]) -> String {
 }
 
 impl ReleaseGroupWire {
-    /// The album entry; `credit` overrides the release group's own artist
-    /// credit (browse results carry none: the artist is known).
-    pub fn into_entry(self, credit: Option<(&str, Uuid)>) -> Option<CatalogEntry> {
+    /// The album entry; `of` is the artist whose list it is from. It stands
+    /// under that one, and is credited as it says itself.
+    pub fn into_entry(self, of: Option<(&str, Uuid)>) -> Option<CatalogEntry> {
         let id = mbid(&self.id)?;
         let date_precision = date_precision(self.first_release_date.as_deref());
-        let (artist_credit, artist) = match credit {
-            Some((name, artist)) => (name.to_owned(), Some(artist)),
-            None => (
-                credit_text(&self.artist_credit),
-                self.artist_credit.first().and_then(|c| mbid(&c.artist.id)),
-            ),
+        let mut artist_credit = credit_text(&self.artist_credit);
+        let artist = match of {
+            Some((name, artist)) => {
+                if artist_credit.is_empty() {
+                    name.clone_into(&mut artist_credit);
+                }
+                Some(artist)
+            }
+            None => self.artist_credit.first().and_then(|c| mbid(&c.artist.id)),
         };
         Some(CatalogEntry {
             item: CatalogRef {

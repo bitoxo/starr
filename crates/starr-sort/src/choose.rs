@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use crate::album::credit_line;
 use crate::album::{Album, Credit, Edition, Track};
-use crate::clues::{AudioFile, Clues, Likeness, compare_titles, same_name};
+use crate::clues::{AudioFile, Clues, Likeness, compare_titles, same_name, telling_words};
 use crate::report::MissingTrack;
 
 /// Lengths this close are the same: encoders and catalogs round.
@@ -31,8 +31,10 @@ pub enum Choice {
         reason: Unclear,
         /// Best first.
         candidates: Vec<Candidate>,
+        /// Files that are a track but for their length.
+        lengths: Vec<OtherLength>,
     },
-    /// Most files are tracks of no edition.
+    /// Most files name another album or titles of no edition.
     WrongAlbum {
         /// What the files say they are.
         album: Option<String>,
@@ -74,8 +76,8 @@ pub enum Sure {
 pub enum Unclear {
     /// The album came without a single edition to compare with.
     NoEdition,
-    /// The files say too little: no titles, and numbers and lengths of only
-    /// some tracks.
+    /// The files say too little: no titles, or names like `audio_1`, and
+    /// numbers and lengths of only some tracks.
     TooLittle,
     /// No edition has all of the files.
     NotAllFit,
@@ -91,6 +93,14 @@ pub enum Unclear {
     /// One fits by its titles, but not all editions are known: another may
     /// fit better.
     EditionsMissing,
+}
+
+/// A file much shorter or longer than its track.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OtherLength {
+    pub path: String,
+    pub length_ms: u32,
+    pub track_ms: u32,
 }
 
 /// An edition the admin may choose, and what comes of it.
@@ -120,7 +130,7 @@ pub fn choose(
     preferred: Option<Uuid>,
     chosen: Option<Uuid>,
 ) -> Choice {
-    let clues: Vec<Clues> = files.iter().map(Clues::new).collect();
+    let clues: Vec<Clues> = files.iter().map(|file| clues_of(file, album)).collect();
     let versions = album.versions();
     // A recording is as long in the editions that do not say so.
     let recordings: HashMap<Uuid, u32> = album
@@ -150,15 +160,17 @@ pub fn choose(
     matches.sort_by_cached_key(|m| Reverse(m.rank(&clues, lengths, preferred)));
 
     let is_foreign = |c: &Clues| c.release_group.is_some_and(|group| group != album.id);
+    let telling = telling(files, &clues, album, &versions);
     // What speaks against an edition, whatever the others are.
     let doubt = |m: &Match| {
         if !m.homeless.is_empty() {
-            let titles = clues.iter().any(|c| c.title.is_some());
-            return Some(match (m.tied, titles) {
-                (true, _) => Unclear::SeveralFilesPerTrack,
-                (false, false) => Unclear::TooLittle,
-                (false, true) => Unclear::NotAllFit,
-            });
+            return Some(
+                match (m.tied, m.homeless.iter().any(|&file| telling[file])) {
+                    (true, _) => Unclear::SeveralFilesPerTrack,
+                    (false, false) => Unclear::TooLittle,
+                    (false, true) => Unclear::NotAllFit,
+                },
+            );
         }
         let tracks: Vec<&Track> = m.edition.tracks().map(|(_, track)| track).collect();
         let foreign = |p: &Pair| {
@@ -177,10 +189,12 @@ pub fn choose(
         });
         possible.take(MAX_CANDIDATES).collect()
     };
-    let unclear = |reason| Choice::Unclear {
+    let unclear_about = |reason, lengths| Choice::Unclear {
         reason,
         candidates: candidates(reason),
+        lengths,
     };
+    let unclear = |reason| unclear_about(reason, Vec::new());
     let wrong = || wrong_album(files, &clues, candidates(Unclear::NotAllFit));
 
     // The files name another album. IDs do get merged, so the admin may know
@@ -193,15 +207,20 @@ pub fn choose(
         return unclear(Unclear::NoEdition);
     };
     if let Some(reason) = doubt(best) {
-        if reason == Unclear::NotAllFit && best.pairs.len() * 2 < files.len() {
+        // Files that say themselves that they are of another album.
+        let others = best
+            .homeless
+            .iter()
+            .filter(|&&file| telling[file] && !names_album(&files[file], album, &versions));
+        if reason == Unclear::NotAllFit && others.count() * 2 > files.len() {
             return wrong();
         }
-        return unclear(reason);
+        return unclear_about(reason, best.other_lengths(files));
     }
     let equal = |other: &&Match| other.quality(&clues, lengths) == best.quality(&clues, lengths);
     let mut rivals = matches[1..].iter().filter(equal);
-    if rivals.clone().any(|m| m.count(Kind::Weak) > 0) {
-        return unclear(Unclear::OtherLength);
+    if let Some(rival) = rivals.clone().find(|m| m.count(Kind::Weak) > 0) {
+        return unclear_about(Unclear::OtherLength, rival.other_lengths(files));
     }
     if preferred != Some(best.edition.id)
         && rivals.any(|other| !same_tracks(best.edition, other.edition))
@@ -249,23 +268,84 @@ fn wrong_album(files: &[AudioFile], clues: &[Clues], candidates: Vec<Candidate>)
     }
 }
 
+/// For each file whether it says anything: that it is of another album, or a
+/// title. One that several files have but for a number is none, nor is one
+/// that most of them have.
+fn telling(files: &[AudioFile], clues: &[Clues], album: &Album, versions: &[&str]) -> Vec<bool> {
+    let mut titles: HashMap<String, Vec<&str>> = HashMap::new();
+    for title in clues.iter().filter_map(|clue| clue.title.as_deref()) {
+        titles.entry(telling_words(title)).or_default().push(title);
+    }
+    let tells = |title: &str| {
+        let alike = &titles[&telling_words(title)];
+        !telling_words(title).is_empty()
+            && alike.iter().all(|other| *other == title)
+            && (alike.len() == 1 || alike.len() * 2 <= files.len())
+    };
+    let title = |clue: &Clues| clue.title.as_deref().is_some_and(tells);
+    clues
+        .iter()
+        .zip(files)
+        .map(|(clue, file)| title(clue) || other_album(file, album, versions))
+        .collect()
+}
+
+/// Of `Artist - Title` only the title counts.
+fn clues_of(file: &AudioFile, album: &Album) -> Clues {
+    let mut clues = Clues::new(file);
+    if let Some((name, title)) = clues.title.as_deref().and_then(|t| t.split_once(" - "))
+        && is_on_album(name, album)
+        && !title.trim().is_empty()
+    {
+        clues.title = Some(title.trim().to_owned());
+    }
+    clues
+}
+
 /// Whether a file names another artist or another album: a tribute has the
 /// same titles.
 fn other_names(file: &AudioFile, album: &Album, track: &Track, versions: &[&str]) -> bool {
     let tags = &file.facts.tags;
-    let is_one_of = |name: &str, credit: &[Credit]| {
-        same_name(name, &credit_line(credit), &[])
-            || credit
-                .iter()
-                .any(|artist| same_name(name, &artist.name, &[]))
-    };
-    let other_artist = match (&tags.album_artist, &tags.artist) {
-        (Some(name), _) => !is_one_of(name, &album.artists),
-        (None, Some(name)) => !is_one_of(name, &album.artists) && !is_one_of(name, &track.artists),
-        (None, None) => false,
-    };
-    let title = tags.album.as_deref();
-    other_artist || title.is_some_and(|title| !same_name(title, &album.title, versions))
+    let other_artist = tags.album_artist.is_none()
+        && tags.artist.as_ref().is_some_and(|name| {
+            !is_one_of(name, &album.artists) && !is_one_of(name, &track.artists)
+        });
+    other_artist || other_album(file, album, versions)
+}
+
+/// Whether a file names another album, or one by another artist.
+fn other_album(file: &AudioFile, album: &Album, versions: &[&str]) -> bool {
+    let tags = &file.facts.tags;
+    let (artist, title) = (tags.album_artist.as_deref(), tags.album.as_deref());
+    artist.is_some_and(|name| !is_one_of(name, &album.artists))
+        || title.is_some_and(|title| !same_name(title, &album.title, versions))
+}
+
+/// Whether the tags of a file name this very album. Its titles may be in
+/// another language. Without an album artist the artist has to be on it: many
+/// albums are called `Live`.
+fn names_album(file: &AudioFile, album: &Album, versions: &[&str]) -> bool {
+    let tags = &file.facts.tags;
+    let artist = tags.artist.as_deref();
+    tags.album.is_some()
+        && !other_album(file, album, versions)
+        && (tags.album_artist.is_some() || artist.is_none_or(|name| is_on_album(name, album)))
+}
+
+/// Whether the album or a track of it is by the artist.
+fn is_on_album(name: &str, album: &Album) -> bool {
+    let discs = album.editions.iter().flat_map(|edition| &edition.discs);
+    is_one_of(name, &album.artists)
+        || discs
+            .flatten()
+            .any(|track| !track.artists.is_empty() && is_one_of(name, &track.artists))
+}
+
+fn is_one_of(name: &str, credit: &[Credit]) -> bool {
+    same_name(name, &credit_line(credit), &[])
+        || credit
+            .iter()
+            .any(|artist| same_name(name, &artist.name, &[]))
 }
 
 /// Why a file is a track; a later one beats an earlier one.
@@ -291,6 +371,7 @@ struct Pair {
     points: u8,
     /// `None`: the catalog knows no length.
     same_length: Option<bool>,
+    track_ms: Option<u32>,
 }
 
 struct Match<'a> {
@@ -343,6 +424,7 @@ impl<'a> Match<'a> {
                         kind,
                         points,
                         same_length: apart.map(|ms| ms <= SAME_LENGTH_MS),
+                        track_ms: known,
                     });
                 }
             }
@@ -421,6 +503,22 @@ impl<'a> Match<'a> {
         let by_number = self.count(Kind::Number);
         let whole = files >= 3 && self.missing.is_empty();
         (by_number > files / 4 && !whole).then_some(Unclear::TooLittle)
+    }
+
+    /// In the order of the tracks.
+    fn other_lengths(&self, files: &[AudioFile]) -> Vec<OtherLength> {
+        let mut weak: Vec<&Pair> = self.pairs.iter().collect();
+        weak.retain(|p| p.kind == Kind::Weak);
+        weak.sort_by_key(|p| p.track);
+        weak.iter()
+            .filter_map(|p| {
+                Some(OtherLength {
+                    path: files[p.file].path.clone(),
+                    length_ms: files[p.file].facts.sound.length_ms,
+                    track_ms: p.track_ms?,
+                })
+            })
+            .collect()
     }
 
     fn fit(&self, sure: Sure) -> Fit {

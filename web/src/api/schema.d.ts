@@ -429,7 +429,10 @@ export interface paths {
     put?: never
     /**
      * Say that what a service you run delivered is another album: it gets the
-     *     album again and is told so. The second time the next service gets it.
+     *     album again and is told so. The second time the next service gets it. An
+     *     album that counts as arrived, however that came, is wanted again: the
+     *     files your music server has of it don't count until others were delivered.
+     *     Nobody is notified, and no file is touched.
      */
     post: operations['report_wrong_album']
     delete?: never
@@ -10624,6 +10627,7 @@ export interface components {
      */
     WantedOrder: {
       again?: components['schemas']['AcquisitionAgain'] | null
+      /** @description As the album is credited, with all of its artists: `A & B`. */
       artist: string
       decision?: components['schemas']['AcquisitionDecision'] | null
       /**
@@ -12241,7 +12245,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `acquisitions.not_found` (also once it arrived, or when a download service gets it) */
+      /** @description `acquisitions.not_found` (also when a download service gets it) */
       404: {
         headers: {
           [name: string]: unknown

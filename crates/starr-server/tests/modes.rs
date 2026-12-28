@@ -46,7 +46,6 @@ impl Starr {
             .env("STARR_BIND", "127.0.0.1")
             .env("STARR_PORT", "0")
             .env("STARR_LOG", "info")
-            .env("NO_COLOR", "1")
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -70,6 +69,8 @@ impl Starr {
     fn wait_for(&self, needle: &str) -> String {
         let mut seen = Vec::new();
         while let Ok(line) = self.lines.recv_timeout(Duration::from_secs(20)) {
+            // The output is no terminal here, as in `docker logs`.
+            assert!(!line.contains('\u{1b}'), "colour codes: {line:?}");
             if line.contains(needle) {
                 return line;
             }

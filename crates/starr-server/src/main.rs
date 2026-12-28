@@ -1,3 +1,4 @@
+use std::io::IsTerminal;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -44,6 +45,17 @@ fn main() -> anyhow::Result<()> {
     serve()
 }
 
+/// The log goes to stdout, in colour only if somebody looks at it there:
+/// what Docker or a file keeps has no colour codes.
+fn start_log(filter: &str) {
+    let log = tracing_subscriber::fmt().with_env_filter(EnvFilter::new(filter));
+    if std::io::stdout().is_terminal() {
+        log.init();
+    } else {
+        log.with_ansi(false).init();
+    }
+}
+
 #[tokio::main]
 async fn serve() -> anyhow::Result<()> {
     // Commands that need no configuration, database or key.
@@ -68,9 +80,7 @@ async fn serve() -> anyhow::Result<()> {
         return sort(settings, &config.log).await;
     }
     // `config.log` was validated while parsing.
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::new(&config.log))
-        .init();
+    start_log(&config.log);
     std::fs::create_dir_all(&config.data_dir)
         .with_context(|| format!("creating data dir {}", config.data_dir.display()))?;
 
@@ -170,9 +180,7 @@ async fn sort(settings: &config::SortSettings, log: &str) -> anyhow::Result<()> 
         println!("{}", if running { "running" } else { "not running" });
         std::process::exit(i32::from(!running));
     }
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::new(sorter::log_filter(log)))
-        .init();
+    start_log(&sorter::log_filter(log));
     let shutdown = CancellationToken::new();
     let (result, ()) = tokio::join!(
         async {
