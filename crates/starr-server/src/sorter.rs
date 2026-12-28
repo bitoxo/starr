@@ -423,6 +423,14 @@ impl Open {
         Uuid::from_u128(self.release_group.unwrap_or_default().as_u128() ^ id)
     }
 
+    /// An adapter reported this delivery. What counts is how it was the
+    /// first time: the admin may have changed it since.
+    fn begin(&mut self, mark: &str, look: u64) {
+        if self.begun.as_ref().is_none_or(|(begun, _)| begun != mark) {
+            self.begun = Some((mark.to_owned(), look));
+        }
+    }
+
     /// Something changed while it was at work: look again, but not for ever.
     fn changed(&mut self, place: Place) -> Go {
         self.look = None;
@@ -938,9 +946,7 @@ impl Sorter {
         open.status = details.order.status;
         open.own = place.own;
         if !place.own && open.status == Some(Status::Delivered) {
-            // As it was the first time: the admin may have changed it since.
-            let begun = open.begun.take().filter(|(begun, _)| *begun == mark);
-            open.begun = begun.or_else(|| Some((mark.clone(), look)));
+            open.begin(&mark, look);
         }
         // It took a while to get here.
         if !matches!(self.incoming.done(place), Ok(Some(now)) if now == mark) {
