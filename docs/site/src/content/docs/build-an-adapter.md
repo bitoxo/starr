@@ -115,7 +115,7 @@ To write one in another language, read `adapter.py` as a pattern, and [Connect a
 - Write only to `incoming/<id>/`, and only while you have that order. Everything else in the incoming folder belongs to others, such as `own`, where the admin puts files.
 - Empty the folder before you begin. Something may be left from before a restart.
 - Make `.done` when all files are there, and report `delivered` after that.
-- From then on leave the folder alone. The same goes when Starr answers `withdrawn`.
+- From then on leave the folder alone. The same goes when Starr answers `withdrawn`. If you had reported `downloading` or `importing`, the sorter [clears what is left](/sorter/#what-your-services-leave-behind) later; without it, nothing does.
 
 ## Check yours
 

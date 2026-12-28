@@ -364,12 +364,17 @@ pub struct OpenOrders {
     version: u32,
     /// IDs of orders, whoever has them.
     ids: Vec<i64>,
+    /// IDs of orders an adapter loaded that nobody has now, and that no sorter
+    /// ever had: what lies in their folders is left over, and may be put
+    /// away once it has not changed for a day. Ask again right before.
+    abandoned: Vec<i64>,
 }
 
 /// EXPERIMENTAL. For the sorter: the orders it may take files for, also
 /// files that no adapter brought. Those it has, and those that no adapter
 /// has begun to load. When it reports `sorting` on one, it has the album.
-/// Empty but for its own while it is paused. Needs the sorter's key
+/// Empty but for its own while it is paused. Also those whose folder nobody
+/// needs any more. Needs the sorter's key
 /// (`Authorization: Bearer`), not a session; at most 120 calls a minute.
 #[utoipa::path(get, path = "/api/v1/acquisition/open", tag = "acquisition",
     responses(
@@ -387,9 +392,11 @@ pub async fn list_open(
         return Err(ApiError::Forbidden);
     }
     let now = state.clock.now();
+    let orders = state.db.sorter_orders(caller, now).await?;
     Ok(Json(OpenOrders {
         version: VERSION,
-        ids: state.db.sorter_may_accept(caller, now).await?,
+        ids: orders.open,
+        abandoned: orders.abandoned,
     }))
 }
 

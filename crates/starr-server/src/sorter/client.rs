@@ -69,6 +69,16 @@ pub struct Page {
     pub more: bool,
 }
 
+/// Which folders the sorter may touch.
+#[derive(Debug, Deserialize)]
+pub struct Folders {
+    /// The orders whose files the sorter may take, whoever brought them.
+    pub ids: Vec<i64>,
+    /// Those whose files are left over. An earlier Starr does not say.
+    #[serde(default)]
+    pub abandoned: Vec<i64>,
+}
+
 /// What was reported last on an order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -248,14 +258,8 @@ impl Starr {
         read(self.0.get_json_cached(WANTED, &query, None).await?)
     }
 
-    /// The orders whose files the sorter may take, whoever brought them.
-    pub async fn may_take(&self) -> Result<Vec<i64>, Trip> {
-        #[derive(Deserialize)]
-        struct Open {
-            ids: Vec<i64>,
-        }
-        let open: Open = read(self.0.get_json("api/v1/acquisition/open").await?)?;
-        Ok(open.ids)
+    pub async fn folders(&self) -> Result<Folders, Trip> {
+        read(self.0.get_json("api/v1/acquisition/open").await?)
     }
 
     pub async fn details(&self, id: i64) -> Result<Details, Trip> {

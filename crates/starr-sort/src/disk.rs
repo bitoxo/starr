@@ -43,6 +43,9 @@ pub struct Listing {
     pub folders: Vec<String>,
     /// Links, devices, names that are not Unicode: never touched.
     pub odd: Vec<String>,
+    /// When the folder or anything in it last changed in any way, in seconds
+    /// by the clock of its file system.
+    pub changed: i64,
 }
 
 impl Listing {
@@ -327,6 +330,12 @@ fn stamp(stat: &Stat) -> String {
     )
 }
 
+/// Downloads often keep the time of the original: then only the time of the
+/// last change of any kind says when the file came.
+fn last_change(stat: &Stat) -> i64 {
+    stat.st_mtime.max(stat.st_ctime)
+}
+
 /// Whether a file with the stamp `now` is the one that had the stamp `then`,
 /// under another name: a rename keeps all but the last time.
 pub fn is_moved(now: &str, then: &str) -> bool {
@@ -363,7 +372,10 @@ pub fn list(root: &Path) -> Result<Listing, ListError> {
 /// `below` may be a link.
 pub fn list_below(root: &Path, below: &str) -> Result<Listing, ListError> {
     let root = open_folder(root, below)?;
-    let mut listing = Listing::default();
+    let mut listing = Listing {
+        changed: last_change(&rustix::fs::fstat(&root).map_err(io::Error::from)?),
+        ..Listing::default()
+    };
     let mut open = vec![(String::new(), 0)];
     let mut seen = 0;
     while let Some((folder, depth)) = open.pop() {
@@ -385,13 +397,14 @@ pub fn list_below(root: &Path, below: &str) -> Result<Listing, ListError> {
                     format!("{folder}/{name}")
                 }
             };
+            let stat = rustix::fs::statat(&fd, name, AtFlags::SYMLINK_NOFOLLOW)
+                .map_err(io::Error::from)?;
+            listing.changed = listing.changed.max(last_change(&stat));
             let Ok(text) = name.to_str() else {
                 let lossy = OsStr::from_bytes(name.to_bytes()).to_string_lossy();
                 listing.odd.push(full(&lossy));
                 continue;
             };
-            let stat = rustix::fs::statat(&fd, name, AtFlags::SYMLINK_NOFOLLOW)
-                .map_err(io::Error::from)?;
             match FileType::from_raw_mode(stat.st_mode) {
                 FileType::RegularFile => listing.files.push(Entry {
                     path: full(text),

@@ -243,7 +243,9 @@ Use only folders named after an `id` you got. The folder `own` beside them is th
 
 Run your service as the same user as the sorter, which has to move your files. Use FLAC, MP3, M4A, Ogg Vorbis or Opus. Tags help, above all MusicBrainz IDs; otherwise name the files with number and title, such as `01 - Airbag.flac`.
 
-If the files aren't right, the album comes back to you with [`again`](#get-your-albums). The sorter has then moved the old ones away. If a folder for the order is there all the same when you begin, empty it first, and take away `.done` before anything else.
+If the files aren't right, the album comes back to you with [`again`](#get-your-albums). The sorter has then moved the old ones away. If a folder for the order is there all the same when you begin, empty it before you report `downloading`, and take away `.done` before anything else.
+
+If Starr answers `withdrawn` while you load, leave the folder as it is: another service may be writing there already. If you had reported `downloading` or `importing`, the sorter [puts it away](/sorter/#what-your-services-leave-behind) once nobody needs it; without a sorter, nothing clears it.
 
 ## What Starr tells you
 
@@ -298,6 +300,8 @@ An album can be delivered more than once, and the admin can decide something whi
 - `decision`: absent, or what the admin said last about this delivery: `{ "id": "…", "basis": "…", "edition": null, "replace": null }`. Every report from then on has `"decision": "<id>"`.
 
 If the number is an earlier one, or the last decision isn't named, Starr answers `withdrawn` and takes nothing of the report: read the order again. After a decision the order is new in the list.
+
+`GET /api/v1/acquisition/open` tells a sorter which folders it may touch. `ids` are the orders for which it may start on files the admin put there. `abandoned` are those that an adapter loaded, that no sorter had and that nobody has now, so that what they left can be put away. Do that only after a day without a change, and ask again right before.
 
 With `unclear`, `findings` say what the admin can decide:
 
