@@ -58,6 +58,20 @@ impl Setup {
             .collect()
     }
 
+    /// Whether the Inbox says that a service does not work, once Starr took
+    /// the second look of a check already begun (a minute later).
+    async fn failing_in_inbox(&self) -> bool {
+        self.sql(
+            "UPDATE job SET run_after = '2026-01-01T00:00:00.000Z'
+             WHERE unique_key LIKE 'services.check:%:again:%'",
+        )
+        .await;
+        self.m.env.drain().await;
+        let res = self.admin(get("/api/v1/admin/attention")).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        res.raw.contains("service_failing")
+    }
+
     async fn quota_used(&self, who: &Member) -> Value {
         self.as_member(who, get("/api/v1/me/quotas")).await.body
     }
@@ -780,6 +794,127 @@ async fn without_an_answer_from_lidarr_nothing_moves() {
     for who in [&s.m.mia, &s.noah] {
         assert_eq!(s.my_requests(who).await[0]["state"], "submitted");
     }
+    // The Inbox says so without waiting for the next check of all services.
+    assert!(s.failing_in_inbox().await);
+}
+
+/// The same for a request that could not be sent.
+#[tokio::test]
+async fn a_request_lidarr_does_not_answer_to_has_it_checked_at_once() {
+    let l = at_lidarr(&[]).await;
+    let s = &l.s;
+    s.lidarr_as_source(l.lidarr_id).await;
+    assert!(!s.failing_in_inbox().await);
+    l.server.reset().await;
+    wiremock::Mock::given(wiremock::matchers::any())
+        .respond_with(wiremock::ResponseTemplate::new(503))
+        .mount(&l.server)
+        .await;
+    s.request(&s.noah, &[MOON_SHAPED_POOL]).await;
+    s.m.env.drain().await;
+    assert!(s.failing_in_inbox().await);
+}
+
+/// Radiohead is in Lidarr, but not monitored: Lidarr searches for none of
+/// its albums, and Starr does not switch the artist on.
+async fn artist_off() -> AtLidarr {
+    let s = without_source().await;
+    let (lidarr, server) = fake_lidarr().await;
+    lidarr.state().radiohead_with(OK_COMPUTER, false, 0);
+    lidarr.state().artist.as_mut().unwrap()["monitored"] = json!(false);
+    let lidarr_id = s.add_lidarr(&server.uri()).await;
+    s.lidarr_as_source(lidarr_id).await;
+    s.request(&s.noah, &[OK_COMPUTER]).await;
+    s.m.env.drain().await;
+    AtLidarr {
+        s,
+        lidarr,
+        lidarr_id,
+        server,
+    }
+}
+
+#[tokio::test]
+async fn an_album_whose_artist_is_off_says_so_and_goes_out_once_it_is_on() {
+    let l = artist_off().await;
+    let s = &l.s;
+    assert!(l.monitored(OK_COMPUTER));
+    let requests = s.admin(get("/api/v1/admin/requests")).await;
+    let item = &requests.body[0]["items"][0];
+    assert_eq!(item["state"], "failed", "{}", requests.raw);
+    assert_eq!(item["errorCode"], "artist_not_monitored");
+    let error = item["lastError"].as_str().unwrap();
+    assert!(error.contains("but not its artist"), "{error}");
+    let artist = l.lidarr.state().artist.clone().unwrap();
+    assert_eq!(artist["monitored"], false, "left to the admin");
+    assert_eq!(l.lidarr.state().forbidden, Vec::<String>::new());
+
+    l.lidarr.state().artist.as_mut().unwrap()["monitored"] = json!(true);
+    l.lidarr.state().writes.clear();
+    let id = item["acquisitionId"].as_i64().unwrap();
+    let path = format!("/api/v1/admin/acquisitions/{id}/retry");
+    let res = s.admin(post(&path, json!({}))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    s.m.env.drain().await;
+    assert_eq!(s.my_requests(&s.noah).await[0]["state"], "submitted");
+    let searches = l.lidarr.state().writes_to("POST", "/api/v1/command");
+    assert_eq!(searches.len(), 1);
+}
+
+/// Starr switched the album on, so it is Starr's to switch off, also after
+/// somebody else asked for it again.
+#[tokio::test]
+async fn an_album_whose_artist_is_off_moves_like_the_others() {
+    for again in [false, true] {
+        let l = artist_off().await;
+        let s = &l.s;
+        if again {
+            s.listed(&s.m.mia, OK_COMPUTER).await;
+            s.m.env.drain().await;
+        }
+        s.use_wishlist().await;
+        let offer = s.move_all().await;
+        assert_eq!(offer["notMoved"], json!([]), "{again}: {offer}");
+        assert_eq!(s.wishlist().await.len(), 1);
+        assert!(!l.monitored(OK_COMPUTER));
+    }
+}
+
+/// Once nobody wants it, Starr switches the album off again, so that it is
+/// not loaded when the artist is switched on.
+#[tokio::test]
+async fn a_withdrawn_album_whose_artist_is_off_is_switched_off() {
+    let l = artist_off().await;
+    let s = &l.s;
+    let id = s.my_requests(&s.noah).await[0]["id"].as_i64().unwrap();
+    let path = format!("/api/v1/requests/{id}/cancel");
+    let res = s.as_member(&s.noah, post(&path, json!({}))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    s.m.env.drain().await;
+    assert!(!l.monitored(OK_COMPUTER));
+    assert_eq!(
+        s.count("SELECT count(*) FROM acquisition WHERE state = 'cancelled'")
+            .await,
+        1
+    );
+}
+
+/// Nobody withdrew what moved, so Downloads does not list it as withdrawn.
+#[tokio::test]
+async fn downloads_leaves_out_what_moved_and_keeps_what_was_withdrawn() {
+    let l = at_lidarr(&[MOON_SHAPED_POOL]).await;
+    let s = &l.s;
+    let id = s.my_requests(&s.noah).await[0]["id"].as_i64().unwrap();
+    let path = format!("/api/v1/requests/{id}/cancel");
+    let res = s.as_member(&s.noah, post(&path, json!({}))).await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+    s.move_all().await;
+    assert_eq!(s.wishlist().await.len(), 1);
+    let downloads = s.admin(get("/api/v1/admin/acquisitions")).await;
+    let states: Vec<_> = downloads.body.as_array().unwrap().iter().collect();
+    assert_eq!(states.len(), 1, "{}", downloads.raw);
+    assert_eq!(states[0]["state"], "cancelled");
+    assert_eq!(states[0]["album"]["id"], MOON_SHAPED_POOL);
 }
 
 /// The process died after Lidarr stopped and before Starr wrote it down:
@@ -1101,6 +1236,22 @@ async fn a_removal_says_before_what_is_open_at_lidarr() {
     let res = s.admin(get(&removal)).await;
     assert_eq!(res.status, StatusCode::NOT_FOUND);
     assert_eq!(res.code(), "services.not_found");
+}
+
+/// What was in the way at Lidarr is nothing anybody could still change once
+/// it is removed.
+#[tokio::test]
+async fn a_removed_lidarr_leaves_no_reason_to_stay() {
+    let l = at_lidarr(&[OK_COMPUTER]).await;
+    let s = &l.s;
+    s.pause(l.lidarr_id, true).await;
+    assert_eq!(s.move_all().await["notMoved"][0]["code"], "writes_paused");
+    let path = format!("/api/v1/services/{}", l.lidarr_id);
+    let res = s.admin(delete(&path)).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    let offer = s.offer().await;
+    assert_eq!(offer["notMoved"], json!([]), "{offer}");
+    assert_eq!(offer["albums"], 1);
 }
 
 /// Lidarr is gone from Starr: nobody is left to ask, and the albums that

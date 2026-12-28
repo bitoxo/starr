@@ -67,6 +67,22 @@ const HIDDEN = request(9, 'Private category · request #9', {
   member: { id: 3, username: '', displayName: 'A member' },
 })
 
+const ARTIST_OFF = request(5, 'Some Artist', {
+  state: 'failed',
+  kind: 'artist',
+  category: 'music',
+  items: [
+    item(50, {
+      decision: 'approved',
+      state: 'failed',
+      acquisitionId: 45,
+      errorCode: 'artist_not_monitored',
+      lastError: 'raw error',
+      journey: { ...NO_JOURNEY, source: 'Lidarr' },
+    }),
+  ],
+})
+
 function serve(list: AdminRequest[], me: unknown = null) {
   api.GET.mockImplementation((path: string, init?: { params?: { path?: { id?: number } } }) => {
     if (path === '/api/v1/admin/requests') return Promise.resolve(ok(list))
@@ -333,9 +349,9 @@ describe('admin Requests on the DataTable', () => {
       canRevoke: false,
       rejectReason: reason,
     })
-    serve([WAITING, DOWNLOADING, HELD, DECLINED, FAILED])
+    serve([WAITING, DOWNLOADING, HELD, DECLINED, FAILED, ARTIST_OFF])
     page()
-    await screen.findByText('5 entries')
+    await screen.findByText('6 entries')
     const stateOf = (title: string) => {
       const row = screen
         .getByRole('button', { name: `Open ${title}` })
@@ -356,6 +372,9 @@ describe('admin Requests on the DataTable', () => {
     expect(line.getAttribute('title')).toBe(reason)
     // Failed: the source's error as the admin's hint.
     expect(within(stateOf('Dune')).getByText('HTTP 400')).toBeTruthy()
+    // One Starr knows the way out of: its own sentence.
+    expect(within(stateOf('Some Artist')).getByText(/^Lidarr .* but not its artist/)).toBeTruthy()
+    expect(within(stateOf('Some Artist')).queryByText('raw error')).toBeNull()
     // Nothing more to say: the chip alone.
     expect(stateOf('Inception').childElementCount).toBe(1)
   })
@@ -498,6 +517,25 @@ describe('Downloads (held, failed, stuck filters)', () => {
     )
     page('/admin/downloads?open=4')
     await expectSquareCover()
+  })
+
+  it('says of an album whose artist is off what to do, not the raw error', async () => {
+    const list = [
+      acquisition(9, {
+        state: 'failed',
+        category: 'music',
+        serviceName: 'Lidarr',
+        errorCode: 'artist_not_monitored',
+        lastError: 'raw error',
+      }),
+    ]
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(ok(path === '/api/v1/admin/acquisitions' ? list : null)),
+    )
+    page('/admin/downloads?open=9')
+    // In the table and in the details.
+    await waitFor(() => expect(screen.getAllByText(/but not its artist/)).toHaveLength(2))
+    expect(screen.queryByText('raw error')).toBeNull()
   })
 
   it('lists the albums not found for a week, as the Inbox counts them', async () => {

@@ -1,0 +1,1 @@
+- **Music requests**: if Lidarr does not monitor the artist of a requested album, Starr now says so and what to do, instead of claiming that the album is not monitored.

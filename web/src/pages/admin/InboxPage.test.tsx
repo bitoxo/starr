@@ -768,6 +768,43 @@ describe('Inbox', () => {
     )
   })
 
+  it('says what helps with a request that failed', async () => {
+    const failed = (patch: object): AttentionItem => ({
+      id: 'failed:3',
+      kind: 'failed',
+      section: 'fix',
+      redacted: false,
+      acquisition: {
+        id: 3,
+        title: 'Some Artist',
+        category: 'music',
+        serviceName: 'Lidarr',
+        errorCode: 'rejected',
+        redacted: false,
+        journey: NO_JOURNEY,
+        ...patch,
+      } as unknown as AttentionItem['acquisition'],
+    })
+    const cases: [object, RegExp][] = [
+      [{}, /Fix what the technical details name in Lidarr/],
+      [
+        { errorCode: 'artist_not_monitored' },
+        /Lidarr monitors the album, but not its artist.*Turn on monitoring of the artist in Lidarr, then submit it again\./,
+      ],
+      // Nothing is left to fix there.
+      [
+        { serviceName: null, errorCode: 'source_removed' },
+        /^Its source was removed\. Submit it again: it then goes to the category's current source\./,
+      ],
+    ]
+    for (const [patch, text] of cases) {
+      serve([failed(patch)])
+      const list = renderWithProviders(<InboxPage />, { path: '/admin/inbox?open=failed%3A3' })
+      expect((await screen.findAllByText(text)).length).toBeGreaterThan(0)
+      list.unmount()
+    }
+  })
+
   it('leads from an item to the page that helps, in its details only', async () => {
     const failed = (journey: object, errorCode = 'rejected'): AttentionItem => ({
       id: 'failed:3',

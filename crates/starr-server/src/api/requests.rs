@@ -1627,6 +1627,10 @@ pub struct AdminRequestItem {
     stage: Option<DownloadStageDto>,
     /// Stage `arriving`: the media server(s) it will show up in.
     arriving_in: Option<String>,
+    /// Error code when the acquisition failed, or is tried again;
+    /// `artist_not_monitored`: the source monitors the album, but not its
+    /// artist.
+    error_code: Option<String>,
     /// The source's reason when the acquisition failed.
     last_error: Option<String>,
     /// The source's message about a stuck download.
@@ -1736,11 +1740,17 @@ impl AdminRequest {
                 .map(|((i, journey), whereabouts)| {
                     let item_stage = stage(&i);
                     let item_progress = progress(&i);
-                    let (acquisition_id, last_error, source_message, library) = match i.acquisition
-                    {
-                        Some(a) => (Some(a.id), a.last_error, a.source_message, a.library_name),
-                        None => (None, None, None, None),
-                    };
+                    let (acquisition_id, error_code, last_error, source_message, library) =
+                        match i.acquisition {
+                            Some(a) => (
+                                Some(a.id),
+                                a.error_code,
+                                a.last_error,
+                                a.source_message,
+                                a.library_name,
+                            ),
+                            None => (None, None, None, None, None),
+                        };
                     AdminRequestItem {
                         progress: item_progress,
                         stage: item_stage.map(Into::into),
@@ -1753,6 +1763,7 @@ impl AdminRequest {
                         decided_at: i.decided_at,
                         ended_at: i.ended_at,
                         acquisition_id,
+                        error_code,
                         last_error,
                         source_message,
                         journey,
@@ -2621,6 +2632,7 @@ mod tests {
                 state: AcquisitionState::Downloading,
                 progress: Some(0.5),
                 source_message: None,
+                error_code: None,
                 last_error: None,
                 stage: stored,
                 library_name: Some("Kino".to_owned()),

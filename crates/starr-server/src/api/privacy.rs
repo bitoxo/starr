@@ -198,6 +198,7 @@ pub(crate) fn redact_request(r: &mut RequestRecord) {
         item.over_quota = None;
         if let Some(a) = item.acquisition.as_mut() {
             a.source_message = None;
+            a.error_code = None;
             a.last_error = None;
             a.library_name = None;
             // It would say that the private source does not work.
@@ -222,6 +223,7 @@ pub(crate) fn redact_acquisition(a: &mut AcquisitionRecord) {
     a.album = None;
     a.library_name = None;
     a.source_message = None;
+    a.error_code = None;
     a.last_error = None;
     a.next_attempt_at = None;
 }

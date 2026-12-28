@@ -1162,7 +1162,8 @@ async fn the_inbox_counts_private_items_as_neutral_rows_until_unlocked() {
 async fn a_private_request_tried_again_says_so_only_when_unlocked() {
     let p = privacy().await;
     sqlx::query(
-        "UPDATE acquisition SET state = 'pending', last_error = 'transient failure: refused',
+        "UPDATE acquisition SET state = 'pending', error_code = 'some_code',
+             last_error = 'transient failure: refused',
              next_attempt_at = '2026-11-01T12:30:00.000Z' WHERE id = ?",
     )
     .bind(p.acquisition)
@@ -1175,6 +1176,7 @@ async fn a_private_request_tried_again_says_so_only_when_unlocked() {
         assert!(!locked.raw.contains("trying_again"), "{}", locked.raw);
         assert!(!locked.raw.contains("2026-11-01T12:30"), "{}", locked.raw);
         assert!(!locked.raw.contains("refused"), "{}", locked.raw);
+        assert!(!locked.raw.contains("some_code"), "{}", locked.raw);
     }
     assert_eq!(p.set_unlocked(&p.ops, true).await.status, StatusCode::OK);
     for path in ["/api/v1/admin/requests", "/api/v1/admin/acquisitions"] {

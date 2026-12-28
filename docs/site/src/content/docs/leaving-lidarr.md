@@ -19,7 +19,7 @@ Some of the steps have no page in Starr yet, only its API. They say so, and [Cal
 
 Under **Media stack → Categories → Music**, tab **Services**, your music server has to stand under **Open in**, with your music libraries. Without one, Starr can't tell that an album has arrived, and you can't choose the wishlist.
 
-While Lidarr still runs, let it [tag all files](/music/#6-let-lidarr-tag-the-files), and let your music server scan again. Lidarr doesn't write MusicBrainz IDs by default, and albums without them show as available only if they were on the wishlist and [Starr matched them](/music-without-lidarr/#files-without-musicbrainz-tags).
+While Lidarr still runs, let it [tag the files it has](/music/#6-let-lidarr-tag-the-files): use **Preview Retag** on each artist's page, because the setting alone does not reliably change files Lidarr already has. Then let your music server scan again. Lidarr doesn't write MusicBrainz IDs by default, and albums without them show as available only if they were on the wishlist and [Starr matched them](/music-without-lidarr/#files-without-musicbrainz-tags).
 
 ## 2. Decide who brings the albums
 
@@ -38,6 +38,8 @@ Request an album, bring its files and select **Check now** on the wishlist.
 
 **You see** the album leave the list, and whoever asked for it is told. If it stays, [find out why](/music-without-lidarr/#tag-your-files) before you go on.
 
+If you connect a program or the sorter only after this, repeat the step: `first_album` in [the API](#see-how-far-you-are) is open again until an album has come that way.
+
 ## 5. Move the open albums
 
 After the switch, the category shows the block **Open albums**. Select **Move … albums**. Starr first stops Lidarr from looking for them.
@@ -47,11 +49,11 @@ After the switch, the category shows the block **Open albums**. Select **Move �
 - **Loading, or only partly there:** the album stays with Lidarr. Wait until it is done and move again. If Lidarr doesn't monitor an album, Starr can't tell a part from the whole: turn its monitoring on there, then move again. If it never gets done, revoke the request, or see [If you remove Lidarr earlier](#if-you-remove-lidarr-earlier).
 - **Monitored in Lidarr, but not by Starr:** the album stays. Turn the monitoring off in Lidarr, then move again. Only an album that is complete there moves anyway.
 
-If an album stays, the block says why. **Requests → Downloads** shows what is still with Lidarr.
+If albums stay, the block says how many and why. **Requests → Downloads** shows what is still with Lidarr.
 
 ## 6. Take over the artists
 
-Lidarr looks for new albums of the artists it monitors, also of those nobody in Starr follows. With Lidarr gone, those would stop coming.
+Lidarr looks for new albums of the artists it monitors, also of those nobody in Starr follows. With Lidarr gone, those would stop coming. Artists for whom Lidarr monitors no new albums (**Monitor New Albums** is set to **No New Albums**) are not among them: nothing would stop.
 
 **There is no page for this yet.** Members can follow artists themselves, on the page of each artist. For many at once there is Starr's API, called as a signed-in admin. `<id>` is the number of Lidarr in `GET /api/v1/services`:
 

@@ -7,9 +7,9 @@ import { type SourceMove, useMoveOpenAlbums, useSourceMove } from '@/api/categor
 import { useApiErrorMessage } from '@/api/errors'
 import { ActionButton } from '@/components/ActionButton'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
-import { OPEN_ALBUMS } from '@/lib/services'
+import { OPEN_ALBUMS, serviceErrorKey } from '@/lib/services'
 
-/** Reasons Starr has a sentence for; the others show what the service said. */
+/** Reasons of the move itself; the others are errors of the service, as its check names them. */
 const REASONS = [
   'in_progress',
   'writes_paused',
@@ -22,16 +22,16 @@ const REASONS = [
 
 function useReason() {
   const { t } = useTranslation('admin')
-  return ({ code, detail }: SourceMove['notMoved'][number], service: string) => {
+  return ({ code }: SourceMove['notMoved'][number], service: string) => {
     const known = REASONS.find((r) => r === code)
     if (known) return t(`categories.move.reasons.${known}`, { service })
-    return detail ?? t('categories.move.reasons.other', { service })
+    return t(serviceErrorKey(code), { defaultValue: t('services.errors.unknown') })
   }
 }
 
 /**
  * After switching between Lidarr and the wishlist: the open albums that stayed with the source
- * before, how many there are, and moving them. Shows nothing while there is nothing to move.
+ * before, how many there are, and moving them. Shows nothing once none is left there.
  */
 export function MoveOpenAlbums() {
   const { t } = useTranslation('admin')
@@ -43,7 +43,8 @@ export function MoveOpenAlbums() {
   const block = useRef<HTMLElement>(null)
   const { hash } = useLocation()
   const shown =
-    offer?.to != null && (offer.albums > 0 || offer.moving > 0 || offer.notMoved.length > 0)
+    // Those of the last move are among them.
+    offer?.to != null && (offer.albums > 0 || offer.moving > 0 || offer.staying > 0)
   // The block comes after the page: a link to it finds it only now.
   useEffect(() => {
     if (shown && hash === OPEN_ALBUMS.hash) block.current?.scrollIntoView?.({ block: 'center' })
@@ -51,6 +52,8 @@ export function MoveOpenAlbums() {
   if (!offer?.to || !shown) return null
   const { albums, staying, moving, notMoved, ready, to } = offer
   const context = to
+  // Without any other, the ones that stay are the status itself.
+  const others = moving > 0 || albums > 0
   // One reason mostly holds for many albums.
   const stayed = new Map<string, string[]>()
   const service = offer.service ?? t('categories.move.removedSource')
@@ -83,9 +86,9 @@ export function MoveOpenAlbums() {
             ? t('categories.move.moving', { count: moving, service })
             : albums > 0
               ? t('categories.move.open', { count: albums, service, context })
-              : t('categories.move.rest', { service })}
+              : t('categories.move.left', { count: staying, service, context })}
         </p>
-        {staying > 0 && (
+        {staying > 0 && others && (
           <p className="max-w-prose text-sm text-text-3">
             {t('categories.move.staying', { count: staying, service, context })}
           </p>

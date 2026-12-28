@@ -1096,7 +1096,10 @@
       "open_service_other": "{{count}} open albums are still on the wishlist.",
       "moving_one": "{{count}} album is moving to the wishlist. Starr first stops its search at {{service}}.",
       "moving_other": "{{count}} albums are moving to the wishlist. Starr first stops their search at {{service}}.",
-      "rest": "All other open albums have moved.",
+      "left_wishlist_one": "{{count}} open album is still with {{service}} because it is loading there or partly in the library.",
+      "left_wishlist_other": "{{count}} open albums are still with {{service}} because they are loading there or partly in the library.",
+      "left_service_one": "{{count}} open album stays on the list because your music server has a part of it.",
+      "left_service_other": "{{count}} open albums stay on the list because your music server has a part of them.",
       "staying_wishlist_one": "{{count}} more stays with {{service}} because it is loading there or partly in the library.",
       "staying_wishlist_other": "{{count}} more stay with {{service}} because they are loading there or partly in the library.",
       "staying_service_one": "{{count}} more stays on the list because your music server has a part of it.",
@@ -1110,8 +1113,7 @@
         "stop_unconfirmed": "{{service}} did not confirm that it stopped searching. Move again.",
         "not_ours": "Monitored at {{service}}, but not switched on by Starr. Turn it off there, then move again.",
         "no_music_server": "The wishlist has no music server. Add one under “Open in”, then move again.",
-        "no_natural_key": "No MusicBrainz ID that {{service}} could find it by.",
-        "other": "{{service}} did not answer."
+        "no_natural_key": "No MusicBrainz ID that {{service}} could find it by."
       },
       "notReady_service": "First choose the quality profile, metadata profile and root folder under Source.",
       "notReady_wishlist": "First add a music server under “Open in”.",
@@ -1431,6 +1433,7 @@
       "unwanted": "Nobody wants it any more"
     },
     "sourceRemoved": "Source removed",
+    "artistOff": "{{source}} monitors the album, but not its artist, so it never searches for the album. Turn on monitoring of the artist in {{source}}, then submit it again.",
     "held": "Writes to {{name}} are paused. Sent once they are resumed.",
     "unwanted": "Unwanted: nobody asks for it any more. The download runs on until the file lands or it goes away.",
     "stopPending": "Stop monitoring waits to be sent to {{name}}.",
@@ -1961,6 +1964,7 @@
       "sentenceRemoved": "Its source was removed.",
       "next": "Fix what the technical details name in {{source}}, then submit again.",
       "next_wishlist": "The technical details say why. Then submit it again.",
+      "nextRemoved": "Submit it again: it then goes to the category's current source. If there is none, choose one first.",
       "submit": "Submit again",
       "submitLabel": "Submit {{title}} again",
       "submitted": "Submitted again: {{title}}",

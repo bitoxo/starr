@@ -60,6 +60,7 @@ docker compose up -d
 
 That is all. The database stays as it is, and nothing you did since the update is lost. A release only adds to the database, so the one before can still work with it. For every release, a test starts the one before on the newer database and signs in. What only the newer one knows is out of sight until you update again.
 
+- **From 0.17.0 back to 0.16.0, if music uses the wishlist:** first [go back to Lidarr](/leaving-lidarr/#go-back) and move the open albums there. 0.16.0 doesn't know the wishlist: it takes no music requests, albums on the list seem to be searched for without end, and its log says that the secret key doesn't match. The key is fine: leave `secret.key` as it is. If you are on 0.16.0 already, update again, or choose Lidarr as the source of music there; the albums on the list wait until you update.
 - With `latest` in the file there is no way back: write the number.
 - "One release" means the entry directly below in the changelog, even if only the last number differs.
 - Check afterwards as after an update.

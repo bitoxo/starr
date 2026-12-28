@@ -60,7 +60,13 @@ In the tab **Source**, choose what Starr gives Lidarr with every album, then sel
 
 ### 6. Let Lidarr tag the files
 
-Starr recognizes an album on your music server by the MusicBrainz ID in its files, **never by its name**. Lidarr doesn't write that ID by default. In Lidarr, under **Settings → Metadata**, set **Tag Audio Files with Metadata** to **For new downloads only**, or to one of the choices for all files, which also changes files you already have.
+Starr recognizes an album on your music server by the MusicBrainz ID in its files, **never by its name**. Lidarr doesn't write that ID by default. In Lidarr, under **Settings → Metadata**, set **Tag Audio Files with Metadata**:
+
+- **For new downloads only** tags what Lidarr downloads from now on.
+- **All files; initial import only** also tags files you have Lidarr import. Files it has already stay as they are.
+- **All files; keep in sync with MusicBrainz** also changes files it has already, but only when it refreshes the artist and something about the album or its tracks has changed.
+
+To be sure that files Lidarr already has get their tags, select **Preview Retag** on the artist's page and confirm. That works with every setting.
 
 Without this, a finished album stays at "Arriving in Navidrome" (the name of your music server) for the member. After about an hour the Inbox lists it under "Albums no music library lists".
 
@@ -70,7 +76,7 @@ Without this, a finished album stays at "Arriving in Navidrome" (the name of you
 2. As the member, search for an album, open it and select **Request album**.
 3. If the member's requests need your approval, approve it in the **Inbox**.
 
-**You see** the album in Lidarr, monitored and searched for. The rest of the artist stays as it was. If the artist was in Lidarr before and isn't monitored, [there is no search](/what-starr-touches/#radarr-sonarr-and-lidarr). Once Lidarr has the files and your music server has scanned them, the member's request changes to **Available**, with a link to open it.
+**You see** the album in Lidarr, monitored and searched for. The rest of the artist stays as it was. If the artist was in Lidarr before and isn't monitored, [the request fails](/what-starr-touches/#radarr-sonarr-and-lidarr): turn on monitoring of the artist in Lidarr, then submit the request again in the **Inbox**. Once Lidarr has the files and your music server has scanned them, the member's request changes to **Available**, with a link to open it.
 
 **If it goes wrong:** an album Lidarr doesn't know yet is tried again once a day for 30 days. **From 0.17.0** Starr also has Lidarr search again for albums it didn't find: after 1, 3, 7, 14 and 30 days, then every 30 days.
 

@@ -38,7 +38,7 @@ import { ElevationCancelled, useElevation } from '@/lib/elevation'
 import { formatRelative } from '@/lib/format'
 import { PRIVATE_TOAST_PREFIX } from '@/lib/privateGate'
 import { overQuotaOf } from '@/lib/quota'
-import { serviceErrorKey } from '@/lib/services'
+import { ARTIST_OFF, serviceErrorKey } from '@/lib/services'
 import { cn } from '@/lib/utils'
 import { heldLabel } from '@/lib/writes'
 
@@ -175,18 +175,19 @@ export function ItemBody({ item }: { item: AttentionItem }) {
       const detail = failed
         ? [acquisition.lastError, acquisition.errorCode].filter(Boolean).join('\n')
         : acquisition.sourceMessage
+      let text = `${t('inbox.stuck.sentence', { source })} ${t('inbox.stuck.next', { source })}`
+      if (failed) {
+        if (!acquisition.serviceName) {
+          text = `${t('inbox.failed.sentenceRemoved')} ${t('inbox.failed.nextRemoved')}`
+        } else if (acquisition.errorCode === ARTIST_OFF) {
+          text = t('acquisitions.artistOff', { source })
+        } else {
+          text = `${t('inbox.failed.sentence', { source, context })} ${t('inbox.failed.next', { source, context })}`
+        }
+      }
       return (
         <div className="text-sm text-text-2">
-          <p>
-            {failed
-              ? acquisition.serviceName
-                ? t('inbox.failed.sentence', { source, context })
-                : t('inbox.failed.sentenceRemoved')
-              : t('inbox.stuck.sentence', { source })}{' '}
-            {failed
-              ? t('inbox.failed.next', { source, context })
-              : t('inbox.stuck.next', { source })}
-          </p>
+          <p>{text}</p>
           {detail && !acquisition.redacted && <Technical>{detail}</Technical>}
         </div>
       )
