@@ -223,9 +223,18 @@ pub fn no_editions() -> Verdict {
 
 fn done(sorted: &Sorted) -> Report {
     let mut text = String::new();
-    if !sorted.missing.is_empty() {
+    // First, as a long text is cut off.
+    if !sorted.kept.is_empty() {
         text = format!(
-            "{} of {} tracks. Missing: {}",
+            "Old files changed meanwhile and are still there: {}",
+            names(sorted.kept.iter())
+        );
+    }
+    if !sorted.missing.is_empty() {
+        let _ = write!(
+            text,
+            "{} {} of {} tracks. Missing: {}",
+            dot(&text),
             sorted.there,
             sorted.expected,
             titles(&sorted.missing)
@@ -234,14 +243,6 @@ fn done(sorted: &Sorted) -> Report {
     if !sorted.replaced.is_empty() {
         let count = sorted.replaced.len();
         let _ = write!(text, "{} Old files in the bin: {count}", dot(&text));
-    }
-    if !sorted.kept.is_empty() {
-        let kept = names(sorted.kept.iter());
-        let _ = write!(
-            text,
-            "{} Changed meanwhile, so still there: {kept}",
-            dot(&text)
-        );
     }
     match &sorted.left {
         Some(left) if left.is_empty() => {}
@@ -330,6 +331,31 @@ mod tests {
         };
         assert_eq!(code(failed, true), ("trouble", None));
         assert_eq!(code(wrong(None), false), ("unclear", Some("not_all_fit")));
+    }
+
+    #[test]
+    fn old_files_that_stayed_are_named_however_long_the_rest_is() {
+        let sorted = Sorted {
+            folder: "a/b".to_owned(),
+            release: WANTED,
+            sure: starr_sort::choose::Sure::Ids,
+            added: 3,
+            replaced: vec!["old.flac".to_owned()],
+            kept: vec!["07 - Kept.flac".to_owned()],
+            there: 3,
+            expected: 6,
+            missing: (1..=3)
+                .map(|position| MissingTrack {
+                    disc: 1,
+                    position,
+                    title: "Long ".repeat(30),
+                })
+                .collect(),
+            left: None,
+        };
+        let text = done(&sorted).message.unwrap();
+        assert!(text.contains("07 - Kept.flac"), "{text}");
+        assert!(text.contains(" 3 of 6 tracks"), "{text}");
     }
 
     #[test]

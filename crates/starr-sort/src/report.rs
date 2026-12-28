@@ -216,6 +216,23 @@ impl Problem {
         }
     }
 
+    /// Old files could go, if the admin agreed.
+    pub(crate) fn has_offer(&self) -> bool {
+        matches!(
+            self,
+            Self::AlreadyThere {
+                replacement: Some(_),
+                ..
+            } | Self::OtherEdition {
+                replacement: Some(_),
+                ..
+            } | Self::UnknownFiles {
+                replacement: Some(_),
+                ..
+            }
+        )
+    }
+
     pub(crate) fn shown(mut self) -> Self {
         if let Some(Some(replacement)) = self.replacement() {
             show(&mut replacement.files);

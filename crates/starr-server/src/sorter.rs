@@ -1090,14 +1090,6 @@ impl Sorter {
         let state = basis(&mark, look);
         let (decision, changed) = open.decision_on(&state);
         let cover = self.starr.cover(id).await.map_err(Trip::Stop)?;
-        if decision.is_some() {
-            let incoming = self.incoming.clone();
-            let now = off_thread(move || incoming.look(place)).await;
-            if !matches!(now, Ok(now) if now == look) {
-                let open = self.orders.get_mut(&id);
-                return Ok(open.map_or(Go::On, |open| open.changed(place)));
-            }
-        }
         let (edition, replace) = decision.map_or((None, None), |d| (d.edition, d.replace));
         let begin = Report::new("sorting", None, None);
         if (!quiet || replace.is_some()) && !self.is_taken(id, &begin).await? {
@@ -1111,6 +1103,8 @@ impl Sorter {
             edition,
             cover,
             replace,
+            // Whatever was read above took its time.
+            look: Some(look),
         };
         let verdict = self.sort(id, order, asked, state, changed).await;
         self.conclude(place, mark, verdict).await
@@ -1145,6 +1139,9 @@ impl Sorter {
         match sorting.await {
             Ok(result) => {
                 if let Ok(sorted) = &result {
+                    if !sorted.kept.is_empty() {
+                        tracing::warn!(order = id, kept = ?sorted.kept, "old files changed while they were replaced, and are still there");
+                    }
                     tracing::info!(order = id, folder = ?sorted.folder, tracks = sorted.there, of = sorted.expected, "sorted");
                 }
                 match &result {
@@ -1154,7 +1151,6 @@ impl Sorter {
                             all: false,
                         };
                     }
-                    Err(Problem::Withdrawn) => self.relist = true,
                     Err(Problem::Unfinished { .. }) => self.unfinished.may_be = true,
                     _ => {}
                 }

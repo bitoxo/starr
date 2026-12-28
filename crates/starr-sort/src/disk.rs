@@ -1,8 +1,10 @@
 //! Files and folders: nothing here follows a link inside a delivery or
 //! overwrites a file.
 
+use std::collections::hash_map::DefaultHasher;
 use std::ffi::{CStr, OsStr};
 use std::fs::{self, File};
+use std::hash::{Hash, Hasher};
 use std::io::{self, BufRead, BufReader, ErrorKind};
 use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt;
@@ -41,6 +43,19 @@ pub struct Listing {
     pub folders: Vec<String>,
     /// Links, devices, names that are not Unicode: never touched.
     pub odd: Vec<String>,
+}
+
+impl Listing {
+    /// Another value whenever a file in there changed.
+    #[must_use]
+    pub fn look(&self) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        for file in &self.files {
+            (&file.path, &file.stamp).hash(&mut hasher);
+        }
+        (&self.folders, &self.odd).hash(&mut hasher);
+        hasher.finish()
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -150,8 +165,16 @@ impl Disk {
 
     /// Moves the file `below` `root`, to another file system too. The file is
     /// complete at one of the two places at any time. `false`: it is not, or
-    /// no longer, the one with this stamp, and stays.
-    pub fn move_file(&self, root: &Path, below: &str, stamp: &str, to: &Path) -> io::Result<bool> {
+    /// no longer, the one with this stamp, and stays. `copied` is called right
+    /// before the original of a copy is deleted.
+    pub fn move_file(
+        &self,
+        root: &Path,
+        below: &str,
+        stamp: &str,
+        to: &Path,
+        copied: &dyn Fn() -> io::Result<()>,
+    ) -> io::Result<bool> {
         let from = root.join(below);
         let is_same = || open_below(root, below).map(|(_, now)| now == stamp);
         if !is_same()? {
@@ -164,7 +187,7 @@ impl Disk {
         let folder = to.parent().ok_or(ErrorKind::InvalidInput)?;
         // Never the name of anything else, or of an earlier try.
         let part = folder.join(format!("{}{PART}", uuid::Uuid::new_v4()));
-        let copied = (|| {
+        let copy = (|| {
             self.step()?;
             let mut copy = File::create_new(&part)?;
             self.step()?;
@@ -172,7 +195,7 @@ impl Disk {
             copy.sync_all()?;
             self.rename_new(&part, to)
         })();
-        if let Err(err) = copied {
+        if let Err(err) = copy {
             let _ = self.remove_file(&part);
             // An earlier try copied it; only the original was left to delete.
             if err.kind() != ErrorKind::AlreadyExists || !same_content(&from, to)? {
@@ -180,6 +203,7 @@ impl Disk {
             }
         }
         self.sync_folder(folder)?;
+        copied()?;
         // Copying takes its time, and somebody may have saved the file.
         if !is_same()? {
             self.remove_file(to)?;
@@ -287,6 +311,13 @@ fn stamp(stat: &Stat) -> String {
         "{}-{}.{}-{}.{}",
         stat.st_size, stat.st_mtime, stat.st_mtime_nsec, stat.st_ctime, stat.st_ctime_nsec
     )
+}
+
+/// Whether a file with the stamp `now` is the one that had the stamp `then`,
+/// under another name: a rename keeps all but the last time.
+pub fn is_moved(now: &str, then: &str) -> bool {
+    let kept = |stamp: &str| stamp.rsplit_once('-').map(|(kept, _)| kept.to_owned());
+    kept(now) == kept(then)
 }
 
 fn same_content(a: &Path, b: &Path) -> io::Result<bool> {
@@ -442,7 +473,7 @@ mod tests {
         fs::write(&a, "new").unwrap();
         fs::write(&b, "old").unwrap();
         let (_, stamp) = open_below(dir.path(), "a").unwrap();
-        let error = Disk::real().move_file(dir.path(), "a", &stamp, &b);
+        let error = Disk::real().move_file(dir.path(), "a", &stamp, &b, &|| Ok(()));
         let error = error.unwrap_err();
         assert_eq!(error.kind(), ErrorKind::AlreadyExists);
         assert_eq!(fs::read(&b).unwrap(), b"old");
@@ -473,7 +504,9 @@ mod tests {
                 mount: Some(mount),
                 ..Disk::real()
             };
-            let moved = disk.move_file(dir.path(), "a", &stamp, &to).unwrap();
+            let moved = disk
+                .move_file(dir.path(), "a", &stamp, &to, &|| Ok(()))
+                .unwrap();
             // The very last step is the deletion itself: nothing can look
             // again after it.
             if steps.get() <= at + 1 {

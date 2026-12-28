@@ -35,6 +35,8 @@ const JOURNAL: &str = "journal.json";
 const STAGED: &str = "album";
 /// Exists once all old files are in the bin; lists those that are not.
 const BIN_DONE: &str = "bin-done";
+/// Exists as soon as the original of a copy in the bin may be deleted.
+const DELETING: &str = "deleting";
 
 const MAX_AUDIO_FILES: usize = 1_000;
 const MAX_FILE: u64 = 4 * 1024 * 1024 * 1024;
@@ -77,6 +79,9 @@ pub struct Order {
     /// The [`Replacement::token`] the admin agreed to. Any other than the one
     /// that would be offered now is refused, with the new offer.
     pub replace: Option<String>,
+    /// The [`Listing::look`] of the folder that all of this was decided for.
+    /// Another one is [`Problem::StillWriting`].
+    pub look: Option<u64>,
 }
 
 /// None of them may lie in another one.
@@ -255,15 +260,7 @@ fn sort_on(
         }
         disk.remove_file(&done_file(&workshop, order.id))?;
     }
-    if !is_delivery(&order.folder) {
-        return Err(io::Error::from(ErrorKind::InvalidInput).into());
-    }
-    let listing = match disk::list_below(&folders.incoming, &order.folder) {
-        Ok(listing) => listing,
-        Err(ListError::Io(err)) if err.kind() == ErrorKind::NotFound => Listing::default(),
-        Err(ListError::Io(err)) => return Err(err.into()),
-        Err(ListError::TooMuch) => return Err(Problem::TooMuch),
-    };
+    let listing = delivered(order, folders)?;
     let audio: Vec<&Entry> = listing
         .files
         .iter()
@@ -324,14 +321,44 @@ fn sort_on(
             .join(WORKSHOP)
             .join(Uuid::new_v4().to_string()),
     };
-    match run.prepare(&plan, old, &files, &audio, cover) {
-        Ok(journal) => commit(disk, folders, &run.folder, journal, today),
+    // Everything the admin was shown is looked up again: a file that came
+    // since is not on the list.
+    let is_same = || {
+        let shelf = find(&folders.music, tagger, &order.album)?;
+        let shelf = &shelf;
+        match (Delivery { shelf, ..delivery }.planned()) {
+            Ok((now, _)) => Ok(now.result == plan.result),
+            Err(problem) if problem.has_offer() => Ok(false),
+            Err(problem) => Err(problem),
+        }
+    };
+    match run.prepare(&plan, old, &files, &audio, cover, &is_same) {
+        Ok(journal) => commit(disk, folders, &run.folder, journal, today, false),
         Err(problem) => {
             // The journal may be there although writing it reported an error.
             let _ = clear_run(disk, &run.folder);
             Err(problem)
         }
     }
+}
+
+/// What lies in the delivered folder: exactly what the caller looked at.
+fn delivered(order: &Order, folders: &Folders) -> Result<Listing, Problem> {
+    if !is_delivery(&order.folder) {
+        return Err(io::Error::from(ErrorKind::InvalidInput).into());
+    }
+    let listing = match disk::list_below(&folders.incoming, &order.folder) {
+        Ok(listing) => listing,
+        Err(ListError::Io(err)) if err.kind() == ErrorKind::NotFound => Listing::default(),
+        Err(ListError::Io(err)) => return Err(err.into()),
+        Err(ListError::TooMuch) => return Err(Problem::TooMuch),
+    };
+    if order.look.is_some_and(|look| look != listing.look()) {
+        return Err(Problem::StillWriting {
+            path: order.folder.clone(),
+        });
+    }
+    Ok(listing)
 }
 
 /// An empty or missing folder: an earlier run may have emptied it.
@@ -357,6 +384,7 @@ fn nothing_new(
 }
 
 /// What is known of a delivery before anything is written.
+#[derive(Clone, Copy)]
 struct Delivery<'a> {
     order: &'a Order,
     folders: &'a Folders,
@@ -657,6 +685,7 @@ impl Run<'_> {
         files: &[AudioFile],
         audio: &[&Entry],
         delivered_cover: Option<Cover>,
+        is_same: &dyn Fn() -> Result<bool, Problem>,
     ) -> Result<Journal, Problem> {
         let cover = delivered_cover.as_ref().map(|cover| &cover.bytes[..]);
         self.check_target(plan, audio, cover.map_or(0, <[u8]>::len))?;
@@ -717,20 +746,15 @@ impl Run<'_> {
         self.disk.sync_folder(&staged)?;
 
         // The copies took their time.
-        if !old.is_empty() && !(self.still)() {
-            return Err(Problem::Withdrawn);
-        }
-        if stamps(
-            self.folders,
-            &plan.result.folder,
-            plan.result.replaced.iter(),
-        )?
-        .iter()
-        .any(|now| !old.contains(now))
-        {
-            return Err(Problem::StillWriting {
-                path: plan.result.folder.clone(),
-            });
+        if !old.is_empty() {
+            if !(self.still)() {
+                return Err(Problem::Withdrawn);
+            }
+            if !is_same()? {
+                return Err(Problem::StillWriting {
+                    path: plan.result.folder.clone(),
+                });
+            }
         }
 
         // A name of its own: the same album may be replaced twice a day.
@@ -931,13 +955,24 @@ fn recover(
             clear_run(disk, &run)?;
             continue;
         };
-        if !journal.old.is_empty() && !has_begun(folders, &run, &journal)? {
-            // Whether the admin still wants it is asked anew.
-            clear_run(disk, &run)?;
-            continue;
-        }
         let album = journal.album;
-        if let Err(problem) = commit(disk, folders, &run, journal, today)
+        if !journal.old.is_empty() {
+            match has_begun(folders, &run, &journal) {
+                Ok(true) => {}
+                // Whether the admin still wants it is asked anew.
+                Ok(false) => {
+                    clear_run(disk, &run)?;
+                    continue;
+                }
+                Err(err) => {
+                    let folder = journal.result.folder;
+                    let detail = format!("the bin cannot be read: {}", err.kind());
+                    stuck.push((album, Problem::Unfinished { folder, detail }));
+                    continue;
+                }
+            }
+        }
+        if let Err(problem) = commit(disk, folders, &run, journal, today, true)
             // Without the journal it was given up, and the delivery is where
             // it was.
             && is_there(&run.join(JOURNAL))?
@@ -948,16 +983,33 @@ fn recover(
     Ok(stuck)
 }
 
-/// Whether an old file has left the album's folder, so that the replacement
-/// must be finished.
+/// Whether this run has moved an old file, so that it must be finished. Only
+/// what is in its own folder in the bin says so: from the album's folder,
+/// anybody may have taken a file.
 fn has_begun(folders: &Folders, run: &Path, journal: &Journal) -> io::Result<bool> {
-    let target = folders.music.join(&journal.result.folder);
     if is_there(&run.join(BIN_DONE))? {
         return Ok(true);
     }
-    for (old, _) in &journal.old {
-        if !is_there(&target.join(old))? {
-            return Ok(true);
+    let folder = &journal.result.folder;
+    for day in fs::read_dir(folders.bin.join(BIN))? {
+        let binned = day?.path().join(&journal.bin);
+        if !is_there(&binned)? {
+            continue;
+        }
+        for (old, stamp) in &journal.old {
+            let path = format!("{folder}/{old}");
+            let found = match disk::open_below(&binned, &path) {
+                Ok((_, found)) => found,
+                Err(err) if err.kind() == ErrorKind::NotFound => continue,
+                Err(err) => return Err(err),
+            };
+            // A copy on another disk has a time of its own, and is there
+            // before the original goes.
+            if disk::is_moved(&found, stamp)
+                || is_there(&run.join(DELETING))? && !is_there(&folders.music.join(path))?
+            {
+                return Ok(true);
+            }
         }
     }
     Ok(false)
@@ -1004,13 +1056,14 @@ impl Journal {
 }
 
 /// Puts the finished files into place, then clears up. Each step looks
-/// whether it was done before.
+/// whether it was done before. `begun`: old files are in the bin already.
 fn commit(
     disk: &Disk,
     folders: &Folders,
     run: &Path,
     mut journal: Journal,
     today: NaiveDate,
+    begun: bool,
 ) -> Result<Sorted, Problem> {
     let folder = journal.result.folder.clone();
     let target = folders.music.join(&folder);
@@ -1023,12 +1076,20 @@ fn commit(
     let bin_done = run.join(BIN_DONE);
     if !journal.result.replaced.is_empty() {
         let kept = if is_there(&bin_done).map_err(unfinished)? {
-            fs::read(&bin_done).and_then(|text| Ok(serde_json::from_slice(&text)?))
+            fs::read(&bin_done).and_then(|text| Ok(Some(serde_json::from_slice(&text)?)))
         } else {
-            to_bin(disk, folders, &journal, today)
-                .and_then(|kept| note_kept(disk, run, &bin_done, &kept).map(|()| kept))
+            to_bin(disk, folders, run, &journal, today, begun).and_then(|kept| {
+                if let Some(kept) = &kept {
+                    note_kept(disk, run, &bin_done, kept)?;
+                }
+                Ok(kept)
+            })
         };
-        let kept: Vec<String> = kept.map_err(unfinished)?;
+        let kept: Option<Vec<String>> = kept.map_err(unfinished)?;
+        let Some(kept) = kept else {
+            clear_run(disk, run).map_err(unfinished)?;
+            return Err(Problem::StillWriting { path: folder });
+        };
         journal.result.replaced.retain(|old| !kept.contains(old));
         journal.result.kept = kept;
     }
@@ -1156,24 +1217,36 @@ fn stamps<'a>(
 }
 
 /// Moves the old files and returns those that are not the ones the admin
-/// agreed to any more: they stay.
+/// agreed to any more: they stay. `None`: that is so before any was moved, and
+/// none is.
 fn to_bin(
     disk: &Disk,
     folders: &Folders,
+    run: &Path,
     journal: &Journal,
     today: NaiveDate,
-) -> io::Result<Vec<String>> {
+    mut begun: bool,
+) -> io::Result<Option<Vec<String>>> {
     let album = &journal.result.folder;
     let bin = folders.bin.join(BIN);
     // The day of the move, which can be a later one than that of the order.
     let below = format!("{}/{}/{album}", today.format("%Y-%m-%d"), journal.bin);
     let mut kept = Vec::new();
+    let deleting = || {
+        if is_there(&run.join(DELETING))? {
+            return Ok(());
+        }
+        disk.step()?;
+        File::create(run.join(DELETING))?.sync_all()?;
+        disk.sync_folder(run)
+    };
     for old in &journal.result.replaced {
         let from = format!("{album}/{old}");
         // Only a real file, and none behind a link.
         match disk::open_below(&folders.music, &from) {
             Ok(_) => {}
-            Err(err) if err.kind() == ErrorKind::NotFound => continue,
+            Err(err) if err.kind() == ErrorKind::NotFound && begun => continue,
+            Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
             Err(err) => return Err(err),
         }
         let Some((_, stamp)) = journal.old.iter().find(|(path, _)| path == old) else {
@@ -1184,12 +1257,16 @@ fn to_bin(
         let folder = to.rsplit_once('/').map_or("", |(folder, _)| folder);
         disk.create_folder(&bin, folder)?;
         let folder = bin.join(folder);
-        if !disk.move_file(&folders.music, &from, stamp, &bin.join(to))? {
+        if disk.move_file(&folders.music, &from, stamp, &bin.join(to), &deleting)? {
+            begun = true;
+        } else if begun {
             kept.push(old.clone());
+        } else {
+            return Ok(None);
         }
         disk.sync_folder(&folder)?;
     }
-    Ok(kept)
+    Ok(Some(kept))
 }
 
 /// Writes down the success until the caller has it.

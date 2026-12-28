@@ -180,7 +180,7 @@ With `other_edition`, `unknown_files` and, after you reported a wrong album, `al
 
 - **Look at the list.** It has the music in the album's folder, but for files of other albums, and the cover. Everything else in the folder stays.
 - Your word counts once, and for exactly the files on the list. If one of them has changed, is gone, or there is another one, the sorter replaces nothing and shows you the new list. It is the same if the new files change or are delivered again. If somebody saves an old file while the sorter is moving them, that file stays, and so does a new one of the same name, in `incoming`. The sorter's report names it.
-- You can still change your mind and start the album over until the sorter moves the first file. From then on it finishes the work, also after a crash or a restart. If it was interrupted before that, it asks Starr anew.
+- You can still change your mind and start the album over while the sorter prepares the new files. It asks Starr one last time when they are ready, right before it begins to move the old ones; after that it is too late. If it is interrupted, it finishes what it has begun after the restart. If it had not moved a file yet, it moves none and asks Starr anew.
 - The old files lie in the bin under `starr-bin`, in a folder with the date, for 30 days. To get them back, move them from there.
 - If the new files lack a track, or more than 1,000 old files are in the way, there is no offer. Then only moving them by hand helps.
 

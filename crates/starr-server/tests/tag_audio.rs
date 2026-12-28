@@ -104,6 +104,7 @@ fn sorts_an_album_with_the_real_child() {
         edition: None,
         cover: Some(fs::read(cover()).unwrap()),
         replace: None,
+        look: None,
     };
     let tagger = Tagger::new(STARR.into());
     let today = "2026-12-27".parse().unwrap();

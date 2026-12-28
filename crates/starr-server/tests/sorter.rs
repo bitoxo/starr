@@ -33,6 +33,8 @@ const NOW: Timing = Timing {
 };
 
 /// What the fake knows and was told.
+type AtSorting = Box<dyn FnOnce(&mut Fake) -> Option<ResponseTemplate> + Send>;
+
 #[derive(Default)]
 struct Fake {
     /// Orders of the sorter: their status, and how many tracks there are.
@@ -70,8 +72,13 @@ struct Fake {
     decide_late: Option<Value>,
     /// Reports of `sorting` until one is answered "withdrawn".
     withdraw_after: Option<usize>,
+    /// What happens at the report of `sorting` after so many others, and an
+    /// answer other than the usual one.
+    at_sorting: Option<(usize, AtSorting)>,
     /// How many covers were asked for, and the answer to each.
     covers: usize,
+    /// A file somebody puts there when the sorter asks for the cover.
+    add_at_cover: Option<PathBuf>,
     cover: Option<ResponseTemplate>,
     incoming: PathBuf,
     version: Option<u32>,
@@ -124,6 +131,29 @@ fn details_json(id: i64, status: Option<&str>, version: u32, fake: &Fake) -> Val
 }
 
 impl Fake {
+    /// What a test wants to happen now, at a report of `sorting`.
+    fn at_last(&mut self) -> Option<ResponseTemplate> {
+        let (left, then) = self.at_sorting.take()?;
+        if left == 0 {
+            return then(self);
+        }
+        self.at_sorting = Some((left - 1, then));
+        None
+    }
+
+    fn cover(&mut self, id: i64) -> ResponseTemplate {
+        self.covers += 1;
+        if let Some(path) = self.add_at_cover.take() {
+            fs::write(path, tone()).unwrap();
+        }
+        if let Some(decision) = self.decide_late.take() {
+            self.decision = Some(decision);
+            self.fresh.push(id);
+            self.orders.insert(id, Some("sorting"));
+        }
+        self.cover.clone().unwrap_or(ResponseTemplate::new(404))
+    }
+
     /// Whether a report comes too late, or a test wants it to.
     fn withdraws(&mut self, id: i64, reported: &str, body: &Value) -> bool {
         if self.withdraw.contains(&reported) {
@@ -205,13 +235,7 @@ impl Respond for Shared {
         };
         let what = parts.next();
         if what == Some("cover") {
-            fake.covers += 1;
-            if let Some(decision) = fake.decide_late.take() {
-                fake.decision = Some(decision);
-                fake.fresh.push(id);
-                fake.orders.insert(id, Some("sorting"));
-            }
-            return fake.cover.clone().unwrap_or(ResponseTemplate::new(404));
+            return fake.cover(id);
         }
         if what.is_none() {
             if fake.unknown.contains(&id) {
@@ -220,6 +244,11 @@ impl Respond for Shared {
             return ok(details_json(id, status, version, &fake));
         }
         let reported = body["status"].as_str().unwrap().to_owned();
+        if reported == "sorting"
+            && let Some(answer) = fake.at_last()
+        {
+            return answer;
+        }
         if let Some(at) = fake.lose.iter().position(|lost| *lost == reported) {
             fake.lose.remove(at);
             return ResponseTemplate::new(502);
@@ -1190,6 +1219,119 @@ async fn an_order_withdrawn_before_the_move_replaces_nothing() {
         assert_eq!((bench.binned(), bench.lie("42").len()), (0, 5));
         assert_eq!(bench.last_hello()["state"], "ready");
     }
+}
+
+/// Starr is away when the copies are made: that is said as it is, and it goes
+/// on when Starr is back.
+#[tokio::test]
+async fn a_silent_starr_before_the_move_is_told_as_such() {
+    let bench = Bench::new().await;
+    let mut sorter = bench.sorter();
+    let question = in_the_way(&bench, &mut sorter).await;
+    bench.decide(agreed(&question));
+    bench.fake(|fake| {
+        fake.at_sorting = Some((1, Box::new(|_| Some(ResponseTemplate::new(502)))));
+    });
+    rounds(&mut sorter).await;
+    assert_eq!(bench.album(42), ["Old.flac"]);
+    assert_eq!(bench.binned(), 0);
+    let hello = bench.last_hello();
+    let text = hello["message"].as_str().unwrap_or_default();
+    assert!(text.contains("Starr did not answer"), "{hello}");
+    rounds(&mut bench.sorter()).await;
+    assert_eq!(bench.last(42), is("sorted", ""));
+    assert_eq!(bench.binned(), 1);
+}
+
+/// The album is delivered anew while the copies are made, and the list is not
+/// told: the sorter finds out by itself.
+#[tokio::test]
+async fn a_delivery_that_comes_during_the_copies_is_sorted_next() {
+    let bench = Bench::new().await;
+    let mut sorter = bench.sorter();
+    let question = in_the_way(&bench, &mut sorter).await;
+    bench.decide(agreed(&question));
+    bench.fake(|fake| {
+        let anew = |fake: &mut Fake| {
+            fake.delivery += 1;
+            fake.decision = None;
+            fake.orders.insert(42, Some("delivered"));
+            Some(ResponseTemplate::new(200).set_body_json(json!({ "order": "withdrawn" })))
+        };
+        fake.at_sorting = Some((1, Box::new(anew)));
+    });
+    rounds(&mut sorter).await;
+    assert_eq!(bench.album(42), ["Old.flac"]);
+    let last = bench.fake(|fake| fake.reports.last().unwrap().1.clone());
+    assert_eq!(
+        (&last["status"], &last["delivery"]),
+        (&json!("unclear"), &json!(1))
+    );
+}
+
+/// The bin fails at the first move and the order is gone: the same process
+/// looks after what is left, not only the next one.
+#[tokio::test]
+async fn an_interrupted_move_is_looked_after_without_a_restart() {
+    use std::os::unix::fs::PermissionsExt;
+    let bench = Bench::new().await;
+    let mut sorter = bench.sorter();
+    let question = in_the_way(&bench, &mut sorter).await;
+    bench.decide(agreed(&question));
+    let bin = bench.dir.join("bin/starr-bin");
+    let mode = |path: &Path, mode| {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let there = bin.clone();
+    bench.fake(|fake| {
+        let fails = move |fake: &mut Fake| {
+            mode(&there, 0o555);
+            // Started over after the answer.
+            fake.orders.remove(&42);
+            Some(ResponseTemplate::new(200).set_body_json(json!({ "order": "open" })))
+        };
+        fake.at_sorting = Some((1, Box::new(fails)));
+    });
+    let workshop = bench.dir.join("music/.starr-sort");
+    for _ in 0..4 {
+        round(&mut sorter).await;
+        if names(&workshop).len() == 2 {
+            break;
+        }
+    }
+    assert_eq!(names(&workshop).len(), 2, "a run is left");
+    mode(&bin, 0o755);
+    rounds(&mut sorter).await;
+    assert_eq!(names(&workshop), ["lock"]);
+    assert_eq!(bench.album(42), ["Old.flac"]);
+    assert_eq!(bench.binned(), 0);
+}
+
+/// A file is added after the sorter has compared the folder with the one the
+/// admin chose the edition for.
+#[tokio::test]
+async fn a_choice_is_not_used_for_files_added_at_the_last_moment() {
+    let bench = Bench::new().await;
+    // One track twice, so that somebody must choose.
+    bench.put("42/extra/01 - Tone 1x.flac", &tone());
+    bench.deliver(42, 1..=4);
+    let mut sorter = bench.sorter();
+    rounds(&mut sorter).await;
+    let findings = bench.fake(|fake| fake.reports.last().unwrap().1["findings"].clone());
+    let edition = findings["candidates"][0]["edition"].clone();
+    assert!(edition.is_string(), "{findings}");
+    bench.decide(
+        json!({ "id": "one", "basis": findings["basis"], "edition": edition,
+                         "replace": null }),
+    );
+    // The list already says `sorting`, so the only word is the cover's.
+    let late = bench.dir.join("incoming/42/02 - Tone 2x (1).flac");
+    bench.fake(|fake| fake.add_at_cover = Some(late));
+    rounds(&mut sorter).await;
+    assert_eq!(bench.album(42), [""; 0]);
+    let last = bench.fake(|fake| fake.reports.last().unwrap().1.clone());
+    assert_eq!(last["status"], "unclear");
+    assert_eq!(last["findings"]["changed"], true);
 }
 
 /// Its order may be gone, but files can be missing until it is finished.
