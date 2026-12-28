@@ -32,7 +32,7 @@ You need a music server that Starr supports: Navidrome, Jellyfin or Emby. Starr 
 
 **Export** saves the albums the page shows as a CSV or text file, or copies them. It doesn't include the names of members.
 
-**Revoke** takes an album off the list and needs a reason, which the member sees. It ends the whole request, and the member's next request for the album needs your approval. Starr deletes no files.
+**Revoke** takes an album off the list and needs a reason, which the member sees. It ends the whole request, and the member's next request for the album needs your approval. Starr deletes no files. If one of your services was loading the album, half of it can be left in its folder. [The sorter usually clears it](/sorter/#what-your-services-leave-behind); without the sorter it stays until you delete it.
 
 ## Tag your files
 

@@ -828,7 +828,8 @@ async fn a_sorter_takes_files_for_an_album_nobody_brought() {
         res.body
     };
     // Without any adapter.
-    assert_eq!(open(&sorter).await, json!({ "version": 2, "ids": [order] }));
+    let all = json!({ "version": 2, "ids": [order], "abandoned": [] });
+    assert_eq!(open(&sorter).await, all);
     assert_eq!(s.has(&sorter).await, NONE);
     s.says(&sorter, order, "sorting").await;
     s.at("sorting", Some("Sorter"), None).await;
@@ -885,6 +886,132 @@ async fn a_sorter_takes_files_for_an_album_nobody_brought() {
     let req = post(&format!("{WANTED}/{order}/status"), sorting);
     let res = s.send(as_service(req, &sorter.key)).await;
     assert_eq!(res.code(), "acquisition.order_not_found", "never had it");
+}
+
+/// What the sorter may clear: folders of an adapter that nobody has now.
+#[tokio::test]
+async fn only_what_an_adapter_left_behind_is_abandoned() {
+    let s = interface::setup().await;
+    let first = s.adapter("First").await;
+    let sorter = s.sorter().await;
+    s.pass(TimeDelta::minutes(1));
+    s.waits(OK_COMPUTER).await;
+    let order = s.order("OK Computer").await;
+    let left = async |sorter: &Program| {
+        let res = s.send(as_service(get(OPEN), &sorter.key)).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        res.body["abandoned"].clone()
+    };
+    let (nothing, it) = (json!([]), json!([order]));
+
+    // On its way to an adapter, loading, and passed on to the next one.
+    assert_eq!(left(&sorter).await, nothing);
+    s.says(&first, order, "downloading").await;
+    assert_eq!(left(&sorter).await, nothing);
+    let second = s.adapter("Second").await;
+    s.pass(day());
+    assert_eq!(s.has(&second).await, [order]);
+    assert_eq!(left(&sorter).await, nothing);
+    // It rests, but the first one may only be asleep: its news still count.
+    s.says(&second, order, "not_found").await;
+    assert_eq!(left(&sorter).await, nothing);
+    s.says(&first, order, "downloading").await;
+    s.says(&first, order, "not_found").await;
+    // Both are done with it.
+    assert_eq!(left(&sorter).await, it);
+    s.change(sorter.id, json!({ "paused": true })).await;
+    assert_eq!(left(&sorter).await, nothing);
+    s.change(sorter.id, json!({ "paused": false })).await;
+
+    // Started over, and revoked while it loads.
+    s.retry(order).await;
+    assert_eq!(left(&sorter).await, nothing);
+    s.says(&first, order, "downloading").await;
+    s.sql("UPDATE acquisition SET state = 'cancelled'").await;
+    assert_eq!(left(&sorter).await, it);
+    s.too_late(&first, order).await;
+    // Approved again: before it is on the list, and after.
+    s.sql("UPDATE acquisition SET state = 'pending'").await;
+    assert_eq!(left(&sorter).await, nothing);
+    s.sql("UPDATE acquisition SET state = 'submitted'").await;
+    assert_eq!(left(&sorter).await, nothing);
+    assert_eq!(s.has(&first).await, [order]);
+    // The first is silent for a day, then the album comes another way.
+    s.says(&first, order, "downloading").await;
+    s.pass(day());
+    assert_eq!(s.has(&second).await, [order]);
+    s.sql("UPDATE acquisition SET state = 'available'").await;
+    assert_eq!(left(&sorter).await, it);
+
+    // A new sorter knows nothing of the time before it.
+    s.remove(&sorter).await;
+    s.pass(TimeDelta::minutes(1));
+    let sorter = s.sorter().await;
+    assert_eq!(left(&sorter).await, nothing);
+}
+
+/// An adapter that never said it loads may not have written a thing: what
+/// lies in the folder can be the admin's, or from another installation.
+#[tokio::test]
+async fn an_order_nobody_loaded_is_not_abandoned() {
+    for status in ["", "accepted", "searching", "not_found", "unavailable"] {
+        let s = interface::setup().await;
+        let gone = s.adapter("Gone").await;
+        let first = s.adapter("First").await;
+        let sorter = s.sorter().await;
+        s.pass(TimeDelta::minutes(1));
+        s.waits(OK_COMPUTER).await;
+        let order = s.order("OK Computer").await;
+        // One that loaded, and was removed since, is no evidence any more.
+        s.says(&gone, order, "downloading").await;
+        s.says(&gone, order, "not_found").await;
+        assert_eq!(s.has(&first).await, [order]);
+        s.remove(&gone).await;
+        if !status.is_empty() {
+            s.says(&first, order, status).await;
+        }
+        for cancelled in [false, true] {
+            if cancelled {
+                s.sql("UPDATE acquisition SET state = 'cancelled'").await;
+            }
+            let res = s.send(as_service(get(OPEN), &sorter.key)).await;
+            assert_eq!(res.body["abandoned"], json!([]), "{status} {cancelled}");
+        }
+    }
+}
+
+/// What a sorter had is not left over: it left it there on purpose, or the
+/// admin was asked about it.
+#[tokio::test]
+async fn what_a_sorter_had_is_never_abandoned() {
+    for status in ["", "sorting", "unclear", "rejected", "sorted"] {
+        let s = interface::setup().await;
+        let first = s.adapter("First").await;
+        let sorter = s.sorter().await;
+        s.pass(TimeDelta::minutes(1));
+        s.waits(OK_COMPUTER).await;
+        let order = s.order("OK Computer").await;
+        s.says(&first, order, "downloading").await;
+        s.says(&first, order, "delivered").await;
+        match status {
+            "" => {}
+            "unclear" | "rejected" => {
+                let body = json!({ "status": status, "code": "too_little" });
+                s.reported(&sorter.key, order, body, "open").await;
+            }
+            status => s.says(&sorter, order, status).await,
+        }
+        for state in ["submitted", "cancelled", "available"] {
+            let sql = match state {
+                "submitted" => "UPDATE acquisition SET state = 'submitted'",
+                "cancelled" => "UPDATE acquisition SET state = 'cancelled'",
+                _ => "UPDATE acquisition SET state = 'available'",
+            };
+            s.sql(sql).await;
+            let res = s.send(as_service(get(OPEN), &sorter.key)).await;
+            assert_eq!(res.body["abandoned"], json!([]), "{status} {state}");
+        }
+    }
 }
 
 /// Who holds something up is in the Inbox, also one that never called.

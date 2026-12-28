@@ -30,10 +30,13 @@ const NOW: Timing = Timing {
     missing: Duration::from_hours(1),
     whole_list: Duration::from_hours(12),
     details: Duration::ZERO,
+    idle: Duration::ZERO,
 };
 
 /// What the fake knows and was told.
 type AtSorting = Box<dyn FnOnce(&mut Fake) -> Option<ResponseTemplate> + Send>;
+
+type AtOpen = Box<dyn FnOnce(&mut Fake) + Send>;
 
 #[derive(Default)]
 struct Fake {
@@ -44,6 +47,10 @@ struct Fake {
     reports: Vec<(i64, Value)>,
     /// Orders the sorter may take although nobody delivered them.
     open: Vec<i64>,
+    /// Orders an adapter left behind; `None`: an earlier Starr.
+    abandoned: Option<Vec<i64>>,
+    /// What happens when the sorter asks for them after so many other times.
+    at_open: Option<(usize, AtOpen)>,
     /// Orders whose editions cannot be read.
     unknown: Vec<i64>,
     /// Statuses a report of which is lost: Starr goes away before it.
@@ -143,6 +150,22 @@ impl Fake {
         None
     }
 
+    fn folders(&mut self, version: u32) -> ResponseTemplate {
+        match self.at_open.take() {
+            Some((0, then)) => then(self),
+            Some((left, then)) => self.at_open = Some((left - 1, then)),
+            None => {}
+        }
+        if let Some(answer) = self.instead.take() {
+            return answer;
+        }
+        let mut answer = json!({ "version": version, "ids": self.open });
+        if let Some(abandoned) = &self.abandoned {
+            answer["abandoned"] = json!(abandoned);
+        }
+        ResponseTemplate::new(200).set_body_json(answer)
+    }
+
     fn cover(&mut self, id: i64) -> ResponseTemplate {
         self.covers += 1;
         if let Some(path) = self.add_at_cover.take() {
@@ -223,7 +246,7 @@ impl Respond for Shared {
             return ok(json!({ "version": version, "orders": orders, "next": "1", "more": false }));
         }
         if path == "open" {
-            return ok(json!({ "version": version, "ids": fake.open }));
+            return fake.folders(version);
         }
         let mut parts = path.split('/').skip(1);
         let id: i64 = parts.next().unwrap().parse().unwrap();
@@ -1766,4 +1789,156 @@ async fn starr_hears_which_edition_is_there_and_what_it_lacks() {
         assert_eq!(told["status"], "sorted");
         assert_eq!(told.get("album"), (!old).then_some(&album));
     }
+}
+
+/// What was set aside: the names without the random end.
+fn aside(bench: &Bench) -> Vec<String> {
+    let names = names(&bench.dir.join("incoming/.starr-returned"));
+    let names = names.into_iter();
+    names
+        .map(|name| name.rsplit_once('-').unwrap().0.to_owned())
+        .collect()
+}
+
+fn today() -> String {
+    chrono::Utc::now().date_naive().to_string()
+}
+
+#[tokio::test]
+async fn what_an_adapter_left_behind_is_set_aside() {
+    let bench = Bench::new().await;
+    bench.put("42/CD1/01.flac", b"half");
+    bench.put("43/01.flac", b"all");
+    bench.mark(43);
+    // Only the first two are left over.
+    bench.put("44/01.flac", b"loading");
+    bench.put("own/42/01.flac", b"mine");
+    bench.put("own/43/01.flac", b"mine");
+    bench.mark("own/43");
+    bench.put("042/01.flac", b"mine");
+    bench.put("42nd Street/01.flac", b"mine");
+    fs::write(bench.dir.join("incoming/45"), "a file").unwrap();
+    std::os::unix::fs::symlink(
+        bench.dir.join("incoming/own"),
+        bench.dir.join("incoming/46"),
+    )
+    .unwrap();
+    bench.fake(|fake| fake.abandoned = Some(vec![42, 43, 45, 46, 47]));
+    let before = names(&bench.dir.join("incoming"));
+    rounds(&mut bench.sorter()).await;
+    let day = today();
+    assert_eq!(aside(&bench), [format!("{day}-42"), format!("{day}-43")]);
+    let mut after = names(&bench.dir.join("incoming"));
+    after.extend(["42".to_owned(), "43".to_owned()]);
+    after.sort();
+    assert_eq!(after, before);
+    for file in ["own/42/01.flac", "own/43/01.flac", "own/43/.done"] {
+        assert!(bench.is_there(&format!("incoming/{file}")), "{file}");
+    }
+    let returned = bench.dir.join("incoming/.starr-returned");
+    let half = names(&returned).into_iter().find(|n| n.contains("-42-"));
+    let half = returned.join(half.unwrap()).join("CD1/01.flac");
+    assert_eq!(fs::read(half).unwrap(), b"half");
+    // Starr hears nothing of it.
+    assert_eq!(bench.fake(|fake| fake.reports.len()), 0);
+}
+
+#[tokio::test]
+async fn nothing_is_set_aside_before_a_day_of_rest() {
+    let bench = Bench::new().await;
+    bench.put("42/01.flac", b"half");
+    // Files keep the time of the original.
+    let file = fs::File::options()
+        .write(true)
+        .open(bench.dir.join("incoming/42/01.flac"))
+        .unwrap();
+    file.set_modified(std::time::SystemTime::now() - Duration::from_hours(72))
+        .unwrap();
+    bench.fake(|fake| fake.abandoned = Some(vec![42]));
+    let idle = Timing::default().idle;
+    assert_eq!(idle, Duration::from_hours(24));
+    rounds(&mut bench.sorter_with(Timing { idle, ..NOW })).await;
+    assert!(bench.is_there("incoming/42/01.flac"));
+    assert_eq!(aside(&bench), [""; 0]);
+}
+
+/// Not known to Starr, an earlier Starr, or one that does not answer.
+#[tokio::test]
+async fn without_the_word_of_starr_all_is_left_alone() {
+    for abandoned in [None, Some(vec![]), Some(vec![41, 420])] {
+        let bench = Bench::new().await;
+        bench.put("42/01.flac", b"half");
+        bench.fake(|fake| fake.abandoned = abandoned);
+        rounds(&mut bench.sorter()).await;
+        assert!(bench.is_there("incoming/42/01.flac"));
+    }
+    // Silent the first time it is asked, or the second.
+    for asked in [0, 1] {
+        let bench = Bench::new().await;
+        bench.put("42/01.flac", b"half");
+        bench.fake(|fake| {
+            fake.abandoned = Some(vec![42]);
+            fake.at_open = Some((
+                asked,
+                Box::new(|fake| fake.instead = Some(ResponseTemplate::new(502))),
+            ));
+        });
+        // An order that can be sorted does not wait for it.
+        bench.deliver(43, 1..=4);
+        let mut sorter = bench.sorter();
+        round(&mut sorter).await;
+        assert!(bench.fake(|fake| fake.at_open.is_none()));
+        assert!(bench.is_there("incoming/42/01.flac"), "{asked}");
+        // Not only half a day later.
+        rounds(&mut sorter).await;
+        assert!(!bench.is_there("incoming/42"), "{asked}");
+        assert_eq!(bench.album(43), ALL);
+    }
+}
+
+/// Between two questions the album is ordered again, or an adapter begins.
+#[tokio::test]
+async fn a_folder_that_is_used_again_at_the_last_moment_stays() {
+    let ordered: fn(&mut Fake) = |fake| fake.abandoned = Some(vec![]);
+    let written: fn(&mut Fake) = |fake| {
+        fs::write(fake.incoming.join("42/02.flac"), "more").unwrap();
+    };
+    let emptied: fn(&mut Fake) = |fake| {
+        fs::remove_dir_all(fake.incoming.join("42")).unwrap();
+        fs::create_dir(fake.incoming.join("42")).unwrap();
+    };
+    for then in [ordered, written, emptied] {
+        let bench = Bench::new().await;
+        bench.put("42/01.flac", b"half");
+        bench.fake(|fake| {
+            fake.abandoned = Some(vec![42]);
+            fake.at_open = Some((1, Box::new(then)));
+        });
+        rounds(&mut bench.sorter()).await;
+        assert!(bench.is_there("incoming/42"));
+        assert_eq!(aside(&bench), [""; 0]);
+    }
+    // Gone meanwhile: nothing to do, and no trouble.
+    let bench = Bench::new().await;
+    bench.put("42/01.flac", b"half");
+    bench.fake(|fake| {
+        fake.abandoned = Some(vec![42]);
+        let gone = |fake: &mut Fake| fs::remove_dir_all(fake.incoming.join("42")).unwrap();
+        fake.at_open = Some((1, Box::new(gone)));
+    });
+    rounds(&mut bench.sorter()).await;
+    assert_eq!(aside(&bench), [""; 0]);
+}
+
+/// The sorter has it by now, whatever else Starr says.
+#[tokio::test]
+async fn an_order_of_the_sorter_is_never_left_over() {
+    let bench = Bench::new().await;
+    bench.put("42/01.flac", b"coming");
+    bench.fake(|fake| {
+        fake.orders.insert(42, Some("delivered"));
+        fake.abandoned = Some(vec![42]);
+    });
+    rounds(&mut bench.sorter()).await;
+    assert!(bench.is_there("incoming/42/01.flac"));
 }
