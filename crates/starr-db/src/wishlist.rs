@@ -421,6 +421,30 @@ impl Database {
             .collect())
     }
 
+    /// How many tracks the albums `release_groups` have, as far as Starr
+    /// has recorded them with a count.
+    pub async fn track_counts(
+        &self,
+        release_groups: &[Uuid],
+    ) -> Result<BTreeMap<Uuid, u32>, DbError> {
+        let ids: Vec<String> = release_groups.iter().map(Uuid::to_string).collect();
+        let rows: Vec<(String, u32)> = sqlx::query_as(
+            "SELECT k.value, max(json_extract(c.metadata, '$.trackCount'))
+             FROM catalog_key k JOIN catalog_item c ON c.id = k.catalog_item_id
+             WHERE k.scheme = 'mb_release_group' AND c.kind = 'album'
+               AND k.value IN (SELECT value FROM json_each(?))
+               AND json_extract(c.metadata, '$.trackCount') IS NOT NULL
+             GROUP BY k.value",
+        )
+        .bind(serde_json::to_string(&ids)?)
+        .fetch_all(self.pool())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(rg, tracks)| Some((mbid(Some(&rg))?, tracks)))
+            .collect())
+    }
+
     /// Remember how many tracks the catalog says album `release_group` has.
     pub async fn record_track_count(
         &self,

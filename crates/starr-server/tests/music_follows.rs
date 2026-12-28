@@ -2279,3 +2279,152 @@ async fn admins_search_artists_by_name() {
     assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.raw);
     assert_eq!(res.code(), "catalog.no_artist_search");
 }
+
+/// A music server (fake) with `tracks` of the 14 tracks of the album the follow
+/// is about to find, read by Starr; the album's own page at `MusicBrainz`
+/// answers with `status`.
+async fn partly_on_the_server(s: &Setup, tracks: u32, status: u16) -> MockServer {
+    let (navidrome, server) = fake_navidrome().await;
+    navidrome
+        .state()
+        .scan("nd-1", "Next Album", Some(MOON_SHAPED_POOL), tracks);
+    let res =
+        s.m.admin(post(
+            "/api/v1/services",
+            json!({ "adapterType": "navidrome", "name": "Navidrome", "baseUrl": server.uri(),
+                    "username": ND_USER, "password": ND_PASSWORD }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::ACCEPTED, "{}", res.raw);
+    let res =
+        s.m.admin(post(
+            "/api/v1/categories/music/roles",
+            json!({ "kind": "consume", "serviceId": res.body["service"]["id"] }),
+        ))
+        .await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.raw);
+    s.m.env.drain().await;
+    let res =
+        s.m.admin(post("/api/v1/jobs/inventory.sync/trigger", json!({})))
+            .await;
+    assert!(res.status.is_success(), "{}", res.raw);
+    s.m.env.drain().await;
+    s.album_answers(status, 2).await;
+    server
+}
+
+impl Setup {
+    /// `MusicBrainz` answers for the followed artist's new album alone (14
+    /// tracks), which its discography says nothing of.
+    async fn album_answers(&self, status: u16, priority: u8) {
+        let album = fixture("ws2/release_group_ok_computer.json")
+            .replace(OK_COMPUTER, MOON_SHAPED_POOL)
+            .replace("OK Computer", "Next Album");
+        Mock::given(path(format!("/ws/2/release-group/{MOON_SHAPED_POOL}")))
+            .respond_with(ResponseTemplate::new(status).set_body_string(album))
+            .with_priority(priority)
+            .mount(&self.m.mb)
+            .await;
+    }
+}
+
+/// Two songs of a new album are on the server before the rest: the follow
+/// still asks for it, as the album's page says "partly available".
+#[tokio::test]
+async fn a_new_album_partly_on_the_server_is_requested() {
+    let s = setup().await;
+    let _server = partly_on_the_server(&s, 2, 200).await;
+    assert_eq!(s.follow(&s.noah).await.status, StatusCode::CREATED);
+    s.announced().await;
+    let report = s.check().await;
+    assert_eq!(report["counters"]["albums_requested"], 1, "{report}");
+    let requests = s.requests(&s.noah).await;
+    assert_eq!(album_ids(&requests[0]), [MOON_SHAPED_POOL]);
+}
+
+/// All of it is there: nothing is requested, and `MusicBrainz` is asked for
+/// the number of tracks once.
+#[tokio::test]
+async fn a_new_album_completely_on_the_server_is_not_requested() {
+    let s = setup().await;
+    let _server = partly_on_the_server(&s, 14, 200).await;
+    assert_eq!(s.follow(&s.noah).await.status, StatusCode::CREATED);
+    s.announced().await;
+    for _ in 0..2 {
+        let report = s.check().await;
+        assert_eq!(report["counters"]["albums_requested"], 0, "{report}");
+        s.a_day_later().await;
+    }
+    assert_eq!(s.requests(&s.noah).await.len(), 0);
+    let asked = s.m.mb.received_requests().await.unwrap();
+    let asked = asked
+        .iter()
+        .filter(|r| r.url.path().ends_with(MOON_SHAPED_POOL))
+        .count();
+    assert_eq!(asked, 1);
+}
+
+/// How many tracks it should have cannot be read now: nothing is ordered
+/// that may be there, and nothing is forgotten either.
+#[tokio::test]
+async fn an_album_that_cannot_be_counted_waits_for_the_next_check() {
+    let s = setup().await;
+    let _server = partly_on_the_server(&s, 2, 500).await;
+    assert_eq!(s.follow(&s.noah).await.status, StatusCode::CREATED);
+    s.announced().await;
+    let report = s.check().await;
+    assert_eq!(report["counters"]["albums_requested"], 0, "{report}");
+    assert_eq!(s.requests(&s.noah).await.len(), 0);
+    s.album_answers(200, 1).await;
+    s.a_day_later().await;
+    let report = s.check().await;
+    assert_eq!(report["counters"]["albums_requested"], 1, "{report}");
+}
+
+/// The same for a followed label, whose list counts no tracks either.
+#[tokio::test]
+async fn a_labels_new_album_partly_on_the_server_is_requested() {
+    let s = setup().await;
+    let _server = partly_on_the_server(&s, 2, 200).await;
+    s.label_lists(&[], 3).await;
+    assert_eq!(s.follow_label(&s.noah).await.status, StatusCode::CREATED);
+    s.m.env.drain().await;
+    s.label_announces(false).await;
+    s.a_day_later().await;
+    let report = s.check().await;
+    assert_eq!(report["counters"]["albums_requested"], 1, "{report}");
+    assert_eq!(album_ids(&s.requests(&s.noah).await[0]), [MOON_SHAPED_POOL]);
+}
+
+/// While `MusicBrainz` does not answer for it, a label's album waits too.
+#[tokio::test]
+async fn a_labels_album_that_cannot_be_counted_is_not_requested() {
+    let s = setup().await;
+    let _server = partly_on_the_server(&s, 2, 500).await;
+    s.label_lists(&[], 3).await;
+    assert_eq!(s.follow_label(&s.noah).await.status, StatusCode::CREATED);
+    s.m.env.drain().await;
+    s.label_announces(false).await;
+    s.a_day_later().await;
+    let report = s.check().await;
+    assert_eq!(report["counters"]["new_albums"], 1, "{report}");
+    assert_eq!(report["counters"]["albums_requested"], 0, "{report}");
+}
+
+#[tokio::test]
+async fn a_labels_new_album_completely_on_the_server_is_not_requested() {
+    let s = setup().await;
+    let _server = partly_on_the_server(&s, 14, 200).await;
+    s.label_lists(&[], 3).await;
+    assert_eq!(s.follow_label(&s.noah).await.status, StatusCode::CREATED);
+    s.m.env.drain().await;
+    s.label_announces(false).await;
+    s.a_day_later().await;
+    for new in [1, 0] {
+        let report = s.check().await;
+        // Once counted, it is not even new any more.
+        assert_eq!(report["counters"]["new_albums"], new, "{report}");
+        assert_eq!(report["counters"]["albums_requested"], 0, "{report}");
+        s.a_day_later().await;
+    }
+}

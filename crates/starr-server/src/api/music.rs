@@ -52,9 +52,9 @@ use super::follows::{artist_cutoff, enqueue_check, follow_known_artist, keep_rec
 use super::journey::{MemberRequests, UnitJourney};
 use super::notifications;
 use super::requests::{
-    AvailabilityDto, CreateRequest, CreatedRequest, MemberTitleStatus, SkipReason, album_tracks,
-    availability, enqueue_submit, member_title_status, my_request, natural_key, ready_source,
-    source_target, split_known, title_ref, title_ref_or_404, unit_stage,
+    AvailabilityDto, CreateRequest, CreatedRequest, MemberTitleStatus, SkipReason, availability,
+    enqueue_submit, member_title_status, my_request, natural_key, ready_source, source_target,
+    split_known, title_ref, title_ref_or_404, unit_stage,
 };
 use super::title_facts::{Attribution, TrackDto, TracklistReleaseDto};
 use crate::AppState;
@@ -410,7 +410,7 @@ pub async fn artist_details(
                 None,
                 false,
                 ConsumePresence::Present { episodes: tracks },
-                Some(album_tracks(count)),
+                Some(rules::album_tracks(count)),
             );
             if status != Availability::New {
                 known.entry(id).or_insert((status, false));
@@ -1382,7 +1382,7 @@ pub(crate) async fn album_status(
             None,
             false,
             presence.unit(None, release_group),
-            Some(album_tracks(tracks)),
+            Some(rules::album_tracks(tracks)),
         ) {
             Availability::Requested => Availability::New,
             other => other,

@@ -799,6 +799,19 @@ pub const fn unit_availability(
     }
 }
 
+/// The track count an album's tracks in the library are compared with:
+/// `known`, else 0, so that without a known count nothing the library has
+/// of an album makes it whole ([`unit_availability`] calls a unit whole
+/// only against a positive count): partially available, and it can be
+/// requested.
+#[must_use]
+pub const fn album_tracks(known: Option<u32>) -> u32 {
+    match known {
+        Some(tracks) => tracks,
+        None => 0,
+    }
+}
+
 /// The availability of a series from its regular seasons' (specials
 /// excluded by the caller): available when all are, partially available as
 /// soon as one has something, requested when any is.

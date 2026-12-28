@@ -414,6 +414,26 @@ async fn an_album_that_is_there_is_not_requested() {
     assert_eq!(s.notes(&s.noah).await, []);
 }
 
+/// One track of an album nobody can count is not the album: whoever misses
+/// it still gets a request, as from its page, which says "partly available".
+#[tokio::test]
+async fn a_track_of_an_album_without_a_count_is_not_the_album() {
+    let s = setup().await;
+    s.world.state().uncounted = Some(1);
+    let body = json!({ "title": "Night Harbour", "barcode": "0000000000017" });
+    s.note(&s.noah, body).await;
+    s.musicbrainz_has(MbAlbum {
+        barcode: Some("0000000000017"),
+        ..MbAlbum::new(1, "Night Harbour")
+    });
+    s.navidrome
+        .state()
+        .scan(&album(1), "Night Harbour", Some(&album(1)), 1);
+    s.run("inventory.sync").await;
+    s.check().await;
+    assert_eq!(s.requested(&s.noah).await, ["Night Harbour"]);
+}
+
 /// A follow and a note of the same album, whichever comes first: one
 /// request, and the note goes on for the others.
 #[tokio::test]
