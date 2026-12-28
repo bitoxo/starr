@@ -605,7 +605,10 @@ impl Run<'_> {
             whole: plan.whole,
             bin: run[..8].to_owned(),
             files: done,
-            cover: delivered_cover.and_then(|cover| cover.from),
+            // One that is not in the folder now stays where it was.
+            cover: delivered_cover
+                .filter(|_| plan.cover_file)
+                .and_then(|cover| cover.from),
             delivered: self.order.folder.clone(),
             delivery: self.order.delivery.clone(),
             replace: self.order.replace,

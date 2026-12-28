@@ -1301,6 +1301,16 @@ fn what_was_not_used_stays() {
     let facts = bench.facts(&format!("{PLACE}/01 - One.flac"));
     assert_eq!(facts.cover, Some(cover().len()));
     assert_eq!(bench.names("incoming/500"), ["CD2/cover.png"]);
+
+    // The album has a cover already.
+    let mut bench = six();
+    bench.deliver(SIX, 0..3);
+    bench.sort().unwrap();
+    bench.order.cover = None;
+    bench.deliver(SIX, 3..6);
+    bench.put("cover.png", &cover());
+    assert_eq!(bench.sort().unwrap().left.unwrap(), ["cover.png"]);
+    assert_eq!(bench.names("incoming/500"), ["cover.png"]);
 }
 
 /// The album under a slightly other name, without IDs: sorting beside it

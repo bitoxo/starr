@@ -58,6 +58,8 @@ struct Fake {
     instead: Option<ResponseTemplate>,
     /// Whether `incoming/<id>` was there at each `returned`.
     there_at_return: Vec<bool>,
+    /// Orders the sorter got since it last asked for the new ones.
+    fresh: Vec<i64>,
     incoming: PathBuf,
     version: Option<u32>,
     role: Option<&'static str>,
@@ -132,7 +134,9 @@ impl Respond for Shared {
         }
         if path == "wanted" {
             let since = request.url.query().is_some();
-            let orders = fake.orders.iter().filter(|_| !since);
+            let fresh = std::mem::take(&mut fake.fresh);
+            let orders = fake.orders.iter();
+            let orders = orders.filter(|(id, _)| !since || fresh.contains(id));
             let orders: Vec<_> = orders
                 .map(|(id, status)| order_json(*id, *status))
                 .collect();
@@ -146,6 +150,7 @@ impl Respond for Shared {
         if body["status"] == "sorting" && fake.open.contains(&id) {
             fake.open.retain(|open| *open != id);
             fake.orders.insert(id, None);
+            fake.fresh.push(id);
         }
         let Some(&status) = fake.orders.get(&id) else {
             return ResponseTemplate::new(404);
@@ -828,6 +833,67 @@ async fn what_the_admin_marked_anew_is_never_set_aside() {
         rounds(&mut bench.sorter()).await;
         assert_eq!(bench.last(42), is("returned", "wrong_album"));
         assert!(!bench.is_there("incoming/42"));
+    }
+}
+
+/// The mark is still the adapter's while the admin replaces the files.
+#[tokio::test]
+async fn files_the_admin_is_changing_are_never_set_aside() {
+    for marked in [false, true] {
+        let bench = Bench::new().await;
+        bench.bring("42", "Tone");
+        bench.put("42/extra/01 - Tone 1x.flac", &tone());
+        bench.fake(|fake| fake.orders.insert(42, Some("delivered")));
+        let mut sorter = bench.sorter_with(Timing {
+            whole_list: Duration::ZERO,
+            ..NOW
+        });
+        rounds(&mut sorter).await;
+        assert_eq!(bench.last(42).0, "unclear");
+        for at in 1..=4 {
+            let old = format!("incoming/42/0{at} - Tone {at}x.flac");
+            fs::remove_file(bench.dir.join(old)).unwrap();
+        }
+        fs::remove_dir_all(bench.dir.join("incoming/42/extra")).unwrap();
+        if marked {
+            bench.bring("42", OTHER);
+        } else {
+            bench.put("42/01 - Something else 1x.flac", &tone());
+        }
+        rounds(&mut sorter).await;
+        assert_eq!(bench.last(42), is("rejected", "wrong_album"));
+        assert!(bench.is_there("incoming/42/01 - Something else 1x.flac"));
+    }
+}
+
+/// Starr lists an order the sorter took as a new one of its.
+#[tokio::test]
+async fn an_order_taken_for_the_admin_is_tried_once() {
+    let bench = Bench::new().await;
+    bench.fake(|fake| fake.open.push(42));
+    bench.bring("own/42", OTHER);
+    let mut sorter = bench.sorter();
+    rounds(&mut sorter).await;
+    rounds(&mut sorter).await;
+    assert_eq!(bench.statuses(42), ["sorting", "rejected"]);
+}
+
+#[tokio::test]
+async fn a_folder_of_the_admin_that_cannot_be_opened_is_named() {
+    let bench = Bench::new().await;
+    bench.fake(|fake| fake.open.push(42));
+    bench.bring("own/42", "Tone");
+    let folder = bench.dir.join("incoming/own/42");
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).unwrap();
+    // Root may look anywhere.
+    let closed = fs::read_dir(&folder).is_err();
+    rounds(&mut bench.sorter()).await;
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+    if closed {
+        let last = bench.last_hello();
+        assert_eq!(last["state"], "attention");
+        let text = last["message"].as_str().unwrap();
+        assert!(text.contains("incoming/own/42"), "{text}");
     }
 }
 

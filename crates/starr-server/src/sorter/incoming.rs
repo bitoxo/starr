@@ -92,6 +92,8 @@ pub struct Found {
     /// Not named after the number of an order.
     pub nameless: Vec<String>,
     pub finished: Vec<Place>,
+    /// They cannot be opened, so nobody knows whether they are finished.
+    pub closed: Vec<Place>,
 }
 
 /// `None` for `NotFound`.
@@ -159,7 +161,11 @@ impl Incoming {
         let mark = if_there(rustix::fs::statat(folder, DONE, AtFlags::SYMLINK_NOFOLLOW))?;
         Ok(mark
             .filter(|stat| FileType::from_raw_mode(stat.st_mode) == FileType::RegularFile)
-            .map(|s| format!("{place} {}-{}.{}", s.st_ino, s.st_mtime, s.st_mtime_nsec)))
+            // Without the number of the file, which some shares make up anew.
+            .map(|s| {
+                let changed = format!("{}.{}", s.st_ctime, s.st_ctime_nsec);
+                format!("{place} {}.{} {changed}", s.st_mtime, s.st_mtime_nsec)
+            }))
     }
 
     fn list(&self, place: Place) -> Result<Listing, ListError> {
@@ -322,9 +328,10 @@ impl Incoming {
                     None => found.nameless.push(name),
                     Some(order) => {
                         let place = Place { order, own };
-                        // What stands in the place of a folder has no mark.
-                        if self.done(place).is_ok_and(|mark| mark.is_some()) {
-                            found.finished.push(place);
+                        match self.done(place) {
+                            Ok(None) => {}
+                            Ok(Some(_)) => found.finished.push(place),
+                            Err(_) => found.closed.push(place),
                         }
                     }
                 }

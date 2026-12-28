@@ -367,9 +367,10 @@ struct Open {
     candidate: bool,
     /// The files tried last were the admin's.
     own: bool,
-    /// The mark of the delivery an adapter reported. What else is marked in
-    /// its folder was changed by the admin and does not go back.
-    begun: Option<String>,
+    /// The mark of the delivery an adapter reported, and what its folder
+    /// looked like. Anything else in there was changed by the admin and does
+    /// not go back.
+    begun: Option<(String, u64)>,
     /// Since when there is no finished folder.
     missing: Option<Instant>,
     /// The folder as it was, and since when it has been so.
@@ -420,6 +421,17 @@ impl Open {
     fn key(&self) -> Uuid {
         let id = u128::from(self.id.cast_unsigned());
         Uuid::from_u128(self.release_group.unwrap_or_default().as_u128() ^ id)
+    }
+
+    /// Something changed while it was at work: look again, but not for ever.
+    fn changed(&mut self, place: Place) -> Go {
+        self.look = None;
+        self.waits += 1;
+        if self.waits < MAX_WAITS {
+            return Go::Soon;
+        }
+        self.troubled(restless(place));
+        Go::On
     }
 
     fn troubled(&mut self, line: String) {
@@ -608,7 +620,8 @@ impl Sorter {
         };
         for listed in found.into_iter().filter(|listed| listed.id > 0) {
             let id = listed.id;
-            let mut open = match before.remove(&id) {
+            let open = before.remove(&id).or_else(|| self.orders.remove(&id));
+            let mut open = match open {
                 Some(open) if !open.candidate && open.status == listed.status => open,
                 open => Open {
                     begun: open.and_then(|open| open.begun),
@@ -622,6 +635,9 @@ impl Sorter {
             }
             self.orders.insert(id, open);
         }
+        // Whether the sorter may still take them is found out next.
+        before.retain(|_, open| open.candidate);
+        self.orders.append(&mut before);
         if whole {
             self.report_pending().await?;
         }
@@ -638,7 +654,9 @@ impl Sorter {
         // What cannot be looked at is told by `tidy` and by each order.
         let found = off_thread(move || incoming.all()).await.unwrap_or_default();
         let is_held = |id: &i64| self.orders.get(id).is_some_and(|open| !open.candidate);
-        let own = found.finished.iter().filter(|place| place.own);
+        // One that cannot be opened is told as soon as it is its turn.
+        let own = found.finished.iter().chain(&found.closed);
+        let own = own.filter(|place| place.own);
         let mut own: HashSet<i64> = own
             .map(|place| place.order)
             .filter(|id| *id > 0 && !is_held(id))
@@ -784,14 +802,14 @@ impl Sorter {
         };
         let brought = Place { own: false, ..own };
         let found = match self.incoming.done(own) {
-            Ok(None) if !open.candidate => self.incoming.done(brought).map(|mark| (brought, mark)),
-            found => found.map(|mark| (own, mark)),
+            Ok(None) if !open.candidate => (brought, self.incoming.done(brought)),
+            found => (own, found),
         };
         let (place, mark) = match found {
-            Ok((place, Some(mark))) => (place, mark),
-            Ok((_, None)) => return self.without_files(own, brought).await,
-            Err(err) => {
-                open.troubled(format!("Cannot look into incoming/{id}: {}", err.kind()));
+            (place, Ok(Some(mark))) => (place, mark),
+            (_, Ok(None)) => return self.without_files(own, brought).await,
+            (place, Err(err)) => {
+                open.troubled(format!("Cannot look into incoming/{place}: {}", err.kind()));
                 return Ok(Go::On);
             }
         };
@@ -823,7 +841,7 @@ impl Sorter {
                 return Ok(Go::Soon);
             }
         }
-        self.attempt(place, mark, shutdown).await
+        self.attempt(place, mark, look, shutdown).await
     }
 
     /// There is no finished folder for the order.
@@ -833,6 +851,7 @@ impl Sorter {
             return Ok(Go::On);
         };
         (open.look, open.tried, open.trouble) = (None, None, None);
+        (open.unrest, open.waits) = (None, 0);
         if open.candidate {
             return Ok(Go::On);
         }
@@ -864,6 +883,7 @@ impl Sorter {
         &mut self,
         place: Place,
         mark: String,
+        look: u64,
         shutdown: &CancellationToken,
     ) -> Result<Go, Trip> {
         let id = place.order;
@@ -918,7 +938,13 @@ impl Sorter {
         open.status = details.order.status;
         open.own = place.own;
         if !place.own && open.status == Some(Status::Delivered) {
-            open.begun = Some(mark.clone());
+            // As it was the first time: the admin may have changed it since.
+            let begun = open.begun.take().filter(|(begun, _)| *begun == mark);
+            open.begun = begun.or_else(|| Some((mark.clone(), look)));
+        }
+        // It took a while to get here.
+        if !matches!(self.incoming.done(place), Ok(Some(now)) if now == mark) {
+            return Ok(open.changed(place));
         }
         let Some(album) = album::album(&details) else {
             return self.conclude(place, mark, no_editions()).await;
@@ -985,17 +1011,23 @@ impl Sorter {
             Err(_) => !matches!(verdict, Verdict::Back(_)),
         };
         if !is_same {
-            open.look = None;
+            // With a new delivery, the list has the order anew.
             self.relist = true;
-            return Ok(Go::Soon);
+            return Ok(open.changed(place));
         }
+        let is_brought = match &open.begun {
+            Some((begun, look)) if *begun == mark => {
+                matches!(self.incoming.look(place), Ok(now) if now == *look)
+            }
+            _ => false,
+        };
         if verdict != Verdict::Wait {
             open.waits = 0;
         }
         match verdict {
             Verdict::Done(report) => self.done(place, &report, &mark).await?,
             Verdict::Stays(report) => self.stays(id, &report, Some(mark)).await?,
-            Verdict::Back(report) if open.begun.as_ref() != Some(&mark) => {
+            Verdict::Back(report) if !is_brought => {
                 // Not as an adapter delivered it: these are the admin's.
                 let text = report.message.unwrap_or_default();
                 let text = format!("The files stay in incoming/{place}. {text}");
@@ -1014,15 +1046,7 @@ impl Sorter {
                     }
                 }
             }
-            Verdict::Wait => {
-                open.look = None;
-                open.waits += 1;
-                if open.waits >= MAX_WAITS {
-                    open.troubled(restless(place));
-                    return Ok(Go::On);
-                }
-                return Ok(Go::Soon);
-            }
+            Verdict::Wait => return Ok(open.changed(place)),
             Verdict::Trouble { line, all } => {
                 open.troubled(if all {
                     line

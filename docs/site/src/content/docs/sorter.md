@@ -98,9 +98,9 @@ For an album on the wishlist you can bring the files yourself. They need no Musi
 
 The sorter then takes the album over, even if one of your services has been asked for it. If a service is already loading the album, your folder waits until the files of both are there, and then yours count. If the album isn't on the wishlist, your folder stays as it is.
 
-If they turn out to be the wrong files, they stay where they are, and the album shows **Needs attention**. If you delete the folder `42`, your services get the album again after an hour. If the sorter was restarted in between, it no longer knows that, and the album waits for you.
+If they turn out to be the wrong files, they stay where they are, and the album shows **Needs attention**. If you delete the folder `42`, the sorter takes what a service has delivered meanwhile; if there is nothing, your services get the album again after an hour. If the sorter was restarted in between, it no longer knows that, and the album waits for you. As long as the folder is there and marked, the sorter comes back to it, also after you started the album over.
 
-**Nothing in `incoming/own` is ever moved away or deleted**, except the files that are in your music folder afterwards. Don't put your files directly into `incoming/42`: that folder is for your services, and the sorter looks at it only once a service has reported it.
+**No file of yours in `incoming/own` is ever moved away or deleted**, except those that are in your music folder afterwards. When only the mark is left, the sorter removes the folder. Don't put your files directly into `incoming/42`: that folder is for your services, and the sorter looks at it only once a service has reported it.
 
 A folder with any other name stays untouched, whatever is in it. Starr doesn't guess which album it may be.
 
