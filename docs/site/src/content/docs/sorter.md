@@ -21,7 +21,7 @@ You need the wishlist and three folders:
 | --- | --- | --- |
 | Incoming | `/incoming` | Your services put albums here, and you do in its folder `own`. Services need the same folder. |
 | Music | `/music` | What your music server reads. |
-| Bin | `/music-bin` | For files the sorter replaces, kept for 30 days. So far it replaces none, but it needs the folder. **Not inside the music folder**, or your music server shows it. |
+| Bin | `/music-bin` | For old files that new ones replace [on your word](#replace-old-files), kept for 30 days. **Not inside the music folder**, or your music server shows it. |
 
 None of them may lie inside another.
 
@@ -78,7 +78,7 @@ docker logs starr-sort
 
 5. It reports to Starr and empties the folder in `incoming`.
 
-It sorts FLAC, MP3, M4A, Ogg Vorbis and Opus. A `cover.jpg` or `cover.png` comes along. Other files, such as a booklet, a log or a second cover, stay in `incoming/<id>/`, and the sorter names them in its report. It takes `.done` away, so it doesn't look at that folder again; delete the rest when you like.
+It sorts FLAC, MP3, M4A, Ogg Vorbis and Opus. A `cover.jpg` or `cover.png` comes along. If there is none, Starr gets the album's cover from the Cover Art Archive; without one there either, the album goes on without a cover. A cover that came with the files always counts more. Other files, such as a booklet, a log or a second cover, stay in `incoming/<id>/`, and the sorter names them in its report. It takes `.done` away, so it doesn't look at that folder again; delete the rest when you like.
 
 If only some tracks came, the sorter puts those in place and tells Starr which are missing. The rest can come later.
 
@@ -107,7 +107,7 @@ A folder with any other name stays untouched, whatever is in it. Starr doesn't g
 ## What it never does
 
 - **It guesses nothing.** If it isn't clear which edition the files are, they stay where they are and you hear about it.
-- It never overwrites, replaces or deletes music you have. To an album that is there already it only adds missing tracks, and a cover if there is none. If you have all of it, the new files stay in `incoming`.
+- It never overwrites or deletes music you have, and replaces it only [on your word](#replace-old-files). To an album that is there already it only adds missing tracks, and a cover if there is none. If you have all of it, the new files stay in `incoming`.
 - It never renames or tags the rest of your collection.
 - It never talks to the internet, only to Starr.
 - It leaves folders in `incoming` alone that are not named after an order it may take. The log says how many there are and names the first ten.
@@ -118,21 +118,23 @@ Such albums show **Needs attention** under **Requests → Wishlist**, with a mes
 
 After you have changed something in `incoming/<id>/` or `incoming/own/<id>/`, delete the file `.done` there and make it again: `touch incoming/<id>/.done`. The sorter then tries once more, and these files stay where they are if they still aren't right. It also tries again after a restart, and twice a day.
 
+If you know which edition the files are, or that they shall replace old ones, a word from you is enough: [choose the edition](#choose-the-edition), or let the sorter [replace the old files](#replace-old-files). **The page doesn't offer either yet**, only Starr's API.
+
 To do it by hand, tag the files yourself, put them into your music folder and delete the folder in `incoming`.
 
 ### It isn't clear what the files are
 
 | Code | What it means | What you can do |
 | --- | --- | --- |
-| `too_little` | The files have hardly any tags, and their names say too little. | Tag them with MusicBrainz Picard. |
-| `not_all_fit` | No edition has all of the files. | Take out what doesn't belong to the album. |
+| `too_little` | The files have hardly any tags, and their names say too little. | [Choose the edition](#choose-the-edition), or tag them with MusicBrainz Picard. |
+| `not_all_fit` | No edition has all of the files. | [Choose the edition](#choose-the-edition), or take out what doesn't belong to the album. |
 | `other_length` | A file is much shorter or longer than its track: another version, or cut off. | Listen to it. Replace or remove it. |
 | `other_names` | The files name another artist or another album. | Check whether it is the right album, and correct the tags. |
 | `several_files_per_track` | Two files are the same track. | Remove one. |
-| `several_editions` | Editions with different tracks fit equally well. | Tag the files with the edition you want in Picard. You can't choose it in Starr yet. |
+| `several_editions` | Editions with different tracks fit equally well. | [Choose the edition](#choose-the-edition), or tag the files with it in Picard. |
 | `editions_missing` | The album has so many editions that Starr doesn't read them all, and the files don't say which one they are. | Tag them in Picard. |
-| `other_edition` | The music folder has another edition of this album. | Keep yours, or move it away by hand first. |
-| `unknown_files` | There is music without MusicBrainz IDs where the album belongs. | Tag those files, or move them away. |
+| `other_edition` | The music folder has another edition of this album. | Keep yours, or [replace it](#replace-old-files). |
+| `unknown_files` | There is music without MusicBrainz IDs where the album belongs. | Tag those files, move them away, or [replace them](#replace-old-files). |
 
 ### It can't sort them
 
@@ -153,7 +155,36 @@ An album you or the sorter found wrong comes again. If the wrong files are in yo
 
 | Code | What it means | What you can do |
 | --- | --- | --- |
-| `already_there` | Another album was brought before, and the music folder has all of the new tracks already. | If those are the wrong ones, remove the album there and make `.done` again. If they are right, let your music server scan. |
+| `already_there` | Another album was brought before, and the music folder has all of the new tracks already. | If those are the wrong ones, [replace them](#replace-old-files), or remove the album there and make `.done` again. If they are right, let your music server scan. |
+
+### Choose the edition
+
+When it isn't clear which edition the files are, the sorter names up to ten that come into question: how many tracks each has, how many of your files fit, which tracks would be missing and which files left over. You choose one of them, and the sorter goes on by itself; you don't need to make `.done` again.
+
+- The sorter takes the edition as you say. Tracks you have no file for are missing, and files that are no track of it stay in `incoming`.
+- Your choice counts for these files only. If you change them, or start the album over, the sorter decides anew and asks again if it has to.
+
+As long as the page doesn't offer it, a signed-in admin can do it with the API:
+
+| Call | What it does |
+| --- | --- |
+| `GET /api/v1/admin/acquisitions/<id>/sorting` | Shows the `question`: its `id`, the `candidates`, and under `replacement` the old files in the way. |
+| `PUT /api/v1/admin/acquisitions/<id>/sorting/edition` with `{ "question": "…", "edition": "…" }` | Chooses a candidate by its `edition.id`. |
+| `POST /api/v1/admin/acquisitions/<id>/sorting/replace` with `{ "question": "…" }` | Lets the sorter replace the files that the question lists. |
+
+`<id>` is the number of the album, as in the name of its folder. If the answer is `sorting.outdated`, the sorter asks something else by now: look at the question again.
+
+### Replace old files
+
+With `other_edition`, `unknown_files` and, after you reported a wrong album, `already_there`, old files are in the way. If the new files have every track of their edition, the sorter offers to replace the old ones and names each file that would go. If you agree, it puts them into the bin and the new ones in their place.
+
+- **Look at the list.** It has the music in the album's folder, but for files of other albums, and the cover. Everything else in the folder stays.
+- Your word counts once, and for exactly the files on the list. If one of them has changed, is gone, or there is another one, the sorter replaces nothing and shows you the new list. It is the same if the new files change or are delivered again. If somebody saves an old file while the sorter is moving them, that file stays, and so does a new one of the same name, in `incoming`. The sorter's report names it.
+- You can still change your mind and start the album over until the sorter moves the first file. From then on it finishes the work, also after a crash or a restart. If it was interrupted before that, it asks Starr anew.
+- The old files lie in the bin under `starr-bin`, in a folder with the date, for 30 days. To get them back, move them from there.
+- If the new files lack a track, or more than 1,000 old files are in the way, there is no offer. Then only moving them by hand helps.
+
+This isn't for getting a better version of an album you have. The sorter offers it only for an album on the wishlist.
 
 ### It goes back to your service
 

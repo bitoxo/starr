@@ -8,6 +8,7 @@ use starr_core::turns::ServiceRole;
 use crate::Database;
 use crate::acquisition_interface::OrderState;
 use crate::acquisition_services::Caller;
+use crate::acquisition_sorting::SorterWord;
 use crate::test_support::{TempDir, t0};
 
 const ALBUMS: i64 = 20;
@@ -77,7 +78,10 @@ async fn services_that_call_at_once_never_share_an_album() {
                     page.albums.iter().map(|a| a.id).collect::<Vec<_>>(),
                 )
             } else {
-                let state = own.report_on_order(first, order, &delivered).await.unwrap();
+                let state = own
+                    .report_on_order(first, order, &delivered, &SorterWord::default())
+                    .await
+                    .unwrap();
                 let taken = state == Some(OrderState::Open);
                 (first.id, taken.then_some(order).into_iter().collect())
             }

@@ -9,6 +9,7 @@ use starr_sort::report::{BadReason, MissingTrack, Sorted};
 use uuid::Uuid;
 
 use super::client::Report;
+use super::findings::{offered, replacement};
 
 /// What to do next.
 #[derive(Debug, PartialEq, Eq)]
@@ -43,17 +44,12 @@ pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked) -> Verdict {
     };
     let stays =
         |status, code, text: &str| Verdict::Stays(Report::new(status, Some(code), Some(text)));
-    let unclear = |code, text: &str| stays("unclear", code, text);
     let rejected = |code, text: &str| stays("rejected", code, text);
     let back = |code, text: &str| Verdict::Back(Report::new("returned", Some(code), Some(text)));
     let trouble = |line: String, all| Verdict::Trouble { line, all };
     match problem {
-        // The wrong ones may carry the IDs of this album by now.
-        Problem::AlreadyThere { .. } if asked.was_wrong => rejected(
-            "already_there",
-            "The music folder has all of these tracks already. If they are the wrong ones, remove the album there, then make .done again",
-        ),
-        Problem::AlreadyThere { album } => {
+        Problem::AlreadyThere { .. } if asked.was_wrong => there_though_wrong(problem),
+        Problem::AlreadyThere { album, .. } => {
             let text = format!(
                 "The music folder had it already ({} of {} tracks). The delivered files stay in incoming",
                 album.there, album.expected
@@ -61,9 +57,6 @@ pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked) -> Verdict {
             Verdict::Done(Report::new("sorted", None, Some(&text)))
         }
         Problem::NoAudio { .. } => back("incomplete", "There is no audio file Starr can sort"),
-        Problem::Incomplete { missing } => {
-            back("incomplete", &format!("Missing: {}", titles(missing)))
-        }
         Problem::Unreadable { files } => {
             let text = format!("Cannot be read: {}", names(files.iter().map(|f| &f.path)));
             if files.iter().all(|file| file.reason == BadReason::Damaged) {
@@ -76,30 +69,26 @@ pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked) -> Verdict {
             album,
             artist,
             release_group,
-        } => {
-            // The files say that they are this album, or may be an edition
-            // that was not named.
-            if *release_group == Some(asked.album) || !asked.complete && release_group.is_none() {
-                return unclear(
-                    "not_all_fit",
-                    "The files fit none of the editions Starr knows",
-                );
-            }
-            let known = |name: &Option<String>| name.clone().unwrap_or_else(|| "?".to_owned());
-            let text = if artist.is_none() && album.is_none() {
-                "The titles of the files are none of this album's".to_owned()
-            } else {
-                format!("The files say: {} – {}", known(artist), known(album))
-            };
-            back("wrong_album", &text)
-        }
+            ..
+        } => wrong_album(album.as_ref(), artist.as_ref(), *release_group, asked),
         Problem::Unclear { reason, .. } => which(*reason),
-        Problem::OtherEdition { folder, .. } => {
-            unclear("other_edition", &format!("Another edition is in {folder}"))
-        }
-        Problem::UnknownFiles { folder } => unclear(
+        Problem::OtherEdition {
+            folder, missing, ..
+        } => in_the_way(
+            problem,
+            "other_edition",
+            missing,
+            "Another edition is",
+            folder,
+        ),
+        Problem::UnknownFiles {
+            folder, missing, ..
+        } => in_the_way(
+            problem,
             "unknown_files",
-            &format!("Files without IDs are in {folder}"),
+            missing,
+            "Files without IDs are",
+            folder,
         ),
         Problem::TooMuch => rejected("too_much", "Too many files, or too many folders"),
         Problem::UnreadableThere { folder, files } => {
@@ -113,7 +102,7 @@ pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked) -> Verdict {
         Problem::Tagging { path, detail } => {
             rejected("tagging_failed", &format!("Cannot tag {path}: {detail}"))
         }
-        Problem::StillWriting { .. } => Verdict::Wait,
+        Problem::StillWriting { .. } | Problem::Withdrawn => Verdict::Wait,
         Problem::DiskFull { free, .. } => trouble(
             format!(
                 "Not enough disk space for the music, {} GB free",
@@ -141,27 +130,90 @@ pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked) -> Verdict {
     }
 }
 
-fn which(reason: Unclear) -> Verdict {
-    let (code, text) = match reason {
-        Unclear::NoEdition => return no_editions(),
-        Unclear::TooLittle => ("too_little", "The files say too little about what they are"),
-        Unclear::NotAllFit => ("not_all_fit", "No edition has all of the files"),
-        Unclear::OtherLength => (
-            "other_length",
-            "A file is much shorter or longer than its track",
-        ),
-        Unclear::OtherNames => ("other_names", "The files name another artist or album"),
-        Unclear::SeveralFilesPerTrack => (
-            "several_files_per_track",
-            "Several files are the same track",
-        ),
-        Unclear::EditionsMissing => (
-            "editions_missing",
-            "Starr does not know all editions, and the files have no IDs that tell which one they are",
-        ),
-        Unclear::SeveralEditions => ("several_editions", "Several editions fit equally well"),
+/// Files that say they are something else.
+fn wrong_album(
+    album: Option<&String>,
+    artist: Option<&String>,
+    release_group: Option<Uuid>,
+    asked: Asked,
+) -> Verdict {
+    // The files say that they are this album, or may be an edition that was
+    // not named.
+    if release_group == Some(asked.album) || !asked.complete && release_group.is_none() {
+        let text = "The files fit none of the editions Starr knows";
+        return Verdict::Stays(Report::new("unclear", Some("not_all_fit"), Some(text)));
+    }
+    let text = if artist.is_none() && album.is_none() {
+        "The titles of the files are none of this album's".to_owned()
+    } else {
+        let known = |name: Option<&String>| name.map_or("?", String::as_str).to_owned();
+        format!("The files say: {} – {}", known(artist), known(album))
     };
-    Verdict::Stays(Report::new("unclear", Some(code), Some(text)))
+    Verdict::Back(Report::new("returned", Some("wrong_album"), Some(&text)))
+}
+
+/// The wrong files may carry the IDs of this album by now.
+fn there_though_wrong(problem: &Problem) -> Verdict {
+    const THERE: &str =
+        "The music folder has all of these tracks already. If they are the wrong ones,";
+    let (status, way) = if replacement(problem).is_some() {
+        ("unclear", "the new files can replace them")
+    } else {
+        ("rejected", "remove the album there, then make .done again")
+    };
+    let text = format!("{THERE} {way}");
+    Verdict::Stays(Report::new(status, Some("already_there"), Some(&text)))
+}
+
+/// Old files, and what can be done about them.
+fn in_the_way(
+    problem: &Problem,
+    code: &'static str,
+    missing: &[MissingTrack],
+    what: &str,
+    folder: &str,
+) -> Verdict {
+    let way = if replacement(problem).is_some() {
+        "The new files can replace the old ones"
+    } else if offered(problem).is_some() {
+        "There are too many old files to replace them from here"
+    } else if missing.is_empty() {
+        "The new files cannot replace the old ones"
+    } else {
+        "The new files lack tracks, so they cannot replace the old ones"
+    };
+    let text = format!("{way}. {what} in {folder}");
+    Verdict::Stays(Report::new("unclear", Some(code), Some(&text)))
+}
+
+fn which(reason: Unclear) -> Verdict {
+    let text = match reason {
+        Unclear::NoEdition => return no_editions(),
+        Unclear::TooLittle => "The files say too little about what they are",
+        Unclear::NotAllFit => "No edition has all of the files",
+        Unclear::OtherLength => "A file is much shorter or longer than its track",
+        Unclear::OtherNames => "The files name another artist or album",
+        Unclear::SeveralFilesPerTrack => "Several files are the same track",
+        Unclear::EditionsMissing => {
+            "Starr does not know all editions, and the files have no IDs that tell which one they are"
+        }
+        Unclear::SeveralEditions => "Several editions fit equally well",
+    };
+    Verdict::Stays(Report::new("unclear", Some(code(reason)), Some(text)))
+}
+
+/// The word for it in Starr.
+pub fn code(reason: Unclear) -> &'static str {
+    match reason {
+        Unclear::NoEdition => "no_editions",
+        Unclear::TooLittle => "too_little",
+        Unclear::NotAllFit => "not_all_fit",
+        Unclear::OtherLength => "other_length",
+        Unclear::OtherNames => "other_names",
+        Unclear::SeveralFilesPerTrack => "several_files_per_track",
+        Unclear::EditionsMissing => "editions_missing",
+        Unclear::SeveralEditions => "several_editions",
+    }
 }
 
 pub fn no_editions() -> Verdict {
@@ -177,6 +229,18 @@ fn done(sorted: &Sorted) -> Report {
             sorted.there,
             sorted.expected,
             titles(&sorted.missing)
+        );
+    }
+    if !sorted.replaced.is_empty() {
+        let count = sorted.replaced.len();
+        let _ = write!(text, "{} Old files in the bin: {count}", dot(&text));
+    }
+    if !sorted.kept.is_empty() {
+        let kept = names(sorted.kept.iter());
+        let _ = write!(
+            text,
+            "{} Changed meanwhile, so still there: {kept}",
+            dot(&text)
         );
     }
     match &sorted.left {
@@ -202,8 +266,12 @@ fn dot(before: &str) -> &'static str {
 }
 
 fn titles(tracks: &[MissingTrack]) -> String {
-    let track = |t: &MissingTrack| format!("{}-{} {}", t.disc, t.position, t.title);
-    names(tracks.iter().map(track))
+    names(tracks.iter().map(title))
+}
+
+/// `1-12 Title`.
+pub fn title(track: &MissingTrack) -> String {
+    format!("{}-{} {}", track.disc, track.position, track.title)
 }
 
 /// The first few: a report has room for no more.
@@ -248,6 +316,7 @@ mod tests {
             album: Some("Other".to_owned()),
             artist: None,
             release_group,
+            candidates: Vec::new(),
         };
         let back = ("returned", Some("wrong_album"));
         assert_eq!(code(wrong(None), true), back);

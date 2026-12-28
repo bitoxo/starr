@@ -103,11 +103,11 @@ fn sorts_an_album_with_the_real_child() {
         },
         edition: None,
         cover: Some(fs::read(cover()).unwrap()),
-        replace: false,
+        replace: None,
     };
     let tagger = Tagger::new(STARR.into());
     let today = "2026-12-27".parse().unwrap();
-    let sorted = sort(&order, &folders, &tagger, today).unwrap();
+    let sorted = sort(&order, &folders, &tagger, today, &|| true).unwrap();
     assert_eq!(
         (sorted.there, sorted.folder.as_str()),
         (4, "Nobody/Tones (2020)")
@@ -131,7 +131,7 @@ fn sorts_an_album_with_the_real_child() {
         path: "1.mp3".to_owned(),
         reason: BadReason::Damaged,
     }];
-    let result = sort(&order, &folders, &tagger, today);
+    let result = sort(&order, &folders, &tagger, today, &|| true);
     fs::remove_dir_all(&dir).unwrap();
     assert_eq!(result, Err(Problem::Unreadable { files }));
 }

@@ -67,7 +67,29 @@ impl Setup {
         res.body
     }
 
-    pub async fn report(&self, key: &str, id: i64, body: Value) -> TestResponse {
+    /// A sorter that does not say otherwise means the delivery it has.
+    pub async fn report(&self, key: &str, id: i64, mut body: Value) -> TestResponse {
+        const OF_SORTERS: [&str; 5] = ["sorting", "sorted", "unclear", "rejected", "returned"];
+        let status = body["status"].as_str().unwrap_or("").to_owned();
+        if OF_SORTERS.contains(&status.as_str()) && body.get("delivery").is_none() {
+            let held: Option<(i64, Option<String>)> = sqlx::query_as(
+                "SELECT q.delivery, q.decision FROM acquisition_sorting q
+                 JOIN acquisition_offer o ON o.acquisition_id = q.acquisition_id
+                 JOIN acquisition_service s ON s.id = o.service_id AND s.role = 'sorter'
+                 WHERE q.acquisition_id = ? AND coalesce(o.status, '') <> 'sorted'",
+            )
+            .bind(id)
+            .fetch_optional(self.m.env.app.state.db.pool())
+            .await
+            .unwrap();
+            if held.is_some() || status != "sorting" {
+                let (delivery, decision) = held.unwrap_or((1, None));
+                body["delivery"] = json!(delivery);
+                if let Some(decision) = decision {
+                    body["decision"] = json!(decision);
+                }
+            }
+        }
         self.send(as_service(post(&status_path(id), body), key))
             .await
     }

@@ -8,7 +8,7 @@
 //! when all is done.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
+use std::io::{self, ErrorKind, Read, Write};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
@@ -16,6 +16,7 @@ use chrono::{Datelike, Days, NaiveDate};
 use rustix::fs::{FlockOperation, flock};
 use rustix::io::Errno;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::album::Album;
@@ -25,14 +26,14 @@ use crate::clues::AudioFile;
 use crate::disk::{self, Disk, Entry, ListError, Listing};
 use crate::library::{find, is_audio};
 use crate::plan::{self, Plan, Shelf, is_cover, plan};
-use crate::report::{BadFile, BadReason, MissingTrack, Problem, Sorted};
+use crate::report::{BadFile, BadReason, MissingTrack, Problem, Replacement, Sorted};
 
 /// Below the music folder. The dot hides it from music servers.
 const WORKSHOP: &str = ".starr-sort";
 const JOURNAL: &str = "journal.json";
 /// The album as it will be, below the run's folder.
 const STAGED: &str = "album";
-/// Exists once all old files are in the bin.
+/// Exists once all old files are in the bin; lists those that are not.
 const BIN_DONE: &str = "bin-done";
 
 const MAX_AUDIO_FILES: usize = 1_000;
@@ -68,12 +69,14 @@ pub struct Order {
     /// remembered of that one is no answer for this one.
     pub delivery: String,
     pub album: Album,
-    /// The admin's answer to [`Problem::Unclear`].
+    /// The admin's answer to [`Problem::Unclear`]: the release of one of its
+    /// candidates.
     pub edition: Option<Uuid>,
-    /// JPEG or PNG. Without it, one delivered as `cover.jpg` is taken.
+    /// JPEG or PNG, for a delivery without a `cover.jpg` of its own.
     pub cover: Option<Vec<u8>>,
-    /// The admin wants this version instead of the one that is there.
-    pub replace: bool,
+    /// The [`Replacement::token`] the admin agreed to. Any other than the one
+    /// that would be offered now is refused, with the new offer.
+    pub replace: Option<String>,
 }
 
 /// None of them may lie in another one.
@@ -142,15 +145,34 @@ fn check_apart(folders: &Folders) -> Result<(), Problem> {
 /// A success is remembered, and asking again gives the same answer, until
 /// [`confirm`] says that the caller has it: a crash in between must not sort
 /// what the first run left over, or replace files twice.
+///
+/// Before old files are replaced, `still` is asked whether the permission
+/// holds. Once the first one is moved there is no way back: see [`resume`].
 pub fn sort(
     order: &Order,
     folders: &Folders,
     tagger: &Tagger,
     today: NaiveDate,
+    still: &dyn Fn() -> bool,
 ) -> Result<Sorted, Problem> {
-    sort_on(&Disk::real(), order, folders, tagger, today)
+    sort_on(&Disk::real(), order, folders, tagger, today, still)
         .map(Sorted::shown)
         .map_err(Problem::shown)
+}
+
+/// Finishes what a crash or a full disk interrupted; a replacement that had
+/// not moved a file yet is given up. Files can be missing
+/// from the music folder until then, so it must not wait for the next
+/// [`sort`]. Says why if something cannot be finished.
+pub fn resume(folders: &Folders, today: NaiveDate) -> Result<(), Problem> {
+    let workshop = folders.music.join(WORKSHOP);
+    check(folders)?;
+    let _lock = lock(&workshop)?;
+    let stuck = recover(&Disk::real(), &workshop, folders, today)?;
+    stuck
+        .into_iter()
+        .next()
+        .map_or(Ok(()), |(_, problem)| Err(problem.shown()))
 }
 
 /// The caller has stored the success of this order; the next [`sort`] looks
@@ -213,6 +235,7 @@ fn sort_on(
     folders: &Folders,
     tagger: &Tagger,
     today: NaiveDate,
+    still: &dyn Fn() -> bool,
 ) -> Result<Sorted, Problem> {
     let workshop = folders.music.join(WORKSHOP);
     check_set_up(&workshop)?;
@@ -224,8 +247,10 @@ fn sort_on(
         return Err(problem.clone());
     }
     if let Some(done) = Done::of(&workshop, order.id)? {
-        // An answer to another question does not count.
-        if done.replace == order.replace && done.delivery == order.delivery {
+        // A permission that is no longer asked for was used: the files it was
+        // for are sorted, and look different by now.
+        let is_same = order.replace.is_none() || done.agreed == order.replace;
+        if is_same && done.delivery == order.delivery {
             return Ok(done.result);
         }
         disk.remove_file(&done_file(&workshop, order.id))?;
@@ -267,27 +292,39 @@ fn sort_on(
             album,
             artist,
             release_group,
+            candidates,
         } => {
             return Err(Problem::WrongAlbum {
                 album,
                 artist,
                 release_group,
+                candidates,
             });
         }
     };
     let cover = cover(order, &folders.incoming, &listing);
-    let plan = planned(order, &fit, &files, &shelf, cover.is_some())?;
+    let delivery = Delivery {
+        order,
+        folders,
+        fit: &fit,
+        files: &files,
+        audio: &audio,
+        shelf: &shelf,
+        cover: cover.is_some(),
+    };
+    let (plan, old) = delivery.planned()?;
     let run = Run {
         disk,
         order,
         folders,
         tagger,
+        still,
         folder: folders
             .music
             .join(WORKSHOP)
             .join(Uuid::new_v4().to_string()),
     };
-    match run.prepare(&plan, &files, &audio, cover) {
+    match run.prepare(&plan, old, &files, &audio, cover) {
         Ok(journal) => commit(disk, folders, &run.folder, journal, today),
         Err(problem) => {
             // The journal may be there although writing it reported an error.
@@ -310,6 +347,7 @@ fn nothing_new(
     if let Some(edition) = edition {
         return Ok(Problem::AlreadyThere {
             album: Box::new(plan::on_shelf(&shelf, edition)),
+            replacement: None,
         });
     }
     let other = listing.files.iter().map(|file| file.path.clone());
@@ -318,27 +356,87 @@ fn nothing_new(
     })
 }
 
-fn planned(
-    order: &Order,
-    fit: &Fit,
-    files: &[AudioFile],
-    shelf: &Shelf,
+/// What is known of a delivery before anything is written.
+struct Delivery<'a> {
+    order: &'a Order,
+    folders: &'a Folders,
+    fit: &'a Fit,
+    files: &'a [AudioFile],
+    audio: &'a [&'a Entry],
+    shelf: &'a Shelf,
+    /// There is a new one.
     cover: bool,
-) -> Result<Plan, Problem> {
-    let edition = order.album.editions.iter().find(|e| e.id == fit.release);
-    // Cannot happen: the choice was made among them.
-    let edition = edition.ok_or_else(|| Problem::Disk {
-        detail: "edition not found".to_owned(),
-    })?;
-    plan(
-        &order.album,
-        edition,
-        fit,
-        files,
-        shelf,
-        order.replace,
-        cover,
-    )
+}
+
+impl Delivery<'_> {
+    /// The plan, and the stamps of the old files it puts into the bin: none
+    /// without the admin's word for exactly these.
+    fn planned(&self) -> Result<(Plan, Vec<(String, String)>), Problem> {
+        let mut problem = match self.plan(false, self.cover) {
+            Err(problem) => problem,
+            result => return result.map(|plan| (plan, Vec::new())),
+        };
+        // The album must not lose a track.
+        if let Some(way_out) = problem
+            .replacement()
+            .filter(|_| self.fit.missing.is_empty())
+        {
+            // Whether there is a new cover may differ from one time to the
+            // next: the old one is always named.
+            if let Ok(plan) = self.plan(true, true) {
+                let (offer, old) = self.offer(plan.result.replaced)?;
+                if self.order.replace.as_ref() == Some(&offer.token) {
+                    return Ok((self.plan(true, self.cover)?, old));
+                }
+                *way_out = Some(Box::new(offer));
+            }
+        }
+        Err(problem)
+    }
+
+    fn plan(&self, replace: bool, cover: bool) -> Result<Plan, Problem> {
+        let album = &self.order.album;
+        let edition = album.editions.iter().find(|e| e.id == self.fit.release);
+        // Cannot happen: the choice was made among them.
+        let edition = edition.ok_or_else(|| Problem::Disk {
+            detail: "edition not found".to_owned(),
+        })?;
+        plan(
+            album, edition, self.fit, self.files, self.shelf, replace, cover,
+        )
+    }
+
+    fn offer(
+        &self,
+        mut files: Vec<String>,
+    ) -> Result<(Replacement, Vec<(String, String)>), Problem> {
+        files.sort();
+        let (order, folder) = (self.order, &self.shelf.folder);
+        let old = stamps(self.folders, folder, files.iter())?;
+        let new: Vec<(&str, &str)> = (self.audio.iter())
+            .map(|file| (file.path.as_str(), file.stamp.as_str()))
+            .collect();
+        let release = self.fit.release;
+        // As JSON, no two of these texts run into each other.
+        let all = serde_json::to_vec(&(
+            (order.id, order.album.id, release),
+            (&order.folder, &order.delivery, new),
+            (folder, &old),
+        ));
+        let all = all.map_err(|err| Problem::Disk {
+            detail: err.to_string(),
+        })?;
+        let token = Sha256::digest(all)
+            .iter()
+            .fold(String::new(), |text, byte| format!("{text}{byte:02x}"));
+        let offer = Replacement {
+            token,
+            release,
+            folder: folder.clone(),
+            files,
+        };
+        Ok((offer, old))
+    }
 }
 
 /// Held while a run works in a music folder; ends with it, or with the
@@ -441,15 +539,10 @@ struct Cover {
     from: Option<(String, String)>,
 }
 
-/// The cover to use: the one of the order, else a delivered one.
+/// The cover to use: a delivered one, as it belongs to these files, else the
+/// one of the order.
 fn cover(order: &Order, incoming: &Path, listing: &Listing) -> Option<Cover> {
     let usable = |bytes: &[u8]| bytes.len() <= MAX_COVER && cover_extension(bytes).is_some();
-    if let Some(cover) = order.cover.as_ref().filter(|cover| usable(cover)) {
-        return Some(Cover {
-            bytes: cover.clone(),
-            from: None,
-        });
-    }
     let mut covers: Vec<&Entry> = listing
         .files
         .iter()
@@ -457,7 +550,7 @@ fn cover(order: &Order, incoming: &Path, listing: &Listing) -> Option<Cover> {
         .collect();
     // Rather that of the album than that of a disc.
     covers.sort_by_key(|file| file.path.matches('/').count());
-    covers.into_iter().find_map(|entry| {
+    let delivered = covers.into_iter().find_map(|entry| {
         let path = format!("{}/{}", order.folder, entry.path);
         let (file, stamp) = disk::open_below(incoming, &path).ok()?;
         let mut bytes = Vec::new();
@@ -468,6 +561,10 @@ fn cover(order: &Order, incoming: &Path, listing: &Listing) -> Option<Cover> {
             bytes,
             from: Some((entry.path.clone(), stamp)),
         })
+    });
+    delivered.or_else(|| {
+        let bytes = order.cover.clone().filter(|bytes| usable(bytes))?;
+        Some(Cover { bytes, from: None })
     })
 }
 
@@ -491,13 +588,19 @@ struct Journal {
     /// The folder in the bin, below that of the day, for the files that
     /// `result` says are replaced.
     bin: String,
+    /// The stamps those files had when the admin agreed. One that has
+    /// changed since stays.
+    #[serde(default)]
+    old: Vec<(String, String)>,
     files: Vec<StagedFile>,
     /// Path and stamp of the delivered cover, if it was used.
     cover: Option<(String, String)>,
     /// Below the incoming folder.
     delivered: String,
     delivery: String,
-    replace: bool,
+    /// As in the [`Order`].
+    #[serde(default)]
+    agreed: Option<String>,
     result: Sorted,
 }
 
@@ -519,7 +622,8 @@ struct Source {
 #[derive(Debug, Serialize, Deserialize)]
 struct Done {
     delivery: String,
-    replace: bool,
+    #[serde(default)]
+    agreed: Option<String>,
     result: Sorted,
 }
 
@@ -538,6 +642,8 @@ struct Run<'a> {
     order: &'a Order,
     folders: &'a Folders,
     tagger: &'a Tagger,
+    /// Whether old files may still be replaced.
+    still: &'a dyn Fn() -> bool,
     folder: PathBuf,
 }
 
@@ -547,6 +653,7 @@ impl Run<'_> {
     fn prepare(
         &self,
         plan: &Plan,
+        old: Vec<(String, String)>,
         files: &[AudioFile],
         audio: &[&Entry],
         delivered_cover: Option<Cover>,
@@ -609,6 +716,23 @@ impl Run<'_> {
         }
         self.disk.sync_folder(&staged)?;
 
+        // The copies took their time.
+        if !old.is_empty() && !(self.still)() {
+            return Err(Problem::Withdrawn);
+        }
+        if stamps(
+            self.folders,
+            &plan.result.folder,
+            plan.result.replaced.iter(),
+        )?
+        .iter()
+        .any(|now| !old.contains(now))
+        {
+            return Err(Problem::StillWriting {
+                path: plan.result.folder.clone(),
+            });
+        }
+
         // A name of its own: the same album may be replaced twice a day.
         let run = Uuid::new_v4().simple().to_string();
         let journal = Journal {
@@ -616,6 +740,7 @@ impl Run<'_> {
             album: self.order.album.id,
             whole: plan.whole,
             bin: run[..8].to_owned(),
+            old,
             files: done,
             // One that is not in the folder now stays where it was.
             cover: delivered_cover
@@ -623,7 +748,7 @@ impl Run<'_> {
                 .and_then(|cover| cover.from),
             delivered: self.order.folder.clone(),
             delivery: self.order.delivery.clone(),
-            replace: self.order.replace,
+            agreed: self.order.replace.clone(),
             result: plan.result.clone(),
         };
         let text = serde_json::to_vec(&journal).map_err(|err| Problem::Disk {
@@ -806,6 +931,11 @@ fn recover(
             clear_run(disk, &run)?;
             continue;
         };
+        if !journal.old.is_empty() && !has_begun(folders, &run, &journal)? {
+            // Whether the admin still wants it is asked anew.
+            clear_run(disk, &run)?;
+            continue;
+        }
         let album = journal.album;
         if let Err(problem) = commit(disk, folders, &run, journal, today)
             // Without the journal it was given up, and the delivery is where
@@ -816,6 +946,21 @@ fn recover(
         }
     }
     Ok(stuck)
+}
+
+/// Whether an old file has left the album's folder, so that the replacement
+/// must be finished.
+fn has_begun(folders: &Folders, run: &Path, journal: &Journal) -> io::Result<bool> {
+    let target = folders.music.join(&journal.result.folder);
+    if is_there(&run.join(BIN_DONE))? {
+        return Ok(true);
+    }
+    for (old, _) in &journal.old {
+        if !is_there(&target.join(old))? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The journal goes first: without it, whatever is left is only rubbish. A
@@ -876,12 +1021,16 @@ fn commit(
 
     // Afterwards, a new file may have the name of an old one: once is enough.
     let bin_done = run.join(BIN_DONE);
-    if !journal.result.replaced.is_empty() && !is_there(&bin_done).map_err(unfinished)? {
-        to_bin(disk, folders, &journal, today)
-            .and_then(|()| disk.step())
-            .and_then(|()| File::create(&bin_done)?.sync_all())
-            .and_then(|()| disk.sync_folder(run))
-            .map_err(unfinished)?;
+    if !journal.result.replaced.is_empty() {
+        let kept = if is_there(&bin_done).map_err(unfinished)? {
+            fs::read(&bin_done).and_then(|text| Ok(serde_json::from_slice(&text)?))
+        } else {
+            to_bin(disk, folders, &journal, today)
+                .and_then(|kept| note_kept(disk, run, &bin_done, &kept).map(|()| kept))
+        };
+        let kept: Vec<String> = kept.map_err(unfinished)?;
+        journal.result.replaced.retain(|old| !kept.contains(old));
+        journal.result.kept = kept;
     }
     let placed = if journal.whole {
         place_folder(disk, folders, run, &folder)
@@ -953,6 +1102,10 @@ fn place_files(
         match disk.rename_new(&from, &target.join(&file.name)) {
             // Never overwritten; the delivered file stays then.
             Err(err) if err.kind() == ErrorKind::AlreadyExists => {
+                if file.source.is_none() {
+                    // The cover.
+                    journal.cover = None;
+                }
                 not_placed(&mut journal.result, file);
             }
             result => result?,
@@ -970,11 +1123,51 @@ fn not_placed(result: &mut Sorted, file: &mut StagedFile) {
     }
 }
 
-fn to_bin(disk: &Disk, folders: &Folders, journal: &Journal, today: NaiveDate) -> io::Result<()> {
+/// Before any new file is in its place.
+fn note_kept(disk: &Disk, run: &Path, bin_done: &Path, kept: &[String]) -> io::Result<()> {
+    let part = run.join("bin-done.part");
+    disk.step()?;
+    let mut file = File::create(&part)?;
+    file.write_all(&serde_json::to_vec(kept)?)?;
+    file.sync_all()?;
+    disk.step()?;
+    fs::rename(&part, bin_done)?;
+    disk.sync_folder(run)
+}
+
+/// Path and stamp of these files in the album's folder.
+fn stamps<'a>(
+    folders: &Folders,
+    folder: &str,
+    files: impl Iterator<Item = &'a String>,
+) -> Result<Vec<(String, String)>, Problem> {
+    files
+        .map(|file| {
+            let path = format!("{folder}/{file}");
+            match disk::open_below(&folders.music, &path) {
+                Ok((_, stamp)) => Ok((file.clone(), stamp)),
+                Err(err) if err.kind() == ErrorKind::NotFound => {
+                    Err(Problem::StillWriting { path })
+                }
+                Err(err) => Err(err.into()),
+            }
+        })
+        .collect()
+}
+
+/// Moves the old files and returns those that are not the ones the admin
+/// agreed to any more: they stay.
+fn to_bin(
+    disk: &Disk,
+    folders: &Folders,
+    journal: &Journal,
+    today: NaiveDate,
+) -> io::Result<Vec<String>> {
     let album = &journal.result.folder;
     let bin = folders.bin.join(BIN);
     // The day of the move, which can be a later one than that of the order.
     let below = format!("{}/{}/{album}", today.format("%Y-%m-%d"), journal.bin);
+    let mut kept = Vec::new();
     for old in &journal.result.replaced {
         let from = format!("{album}/{old}");
         // Only a real file, and none behind a link.
@@ -983,42 +1176,20 @@ fn to_bin(disk: &Disk, folders: &Folders, journal: &Journal, today: NaiveDate) -
             Err(err) if err.kind() == ErrorKind::NotFound => continue,
             Err(err) => return Err(err),
         }
+        let Some((_, stamp)) = journal.old.iter().find(|(path, _)| path == old) else {
+            kept.push(old.clone());
+            continue;
+        };
         let to = format!("{below}/{old}");
         let folder = to.rsplit_once('/').map_or("", |(folder, _)| folder);
         disk.create_folder(&bin, folder)?;
         let folder = bin.join(folder);
-        let (from, to) = (folders.music.join(from), bin.join(to));
-        match disk.move_file(&from, &to) {
-            // Copied to another disk; only the original was left to delete.
-            Err(err) if err.kind() == ErrorKind::AlreadyExists && same_content(&from, &to)? => {
-                disk.sync_folder(&folder)?;
-                disk.remove_file(&from)?;
-            }
-            result => result?,
+        if !disk.move_file(&folders.music, &from, stamp, &bin.join(to))? {
+            kept.push(old.clone());
         }
         disk.sync_folder(&folder)?;
     }
-    Ok(())
-}
-
-fn same_content(a: &Path, b: &Path) -> io::Result<bool> {
-    let (a, b) = (File::open(a)?, File::open(b)?);
-    if a.metadata()?.len() != b.metadata()?.len() {
-        return Ok(false);
-    }
-    let (mut a, mut b) = (BufReader::new(a), BufReader::new(b));
-    loop {
-        let (left, right) = (a.fill_buf()?, b.fill_buf()?);
-        let length = left.len().min(right.len());
-        if length == 0 {
-            return Ok(left.is_empty() && right.is_empty());
-        }
-        if left[..length] != right[..length] {
-            return Ok(false);
-        }
-        a.consume(length);
-        b.consume(length);
-    }
+    Ok(kept)
 }
 
 /// Writes down the success until the caller has it.
@@ -1028,7 +1199,7 @@ fn remember(disk: &Disk, run: &Path, journal: &Journal) -> io::Result<()> {
     };
     let done = Done {
         delivery: journal.delivery.clone(),
-        replace: journal.replace,
+        agreed: journal.agreed.clone(),
         result: journal.result.clone(),
     };
     let part = run.join("done.part");

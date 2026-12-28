@@ -266,9 +266,9 @@ The body is `{ "code": "…" }`.
 | 401 | No key, or not a current one. | `auth.unauthenticated` |
 | 404 | Reporting: you never had an order with this ID. Looking closely: you don't have it now. | `acquisition.order_not_found` |
 | 409 | Starr has no MusicBrainz to read the editions from. | `requests.category_not_ready` |
-| 413 | The body is larger than 16 KB. | `acquisition.report_too_large` |
+| 413 | The body is larger than 16 KB (256 KB for a sorter). | `acquisition.report_too_large` |
 | 422 | `since` is not from an answer of Starr. | `acquisition.since_invalid` |
-| 422 | Not JSON, or an unknown status, state or field. | `acquisition.report_invalid` |
+| 422 | Not JSON, or an unknown status, state or field; from a sorter also: no `delivery`, or `findings` that are not as described. | `acquisition.report_invalid` |
 | 422 | Only a sorter reports this status. | `acquisition.status_of_other_role` |
 | 422 | `progress` is not between 0 and 1. | `acquisition.progress_invalid` |
 | 422 | `message` or `version` is too long. | `acquisition.message_too_long` |
@@ -292,7 +292,49 @@ Asking once a minute is plenty: albums usually wait for a person's approval anyw
 
 `unclear`, `rejected` and `returned` need a `code`, a short word in small letters. With `returned` it is `wrong_album` or `incomplete`. An adapter can't report any of these. In the list of a sorter, `again` says that what was brought before wasn't right, whichever service brought it.
 
-One more call is for the sorter only:
+An album can be delivered more than once, and the admin can decide something while the sorter works. So each order in the list of a sorter also has
+
+- `delivery`: the number of the delivery. It goes with every report. Only a `sorting` for files nobody reported has none; Starr then counts a new delivery, and its number is in the order.
+- `decision`: absent, or what the admin said last about this delivery: `{ "id": "…", "basis": "…", "edition": null, "replace": null }`. Every report from then on has `"decision": "<id>"`.
+
+If the number is an earlier one, or the last decision isn't named, Starr answers `withdrawn` and takes nothing of the report: read the order again. After a decision the order is new in the list.
+
+With `unclear`, `findings` say what the admin can decide:
+
+```json
+{
+  "status": "unclear",
+  "code": "several_editions",
+  "delivery": 1,
+  "findings": {
+    "basis": "5f3a…",
+    "changed": false,
+    "candidates": [
+      {
+        "edition": "0b6b4ba0-d36f-47bd-b4ea-6a5b91842d29",
+        "tracks": 12,
+        "fit": 11,
+        "missing": { "count": 1, "first": ["1-12 The Tourist"] },
+        "left": { "count": 0, "first": [] },
+        "reason": "several_editions"
+      }
+    ],
+    "replacement": null
+  }
+}
+```
+
+- `basis` is a word of your own for the state of the files, up to 100 characters. It comes back in the decision. **If it isn't the state of the files any more, don't act on the decision**: decide without it, and report `"changed": true` if you still need the admin.
+- `candidates`: up to 10 editions, with up to 20 names each in `first`. The admin can choose only one of these; it comes back as `edition`.
+- `replacement`: `{ "token": "…", "edition": "…", "folder": "…", "files": ["…"] }`, all old files that would go, at most 1,000. The admin sees all but the `token`, a word of your own that stands for exactly these files. It comes back as `replace` once: your next report but `sorting` ends it. Report `sorting` again right before you move anything: `withdrawn` means the admin has changed their mind. Check that the files are still the same before you touch any.
+
+Two more calls are for the sorter only. The cover of an album it has, as JPEG or PNG; 404 if there is none:
+
+```http
+GET /api/v1/acquisition/wanted/42/cover
+```
+
+And the albums it may take:
 
 ```http
 GET /api/v1/acquisition/open

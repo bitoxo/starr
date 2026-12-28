@@ -1,0 +1,164 @@
+//! What the admin can decide about a delivery that is unclear, as Starr
+//! shows it ([`starr_core::sorting`]).
+
+use sha2::{Digest, Sha256};
+use starr_core::sorting::{
+    Candidate, Findings, MAX_CANDIDATES, MAX_FIRST_NAMES, MAX_OLD_BYTES, MAX_OLD_FILES, Names,
+    Replacement, plain,
+};
+use starr_sort::Problem;
+use starr_sort::choose;
+use starr_sort::report;
+
+use super::verdict::{code, title};
+
+/// Longest name in a list that is only there to help, in characters.
+const MAX_NAME: usize = 120;
+
+/// The state of a folder in one word: another one as soon as the mark or any
+/// file is.
+pub fn basis(mark: &str, look: u64) -> String {
+    Sha256::digest(format!("{look} {mark}"))
+        .iter()
+        .fold(String::new(), |text, byte| format!("{text}{byte:02x}"))
+}
+
+/// `changed`: the admin had decided about another state of the files.
+pub fn findings(problem: &Problem, basis: String, changed: bool) -> Findings {
+    let candidates = match problem {
+        Problem::Unclear { candidates, .. } | Problem::WrongAlbum { candidates, .. } => candidates,
+        _ => &Vec::new(),
+    };
+    Findings {
+        basis,
+        changed,
+        candidates: candidates
+            .iter()
+            .take(MAX_CANDIDATES)
+            .map(candidate)
+            .collect(),
+        replacement: replacement(problem),
+    }
+}
+
+/// The old files that may go, if there are any and all can be shown.
+pub fn replacement(problem: &Problem) -> Option<Replacement> {
+    let old = offered(problem)?;
+    let files: Vec<String> = old.files.iter().map(|name| plain(name)).collect();
+    let bytes: usize = files.iter().map(String::len).sum();
+    (files.len() <= MAX_OLD_FILES && bytes <= MAX_OLD_BYTES).then(|| Replacement {
+        token: old.token.clone(),
+        edition: old.release,
+        folder: plain(&old.folder),
+        files,
+    })
+}
+
+/// As `starr-sort` offers it, however long the list is.
+pub fn offered(problem: &Problem) -> Option<&report::Replacement> {
+    match problem {
+        Problem::AlreadyThere { replacement, .. }
+        | Problem::OtherEdition { replacement, .. }
+        | Problem::UnknownFiles { replacement, .. } => replacement.as_deref(),
+        _ => None,
+    }
+}
+
+fn candidate(found: &choose::Candidate) -> Candidate {
+    Candidate {
+        edition: found.release,
+        tracks: count(found.tracks),
+        fit: count(found.fit),
+        missing: names(&found.missing.iter().map(title).collect::<Vec<_>>()),
+        left: names(&found.left),
+        reason: code(found.reason).to_owned(),
+    }
+}
+
+fn names(all: &[String]) -> Names {
+    let short = |name: &String| {
+        let name = plain(name);
+        if name.chars().count() <= MAX_NAME {
+            return name;
+        }
+        name.chars().take(MAX_NAME - 1).chain(['…']).collect()
+    };
+    Names {
+        count: count(all.len()),
+        first: all.iter().take(MAX_FIRST_NAMES).map(short).collect(),
+    }
+}
+
+fn count(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use starr_sort::choose::Unclear;
+    use starr_sort::report::MissingTrack;
+    use uuid::Uuid;
+
+    use super::*;
+
+    fn in_the_way(files: Vec<String>) -> Problem {
+        Problem::UnknownFiles {
+            folder: "A/B".to_owned(),
+            missing: Vec::new(),
+            replacement: Some(Box::new(report::Replacement {
+                token: "t".to_owned(),
+                release: Uuid::nil(),
+                folder: "A/B".to_owned(),
+                files,
+            })),
+        }
+    }
+
+    /// Whatever the names are, Starr takes the report.
+    #[test]
+    fn what_is_asked_passes_the_check_of_starr() {
+        let missing = (1..=50).map(|position| MissingTrack {
+            disc: 1,
+            position,
+            title: "a\u{202e}\n\u{61c}".repeat(100),
+        });
+        let candidate = choose::Candidate {
+            release: Uuid::nil(),
+            tracks: 50,
+            fit: 0,
+            missing: missing.collect(),
+            left: vec![String::new(), "漢".repeat(1_000)],
+            reason: Unclear::NoEdition,
+        };
+        let unclear = Problem::Unclear {
+            reason: Unclear::SeveralEditions,
+            candidates: vec![candidate; 12],
+        };
+        let found = findings(&unclear, basis("mark", 7), true);
+        assert_eq!(found.check(), Ok(()));
+        assert_eq!(found.candidates[0].missing.count, 50);
+        assert!(serde_json::to_string(&found).unwrap().len() < 200_000);
+        let found = findings(
+            &in_the_way(vec!["a\u{61c}b".to_owned(); 1_000]),
+            basis("mark", 7),
+            false,
+        );
+        assert_eq!(found.check(), Ok(()));
+        assert_eq!(found.replacement.unwrap().files.len(), 1_000);
+    }
+
+    /// A list that is cut would be no list to agree to.
+    #[test]
+    fn too_many_old_files_are_not_offered() {
+        for files in [vec!["a".to_owned(); 1_001], vec!["a".repeat(1_000); 101]] {
+            assert_eq!(replacement(&in_the_way(files)), None);
+        }
+    }
+
+    #[test]
+    fn a_basis_is_for_one_mark_and_one_look() {
+        assert_eq!(basis("a", 1), basis("a", 1));
+        assert_ne!(basis("a", 1), basis("a", 2));
+        assert_ne!(basis("a", 1), basis("b", 1));
+    }
+}

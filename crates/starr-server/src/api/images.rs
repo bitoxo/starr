@@ -670,7 +670,7 @@ fn sniff(body: &[u8]) -> Option<ImageFormat> {
 /// A Cover Art Archive front cover: `mbid` is a release-group MBID. Named,
 /// fetched and stored as the worker's lane warm-up does
 /// (`starr_worker::covers`), so covers it warmed are served from disk.
-async fn cover(
+pub(super) async fn cover(
     state: &AppState,
     size: &str,
     mbid: &str,

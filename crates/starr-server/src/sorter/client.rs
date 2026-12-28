@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use starr_adapter_kit::ServiceClient;
 use starr_core::adapters::{AdapterError, RateLimit};
+use starr_core::sorting::Findings;
 use url::Url;
 use uuid::Uuid;
 
@@ -25,6 +26,8 @@ const CALLS: RateLimit = RateLimit {
 const SLOW: Duration = Duration::from_secs(60);
 /// Longest text Starr takes, in characters.
 const MAX_TEXT: usize = 200;
+/// Largest cover, in bytes.
+const MAX_COVER: usize = 10 * 1024 * 1024;
 const WANTED: &str = "api/v1/acquisition/wanted";
 
 /// Why a call brought nothing.
@@ -92,6 +95,21 @@ pub struct Listed {
     pub status: Option<Status>,
     /// What came before it was not right.
     pub again: Option<Again>,
+    /// The number of the delivery. A Starr that does not say it would take
+    /// reports on another one.
+    pub delivery: i64,
+    pub decision: Option<Decision>,
+}
+
+/// The admin's last answer.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Decision {
+    pub id: String,
+    /// The state of the files it is for.
+    pub basis: String,
+    pub edition: Option<Uuid>,
+    /// `starr-sort`'s permit for the old files.
+    pub replace: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -148,6 +166,18 @@ pub struct Report {
     pub code: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// What the admin can decide, with `unclear`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub findings: Option<Findings>,
+}
+
+/// Which files a report is about, and the last answer it takes into account.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct About {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delivery: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decision: Option<String>,
 }
 
 impl Report {
@@ -156,6 +186,7 @@ impl Report {
             status,
             code,
             message: message.map(one_line),
+            findings: None,
         }
     }
 }
@@ -177,7 +208,8 @@ pub enum Standing {
     /// The report was taken.
     Open,
     Arrived,
-    /// Not, or no longer, the sorter's: the report was not taken.
+    /// Not, or no longer, the sorter's, or delivered anew or decided since:
+    /// the report was not taken.
     Withdrawn,
 }
 
@@ -186,7 +218,7 @@ struct Taken {
     order: Standing,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Starr(ServiceClient);
 
 impl Starr {
@@ -230,10 +262,31 @@ impl Starr {
         read(self.0.get_json(&format!("{WANTED}/{id}")).await?)
     }
 
-    pub async fn report(&self, id: i64, report: &Report) -> Result<Standing, Trip> {
+    /// The album's cover; `None` if there is none now. Only a key that is
+    /// no longer good is worth more than that.
+    pub async fn cover(&self, id: i64) -> Result<Option<Vec<u8>>, Stop> {
+        let path = format!("{WANTED}/{id}/cover");
+        match self.0.get_bytes(&path, None, MAX_COVER).await {
+            Ok(image) => Ok(Some(image.body)),
+            Err(AdapterError::CredentialsInvalid) => Err(Stop::Key),
+            Err(err) => {
+                tracing::debug!(order = id, error = %err, "no cover from Starr");
+                Ok(None)
+            }
+        }
+    }
+
+    pub async fn report(&self, id: i64, report: &Report, about: &About) -> Result<Standing, Trip> {
+        #[derive(Serialize)]
+        struct Body<'a> {
+            #[serde(flatten)]
+            report: &'a Report,
+            #[serde(flatten)]
+            about: &'a About,
+        }
         let taken: Result<Taken, _> = self
             .0
-            .post_json(&format!("{WANTED}/{id}/status"), report)
+            .post_json(&format!("{WANTED}/{id}/status"), &Body { report, about })
             .await;
         match taken.map_err(Trip::from) {
             Ok(taken) => Ok(taken.order),
@@ -277,7 +330,8 @@ mod tests {
             read::<Page>(serde_json::json!({
                 "version": version, "next": "1", "more": false, "new": 1,
                 "orders": [{ "id": 7, "releaseGroup": null, "title": "T", "primaryType": null,
-                    "releaseDate": null, "releaseDatePrecision": null, "status": "polishing" }],
+                    "releaseDate": null, "releaseDatePrecision": null, "status": "polishing",
+                    "delivery": 1 }],
             }))
         };
         assert_eq!(page(2).unwrap().orders[0].status, Some(Status::Other));

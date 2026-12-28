@@ -163,6 +163,8 @@ pub enum InvalidReport {
     TextTooLong,
     #[error("the code is missing or not a short word")]
     Code,
+    #[error("the findings are too long or cannot be shown")]
+    Findings,
 }
 
 /// Why the sorter sends files back to the adapter that delivered them.

@@ -3,7 +3,7 @@
 
 use std::ffi::{CStr, OsStr};
 use std::fs::{self, File};
-use std::io::{self, ErrorKind};
+use std::io::{self, BufRead, BufReader, ErrorKind};
 use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path};
@@ -148,12 +148,18 @@ impl Disk {
         }
     }
 
-    /// Moves a file, to another file system too. The file is complete at
-    /// one of the two places at any time.
-    pub fn move_file(&self, from: &Path, to: &Path) -> io::Result<()> {
-        match self.rename_new(from, to) {
+    /// Moves the file `below` `root`, to another file system too. The file is
+    /// complete at one of the two places at any time. `false`: it is not, or
+    /// no longer, the one with this stamp, and stays.
+    pub fn move_file(&self, root: &Path, below: &str, stamp: &str, to: &Path) -> io::Result<bool> {
+        let from = root.join(below);
+        let is_same = || open_below(root, below).map(|(_, now)| now == stamp);
+        if !is_same()? {
+            return Ok(false);
+        }
+        match self.rename_new(&from, to) {
             Err(err) if err.kind() == ErrorKind::CrossesDevices => {}
-            result => return result,
+            result => return result.map(|()| true),
         }
         let folder = to.parent().ok_or(ErrorKind::InvalidInput)?;
         // Never the name of anything else, or of an earlier try.
@@ -162,16 +168,24 @@ impl Disk {
             self.step()?;
             let mut copy = File::create_new(&part)?;
             self.step()?;
-            io::copy(&mut File::open(from)?, &mut copy)?;
+            io::copy(&mut open_below(root, below)?.0, &mut copy)?;
             copy.sync_all()?;
             self.rename_new(&part, to)
         })();
         if let Err(err) = copied {
             let _ = self.remove_file(&part);
-            return Err(err);
+            // An earlier try copied it; only the original was left to delete.
+            if err.kind() != ErrorKind::AlreadyExists || !same_content(&from, to)? {
+                return Err(err);
+            }
         }
         self.sync_folder(folder)?;
-        self.remove_file(from)
+        // Copying takes its time, and somebody may have saved the file.
+        if !is_same()? {
+            self.remove_file(to)?;
+            return Ok(false);
+        }
+        self.remove_file(&from).map(|()| true)
     }
 
     /// Makes a rename survive a power cut. A file system that cannot do it
@@ -266,8 +280,33 @@ pub fn stamp_of(file: &File) -> io::Result<String> {
     Ok(stamp(&rustix::fs::fstat(file)?))
 }
 
+/// With the time of the last change of any kind: programs can write new tags
+/// without changing the size, and set the other time back.
 fn stamp(stat: &Stat) -> String {
-    format!("{}-{}.{}", stat.st_size, stat.st_mtime, stat.st_mtime_nsec)
+    format!(
+        "{}-{}.{}-{}.{}",
+        stat.st_size, stat.st_mtime, stat.st_mtime_nsec, stat.st_ctime, stat.st_ctime_nsec
+    )
+}
+
+fn same_content(a: &Path, b: &Path) -> io::Result<bool> {
+    let (a, b) = (File::open(a)?, File::open(b)?);
+    if a.metadata()?.len() != b.metadata()?.len() {
+        return Ok(false);
+    }
+    let (mut a, mut b) = (BufReader::new(a), BufReader::new(b));
+    loop {
+        let (left, right) = (a.fill_buf()?, b.fill_buf()?);
+        let length = left.len().min(right.len());
+        if length == 0 {
+            return Ok(left.is_empty() && right.is_empty());
+        }
+        if left[..length] != right[..length] {
+            return Ok(false);
+        }
+        a.consume(length);
+        b.consume(length);
+    }
 }
 
 /// All files below `root`, which itself must be no link.
@@ -402,9 +441,64 @@ mod tests {
         let (a, b) = (dir.path().join("a"), dir.path().join("b"));
         fs::write(&a, "new").unwrap();
         fs::write(&b, "old").unwrap();
-        let error = Disk::real().move_file(&a, &b).unwrap_err();
+        let (_, stamp) = open_below(dir.path(), "a").unwrap();
+        let error = Disk::real().move_file(dir.path(), "a", &stamp, &b);
+        let error = error.unwrap_err();
         assert_eq!(error.kind(), ErrorKind::AlreadyExists);
         assert_eq!(fs::read(&b).unwrap(), b"old");
         assert_eq!(fs::read(&a).unwrap(), b"new");
+    }
+
+    /// Somebody saves the file at any moment of a move to another disk: what
+    /// they saved is at one of the two places.
+    #[test]
+    fn a_file_that_is_saved_during_a_move_is_never_lost() {
+        let mut stayed = 0;
+        for at in 0.. {
+            let dir = TempDir::new();
+            let mount = dir.path().join("mount");
+            fs::create_dir(&mount).unwrap();
+            let (from, to) = (dir.path().join("a"), mount.join("a"));
+            fs::write(&from, "old").unwrap();
+            let (_, stamp) = open_below(dir.path(), "a").unwrap();
+            let steps = std::rc::Rc::new(std::cell::Cell::new(0));
+            let (count, path) = (steps.clone(), from.clone());
+            let disk = Disk {
+                before: Box::new(move || {
+                    if count.replace(count.get() + 1) == at && path.exists() {
+                        fs::write(&path, "saved")?;
+                    }
+                    Ok(())
+                }),
+                mount: Some(mount),
+                ..Disk::real()
+            };
+            let moved = disk.move_file(dir.path(), "a", &stamp, &to).unwrap();
+            // The very last step is the deletion itself: nothing can look
+            // again after it.
+            if steps.get() <= at + 1 {
+                break;
+            }
+            assert!(!moved, "step {at}");
+            assert_eq!(fs::read(&from).unwrap(), b"saved", "step {at}");
+            assert!(!to.exists(), "step {at}");
+            stayed += 1;
+        }
+        assert!(stayed > 3, "{stayed}");
+    }
+
+    /// As a tag editor does that keeps the time of a file.
+    #[test]
+    fn a_stamp_sees_what_keeps_size_and_time() {
+        let dir = TempDir::new();
+        let path = dir.path().join("a");
+        fs::write(&path, "old").unwrap();
+        let (file, before) = open_below(dir.path(), "a").unwrap();
+        let time = file.metadata().unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        fs::write(&path, "new").unwrap();
+        let file = File::options().write(true).open(&path).unwrap();
+        file.set_modified(time).unwrap();
+        assert_ne!(open_below(dir.path(), "a").unwrap().1, before);
     }
 }
