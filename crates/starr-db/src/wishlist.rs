@@ -106,6 +106,31 @@ impl WishlistEntry {
                 .is_some_and(|at| not_recognised(at, library_read_at, now))
     }
 
+    /// The report that says that nothing goes on before an admin did
+    /// something.
+    #[must_use]
+    pub fn stuck(&self, now: DateTime<Utc>) -> Option<&ServiceReport> {
+        let report = self.report.as_ref()?;
+        (report.status.needs_admin() && report.counts(now)).then_some(report)
+    }
+
+    /// Whether it waits for an admin. The Inbox takes its albums from the same
+    /// rules, so every album it sends the admin for is among these. It can
+    /// name fewer: of a service that is paused or silent it says only that.
+    #[must_use]
+    pub fn needs_attention(
+        &self,
+        library_read_at: Option<DateTime<Utc>>,
+        now: DateTime<Utc>,
+    ) -> bool {
+        match self.state {
+            AcquisitionState::Failed => true,
+            // Marked as arrived by hand.
+            AcquisitionState::Available => false,
+            _ => self.stuck(now).is_some() || self.not_recognised(library_read_at, now),
+        }
+    }
+
     /// What its station is read from; `adapters`: there is one that takes
     /// albums.
     #[must_use]

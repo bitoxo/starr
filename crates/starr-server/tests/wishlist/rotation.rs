@@ -1047,6 +1047,74 @@ async fn the_inbox_names_who_never_called_and_a_paused_sorter() {
     assert_eq!(s.own_items().await, NO_ITEMS, "nothing waits for it");
 }
 
+/// The sorter calls twice a minute: minutes without a call say that it is
+/// off. An adapter calls as often as its author likes.
+#[tokio::test]
+async fn a_sorter_that_stopped_is_told_after_minutes() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let sorter = s.sorter().await;
+    s.says(&first, order, "delivered").await;
+    s.says(&sorter, order, "sorting").await;
+    let states = async || {
+        let list = s.admin(get(interface::SERVICES)).await.body;
+        [&list[0], &list[1]].map(|one| one["state"].as_str().unwrap().to_owned())
+    };
+    // As long as the longest pause of a sorter that Starr did not answer.
+    s.pass(TimeDelta::minutes(9));
+    assert_eq!(states().await, ["connected", "connected"]);
+    assert_eq!(s.own_items().await, NO_ITEMS);
+    s.pass(TimeDelta::minutes(1));
+    assert_eq!(states().await, ["connected", "silent"]);
+    let silent = json!(["own_service_silent", "Sorter", 1, null]);
+    assert_eq!(s.own_items().await, [silent]);
+
+    s.says(&sorter, order, "sorted").await;
+    assert_eq!(states().await, ["connected", "connected"]);
+    s.pass(TimeDelta::minutes(10));
+    assert_eq!(s.own_items().await, NO_ITEMS, "nothing waits for it");
+}
+
+/// While Starr was off nobody could call it.
+#[tokio::test]
+async fn a_sorter_has_time_to_call_after_a_start_of_starr() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let sorter = s.sorter().await;
+    s.says(&first, order, "delivered").await;
+    s.says(&sorter, order, "sorting").await;
+    s.date_back("acquisition_service", "last_used_at", TimeDelta::hours(3))
+        .await;
+    assert_eq!(s.own_items().await, NO_ITEMS);
+    s.pass(TimeDelta::minutes(10));
+    let silent = json!(["own_service_silent", "Sorter", 1, null]);
+    assert_eq!(s.own_items().await, [silent]);
+}
+
+/// What the Inbox counts, the page finds under "Needs attention".
+#[tokio::test]
+async fn the_list_marks_what_the_inbox_sends_the_admin_for() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    let sorter = s.sorter().await;
+    let marked = async || s.entry("OK Computer").await["needsAttention"].clone();
+    assert_eq!(marked().await, false);
+    s.says(&first, order, "failed").await;
+    assert_eq!(marked().await, true);
+    s.says(&first, order, "delivered").await;
+    assert_eq!(marked().await, false);
+    for status in ["unclear", "rejected"] {
+        let stuck = json!({ "status": status, "code": "no_files" });
+        s.reported(&sorter.key, order, stuck, "open").await;
+        assert_eq!(s.own_items().await.len(), 1, "{status}");
+        assert_eq!(marked().await, true, "{status}");
+    }
+    // Arrived by the admin's word: nothing is left to do.
+    assert_eq!(s.mark("OK Computer").await.status, StatusCode::NO_CONTENT);
+    assert_eq!(s.own_items().await, NO_ITEMS);
+    assert_eq!(marked().await, false);
+}
+
 #[tokio::test]
 async fn a_silent_service_is_named_for_parts_too() {
     let (s, order) = wanted().await;

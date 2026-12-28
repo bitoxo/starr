@@ -213,6 +213,12 @@ Only what a service delivered goes back. What was returned lies in `incoming/.st
 
 If the disk is full, a folder isn't mounted or can't be written to, no album is at fault. Then the sorter itself shows **Needs attention** under **Services you run**, with the reason, and the Inbox has an entry. The same happens if files keep changing although `.done` is there. It tries again by itself, after one minute at first and every 30 minutes later.
 
+### When it is stopped
+
+A running sorter calls Starr at least once a minute. After 10 minutes without a call it is **Silent** under **Services you run**, with the time of its last call. While albums wait for it, the Inbox says **"… no longer calls"**. A restart or an update takes less time and isn't told.
+
+Start the container again with `docker compose up -d`. The entry goes away with the next call, and the sorter goes on where it stopped. If it ends again by itself, see below.
+
 ### When it doesn't start
 
 It writes one line that says why and ends with a code:

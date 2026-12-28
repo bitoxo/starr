@@ -49,7 +49,7 @@ function shownIn(show: Show, album: WishlistAlbum): boolean {
       // Delivered before: that says more, and is what needs doing.
       return album.report?.status === 'not_found' && !album.notRecognised
     case 'attention':
-      return album.notRecognised || album.report?.status === 'failed' || album.state === 'failed'
+      return album.needsAttention
     case 'matched':
     case 'marked':
       return false
@@ -70,14 +70,15 @@ function Reported({
   beside?: boolean
 }) {
   const { t } = useTranslation('admin')
+  const state = reportState(report)
+  const onList = state.key === 'onList'
   return (
     <>
-      {beside && report.status === 'accepted' ? (
-        <span className="text-sm text-text-2">{t('wishlist.report.accepted')}</span>
-      ) : (
-        <StateChip state={reportState(report)} />
-      )}
-      {(report.status === 'not_found' || report.status === 'failed') && (
+      {!(beside && onList) && <StateChip state={state} />}
+      {((report.status === 'accepted' && beside) ||
+        report.status === 'not_found' ||
+        report.status === 'unavailable' ||
+        report.status === 'failed') && (
         <span className="text-sm text-text-2">{t(`wishlist.report.${report.status}`)}</span>
       )}
       {report.message && (

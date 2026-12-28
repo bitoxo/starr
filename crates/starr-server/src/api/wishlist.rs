@@ -75,6 +75,10 @@ pub struct WishlistAlbum {
     /// though its libraries were read since: usually the files have no
     /// `MusicBrainz` tags, or the server did not scan them.
     not_recognised: bool,
+    /// It goes on only if an admin does something: it could not be put on
+    /// the list, `report` is `failed`, `unclear` or `rejected`, or
+    /// `not_recognised`. Every album the Inbox sends the admin for is one.
+    needs_attention: bool,
     /// Its release-group ID at `MusicBrainz`.
     release_group: Option<String>,
     /// The album at `MusicBrainz`; absent when it is not known there.
@@ -133,6 +137,7 @@ impl WishlistAlbum {
     ) -> Self {
         Self {
             not_recognised: e.not_recognised(library_read_at, now),
+            needs_attention: e.needs_attention(library_read_at, now),
             delivered_at: e.delivered_at,
             id: e.id,
             artist: e.artist,

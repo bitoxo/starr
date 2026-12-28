@@ -110,6 +110,9 @@ pub struct Timing {
     /// How long nothing may have changed in a folder an adapter left behind:
     /// one that was asleep may go on before it hears that it is too late.
     pub idle: Duration,
+    /// Between two calls while a round goes on: by them Starr knows that the
+    /// sorter runs (`SORTER_SILENT_AFTER`).
+    pub call: Duration,
 }
 
 impl Default for Timing {
@@ -121,6 +124,7 @@ impl Default for Timing {
             whole_list: Duration::from_hours(12),
             details: Duration::from_secs(12),
             idle: Duration::from_hours(24),
+            call: Duration::from_mins(1),
         }
     }
 }
@@ -353,6 +357,22 @@ async fn beating<T>(work: impl Future<Output = T>) -> T {
             }
             () = sleep(BEAT) => {}
         }
+    }
+}
+
+/// Calls Starr every now and then while `work` goes on, which can be silent
+/// for long: a large album on a slow disk. What the answer is does not
+/// matter: `work` finds out by itself.
+async fn calling<T>(starr: &Starr, every: Duration, work: impl Future<Output = T>) -> T {
+    let calls = async {
+        loop {
+            sleep(every).await;
+            let _ = starr.folders().await;
+        }
+    };
+    tokio::select! {
+        done = work => done,
+        never = calls => never,
     }
 }
 
@@ -590,7 +610,8 @@ impl Sorter {
     /// Reads the list and does what can be done; returns how long to wait
     /// before the next round. Ends early, between two orders, on `shutdown`.
     pub async fn round(&mut self, shutdown: &CancellationToken) -> Result<Duration, Stop> {
-        let why = match self.work(shutdown).await {
+        let (starr, call) = (self.starr.clone(), self.timing.call);
+        let why = match calling(&starr, call, Box::pin(self.work(shutdown))).await {
             Ok(wait) => {
                 if std::mem::take(&mut self.outages) > 0 {
                     tracing::info!("Starr answers again");

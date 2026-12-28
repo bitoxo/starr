@@ -10768,6 +10768,12 @@ export interface components {
       /** @description The album at `MusicBrainz`; absent when it is not known there. */
       musicbrainzUrl?: string | null
       /**
+       * @description It goes on only if an admin does something: it could not be put on
+       *     the list, `report` is `failed`, `unclear` or `rejected`, or
+       *     `not_recognised`. Every album the Inbox sends the admin for is one.
+       */
+      needsAttention: boolean
+      /**
        * @description Delivered an hour ago or longer, and no music server shows any of it
        *     though its libraries were read since: usually the files have no
        *     `MusicBrainz` tags, or the server did not scan them.

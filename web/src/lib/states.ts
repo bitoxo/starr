@@ -381,15 +381,16 @@ export function acquisitionState(
 
 /**
  * What a service the admin runs reported about an album on the wishlist (admins); the same state as
- * the journey shows for it.
+ * the journey shows for it, except that an album no service can get is not "Searching" here.
  */
 export function reportState(report: components['schemas']['WishlistReport']): StateView {
   switch (report.status) {
     case 'accepted':
+    // Nobody looks for it now.
+    case 'unavailable':
       return { key: 'onList' }
     case 'searching':
     case 'not_found':
-    case 'unavailable':
     // The adapter brings something else.
     case 'returned':
       return { key: 'searching' }

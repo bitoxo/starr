@@ -212,6 +212,20 @@ pub(crate) async fn enqueue_check_of_all(db: &Database) -> Result<(), DbError> {
     enqueue(db, &key, "{}", chrono::TimeDelta::zero()).await
 }
 
+/// Queue a check of instance `id` for now, because its libraries could not
+/// be read: the check is what tells the admins, once, and not about a
+/// restart. Not while it is known to fail: it is looked at anyway.
+pub(crate) async fn check_unread(db: &Database, id: i64) -> Result<(), DbError> {
+    let service = db.get_service(id).await?;
+    if service.is_none_or(|s| s.failing_since.is_some()) {
+        return Ok(());
+    }
+    // A key of its own: a check on request counts the first failure, too.
+    let key = format!("{}:unread", check_key(id));
+    let payload = serde_json::json!({ "instanceId": id, "again": true }).to_string();
+    enqueue(db, &key, &payload, chrono::TimeDelta::zero()).await
+}
+
 async fn enqueue(
     db: &Database,
     key: &str,

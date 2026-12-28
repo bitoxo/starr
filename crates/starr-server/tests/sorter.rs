@@ -31,6 +31,7 @@ const NOW: Timing = Timing {
     whole_list: Duration::from_hours(12),
     details: Duration::ZERO,
     idle: Duration::ZERO,
+    call: Duration::from_hours(1),
 };
 
 /// What the fake knows and was told.
@@ -490,6 +491,32 @@ async fn sorts_what_was_delivered_and_clears_up() {
     let hellos = bench.fake(|fake| fake.hellos.clone());
     let version = starr_core::VERSION;
     assert_eq!(hellos, [json!({ "version": version, "state": "ready" })]);
+}
+
+/// Starr says after minutes without a call that the sorter is off; a large
+/// album on a slow disk takes longer.
+#[tokio::test]
+async fn it_goes_on_calling_while_it_works() {
+    let bench = Bench::new().await;
+    bench.deliver(42, 1..=4);
+    let mut sorter = bench.sorter_with(Timing {
+        call: Duration::from_millis(100),
+        ..NOW
+    });
+    rounds(&mut sorter).await;
+    assert_eq!(bench.statuses(42), ["sorting", "sorted"]);
+    let calls = bench.server.received_requests().await.unwrap();
+    let calls = calls.iter().map(|call| call.url.path().to_owned());
+    let calls: Vec<_> = calls.collect();
+    let begun = calls.iter().position(|call| call.ends_with("/status"));
+    let done = calls.iter().rposition(|call| call.ends_with("/status"));
+    let between = &calls[begun.unwrap()..done.unwrap()];
+    assert!(
+        between
+            .iter()
+            .any(|call| call.ends_with("/acquisition/open")),
+        "{calls:?}"
+    );
 }
 
 #[tokio::test]

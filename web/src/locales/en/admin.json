@@ -2266,6 +2266,7 @@
       "at": "Reported {{when}}",
       "accepted": "Your service has taken it on",
       "not_found": "Nothing found",
+      "unavailable": "No service can get it. They are asked again later.",
       "failed": "Your service has a problem"
     },
     "notRecognised": "Delivered {{when}}, but not recognised on your music server. Check the MusicBrainz tags, and that the server has scanned the files.",
@@ -2274,7 +2275,8 @@
       "never": "Library not read yet",
       "check": "Check now",
       "done": "The library was read.",
-      "failed": "{{service}} couldn't be read completely. Check it under Services."
+      "failed": "{{service}} couldn't be read completely. Check it under Services.",
+      "failedWhy": "{{service}} couldn't be read. {{why}}"
     },
     "putBack": "Put back on the list",
     "putBackLabel": "Put {{title}} back on the list",
