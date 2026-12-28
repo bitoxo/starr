@@ -428,7 +428,6 @@ impl Bench {
             .arg("sort")
             .args(args)
             .env_clear()
-            .env("NO_COLOR", "1")
             // Of its own, for the health check.
             .env("TMPDIR", &self.dir)
             .env("STARR_SORT_URL", self.server.uri())
@@ -1598,6 +1597,7 @@ impl Process {
     fn wait_for(&self, needle: &str) {
         let mut seen = Vec::new();
         while let Ok(line) = self.lines.recv_timeout(Duration::from_secs(20)) {
+            assert!(!line.contains('\u{1b}'), "colour codes: {line:?}");
             if line.contains(needle) {
                 return;
             }
