@@ -1,5 +1,6 @@
 -- acquisition_sorting: what the sorter and the admin have to settle about the
--- files of an album, one row for every album a sorter ever had.
+-- files of an album, one row for every album a sorter ever had or an admin
+-- started over.
 --
 -- delivery counts the deliveries and never starts again, so a report on an
 -- older one is told from one on this one. findings (JSON) is what the sorter
@@ -7,6 +8,10 @@
 -- question the admin answered last; edition (a release ID at MusicBrainz)
 -- and replace (the sorter's permit for the old files it named) are the
 -- answers, basis the state of the files they are for.
+--
+-- refused_at: when an admin last did not want the files the album had. From
+-- then on, those another source has of it are not in place either, until the
+-- album is put on the list anew.
 CREATE TABLE acquisition_sorting (
     acquisition_id INTEGER PRIMARY KEY REFERENCES acquisition (id) ON DELETE CASCADE,
     delivery       INTEGER NOT NULL,
@@ -16,7 +21,8 @@ CREATE TABLE acquisition_sorting (
     basis          TEXT,
     edition        TEXT,
     replace        TEXT,
-    decided_at     TEXT
+    decided_at     TEXT,
+    refused_at     TEXT
 ) STRICT;
 
 INSERT INTO acquisition_sorting (acquisition_id, delivery)

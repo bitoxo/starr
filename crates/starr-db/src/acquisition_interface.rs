@@ -322,6 +322,7 @@ impl Database {
             return Ok(false);
         }
         forget_turns(&mut tx, id).await?;
+        refuse_files(&mut tx, id, now).await?;
         give_out(&mut tx, now).await?;
         tx.commit().await?;
         Ok(true)
@@ -348,6 +349,7 @@ impl Database {
             return Ok(WrongAlbum::NothingDelivered);
         }
         send_back(&mut tx, id, Again::WrongAlbum, None, now).await?;
+        refuse_files(&mut tx, id, now).await?;
         give_out(&mut tx, now).await?;
         tx.commit().await?;
         Ok(WrongAlbum::SentBack)
@@ -712,6 +714,43 @@ async fn not_in_place(conn: &mut SqliteConnection, id: i64) -> Result<(), DbErro
         .execute(conn)
         .await?;
     Ok(())
+}
+
+/// An admin does not want the files order `id` has, whoever brought them: the
+/// number of tracks its former source had says nothing any more, and
+/// [`are_refused`] from now on.
+pub(crate) async fn refuse_files(
+    conn: &mut SqliteConnection,
+    id: i64,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    sqlx::query("UPDATE acquisition SET source_tracks = NULL WHERE id = ?")
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query(concat!(
+        "INSERT INTO acquisition_sorting (acquisition_id, delivery, refused_at) VALUES (?1, 0, ",
+        not_before_wanted!("?2", "?1"),
+        ") ON CONFLICT (acquisition_id) DO UPDATE SET refused_at = excluded.refused_at",
+    ))
+    .bind(id)
+    .bind(ts(now))
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Whether an admin did not want the files of order `id` since it was put on
+/// the list. What another source has is no news then.
+pub(crate) async fn are_refused(conn: &mut SqliteConnection, id: i64) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM acquisition_sorting q
+                        JOIN acquisition a ON a.id = q.acquisition_id
+                        WHERE a.id = ? AND q.refused_at >= coalesce(a.submitted_at, ''))",
+    )
+    .bind(id)
+    .fetch_one(conn)
+    .await?)
 }
 
 /// Order `id` has arrived by the word of an admin or a match: no service has

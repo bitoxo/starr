@@ -323,6 +323,85 @@ async fn put_back_on_the_list_it_is_not_loaded_either() {
     assert_eq!(s.wanted(&key, None).await["orders"], json!([]));
 }
 
+/// Lidarr's files are not what is wanted, says the admin: a service brings
+/// the album, and how many tracks Lidarr had does not make a new delivery
+/// complete. Nothing puts Lidarr's files in place again, not even another
+/// order that is still open there.
+#[tokio::test]
+async fn files_the_admin_does_not_want_are_not_in_place_again() {
+    for action in ["retry", "wrong-album"] {
+        for still_at_lidarr in [false, true] {
+            let what = format!("{action}, still at Lidarr: {still_at_lidarr}");
+            let l = complete_but_not_shown().await;
+            let s = &l.s;
+            let (_, key) = s.new_service("Fetcher", "adapter").await;
+            let wanted = async || interface::ids(&s.wanted(&key, None).await);
+            if still_at_lidarr {
+                let olga = member(
+                    &s.m.env,
+                    "olga",
+                    json!([{ "category": "music", "enabled": true, "requestMode": "auto" }]),
+                )
+                .await;
+                s.listed(&olga, OK_COMPUTER).await;
+            } else {
+                s.move_all().await;
+            }
+            let order = s.order("OK Computer").await;
+            assert_eq!(wanted().await, [0; 0], "{what}");
+            let path = format!("/api/v1/admin/acquisitions/{order}/{action}");
+            let res = s.admin(post(&path, json!({}))).await;
+            assert!(res.status.is_success(), "{what}: {}", res.raw);
+            assert_eq!(wanted().await, [order], "{what}");
+
+            // Put back after a mark.
+            let arrived = format!("/api/v1/admin/wishlist/{order}/arrived");
+            let res = s.admin(post(&arrived, json!({}))).await;
+            assert!(res.status.is_success(), "{what}: {}", res.raw);
+            let res = s.admin(delete(&arrived)).await;
+            assert!(res.status.is_success(), "{what}: {}", res.raw);
+            assert_eq!(wanted().await, [order], "{what}");
+
+            // The other order comes over with its number.
+            s.run("acquisitions.sync").await;
+            s.move_all().await;
+            assert_eq!(wanted().await, [order], "{what}");
+            l.one_order_each().await;
+
+            // As many as Lidarr had are only a part.
+            s.sql(
+                "UPDATE catalog_item SET metadata = json_set(metadata, '$.trackCount', 14)
+                 WHERE title = 'OK Computer'",
+            )
+            .await;
+            s.scan(&[(OK_COMPUTER, 11)]).await;
+            let state = s.my_requests(&s.noah).await[0]["state"].clone();
+            assert_eq!(state, "partially_available", "{what}");
+        }
+    }
+}
+
+/// Withdrawn and moved to Lidarr, which has it now: that is news, whatever
+/// was said of files before.
+#[tokio::test]
+async fn an_album_lidarr_gets_after_a_start_over_is_in_place() {
+    let l = complete_but_not_shown().await;
+    let s = &l.s;
+    let (_, key) = s.new_service("Fetcher", "adapter").await;
+    s.move_all().await;
+    let order = s.order("OK Computer").await;
+    let path = format!("/api/v1/admin/acquisitions/{order}/retry");
+    let res = s.admin(post(&path, json!({}))).await;
+    assert!(res.status.is_success(), "{}", res.raw);
+    s.lidarr_as_source(l.lidarr_id).await;
+    s.move_all().await;
+    s.run("acquisitions.sync").await;
+    s.use_wishlist().await;
+    s.move_all().await;
+    assert_eq!(s.wishlist().await.len(), 1);
+    assert_eq!(s.wanted(&key, None).await["orders"], json!([]));
+}
+
 /// Of an album nobody monitors there, Lidarr wants no more than it has:
 /// three tracks of fifteen are not the album.
 #[tokio::test]
