@@ -216,6 +216,24 @@ pub(crate) async fn sync(ctx: &JobContext, openers: Openers<'_>) -> Result<Repor
     Ok(report)
 }
 
+/// Read one instance now, for a job that has a reason to. Whether all of it
+/// was read.
+pub(crate) async fn read_now(
+    ctx: &JobContext,
+    openers: Openers<'_>,
+    id: i64,
+) -> Result<bool, JobError> {
+    match sync_one(ctx, openers, id, Utc::now()).await? {
+        Synced::Done { complete, .. } => {
+            if let Err(err) = follow_up(&ctx.db, Utc::now()).await {
+                tracing::warn!(error = %err, "asking for acquisitions.sync failed");
+            }
+            Ok(complete)
+        }
+        Synced::Failed { .. } | Synced::Skipped { .. } => Ok(false),
+    }
+}
+
 /// Queue `acquisitions.sync` now while albums stand on the wishlist.
 async fn follow_up(db: &Database, now: DateTime<Utc>) -> Result<(), DbError> {
     if !db.wishlist_waits().await? {

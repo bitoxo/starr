@@ -17,12 +17,13 @@
 //! early `inventory.sync` instead of waiting for the hourly one
 //! (found in acceptance testing), at most every
 //! [`LIBRARY_REFRESH_INTERVAL`] and only during the first
-//! [`LIBRARY_REFRESH_WINDOW`] of arriving: Starr does not make the media
-//! server scan, so a title it never lists (library not covering the folder,
+//! [`LIBRARY_REFRESH_WINDOW`] of arriving: a media server is
+//! not made to scan for it, so a title it never lists (library not covering the folder,
 //! no provider IDs, scans every 12 hours) falls back to the hourly schedule
 //! instead of a full library walk every few minutes forever. The same goes
 //! for an album of the wishlist whose files a service the admin runs says
-//! it delivered ([`look_for_delivered`]).
+//! it delivered ([`look_for_delivered`]), beside the scans Starr has music
+//! servers do for these (`crate::library_scans`).
 //!
 //! Removing requests: submission remembers what Starr changed in the
 //! source (added the title, switched a unit's monitoring on), and sends
@@ -2176,6 +2177,7 @@ pub(crate) async fn sync(ctx: &JobContext, openers: Openers<'_>) -> Result<Repor
         })
         .await?;
     }
+    ctx.db.judge_by_scans().await?;
     let candidates = ctx.db.removal_candidates(Utc::now()).await?;
     for group in groups(candidates, |u| (u.service_instance_id, u.title_item_id)) {
         if ctx.cancel.is_cancelled() {

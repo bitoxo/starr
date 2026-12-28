@@ -7,7 +7,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::Serialize;
-use starr_core::members::Category;
+use starr_core::service_report::LibraryLook;
 use starr_db::requests::by_hand::Unmarked;
 use starr_db::wishlist::WishlistEntry;
 use utoipa::ToSchema;
@@ -71,10 +71,15 @@ pub struct WishlistAlbum {
     /// Since when the files are said to be in place. Outlives `report`;
     /// absent once work on the album begins anew.
     delivered_at: Option<DateTime<Utc>>,
-    /// Delivered an hour ago or longer, and no music server shows any of it
-    /// though its libraries were read since: usually the files have no
-    /// `MusicBrainz` tags, or the server did not scan them.
+    /// Delivered, and no music server shows any of it though they have
+    /// scanned since (`scanned_at`): usually the files have no `MusicBrainz` tags. Where
+    /// Starr does not know that, once it was delivered an hour ago or longer
+    /// and a library was read since; the server may not have scanned.
     not_recognised: bool,
+    /// When the music servers began to scan their files, if that was after
+    /// these were in place and Starr read the libraries since; absent where
+    /// it does not know that.
+    scanned_at: Option<DateTime<Utc>>,
     /// It goes on only if an admin does something: it could not be put on
     /// the list, `report` is `failed`, `unclear` or `rejected`, or
     /// `not_recognised`. Every album the Inbox sends the admin for is one.
@@ -128,16 +133,20 @@ pub(super) fn released(date: Option<NaiveDate>, now: DateTime<Utc>) -> bool {
 }
 
 impl WishlistAlbum {
-    /// `library_read_at`: when a music server was last read.
+    /// `look`: how far what Starr knows of the music servers goes back.
     fn new(
         e: WishlistEntry,
         whereabouts: Option<AlbumWhereabouts>,
-        library_read_at: Option<DateTime<Utc>>,
+        look: LibraryLook,
         now: DateTime<Utc>,
     ) -> Self {
         Self {
-            not_recognised: e.not_recognised(library_read_at, now),
-            needs_attention: e.needs_attention(library_read_at, now),
+            not_recognised: e.not_recognised(look, now),
+            scanned_at: e
+                .delivered_at
+                .filter(|at| look.scanned_since(*at))
+                .and(look.scanned_at),
+            needs_attention: e.needs_attention(look, now),
             delivered_at: e.delivered_at,
             id: e.id,
             artist: e.artist,
@@ -201,7 +210,7 @@ pub async fn list_wishlist(
 ) -> Result<Json<Vec<WishlistAlbum>>, ApiError> {
     let now = state.clock.now();
     let facts = StationFacts::read(&state).await?;
-    let read_at = state.db.category_library_read_at(Category::Music).await?;
+    let look = state.db.music_look().await?;
     Ok(Json(
         state
             .db
@@ -210,7 +219,7 @@ pub async fn list_wishlist(
             .into_iter()
             .map(|e| {
                 let whereabouts = facts.of(&e);
-                WishlistAlbum::new(e, whereabouts, read_at, now)
+                WishlistAlbum::new(e, whereabouts, look, now)
             })
             .collect(),
     ))

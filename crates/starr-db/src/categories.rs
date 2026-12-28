@@ -9,6 +9,7 @@ use starr_core::categories::{RoleKind, SourceSettings, WISHLIST, has_request_flo
 use starr_core::libraries::ConsumeSettings;
 use starr_core::members::Category;
 
+use crate::library_scans::forget_scans;
 use crate::requests::SourceTarget;
 use crate::{Database, DbError, ts};
 
@@ -641,6 +642,7 @@ impl Database {
             .bind(id)
             .execute(&mut *tx)
             .await?;
+        forget_scans(&mut tx, instance).await?;
         tx.commit().await?;
         self.get_role(id).await
     }

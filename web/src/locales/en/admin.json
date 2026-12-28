@@ -262,7 +262,9 @@
       "services_check_unavailable": "Starr could not reach the service to check the key. Check the URL and try again.",
       "validation_credential_required_for_new_origin": "This URL points to another server. Enter its API key (or login) again: Starr never sends the stored one to a new server.",
       "key_not_admin": "This API key belongs to a user who is no admin. Create the key for an admin user.",
-      "key_rights_missing": "The key's user cannot see everything, so Starr treats listings as incomplete. Give it access to all libraries, all tags and explicit content."
+      "key_rights_missing": "The key's user cannot see everything, so Starr treats listings as incomplete. Give it access to all libraries, all tags and explicit content.",
+      "scan_failed": "The scan broke off or ended with an error. The server's log says more.",
+      "no_music_library": "The server has no library with music."
     },
     "notices": {
       "audiobookshelf_access_fixes": "Update to 2.38.0 or newer: it fixes access-control bugs."
@@ -275,7 +277,13 @@
       "play_history": "play history",
       "tracks": "music tracks",
       "playlists": "playlists",
-      "audio": "audio files"
+      "audio": "audio files",
+      "scan": "scans"
+    },
+    "scans": {
+      "label": "Scan for new albums",
+      "hint": "When the files of an album are in place, Starr has {{name}} scan its music and then looks whether the album is there. The switch takes effect at once.",
+      "paused": "Writes to this service are paused, so there are no scans for now."
     },
     "confirmAddress": {
       "lead": "{{name}} is the source of categories with settings picked from it. With the new URL:",
@@ -505,7 +513,8 @@
       "tracksSync": "Music tracks and matching",
       "mixesBuild": "Mixes from listening",
       "playlistsWrite": "Mixes as playlists on the music server",
-      "audioAnalyse": "Sound analysis"
+      "audioAnalyse": "Sound analysis",
+      "libraryScan": "Scans on the music server"
     },
     "filters": {
       "job": "Job",
@@ -2060,7 +2069,7 @@
     "notRecognised": {
       "title_one": "{{count}} delivered album not recognised",
       "title_other": "{{count}} delivered albums not recognised",
-      "text": "Your service delivered the files, but Starr doesn't find the music on your music server. Usually the files have no MusicBrainz tags, or the server hasn't scanned them yet."
+      "text": "Your service delivered the files, but Starr doesn't find the music on your music server. Usually the files have no MusicBrainz tags. The list says for each album whether the server has scanned since."
     },
     "missing": {
       "title": "{{artist}} – {{album}}",
@@ -2274,13 +2283,17 @@
       "failed": "Your service has a problem"
     },
     "notRecognised": "Delivered {{when}}, but not recognised on your music server. Check the MusicBrainz tags, and that the server has scanned the files.",
+    "notShown": "Delivered {{when}}. Your music server has scanned since and doesn't show it: check the MusicBrainz tags, and that the files are in a folder it scans.",
     "library": {
       "last": "Library last read {{when}}",
       "never": "Library not read yet",
       "check": "Check now",
       "done": "The library was read.",
       "failed": "{{service}} couldn't be read completely. Check it under Services.",
-      "failedWhy": "{{service}} couldn't be read. {{why}}"
+      "failedWhy": "{{service}} couldn't be read. {{why}}",
+      "scanning": "{{service}} is scanning. Starr looks for the albums right after.",
+      "scanFollows": "{{service}} was read as it is. The next scan follows as soon as possible.",
+      "scanFailed": "{{service}} didn't scan. {{why}} Until that works, have it scan yourself."
     },
     "putBack": "Put back on the list",
     "putBackLabel": "Put {{title}} back on the list",

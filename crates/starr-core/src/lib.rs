@@ -32,6 +32,7 @@ pub mod plays;
 pub mod provisioning;
 pub mod quotas;
 pub mod requests;
+pub mod scan;
 pub mod service_report;
 pub mod sorting;
 pub mod source;

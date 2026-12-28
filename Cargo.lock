@@ -4119,6 +4119,7 @@ dependencies = [
 name = "starr-adapter-kit"
 version = "0.16.0"
 dependencies = [
+ "chrono",
  "governor",
  "rand 0.10.3",
  "reqwest",

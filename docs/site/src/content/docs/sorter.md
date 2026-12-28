@@ -7,7 +7,7 @@ description: Run Starr's sorter in a container of its own, so that delivered alb
 The sorter can change in any release until this page says otherwise. Have a backup of your music before you let any program write to it.
 :::
 
-With the [wishlist](/music-without-lidarr/), a [service you run](/own-service/) can bring albums. The sorter does the rest: it finds out which edition the files are, writes the tags, gives the files their names and puts the album into your music folder. Then your music server finds it, and Starr sees it there.
+With the [wishlist](/music-without-lidarr/), a [service you run](/own-service/) can bring albums. The sorter does the rest: it finds out which edition the files are, writes the tags, gives the files their names and puts the album into your music folder. Then Starr has your [music server scan](/music-without-lidarr/#scans-on-your-music-server) and sees the album there.
 
 It is the same image as Starr, started as `starr sort`. It has its own container, so the part of Starr that is open to your network can't touch your music.
 
@@ -180,8 +180,8 @@ To do it by hand, tag the files yourself, put them into your music folder and de
 You can say so while the album is on the wishlist and also once it is there, which is when you hear it. **The page doesn't offer it yet**; a signed-in admin can use the API: `POST /api/v1/admin/acquisitions/<id>/wrong-album`.
 
 - The request is open again, and the service that brought the album gets it once more and hears why. Members see that it is wanted again, but get no message, now or when the right one arrives.
-- Starr touches no file. What your music server still shows of the wrong album doesn't count until other files were delivered, and sorted if you have a sorter, and the server shows other files than before, even if nobody wants the album in the meantime. Starr tells them by how long the tracks last together. So the album stays open until the server has scanned its folders.
-- If the new files last as long as the wrong ones, Starr can't tell them apart. It also misses them if the report that they are in place comes more than ten minutes after your music server showed them. In both cases, an hour after that report, the Inbox says that the album isn't recognised. Then look at the music server, and select **Mark arrived** if the right album is there.
+- Starr touches no file. What your music server still shows of the wrong album doesn't count until other files were delivered, and sorted if you have a sorter, and the server shows other files than before, even if nobody wants the album in the meantime. If Starr has the [server scan](/music-without-lidarr/#scans-on-your-music-server) after the new files are in place, what it shows from then on counts.
+- Where Starr doesn't know of such a scan, it tells other files by how long the tracks last together. If the new ones last as long as the wrong ones, Starr can't tell them apart. It also misses them if the report that they are in place comes more than ten minutes after your music server showed them. In both cases, an hour after that report, the Inbox says that the album isn't recognised. Then look at the music server, and select **Mark arrived** if the right album is there.
 - Do the same if the album was right after all, or if you replaced it in the music folder yourself. If that was a mistake, report the wrong album again.
 
 An album you or the sorter found wrong comes again. If the wrong files are in your music folder, they carry the tags of the right album by now, so the sorter takes them for it. **Remove the wrong album from the music folder first.** If you didn't, you see:

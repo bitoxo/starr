@@ -29,6 +29,8 @@ mod matching;
 mod moves;
 #[path = "wishlist/rotation.rs"]
 mod rotation;
+#[path = "wishlist/scans.rs"]
+mod scans;
 #[path = "wishlist/sorting.rs"]
 mod sorting;
 

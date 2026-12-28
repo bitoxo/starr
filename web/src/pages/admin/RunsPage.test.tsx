@@ -53,8 +53,8 @@ describe('Runs', () => {
     const labels = within(select)
       .getAllByRole('option')
       .map((o) => o.textContent ?? '')
-    // All jobs plus the 22 kinds of `JobKind::ALL`.
-    expect(labels).toHaveLength(23)
+    // All jobs plus the 23 kinds of `JobKind::ALL`.
+    expect(labels).toHaveLength(24)
     expect(labels.some((l) => l.includes('.'))).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
     await waitFor(() =>

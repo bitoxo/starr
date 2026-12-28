@@ -1,0 +1,23 @@
+[
+  {
+    "Name": "More",
+    "Locations": [
+      "/more"
+    ],
+    "CollectionType": "music",
+    "ItemId": "7",
+    "Id": "7",
+    "Guid": "2a35854b70474d0b8729607764d2cd17"
+  },
+  {
+    "Name": "Music",
+    "Locations": [
+      "/music"
+    ],
+    "CollectionType": "music",
+    "ItemId": "5",
+    "Id": "5",
+    "Guid": "dd29ed34ecc04d1ba215c73ea503fd22",
+    "RefreshProgress": 17.710843373493976
+  }
+]

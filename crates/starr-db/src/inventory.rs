@@ -160,22 +160,6 @@ impl Database {
         Ok(row.and_then(|(at,)| at))
     }
 
-    /// When a server `category` watches in was last read, whichever it was.
-    pub async fn category_library_read_at(
-        &self,
-        category: Category,
-    ) -> Result<Option<DateTime<Utc>>, DbError> {
-        let (at,): (Option<DateTime<Utc>>,) = sqlx::query_as(
-            "SELECT max(s.library_read_at) FROM service_instance s
-             JOIN service_role r ON r.service_instance_id = s.id
-             WHERE r.kind = 'consume' AND r.category = ?",
-        )
-        .bind(category.as_str())
-        .fetch_one(self.pool())
-        .await?;
-        Ok(at)
-    }
-
     /// Every inventory row of one instance, by natural key.
     pub async fn inventory(&self, instance_id: i64) -> Result<Vec<InventoryRow>, DbError> {
         let rows: Vec<Row> = sqlx::query_as(

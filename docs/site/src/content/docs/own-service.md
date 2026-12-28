@@ -224,7 +224,7 @@ Repeating a report does no harm. After `not_found` or `unavailable` the album is
 
 **Report at least once a day during long work.** After 24 hours without news the next service gets the album.
 
-After `delivered` the album leaves your list and stays with you until your music server has it, however long that takes. Starr reads your libraries early then, at most every 5 minutes and for an hour, instead of once an hour. With a sorter, that begins once it has sorted them. Let your music server scan the files: Starr doesn't start its scan. If you bring new files later, report `downloading` or `importing` first, then `delivered` again.
+After `delivered` the album leaves your list and stays with you until your music server has it, however long that takes. Starr has your music server scan for the files, at most every 5 minutes, and reads its albums after that. With a sorter, that begins once it has sorted them. Your service doesn't have to start a scan. If you [turned the scans off](/music-without-lidarr/#scans-on-your-music-server), let the server scan by itself: Starr then reads its albums early, at most every 5 minutes and for an hour. If you bring new files later, report `downloading` or `importing` first, then `delivered` again.
 
 An admin or the sorter can say that you delivered the wrong album. Then it comes back to you with `again`, even if your music server had it already. An admin can also start an album over with the first service, whoever has it.
 
@@ -256,7 +256,7 @@ The Inbox has entries under **Fix**, however many albums they are about:
 
 - **A service needs you or has a problem:** it said hello with `attention`, or reported `failed`. One entry for each service, with its latest `message`. It goes away with the next hello or report, or 24 hours after `failed`.
 - **A service doesn't call:** albums wait, and it hasn't called for 24 hours, or never since it got its key. For Starr's sorter 10 minutes are enough. If you don't use it any more, pause or remove it.
-- **Delivered albums not recognized:** an hour after `delivered`, your music server still shows nothing of them. Usually the files have no [MusicBrainz tags](/music-without-lidarr/#tag-your-files), or the server hasn't scanned them.
+- **Delivered albums not recognized:** your music server has scanned since `delivered` and shows nothing of them, or an hour has passed and Starr doesn't know of a scan. Usually the files have no [MusicBrainz tags](/music-without-lidarr/#tag-your-files). The wishlist says whether the server has scanned.
 
 `not_found` and `unavailable` are no fault and don't stand there.
 

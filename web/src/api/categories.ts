@@ -95,10 +95,11 @@ export function squareImage(kind: MediaKind, ref: string, size: CoverSize) {
 }
 
 /** `poll`: again every minute, for a page that shows when a library was read. */
-export function useCategories({ poll = false }: { poll?: boolean } = {}) {
+export function useCategories({ poll = false }: { poll?: boolean | number } = {}) {
   return useQuery({
     queryKey: CATEGORIES,
-    refetchInterval: poll ? 60_000 : false,
+    // `true`: every minute; a number: every so many milliseconds.
+    refetchInterval: poll === true ? 60_000 : poll,
     queryFn: () => unwrap(api.GET('/api/v1/categories')),
   })
 }

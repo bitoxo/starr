@@ -1,0 +1,68 @@
+[
+  {
+    "Name": "Check for plugin updates",
+    "State": "Idle",
+    "Id": "c27fda37dfb6e39be141191aaa1c3060",
+    "LastExecutionResult": {
+      "StartTimeUtc": "2026-12-28T15:58:09.1445100Z",
+      "EndTimeUtc": "2026-12-28T15:58:13.7058506Z",
+      "Status": "Completed",
+      "Name": "Check for plugin updates",
+      "Key": "PluginUpdates",
+      "Id": "c27fda37dfb6e39be141191aaa1c3060"
+    },
+    "Triggers": [
+      {
+        "Type": "StartupTrigger"
+      },
+      {
+        "Type": "IntervalTrigger",
+        "IntervalTicks": 864000000000
+      }
+    ],
+    "Description": "Downloads and installs updates for plugins that are configured to update automatically.",
+    "Category": "Application",
+    "IsHidden": true,
+    "Key": "PluginUpdates"
+  },
+  {
+    "Name": "Scan media library",
+    "State": "Running",
+    "CurrentProgressPercentage": 12.98,
+    "Id": "6330ee8fb4a957f33981f89aa78b030f",
+    "LastExecutionResult": {
+      "StartTimeUtc": "2026-12-28T15:58:36.2102819Z",
+      "EndTimeUtc": "2026-12-28T15:58:36.3023847Z",
+      "Status": "Completed",
+      "Name": "Scan media library",
+      "Key": "RefreshLibrary",
+      "Id": "6330ee8fb4a957f33981f89aa78b030f"
+    },
+    "Triggers": [
+      {
+        "Type": "IntervalTrigger",
+        "IntervalTicks": 432000000000
+      }
+    ],
+    "Description": "Scans your media library to check for new and updated files.",
+    "Category": "Library",
+    "IsHidden": false,
+    "Key": "RefreshLibrary"
+  },
+  {
+    "Name": "Video preview thumbnail extraction",
+    "State": "Idle",
+    "Id": "d15b3f9fc313609ffe7e49bd1c74f753",
+    "Triggers": [
+      {
+        "Type": "DailyTrigger",
+        "TimeOfDayTicks": 72000000000,
+        "MaxRuntimeTicks": 144000000000
+      }
+    ],
+    "Description": "Creates thumbnails for videos.",
+    "Category": "Library",
+    "IsHidden": false,
+    "Key": "RefreshChapterImages"
+  }
+]

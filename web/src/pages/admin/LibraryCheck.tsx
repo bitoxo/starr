@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 
-import type { Consumer } from '@/api/categories'
+import { type Consumer, useCategories } from '@/api/categories'
 import { useApiErrorMessage } from '@/api/errors'
 import { useLibrariesRead, useReadLibraries } from '@/api/libraries'
 import { useJobRun, useRun } from '@/api/runs'
@@ -22,10 +22,14 @@ function lastRead(servers: Consumer[]): string | null {
   return (times as string[]).reduce((oldest, at) => (at < oldest ? at : oldest))
 }
 
+/** How often to look while a server scans, or is about to. */
+const SCAN_POLL_MS = 5_000
+
 /**
- * When Starr last read the libraries of these servers, and a button to do it now: Starr finds a
- * new album there only then. While it reads, the button takes no second press. What went wrong
- * stays until the next press or a later read: until then the list below is as old as before.
+ * When Starr last read the libraries of these servers, and a button to do it now, after a scan where
+ * Starr may have the server do one: Starr finds a new album there only then. While it reads, the
+ * button takes no second press. What went wrong stays until the next press or a later read: until
+ * then the list below is as old as before.
  */
 export function LibraryCheck({ servers }: { servers: Consumer[] }) {
   const { t } = useTranslation('admin')
@@ -35,6 +39,27 @@ export function LibraryCheck({ servers }: { servers: Consumer[] }) {
   const refresh = useLibrariesRead()
   const [running, setRunning] = useState<{ jobId: number; server: Consumer }[]>([])
   const [failed, setFailed] = useState<Failure[]>([])
+  const [asked, setAsked] = useState(false)
+  const scanning = servers.filter((s) => s.scans?.stage === 'running')
+  const waiting = servers.filter((s) => s.scans?.stage === 'wanted')
+  useCategories({ poll: scanning.length + waiting.length > 0 && SCAN_POLL_MS })
+  // A read after a scan may have changed the list below.
+  const reads = servers.map((s) => s.libraryReadAt).join()
+  const [seen, setSeen] = useState(reads)
+  useEffect(() => {
+    if (seen === reads) return
+    setSeen(reads)
+    refresh()
+    // refresh changes every render; a new read is what matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seen, reads])
+  // Said once, when nothing is left to wait for: a scan goes on after its job.
+  const busy = read.isPending || running.length + scanning.length + waiting.length > 0
+  useEffect(() => {
+    if (!asked || busy) return
+    setAsked(false)
+    if (failed.length === 0) announce(t('wishlist.library.done'))
+  }, [asked, busy, failed, t])
   if (servers.length === 0) return null
   const at = lastRead(servers)
 
@@ -43,6 +68,13 @@ export function LibraryCheck({ servers }: { servers: Consumer[] }) {
     const readAt = servers.find((s) => s.serviceId === id)?.libraryReadAt
     return !at || !readAt || Date.parse(readAt) <= Date.parse(at)
   })
+
+  // Starr goes on trying for a day; until then the admin can have the server scan.
+  const refused = servers.flatMap(({ serviceId, serviceName, scans }) =>
+    scans?.on && !scans.paused && scans.error
+      ? [{ serviceId, serviceName, error: scans.error }]
+      : [],
+  )
 
   // A code of a newer release has no sentence here.
   const why = (code: string) => t(serviceErrorKey(code), { defaultValue: code })
@@ -55,14 +87,16 @@ export function LibraryCheck({ servers }: { servers: Consumer[] }) {
         job.status === 'fulfilled' ? [{ jobId: job.value, server: servers[i] }] : [],
       ),
     )
-    const refused = jobs.find((job) => job.status === 'rejected')
-    if (refused) toast.error(errorMessage(refused.reason))
+    const failure = jobs.find((job) => job.status === 'rejected')
+    if (failure) toast.error(errorMessage(failure.reason))
+    else setAsked(true)
   }
-  const finish = (jobId: number, server: Consumer, result: Result) => {
-    setRunning((jobs) => jobs.filter((j) => j.jobId !== jobId))
-    refresh()
-    if (result.ok) announce(t('wishlist.library.done'))
-    else setFailed((all) => [...all, { ...result, id: server.serviceId, name: server.serviceName }])
+  const finish = async (server: Consumer, result: Result) => {
+    if (!result.ok)
+      setFailed((all) => [...all, { ...result, id: server.serviceId, name: server.serviceName }])
+    // Whether the server still scans is known only after this.
+    await refresh()
+    setRunning((jobs) => jobs.filter((j) => j.server.serviceId !== server.serviceId))
   }
 
   return (
@@ -85,13 +119,29 @@ export function LibraryCheck({ servers }: { servers: Consumer[] }) {
         {t('wishlist.library.check')}
       </ActionButton>
       {running.map(({ jobId, server }) => (
-        <Watch key={jobId} jobId={jobId} onDone={(result) => finish(jobId, server, result)} />
+        <Watch
+          key={server.serviceId}
+          jobId={jobId}
+          onDone={(result) => void finish(server, result)}
+        />
       ))}
+      <div role="status" className="flex max-w-prose basis-full flex-col gap-1 empty:hidden">
+        {scanning.map((s) => (
+          <p key={s.serviceId} className="text-sm text-text-2">
+            {t('wishlist.library.scanning', { service: s.serviceName })}
+          </p>
+        ))}
+        {waiting.map((s) => (
+          <p key={s.serviceId} className="text-sm text-text-2">
+            {t('wishlist.library.scanFollows', { service: s.serviceName })}
+          </p>
+        ))}
+      </div>
       <div
         role="alert"
         className="flex basis-full flex-wrap items-center gap-x-4 gap-y-2 empty:hidden"
       >
-        {unread.length > 0 && (
+        {(unread.length > 0 || refused.length > 0) && (
           <>
             <div className="flex max-w-prose flex-col gap-1 text-sm text-warn">
               {unread.map(({ id, name, code }) => (
@@ -99,6 +149,11 @@ export function LibraryCheck({ servers }: { servers: Consumer[] }) {
                   {code
                     ? t('wishlist.library.failedWhy', { service: name, why: why(code) })
                     : t('wishlist.library.failed', { service: name })}
+                </p>
+              ))}
+              {refused.map(({ serviceId, serviceName, error }) => (
+                <p key={`scan-${serviceId}`}>
+                  {t('wishlist.library.scanFailed', { service: serviceName, why: why(error) })}
                 </p>
               ))}
             </div>
@@ -121,7 +176,9 @@ type Result = { ok: true } | ({ ok: false } & Reason)
 function Watch({ jobId, onDone }: { jobId: number; onDone: (result: Result) => void }) {
   const run = useJobRun(jobId).data
   const finished = run != null && run.state !== 'running'
-  const ok = finished && run.state === 'succeeded' && run.expectation !== 'unmet'
+  // How a scan went is told by the server's own state; its run may be about several servers.
+  const scan = run?.kind === 'library.scan'
+  const ok = finished && run.state === 'succeeded' && (scan || run.expectation !== 'unmet')
   const detail = useRun(finished && !ok ? run.id : null)
   // Without the reason it still failed.
   const known = finished && (ok || !detail.isPending)

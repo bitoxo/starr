@@ -19,6 +19,7 @@ use starr_core::library::{
 
 use crate::ServiceClient;
 
+pub mod scan;
 pub mod writes;
 
 /// Items per request. Servers may return fewer; paging goes by what came.

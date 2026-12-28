@@ -8,6 +8,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use chrono::{DateTime, TimeDelta, Utc};
 use serde_json::{Value, json};
 use wiremock::matchers::any;
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
@@ -31,6 +32,92 @@ pub struct NavidromeState {
     pub logins: usize,
     /// Every request: method and path.
     pub requests: Vec<String>,
+    pub scans: Scans,
+}
+
+/// How the server scans, and what it finds.
+#[derive(Debug, Default)]
+pub struct Scans {
+    /// Files (id and tracks) only the next scan to begin finds.
+    pub files: Vec<(String, u32)>,
+    /// How often a scan is asked for before it ends.
+    pub takes: u32,
+    /// It says no to a scan, with this Subsonic error.
+    pub refusal: Option<u32>,
+    /// Scans break off.
+    pub breaks: bool,
+    /// How many were started by `startScan`.
+    pub started: u32,
+    under_way: Option<UnderWay>,
+    last: Option<(DateTime<Utc>, bool)>,
+}
+
+impl Scans {
+    /// The last one was that much earlier.
+    pub fn age(&mut self, by: TimeDelta) {
+        if let Some((began, _)) = &mut self.last {
+            *began -= by;
+        }
+    }
+}
+
+#[derive(Debug)]
+struct UnderWay {
+    began: DateTime<Utc>,
+    looks_left: u32,
+    finds: Vec<(String, u32)>,
+}
+
+impl NavidromeState {
+    /// A scan begins, by whomever, as if at `began`.
+    pub fn begin_scan(&mut self, began: DateTime<Utc>) {
+        if self.scans.under_way.is_none() {
+            self.scans.under_way = Some(UnderWay {
+                began,
+                looks_left: self.scans.takes,
+                finds: std::mem::take(&mut self.scans.files),
+            });
+        }
+    }
+
+    fn scan_status(&mut self) -> Value {
+        if let Some(scan) = &mut self.scans.under_way {
+            if scan.looks_left > 0 {
+                scan.looks_left -= 1;
+                return json!({ "scanning": true, "scanType": "quick", "elapsedTime": 1 });
+            }
+            let scan = self.scans.under_way.take().unwrap();
+            self.scans.last = Some((scan.began, self.scans.breaks));
+            for (id, songs) in scan.finds {
+                self.scan(&id, "Album", Some(&id), songs);
+            }
+        }
+        match self.scans.last {
+            None => json!({ "scanning": false, "lastScan": "0001-01-01T00:00:00Z" }),
+            Some((began, broke_off)) => {
+                let took = TimeDelta::seconds(if broke_off { -5 } else { 1 });
+                json!({ "scanning": false, "scanType": "quick",
+                        "lastScan": (began + took).to_rfc3339(),
+                        "elapsedTime": took.num_nanoseconds() })
+            }
+        }
+    }
+
+    fn subsonic(&mut self, path: &str, body: &[u8]) -> ResponseTemplate {
+        let sent = url::form_urlencoded::parse(body).find(|(k, _)| k == "jwt");
+        let answer = if self.token.is_none() || sent.map(|(_, v)| v.into_owned()) != self.token {
+            json!({ "status": "failed", "error": { "code": 40, "message": "Wrong" } })
+        } else if let Some(code) = self.scans.refusal {
+            json!({ "status": "failed", "error": { "code": code, "message": "No" } })
+        } else {
+            if path == "/rest/startScan" {
+                self.scans.started += 1;
+                self.begin_scan(Utc::now());
+            }
+            json!({ "status": "ok", "scanStatus": self.scan_status() })
+        };
+        ok(json!({ "subsonic-response": answer }), None)
+    }
 }
 
 impl NavidromeState {
@@ -107,6 +194,9 @@ impl Respond for FakeNavidrome {
                 let mut login: Value = serde_json::from_str(&read("login.json")).unwrap();
                 login["token"] = json!(token);
                 return ok(login, None);
+            }
+            ("POST", "/rest/startScan" | "/rest/getScanStatus") => {
+                return state.subsonic(&path, &request.body);
             }
             _ => {}
         }
