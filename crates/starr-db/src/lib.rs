@@ -128,9 +128,12 @@ macro_rules! in_role_libraries {
 /// SQL: an admin said that the album in row `$row` of the inventory is
 /// another one, and still waits for the right one. That ends with the word of
 /// an admin that it is there, or once other files are in place and the server
-/// was read after that. A server that shows the album only now may still show
-/// the wrong one, also when nobody wants it any more. Another source ordered
-/// from since brings its own files, which nobody can tell apart.
+/// shows others than before (`files_since`): until it has scanned, it lists
+/// the wrong ones, however often Starr reads it. This holds also when nobody
+/// wants the album any more. A server can show the new files before the word
+/// that they are in place has come, so those seen up to ten minutes earlier
+/// count, but none from before the admin's word. Another source ordered from
+/// since brings its own files, which nobody can tell apart.
 macro_rules! is_wrong_there {
     ($row:literal) => {
         concat!(
@@ -138,9 +141,10 @@ macro_rules! is_wrong_there {
             "EXISTS (SELECT 1 FROM acquisition_sorting wq
                      CROSS JOIN acquisition wa ON wa.id = wq.acquisition_id
                      WHERE wq.wrong_since IS NOT NULL
-                       AND (wq.replaced_at IS NULL OR wq.replaced_at > ",
+                       AND (wq.replaced_at IS NULL OR coalesce(",
             $row,
-            ".last_seen)
+            ".files_since, '') < max(wq.wrong_since,
+                                strftime('%Y-%m-%dT%H:%M:%fZ', wq.replaced_at, '-10 minutes')))
                        AND wa.state <> 'available'
                        AND NOT EXISTS (
                            SELECT 1 FROM acquisition wo

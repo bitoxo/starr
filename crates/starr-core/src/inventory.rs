@@ -9,6 +9,7 @@
 //! deleted: gone items keep their row with `gone_since`.
 
 use std::collections::{BTreeMap, HashMap};
+use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
 
@@ -65,6 +66,31 @@ pub struct Observation {
     pub seasons: Seasons,
     /// Albums: tracks present.
     pub tracks: Option<u32>,
+}
+
+/// What a server shows of an album's files.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AlbumFiles {
+    /// `None` while it shows none.
+    pub tracks: Option<u32>,
+    pub play_time: Option<Duration>,
+}
+
+/// Play times this close are the same: servers add up rounded lengths, not
+/// always in the same order.
+const SAME_PLAY_TIME: Duration = Duration::from_millis(100);
+
+impl AlbumFiles {
+    /// Whether a server that showed `before` and now shows these has looked
+    /// at other files since. The play time decides; the number of tracks
+    /// only where a play time is not known.
+    #[must_use]
+    pub fn are_others_than(self, before: Self) -> bool {
+        match (before.play_time, self.play_time) {
+            (Some(a), Some(b)) => a.abs_diff(b) > SAME_PLAY_TIME,
+            _ => before.tracks.is_some() && before.tracks != self.tracks,
+        }
+    }
 }
 
 /// What happened to an entry in this run.
@@ -246,6 +272,30 @@ mod tests {
             seasons: Seasons::new(),
             tracks: Some(tracks),
         }
+    }
+
+    #[test]
+    fn other_files_are_told_by_their_play_time() {
+        let files = |tracks: u32, ms: Option<u64>| AlbumFiles {
+            tracks: Some(tracks),
+            play_time: ms.map(Duration::from_millis),
+        };
+        let old = files(12, Some(3_212_000));
+        assert!(!old.are_others_than(old));
+        assert!(!files(12, Some(3_212_004)).are_others_than(old), "rounding");
+        assert!(files(12, Some(3_219_250)).are_others_than(old));
+        assert!(files(11, Some(2_900_000)).are_others_than(old));
+        // The same files, back after the server showed none.
+        let none = AlbumFiles {
+            tracks: None,
+            ..old
+        };
+        assert!(!old.are_others_than(none));
+        // Without a play time, now or before.
+        assert!(!files(12, None).are_others_than(AlbumFiles::default()));
+        assert!(!files(12, None).are_others_than(old));
+        assert!(!old.are_others_than(files(12, None)));
+        assert!(files(11, None).are_others_than(files(12, None)));
     }
 
     fn listing(items: Vec<Observation>, complete: bool) -> Listing<Observation> {

@@ -171,6 +171,9 @@ struct WireAlbum {
     max_year: Option<u32>,
     #[serde(default)]
     song_count: Option<u32>,
+    /// All its songs together, in seconds.
+    #[serde(default)]
+    duration: Option<f64>,
     #[serde(default)]
     mbz_release_group_id: Option<String>,
     #[serde(default)]
@@ -210,6 +213,10 @@ fn media_item(album: WireAlbum) -> MediaItem {
         artist: album.album_artist.filter(|name| !name.trim().is_empty()),
         year: album.max_year.filter(|y| *y > 0),
         units: UnitCounts::Tracks(album.song_count.unwrap_or(0)),
+        play_time: album
+            .duration
+            .filter(|seconds| *seconds > 0.0)
+            .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok()),
     }
 }
 

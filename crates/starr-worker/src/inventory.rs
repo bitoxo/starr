@@ -16,10 +16,11 @@
 //! and Audiobookshelf get it from `accounts.scan`.
 
 use std::collections::{BTreeSet, HashMap};
+use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use starr_core::adapters::{AdapterError, Listing};
-use starr_core::inventory::{self, AbsencePolicy, Entry, Observation, Transition};
+use starr_core::inventory::{self, AbsencePolicy, AlbumFiles, Entry, Observation, Transition};
 use starr_core::jobs::{Expectation, ItemOutcome, JobKind, Report, ReportItem, Trigger};
 use starr_core::library::{
     InventoryKey, ItemKind, Library, LibraryContent, MediaItem, MediaLibrary, seasons_map,
@@ -445,6 +446,64 @@ fn libraries_of(
     Some(set.into_iter().collect())
 }
 
+/// How long the tracks of each album last together, in ms. Listed twice, it
+/// merges by maximum, as its tracks do.
+fn play_times(items: &[Listed]) -> HashMap<InventoryKey, u64> {
+    let mut longest = HashMap::new();
+    for Listed { item, .. } in items {
+        let ms = item.play_time.map(|t| u64::try_from(t.as_millis()));
+        if let (Some(key), Some(Ok(ms))) = (stored_key(item), ms) {
+            let known = longest.entry(key).or_insert(ms);
+            *known = ms.max(*known);
+        }
+    }
+    longest
+}
+
+/// The previous rows whose item is still listed, but no longer under their
+/// key: they count as seen, with what was known of them.
+fn listed_under_another_key(
+    previous: &[InventoryRow],
+    listed_remote_ids: &HashMap<String, BTreeSet<String>>,
+    observed: &HashMap<InventoryKey, MediaItem>,
+) -> impl Iterator<Item = Observation> {
+    previous.iter().filter_map(|row| {
+        let key = InventoryKey::from_stored(row.natural_key.clone());
+        (row.gone_since.is_none()
+            && listed_remote_ids.contains_key(&row.remote_id)
+            && !observed.contains_key(&key))
+        .then(|| Observation {
+            key,
+            seasons: row.seasons.clone(),
+            tracks: row.tracks,
+        })
+    })
+}
+
+/// When Starr first saw the files that a server shows now, `tracks` of
+/// `play_time_ms` together: at `now`, unless they are those it showed
+/// `before`.
+fn files_since(
+    before: Option<&InventoryRow>,
+    tracks: Option<u32>,
+    play_time_ms: Option<u64>,
+    now: DateTime<Utc>,
+) -> Option<DateTime<Utc>> {
+    tracks?;
+    let files = |tracks, ms: Option<u64>| AlbumFiles {
+        tracks,
+        play_time: ms.map(Duration::from_millis),
+    };
+    match before {
+        Some(b)
+            if !files(tracks, play_time_ms).are_others_than(files(b.tracks, b.play_time_ms)) =>
+        {
+            b.files_since
+        }
+        _ => Some(now),
+    }
+}
+
 /// The key `item` is kept under, for kinds the inventory table holds:
 /// movies, series, albums (by release group only), podcasts and audiobooks.
 fn stored_key(item: &MediaItem) -> Option<InventoryKey> {
@@ -477,6 +536,7 @@ fn apply(
     };
     let mut observed: HashMap<InventoryKey, MediaItem> = HashMap::new();
     let mut observations = Vec::new();
+    let play_times = play_times(&snapshot.items.items);
     // Libraries each remote item and each natural key was listed in: a
     // title can be in two libraries, also as two items (two files).
     let mut listed_remote_ids: HashMap<String, BTreeSet<String>> = HashMap::new();
@@ -501,19 +561,11 @@ fn apply(
             counts.unmatched += 1;
         }
     }
-    for row in previous {
-        let key = InventoryKey::from_stored(row.natural_key.clone());
-        if row.gone_since.is_none()
-            && listed_remote_ids.contains_key(&row.remote_id)
-            && !observed.contains_key(&key)
-        {
-            observations.push(Observation {
-                key,
-                seasons: row.seasons.clone(),
-                tracks: row.tracks,
-            });
-        }
-    }
+    observations.extend(listed_under_another_key(
+        previous,
+        &listed_remote_ids,
+        &observed,
+    ));
 
     let entries: Vec<Entry> = previous.iter().map(entry).collect();
     let decisions = inventory::plan(
@@ -535,6 +587,12 @@ fn apply(
         counts.record(decision.transition);
         let e = decision.entry;
         let before = by_key.get(e.key.as_str()).copied();
+        let known = before.and_then(|b| b.play_time_ms);
+        let play_time_ms = match play_times.get(&e.key).copied() {
+            // Less in an incomplete listing proves nothing.
+            Some(ms) if !counts.complete => known.max(Some(ms)),
+            listed => listed.or(known),
+        };
         let row = match (observed.get(&e.key), before) {
             (Some(item), _) => InventoryRow {
                 library_ids: libraries_of(key_libraries.get(&e.key), before, counts.complete),
@@ -553,6 +611,8 @@ fn apply(
                 last_seen: e.last_seen,
                 missing_runs: e.missing_runs,
                 gone_since: e.gone_since,
+                play_time_ms,
+                files_since: files_since(before, e.tracks, play_time_ms, now),
             },
             (None, Some(before)) => InventoryRow {
                 // Gone rows are not listed: their last libraries stay.
@@ -605,6 +665,7 @@ mod tests {
                     .map(|&(number, episodes)| SeasonPresence { number, episodes })
                     .collect(),
             ),
+            play_time: None,
         }
     }
 
@@ -708,6 +769,54 @@ mod tests {
         assert_eq!(rows[0].library_ids, Some(vec!["tv".into()]));
     }
 
+    #[test]
+    fn an_album_knows_since_when_its_files_are_there() {
+        let rg = 0x1b02_2e01_4da6_387b_8658_8678_046e_4cef;
+        let album = |remote: &str, seconds: u64| MediaItem {
+            remote_id: remote.to_owned(),
+            kind: ItemKind::Album,
+            provider_ids: ProviderIds {
+                mb_release_group: Some(uuid::Uuid::from_u128(rg)),
+                ..ProviderIds::default()
+            },
+            title: "OK Computer".to_owned(),
+            artist: None,
+            year: None,
+            units: UnitCounts::Tracks(12),
+            play_time: Some(Duration::from_secs(seconds)),
+        };
+        let read = |state: &mut Vec<InventoryRow>, hour, items| {
+            let (rows, _) = apply(state, snap(items, true), t(hour), AbsencePolicy::DEFAULT);
+            merge(state, rows);
+            state[0].files_since
+        };
+        let mut state = Vec::new();
+        assert_eq!(read(&mut state, 0, vec![album("a1", 3200)]), Some(t(0)));
+        assert_eq!(read(&mut state, 1, vec![album("a1", 3200)]), Some(t(0)));
+        // As many tracks under the same ID.
+        assert_eq!(read(&mut state, 2, vec![album("a1", 3207)]), Some(t(2)));
+        // A new ID alone says nothing about the files.
+        assert_eq!(read(&mut state, 3, vec![album("b1", 3207)]), Some(t(2)));
+        // Two copies, in whatever order they come.
+        let two = vec![album("b1", 3207), album("b2", 3100)];
+        assert_eq!(read(&mut state, 4, two), Some(t(2)));
+        // One of them missing from an incomplete listing.
+        let part = snap(vec![album("b2", 3100)], false);
+        let (rows, _) = apply(&state, part, t(5), AbsencePolicy::DEFAULT);
+        assert_eq!(rows[0].files_since, Some(t(2)));
+        assert_eq!(rows[0].play_time_ms, Some(3_207_000));
+        // Gone for good, and back as it was.
+        for hour in [12, 24] {
+            assert_eq!(read(&mut state, hour, vec![]), Some(t(2)));
+        }
+        assert_eq!(read(&mut state, 25, vec![album("b1", 3207)]), Some(t(2)));
+        // Known from a release that did not look at the play time.
+        state[0].play_time_ms = None;
+        state[0].files_since = None;
+        assert_eq!(read(&mut state, 26, vec![album("b1", 3207)]), None);
+        assert_eq!(read(&mut state, 27, vec![album("b1", 3300)]), Some(t(27)));
+    }
+
     /// Store returned rows over the previous state, like the database does.
     fn merge(state: &mut Vec<InventoryRow>, rows: Vec<InventoryRow>) {
         for row in rows {
@@ -731,6 +840,7 @@ mod tests {
             artist: None,
             year: Some(1997),
             units: UnitCounts::Tracks(tracks),
+            play_time: None,
         };
         let rg = 0x1b02_2e01_4da6_387b_8658_8678_046e_4cef;
         let mut state = Vec::new();

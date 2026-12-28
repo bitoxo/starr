@@ -317,6 +317,7 @@ async fn jellyfin_music_libraries_are_read_only_for_the_music_category() {
     let album = rows.iter().find(|r| r.natural_key == OK_COMPUTER).unwrap();
     assert_eq!(album.kind, "album");
     assert_eq!(album.tracks, Some(12));
+    assert_eq!(album.play_time_ms, Some(3_209_410));
     assert_eq!(album.remote_id, "8a1b2c3d4e5f60718293a4b5c6d7e8f9");
     assert_eq!(
         album.library_ids,

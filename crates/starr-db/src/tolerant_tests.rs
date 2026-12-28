@@ -294,6 +294,8 @@ async fn an_older_binary_reads_and_marks_album_rows_gone() {
         gone_since: None,
         library_ids: Some(vec!["music".to_owned()]),
         tracks: Some(12),
+        play_time_ms: None,
+        files_since: None,
     };
     assert!(db.store_inventory(jellyfin, &[album]).await.unwrap());
 
@@ -593,6 +595,8 @@ async fn an_older_binary_reads_and_updates_podcast_and_audiobook_rows() {
         gone_since: None,
         library_ids: Some(vec!["lib".to_owned()]),
         tracks: None,
+        play_time_ms: None,
+        files_since: None,
     };
     let rows = [
         item("audiobook:asin:B000000001", "audiobook"),

@@ -51,6 +51,7 @@ async fn jellyfin_passes_the_probe_contract() {
 
 fn movie(id: &str, title: &str, year: Option<u32>, ids: ProviderIds) -> MediaItem {
     MediaItem {
+        play_time: None,
         remote_id: id.to_owned(),
         kind: ItemKind::Movie,
         provider_ids: ids,
@@ -76,6 +77,7 @@ fn expected_items() -> Vec<MediaItem> {
             },
         ),
         MediaItem {
+            play_time: None,
             remote_id: "1a2b3c4d5e6f708192a3b4c5d6e7f809".into(),
             kind: ItemKind::Series,
             provider_ids: ProviderIds {
@@ -122,6 +124,7 @@ fn expected_items() -> Vec<MediaItem> {
             },
         ),
         MediaItem {
+            play_time: None,
             remote_id: "4d5e6f708192a3b4c5d6e7f8091a2b3c".into(),
             kind: ItemKind::Series,
             provider_ids: ProviderIds::default(),

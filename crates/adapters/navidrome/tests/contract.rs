@@ -214,6 +214,8 @@ async fn probe_libraries_and_albums_with_one_login_and_only_reads() {
 
     // A new adapter on the shared client (the next job) reuses the token.
     let albums = Navidrome::new(client).items("1").await.unwrap();
+    let play_time = albums.items[0].play_time.unwrap();
+    assert_eq!(play_time.as_millis(), 3_209_410);
     assert!(albums.complete, "paged by what arrived, total matched");
     let got: Vec<_> = albums
         .items
