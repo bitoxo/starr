@@ -386,8 +386,9 @@ export interface paths {
     /**
      * EXPERIMENTAL. Say which edition an album's files are, one of those the
      *     sorter names. It tries again by itself and takes this one; files that are
-     *     no track of it stay in the incoming folder. The choice holds for these
-     *     files: it ends when they change, or the album is started over.
+     *     no track of it stay in the incoming folder. For later deliveries of the
+     *     album it counts more than any other edition, but enough of the files have
+     *     to fit it.
      */
     put: operations['choose_edition']
     post?: never
@@ -4853,6 +4854,13 @@ export interface components {
       /** Format: int32 */
       year?: number | null
     }
+    /** @description How long a recording was in files another service brought. */
+    AcquisitionEarlierLength: {
+      /** Format: int32 */
+      lengthMs: number
+      /** @description Its ID at `MusicBrainz`. */
+      recording: string
+    }
     /** @description An edition of an album (`MusicBrainz`: release). */
     AcquisitionEdition: {
       /** @description EAN or UPC. */
@@ -5159,6 +5167,12 @@ export interface components {
     }
     /** @description A request with its history. */
     AdminRequestDetail: {
+      /**
+       * @description EXPERIMENTAL. Music sorted by a sorter of your own: what came for its
+       *     albums and what was decided about it without asking. Also after the
+       *     request has ended.
+       */
+      deliveries: components['schemas']['SorterDelivery'][]
       events: components['schemas']['RequestEventDto'][]
       request: components['schemas']['AdminRequest']
     }
@@ -5365,6 +5379,11 @@ export interface components {
       code?: string | null
       decision?: components['schemas']['SortingDecision'] | null
       /**
+       * @description Every delivery for the album that is remembered, the first one first,
+       *     with what was decided about it. The last can be the one above.
+       */
+      deliveries: components['schemas']['SorterDelivery'][]
+      /**
        * Format: int64
        * @description The number of the delivery, counted for this album.
        */
@@ -5374,6 +5393,13 @@ export interface components {
       question?: components['schemas']['SortingQuestion'] | null
       /** Format: date-time */
       reportedAt?: string | null
+      /**
+       * Format: int64
+       * @description The files in question were sent back as this delivery. No service
+       *     brought anything better, so the admin can take them as they are, or
+       *     start the album over.
+       */
+      revived?: number | null
       /** @description `delivered` until the sorter begins. */
       status: components['schemas']['ReportStatus']
     }
@@ -6167,11 +6193,49 @@ export interface components {
      * @enum {string}
      */
     DatePrecision: 'month' | 'year'
+    DatedDecision: components['schemas']['SorterDecision'] & {
+      /** Format: date-time */
+      at: string
+    }
     /** @description What an admin decides. */
     DecideRequest: {
       decision: components['schemas']['AccountDecision']
       /** @description Required for `linked`: the service's account ID. */
       remoteId?: string | null
+    }
+    /** @description The files of one track. */
+    DecidedDouble: {
+      left: components['schemas']['SortingNames']
+      taken: string
+    }
+    DecidedEdition: {
+      /** @description `1997`, `1997-06` or `1997-06-16`. */
+      date?: string | null
+      /**
+       * Format: int32
+       * @description Tracks a file was found for.
+       */
+      fit: number
+      /** @description Its release ID at `MusicBrainz`. */
+      id: string
+      /** Format: int32 */
+      tracks: number
+    }
+    DecidedLength: {
+      file: string
+      /** Format: int32 */
+      lengthMs: number
+      /** @description Its recording ID at `MusicBrainz`. */
+      recording: string
+      /** @description The title of the track. */
+      track: string
+      /**
+       * Format: int32
+       * @description As the catalog has it.
+       */
+      trackMs: number
+      /** @description The file is known to have its end. `false`: it may be cut off. */
+      whole: boolean
     }
     DecisionResult: {
       /** @description Requests whose pending items were decided. */
@@ -6210,6 +6274,57 @@ export interface components {
       /** Format: date-time */
       requestedAt: string
       requestedBy: string
+    }
+    DeliveredFile: {
+      album?: string | null
+      albumArtist?: string | null
+      artist?: string | null
+      /** @description SHA-256 of the file without its tags. */
+      audio?: string | null
+      /** Format: int32 */
+      bitDepth?: number | null
+      /**
+       * Format: int32
+       * @description In kbit/s.
+       */
+      bitrate?: number | null
+      /** Format: int32 */
+      disc?: number | null
+      /** @description `flac`, `mp3`, `m4a`, `ogg` or `opus`. */
+      format: string
+      /** Format: int32 */
+      lengthMs: number
+      /** Format: int32 */
+      number?: number | null
+      path: string
+      /** Format: int32 */
+      sampleRate?: number | null
+      /** @description Its tags as read, this and the next five. Without a disc is not disc 1. */
+      title?: string | null
+      track?: components['schemas']['DeliveredTrack'] | null
+      /** @description It is known to have its end; not every format tells. */
+      whole: boolean
+    }
+    /** @description The audio files of a delivery as they came. */
+    DeliveredFiles: {
+      /** Format: int32 */
+      count: number
+      /** @description The first 100. */
+      files: components['schemas']['DeliveredFile'][]
+      /** @description An admin put them there, and no service brought them. */
+      own?: boolean
+    }
+    DeliveredTrack: {
+      /**
+       * Format: int32
+       * @description Absent if the edition has only one.
+       */
+      disc?: number | null
+      /** Format: int32 */
+      lengthMs?: number | null
+      /** Format: int32 */
+      position: number
+      title: string
     }
     DisableTotpRequest: {
       /**
@@ -9976,6 +10091,82 @@ export interface components {
     SongPage: {
       items: components['schemas']['SongCard'][]
     }
+    /**
+     * @description A decision and what it rests on. What does not belong to its kind is
+     *     empty.
+     */
+    SorterDecision: {
+      /** @description `false`: there may be editions that nobody compared. */
+      allKnown?: boolean
+      /** @description Files that cannot be used. */
+      damaged?: components['schemas']['SortingNames']
+      /** @description Tracks that came more than once; at most 100. */
+      doubles?: components['schemas']['DecidedDouble'][]
+      edition?: components['schemas']['DecidedEdition'] | null
+      /**
+       * Format: int32
+       * @description Audio files that came.
+       */
+      files: number
+      kind: components['schemas']['SorterDecisionKind']
+      /** @description Files that are no track of the edition. */
+      left?: components['schemas']['SortingNames']
+      /** @description Files of another length than their track; at most 100. */
+      lengths?: components['schemas']['DecidedLength'][]
+      namedAlbum?: string | null
+      /** @description What the files say they are. */
+      namedArtist?: string | null
+      /** @description Editions that were in question too, the likeliest first; at most 10. */
+      others?: components['schemas']['DecidedEdition'][]
+    }
+    /**
+     * @description What was decided. With `sorted`: `several_editions` (they fit, or not all
+     *     are known: the likeliest was taken), `edition_chosen` (the one an admin
+     *     chose earlier), `files_left` (files that are no track of it were set
+     *     aside), `same_track` (the best of several files of a track was taken),
+     *     `lengths_believed` (another service brought the same length),
+     *     `by_number` (no titles; number, order and length fit one edition only).
+     *     With `returned`, why the files went back: `other_length`, `other_names`,
+     *     `too_little`, `not_all_fit`, `wrong_album`, `damaged`, `no_audio`.
+     *     `admin_chose` is an admin's word and never the sorter's.
+     * @enum {string}
+     */
+    SorterDecisionKind:
+      | 'several_editions'
+      | 'edition_chosen'
+      | 'files_left'
+      | 'same_track'
+      | 'lengths_believed'
+      | 'by_number'
+      | 'other_length'
+      | 'other_names'
+      | 'too_little'
+      | 'not_all_fit'
+      | 'wrong_album'
+      | 'damaged'
+      | 'no_audio'
+      | 'admin_chose'
+    /** @description A delivery as it came, and what was decided about it. */
+    SorterDelivery: {
+      /** Format: int64 */
+      acquisitionId: number
+      /** Format: date-time */
+      broughtAt?: string | null
+      /** @description In the order they were made. */
+      decisions: components['schemas']['DatedDecision'][]
+      delivered?: components['schemas']['DeliveredFiles'] | null
+      /**
+       * Format: int64
+       * @description Counted for this album; negative when it came for another order for
+       *     the same album, which is one with this since.
+       */
+      delivery: number
+      /**
+       * @description The service that brought it, by its name then; absent for files an
+       *     admin put there, and when only decisions are left.
+       */
+      service?: string | null
+    }
     /** @description An edition, and what comes of choosing it. */
     SortingCandidate: {
       edition: components['schemas']['SortingEdition']
@@ -10213,6 +10404,12 @@ export interface components {
       code?: string | null
       /** @description Sorter only: `decision.id` of the order, if it has one. */
       decision?: string | null
+      /**
+       * @description Sorter only, with `sorted` and `returned`: what it decided without
+       *     asking; one of each kind at most.
+       */
+      decisions?: components['schemas']['SorterDecision'][]
+      delivered?: components['schemas']['DeliveredFiles'] | null
       /**
        * Format: int64
        * @description Sorter only, and needed: `delivery` of the order. Left out only in a
@@ -10733,6 +10930,16 @@ export interface components {
        */
       delivery?: number | null
       /**
+       * @description For the sorter only: the release ID of the edition the admin chose
+       *     for an earlier delivery. It counts more than any other.
+       */
+      earlierEdition?: string | null
+      /**
+       * @description For the sorter only: lengths that files of other services had, which
+       *     were sent back for it.
+       */
+      earlierLengths?: components['schemas']['AcquisitionEarlierLength'][]
+      /**
        * Format: int64
        * @description Starr's ID of the order: the same as long as Starr knows the album.
        */
@@ -10759,6 +10966,14 @@ export interface components {
        *     not given out; one a service has begun can still get a later date.
        */
       released: boolean
+      /**
+       * Format: int64
+       * @description For the sorter only: no service brought anything better, so the
+       *     files that were sent back as this delivery are in question again.
+       *     They are where the sorter put them; it asks about them, and does not
+       *     send them back once more.
+       */
+      revived?: number | null
       secondaryTypes: components['schemas']['SecondaryType'][]
       status?: components['schemas']['ReportStatus'] | null
       title: string

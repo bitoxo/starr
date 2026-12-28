@@ -760,6 +760,7 @@ async fn what_went_back_is_not_asked_about_twice() {
     assert!(res.status.is_success(), "{}", res.raw);
     let page = shop.s.wanted(&shop.adapter, None).await;
     assert_eq!(super::interface::ids(&page), [shop.order], "{page}");
+    assert_eq!(page["orders"][0].get("revived"), None, "{page}");
     let none = json!({ "status": "not_found" });
     shop.s
         .reported(&shop.adapter, shop.order, none, "open")
@@ -767,4 +768,66 @@ async fn what_went_back_is_not_asked_about_twice() {
     shop.rounds().await;
     let entry = shop.s.entry("OK Computer").await;
     assert_eq!(entry["whereabouts"]["station"], "not_found", "{entry}");
+}
+
+/// Files of an admin are never told as those of a service, and take nothing
+/// from what is known of its own.
+#[tokio::test]
+async fn whose_files_they_were_is_kept_apart() {
+    let mut shop = shop(1).await;
+    shop.unknown_files();
+    shop.deliver(4, right).await;
+    shop.rounds().await;
+    assert_eq!(shop.sorting().await.body["code"], "unknown_files");
+    fs::remove_dir_all(shop.folders.music.join("Radiohead")).unwrap();
+    bring(&shop.own(), 3, right);
+    shop.rounds().await;
+    assert_eq!(shop.music().len(), 3);
+    let deliveries = shop.deliveries().await;
+    let told: Vec<_> = deliveries
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| {
+            (
+                &d["service"],
+                &d["delivered"]["count"],
+                &d["delivered"]["own"],
+            )
+        })
+        .collect();
+    assert_eq!(
+        told,
+        [
+            (&json!("First"), &json!(4), &json!(false)),
+            (&Value::Null, &json!(3), &json!(true))
+        ],
+        "{deliveries}"
+    );
+}
+
+/// A silent service may still write into the folder, and bring the album.
+#[tokio::test]
+async fn while_a_service_is_only_silent_nothing_is_brought_back() {
+    let mut shop = shop(1).await;
+    let (_, second) = shop.s.new_service("Second", "adapter").await;
+    let half_right = |n| if n <= 2 { right(n) } else { other(n) };
+    for _ in 0..2 {
+        shop.deliver(4, half_right).await;
+        shop.rounds().await;
+    }
+    let loading = json!({ "status": "downloading" });
+    shop.s.reported(&second, shop.order, loading, "open").await;
+    fs::create_dir_all(shop.incoming()).unwrap();
+    fs::write(shop.incoming().join(right(1)), "half").unwrap();
+    let clock = &shop.s.m.env.app.clock;
+    clock.advance(chrono::TimeDelta::hours(25));
+    shop.rounds().await;
+    assert_eq!(shop.sorting().await.status, StatusCode::NOT_FOUND);
+    assert_eq!(files(&shop.incoming()), [right(1)].into());
+    // It was only slow.
+    shop.adapter = second;
+    shop.deliver(4, right).await;
+    shop.rounds().await;
+    assert_eq!(shop.music().len(), 4);
 }

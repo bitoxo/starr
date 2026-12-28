@@ -24,7 +24,7 @@ pub enum Verdict {
     Back {
         report: Report,
         /// What to ask instead where nobody gets the files back.
-        question: Option<Report>,
+        question: Option<Box<Report>>,
     },
     /// The files changed meanwhile: look again later.
     Wait,
@@ -160,7 +160,7 @@ fn unreadable(files: &[BadFile]) -> Verdict {
 fn back(code: &'static str, text: &str, asks: Option<&'static str>) -> Verdict {
     Verdict::Back {
         report: Report::new("returned", Some(code), Some(text)),
-        question: asks.map(|asks| Report::new("unclear", Some(asks), Some(text))),
+        question: asks.map(|asks| Box::new(Report::new("unclear", Some(asks), Some(text)))),
     }
 }
 

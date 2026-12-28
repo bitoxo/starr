@@ -53,7 +53,7 @@ impl Wanted {
 }
 
 /// The files as they came.
-pub fn delivered(seen: &[Seen]) -> Delivered {
+pub fn delivered(seen: &[Seen], own: bool) -> Delivered {
     // An empty tag says nothing, and Starr takes no empty text.
     let tag = |text: &Option<String>| {
         let text = text.as_deref().map(|text| short(text, MAX_TAG));
@@ -84,6 +84,7 @@ pub fn delivered(seen: &[Seen]) -> Delivered {
     Delivered {
         count: count(seen.len()),
         files: seen.iter().take(MAX_DELIVERED_FILES).map(file).collect(),
+        own,
     }
 }
 

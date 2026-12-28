@@ -302,6 +302,9 @@ pub struct Delivered {
     pub count: u32,
     /// The first [`MAX_DELIVERED_FILES`].
     pub files: Vec<DeliveredFile>,
+    /// The admin put them there, and no service brought them.
+    #[serde(default)]
+    pub own: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -424,6 +427,7 @@ mod tests {
 
     #[test]
     fn a_decision_belongs_to_its_report_and_can_be_shown() {
+        type Change = fn(&mut SorterDecision);
         use DecisionKind::{AdminChose, FilesLeft, OtherLength};
         let check = |decision: SorterDecision, status| check_decisions(&[decision], status).is_ok();
         let of = |kind| SorterDecision::new(kind, 12);
@@ -439,7 +443,6 @@ mod tests {
                 fit,
             })
         };
-        type Change = fn(&mut SorterDecision);
         let hidden: [Change; 3] = [
             |d| d.named_album = Some("a\nb".to_owned()),
             |d| d.left.first = vec!["a\u{202e}b".to_owned()],
@@ -478,7 +481,10 @@ mod tests {
             audio: None,
             track: None,
         };
-        let check = |count, files: Vec<DeliveredFile>| Delivered { count, files }.check().is_ok();
+        let check = |count, files: Vec<DeliveredFile>| {
+            let own = false;
+            Delivered { count, files, own }.check().is_ok()
+        };
         assert!(check(0, Vec::new()) && check(300, vec![file.clone(); MAX_DELIVERED_FILES]));
         assert!(!check(0, vec![file.clone()]));
         assert!(!check(300, vec![file.clone(); MAX_DELIVERED_FILES + 1]));

@@ -494,30 +494,14 @@ impl Open {
         }
     }
 
-    /// Files that went back and are in question again return to their place.
-    /// Returns what to report if they are gone.
-    fn bring_back(&mut self, incoming: &Incoming, own: Place, brought: Place) -> Option<Report> {
-        let old = self.revived?;
-        // Later on, whatever is there is what the admin made of it.
-        if self.status != Some(Status::Delivered)
-            || !matches!(incoming.done(own), Ok(None))
-            || !matches!(incoming.done(brought), Ok(None))
-        {
-            return None;
-        }
-        match incoming.bring_back(self.id, old, today()) {
-            Ok(true) => None,
-            Ok(false) if matches!(incoming.is_there(brought), Ok(false)) => {
-                let text = "The files that were sent back are no longer in .starr-returned";
-                Some(Report::new("returned", Some("incomplete"), Some(text)))
-            }
-            Ok(false) => None,
-            Err(err) => {
-                let kind = err.kind();
-                self.troubled(format!("Cannot put incoming/{brought} back: {kind}"));
-                None
-            }
-        }
+    /// The delivery that went back whose files are in question again and are
+    /// not in their place yet. Once anything marked lies there, it is what
+    /// the admin made of it.
+    fn to_bring_back(&self, incoming: &Incoming, own: Place, brought: Place) -> Option<i64> {
+        let begins = matches!(self.status, Some(Status::Delivered | Status::Sorting));
+        let empty = |place| matches!(incoming.done(place), Ok(None));
+        self.revived
+            .filter(|_| begins && empty(own) && empty(brought))
     }
 
     /// Something changed while it was at work: look again, but not for ever.
@@ -589,6 +573,8 @@ pub struct Sorter {
     details_at: Option<Instant>,
     /// Folders the log has named.
     named: HashSet<String>,
+    /// Reports on deliveries that were set aside and that Starr has not heard.
+    returning: BTreeMap<i64, Report>,
     unfinished: Unfinished,
     /// Nobody has looked lately for what adapters left behind.
     may_be_abandoned: bool,
@@ -632,6 +618,7 @@ impl Sorter {
             outages: 0,
             details_at: None,
             named: HashSet::new(),
+            returning: BTreeMap::new(),
             unfinished: Unfinished {
                 may_be: true,
                 trouble: None,
@@ -851,12 +838,16 @@ impl Sorter {
             Vec::new()
         });
         for pending in pending {
-            let begun = self
-                .orders
-                .get(&pending.order)
-                .is_some_and(|open| open.status == Some(Status::Sorting));
+            let begun = self.orders.get(&pending.order).is_some_and(|open| {
+                let is_it = pending.delivery.is_none() || pending.delivery == open.delivery;
+                open.status == Some(Status::Sorting) && is_it
+            });
             if begun {
-                let report = Report::new("returned", Some(pending.code), None);
+                // After a restart nobody knows more than the code.
+                let known = self.returning.remove(&pending.order);
+                let report = known
+                    .filter(|report| report.code == Some(pending.code))
+                    .unwrap_or_else(|| Report::new("returned", Some(pending.code), None));
                 self.give_back(&pending, &report).await?;
             } else {
                 // Starr knew, or wants something else by now.
@@ -885,6 +876,37 @@ impl Sorter {
         about.unwrap_or_default()
     }
 
+    /// Files that went back as delivery `old` and are in question again
+    /// return to their place. Returns whether they are there.
+    async fn bring_back(&mut self, id: i64, old: i64) -> Result<bool, Trip> {
+        // The list may be old: a service may have the album again, and write
+        // there.
+        if !self
+            .is_taken(id, &Report::new("sorting", None, None))
+            .await?
+        {
+            return Ok(false);
+        }
+        match self.incoming.bring_back(id, old, self.timing.idle, today()) {
+            Ok(true) => Ok(true),
+            Ok(false) => {
+                let text = "The files that were sent back are no longer there";
+                let gone = Report::new("returned", Some("incomplete"), Some(text));
+                if self.is_taken(id, &gone).await? {
+                    self.orders.remove(&id);
+                }
+                Ok(false)
+            }
+            Err(err) => {
+                if let Some(open) = self.orders.get_mut(&id) {
+                    let kind = err.kind();
+                    open.troubled(format!("Cannot bring back what was sent back: {kind}"));
+                }
+                Ok(false)
+            }
+        }
+    }
+
     /// Reports a delivery that was set aside as returned.
     async fn give_back(&mut self, pending: &Pending, report: &Report) -> Result<(), Trip> {
         let id = pending.order;
@@ -899,7 +921,10 @@ impl Sorter {
                 }
                 return Ok(());
             }
-            Err(trip) => return Err(trip),
+            Err(trip) => {
+                self.returning.insert(id, report.clone());
+                return Err(trip);
+            }
         };
         self.orders.remove(&id);
         let put_away = if standing == Standing::Withdrawn {
@@ -1041,12 +1066,14 @@ impl Sorter {
             own: true,
         };
         let brought = Place { own: false, ..own };
-        if let Some(gone) = open.bring_back(&self.incoming, own, brought) {
-            if self.is_taken(id, &gone).await? {
-                self.orders.remove(&id);
-            }
+        if let Some(old) = open.to_bring_back(&self.incoming, own, brought)
+            && !self.bring_back(id, old).await?
+        {
             return Ok(Go::On);
         }
+        let Some(open) = self.orders.get_mut(&id) else {
+            return Ok(Go::On);
+        };
         let found = match self.incoming.done(own) {
             Ok(None) if !open.candidate => (brought, self.incoming.done(brought)),
             found => (own, found),
@@ -1269,7 +1296,9 @@ impl Sorter {
             // Whatever was read above took its time.
             look: Some(look),
         };
-        let verdict = self.sort(id, order, asked, &wanted, state, changed).await;
+        let verdict = self
+            .sort(id, order, asked, (&wanted, place.own), state, changed)
+            .await;
         self.conclude(place, mark, verdict).await
     }
 
@@ -1280,7 +1309,7 @@ impl Sorter {
         id: i64,
         order: Order,
         asked: Asked,
-        wanted: &Wanted,
+        (wanted, own): (&Wanted, bool),
         basis: String,
         changed: bool,
     ) -> Verdict {
@@ -1321,7 +1350,7 @@ impl Sorter {
                     _ => {}
                 }
                 let mut verdict = verdict(&result, asked);
-                let came = (!seen.is_empty()).then(|| delivered(&seen));
+                let came = (!seen.is_empty()).then(|| delivered(&seen, own));
                 match (&mut verdict, &result) {
                     (Verdict::Done(report), Ok(sorted)) => {
                         report.decisions = taken(sorted, &seen, wanted);
@@ -1334,7 +1363,9 @@ impl Sorter {
                     }
                     (Verdict::Back { report, question }, Err(problem)) => {
                         report.decisions = returned(problem, &seen, wanted).into_iter().collect();
-                        report.delivered.clone_from(&came);
+                        // Of files without a single good one, at least who
+                        // brought them.
+                        report.delivered = Some(delivered(&seen, own));
                         if let Some(question) = question {
                             question.delivered = came;
                             ask(question, problem, basis, changed);

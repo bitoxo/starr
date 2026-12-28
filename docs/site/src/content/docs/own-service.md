@@ -318,7 +318,7 @@ With `sorted`, `album` says what is in the music folder now, also if it was ther
 
 `tracks` is how many the edition has, and `missing` those without a file, with up to 20 names in `first`: number and title, and with several discs the disc before it (`2-12 …`). Starr then expects this number instead of the usual one, and the album hasn't arrived while tracks are missing. Without `album`, the usual number counts. A Starr that doesn't know the field yet refuses the report: send it again without.
 
-With `sorted` and `returned`, `decisions` say what the sorter decided by itself and why. With every report but `sorting`, `delivered` lists the audio files as they came, since they carry the tags of the album later. Starr keeps both for the admin:
+With `sorted` and `returned`, `decisions` say what the sorter decided by itself and why. With each report on files that were looked at, `delivered` lists the audio files as they came, since they carry the tags of the album later. Starr keeps both for the admin:
 
 ```json
 {
@@ -359,13 +359,13 @@ With `sorted` and `returned`, `decisions` say what the sorter decided by itself 
 | `too_little`, `not_all_fit` | `returned` | The files don't say enough, or no edition has enough of them. `edition` is the one they fit best. |
 | `damaged`, `no_audio` | `returned` | `damaged` names the files that can't be used. |
 
-`left` and `damaged` are `{ "count": 1, "first": ["…"] }`, as in `missing`. An entry of `lengths` has `file`, `track`, `recording`, `lengthMs`, `trackMs` and `whole`. A file in `delivered` can also have `album`, `albumArtist`, `bitrate` (kbit/s), `bitDepth`, `sampleRate`, `audio` (SHA-256 of the file without its tags) and the `track` it was taken for: `disc`, `position`, `title`, `lengthMs`. Only the first 100 files are listed; `count` is how many came. **A Starr that doesn't know these fields refuses the report:** send it again without them.
+`left` and `damaged` are `{ "count": 1, "first": ["…"] }`, as in `missing`. An entry of `lengths` has `file`, `track`, `recording`, `lengthMs`, `trackMs` and `whole`. A file in `delivered` can also have `album`, `albumArtist`, `bitrate` (kbit/s), `bitDepth`, `sampleRate`, `audio` (SHA-256 of the file without its tags) and the `track` it was taken for: `disc`, `position`, `title`, `lengthMs`. Only the first 100 files are listed; `count` is how many came. `"own": true` says that the admin put them there. **A Starr that doesn't know these fields refuses the report:** send it again without them.
 
 An order of the sorter can say three things about earlier deliveries. Each is absent if there is nothing to say:
 
 - `earlierEdition`: the edition the admin chose for one of them. It counts more than any other.
 - `earlierLengths`: `[{ "recording": "…", "lengthMs": 61400 }]`, lengths another service brought and that went back for it.
-- `revived`: all services had their turn. The files that went back as this delivery are in question again; Starr's sorter finds them in `.starr-returned`. Report `unclear`, not `returned`. If they are gone, `returned` with `incomplete` ends it.
+- `revived`: all services had their turn. The files that went back as this delivery are in question again; Starr's sorter finds them in `.starr-returned`. Report `sorting` before you move them, and then `unclear`, not `returned`. If they are gone, `returned` with `incomplete` ends it.
 
 `GET /api/v1/acquisition/open` tells a sorter which folders it may touch. `ids` are the orders for which it may start on files the admin put there. `abandoned` are those that an adapter loaded, that no sorter had and that nobody has now, so that what they left can be put away. Do that only after a day without a change, and ask again right before.
 

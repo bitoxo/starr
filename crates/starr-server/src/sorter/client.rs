@@ -339,6 +339,10 @@ impl Starr {
         if matches!(answer, Err(Trip::Refused(_)))
             && (!known.decisions.is_empty() || known.delivered.is_some())
         {
+            tracing::info!(
+                order = id,
+                "Starr takes the report only without the reasons"
+            );
             (known.decisions, known.delivered) = (Vec::new(), None);
             answer = self.send(id, &known, about).await;
         }

@@ -70,7 +70,7 @@ struct Fake {
     no_decisions: bool,
     /// What else an order says.
     extra: BTreeMap<&'static str, Value>,
-    /// How long the catalog says every track is.
+    /// How long the catalog says the last track is.
     length: Option<u32>,
     /// Why what was delivered before was not right.
     again: Option<&'static str>,
@@ -130,7 +130,7 @@ fn details_json(id: i64, status: Option<&str>, version: u32, fake: &Fake) -> Val
         json!({
             "id": Uuid::from_u128(base + u128::from(at)),
             "recording": Uuid::from_u128(base + 50 + u128::from(at)),
-            "position": at, "title": format!("Tone {at}x"), "lengthMs": fake.length, "artists": [],
+            "position": at, "title": format!("Tone {at}x"), "lengthMs": fake.length.filter(|_| at == TRACKS), "artists": [],
         })
     };
     let mut order = order_json(id, status, fake);
@@ -684,6 +684,9 @@ async fn another_album_goes_back_after_its_folder_is_out_of_the_way() {
         round(&mut sorter).await;
         let returned = ("returned".to_owned(), "wrong_album".to_owned());
         assert_eq!(bench.reported(42).last(), Some(&returned));
+        // Why is not forgotten because Starr was away.
+        let kinds = if restart { vec![] } else { vec!["wrong_album"] };
+        assert_eq!(decided(&bench), kinds);
         assert_eq!(bench.fake(|fake| fake.there_at_return.clone()), [false]);
         let aside = bench.dir.join("incoming/.starr-returned");
         let kept = names(&aside);
@@ -2050,7 +2053,7 @@ async fn starr_hears_what_was_decided_and_what_had_come() {
 async fn what_goes_back_says_why() {
     for old in [false, true] {
         let bench = Bench::new().await;
-        // Its tracks are much longer than what comes.
+        // A track is much longer than what comes.
         bench.fake(|fake| {
             fake.length = Some(200_000);
             fake.no_decisions = old;
@@ -2120,4 +2123,20 @@ async fn what_went_back_is_asked_about_on_starrs_word() {
         }
         assert_eq!(bench.lie(".starr-returned").len(), 2);
     }
+}
+
+/// The list is old: by now a service has the album, and writes there.
+#[tokio::test]
+async fn nothing_is_brought_back_that_starr_does_not_confirm() {
+    let bench = Bench::new().await;
+    bench.put(".starr-returned/2026-12-01-42-7-0a1b2c3d/old.flac", &tone());
+    bench.put("42/01 - Tone 1x.flac", &tone());
+    bench.fake(|fake| {
+        fake.extra.insert("revived", json!(7));
+        fake.orders.insert(42, Some("delivered"));
+        fake.withdraw.push("sorting");
+    });
+    rounds(&mut bench.sorter()).await;
+    assert_eq!(bench.lie("42"), ["01 - Tone 1x.flac"]);
+    assert_eq!(bench.lie(".starr-returned"), ["2026-12-01-42-7-0a1b2c3d"]);
 }

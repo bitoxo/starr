@@ -693,7 +693,7 @@ impl<'a> Match<'a> {
     /// track. `is_only`: no other could be meant.
     fn doubt(&self, is_only: impl Fn() -> bool) -> Option<Unclear> {
         let files = self.pairs.len();
-        if self.count(Kind::Weak) > 0 {
+        if self.count(Kind::Weak) > 0 || self.is_other_throughout() {
             return Some(Unclear::OtherLength);
         }
         if self.count(Kind::Little) > 0 {
@@ -704,6 +704,12 @@ impl<'a> Match<'a> {
             && (self.missing.is_empty() || self.homeless.is_empty())
             && is_only();
         (by_number && !enough).then_some(Unclear::TooLittle)
+    }
+
+    /// Two services with the previews of a shop bring the same lengths too:
+    /// only for less than half of the album is the catalog said to be wrong.
+    fn is_other_throughout(&self) -> bool {
+        self.pairs.iter().filter(|p| p.believed).count() * 2 >= self.pairs.len().max(1)
     }
 
     fn rival(&self) -> Rival {
@@ -741,11 +747,12 @@ impl<'a> Match<'a> {
     }
 
     fn other_lengths(&self, files: &[AudioFile]) -> Vec<OtherLength> {
-        self.lengths(files, |p| p.kind == Kind::Weak)
+        let throughout = self.is_other_throughout();
+        self.lengths(files, |p| p.kind == Kind::Weak || throughout && p.believed)
     }
 
     /// In the order of the tracks.
-    fn lengths(&self, files: &[AudioFile], which: fn(&Pair) -> bool) -> Vec<OtherLength> {
+    fn lengths(&self, files: &[AudioFile], which: impl Fn(&Pair) -> bool) -> Vec<OtherLength> {
         let tracks: Vec<&Track> = self.edition.tracks().map(|(_, track)| track).collect();
         let mut found: Vec<&Pair> = self.pairs.iter().filter(|p| which(p)).collect();
         found.sort_by_key(|p| p.track);

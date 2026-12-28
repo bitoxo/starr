@@ -323,23 +323,34 @@ impl Incoming {
         }
     }
 
-    /// Puts what went back as this delivery into its place once more. If a
-    /// service left something there since, that is set aside. Returns whether
-    /// the delivery was still there.
-    pub fn bring_back(&self, order: i64, delivery: i64, today: NaiveDate) -> io::Result<bool> {
+    /// Puts what went back as this delivery into its place once more. What a
+    /// service left there since is set aside if nothing in it changed for
+    /// `idle`; else somebody may be writing. Returns whether it is there now.
+    pub fn bring_back(
+        &self,
+        order: i64,
+        delivery: i64,
+        idle: Duration,
+        today: NaiveDate,
+    ) -> io::Result<bool> {
         let names = self.names_aside()?;
         let is_it = |name: &&String| {
             read_settled(name)
                 .is_some_and(|(_, of, number)| (of, number) == (order, Some(delivery)))
         };
-        let Some(name) = names.iter().find(is_it) else {
+        // The newest: numbers begin anew with a new Starr.
+        let Some(name) = names.iter().filter(is_it).max() else {
             return Ok(false);
         };
-        let (root, aside, place) = (self.open()?, self.aside()?, order.to_string());
         if self.is_there(Place { order, own: false })? {
-            rename_new(&root, &place, &aside, &settled(order, None, today))?;
+            let Some(look) = self.at_rest(order, idle)? else {
+                return Ok(false);
+            };
+            if !self.put_away(order, look, today)? {
+                return Ok(false);
+            }
         }
-        rename_new(&aside, name, &root, &place)?;
+        rename_new(&self.aside()?, name, &self.open()?, &order.to_string())?;
         Ok(true)
     }
 
@@ -631,13 +642,16 @@ mod tests {
             incoming.settle(&pending, today).unwrap();
         }
         // Neither another order's nor another number.
-        assert!(!incoming.bring_back(4, 1, today).unwrap());
-        assert!(!incoming.bring_back(42, 3, today).unwrap());
-        assert!(incoming.bring_back(42, 1, today).unwrap());
+        assert!(!incoming.bring_back(4, 1, Duration::ZERO, today).unwrap());
+        assert!(!incoming.bring_back(42, 3, Duration::ZERO, today).unwrap());
+        assert!(incoming.bring_back(42, 1, Duration::ZERO, today).unwrap());
         assert_eq!(names(&bench.path("42")), ["first.flac"]);
-        assert!(!incoming.bring_back(42, 1, today).unwrap());
-        // What lies in its place is kept.
-        assert!(incoming.bring_back(42, 2, today).unwrap());
+        assert!(!incoming.bring_back(42, 1, Duration::ZERO, today).unwrap());
+        // What lies in its place is kept, and left alone while it may grow.
+        let day = Duration::from_hours(24);
+        assert!(!incoming.bring_back(42, 2, day, today).unwrap());
+        assert_eq!(names(&bench.path("42")), ["first.flac"]);
+        assert!(incoming.bring_back(42, 2, Duration::ZERO, today).unwrap());
         assert_eq!(names(&bench.path("42")), ["second.flac"]);
         assert_eq!(names(&bench.path(ASIDE)).len(), 2);
     }

@@ -73,6 +73,15 @@ pub struct PastDelivery {
     pub decisions: Vec<(SorterDecision, DateTime<Utc>)>,
 }
 
+#[derive(sqlx::FromRow)]
+struct DeliveryRow {
+    acquisition_id: i64,
+    delivery: i64,
+    service: Option<String>,
+    brought_at: DateTime<Utc>,
+    delivered: String,
+}
+
 /// Where the sorter is with an album, for the admin.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sorting {
@@ -254,7 +263,7 @@ impl Database {
     pub async fn past_deliveries(&self, ids: &[i64]) -> Result<Vec<PastDelivery>, DbError> {
         let ids = serde_json::to_string(ids)?;
         let mut tx = self.pool().begin().await?;
-        let came: Vec<(i64, i64, Option<String>, DateTime<Utc>, String)> = sqlx::query_as(
+        let came: Vec<DeliveryRow> = sqlx::query_as(
             "SELECT acquisition_id, delivery, service, brought_at, delivered FROM sorter_delivery
              WHERE acquisition_id IN (SELECT value FROM json_each(?)) ORDER BY id",
         )
@@ -268,7 +277,9 @@ impl Database {
         .bind(&ids)
         .fetch_all(&mut *tx)
         .await?;
-        let mut past: BTreeMap<(i64, i64), PastDelivery> = BTreeMap::new();
+        // By order and delivery. There can be two of one: the admin's own
+        // files come under the number the order has.
+        let mut past: BTreeMap<(i64, i64), Vec<PastDelivery>> = BTreeMap::new();
         let empty = |acquisition_id, delivery| PastDelivery {
             acquisition_id,
             delivery,
@@ -277,24 +288,28 @@ impl Database {
             delivered: None,
             decisions: Vec::new(),
         };
-        for (id, delivery, service, brought_at, delivered) in came {
+        for row in came {
             let found = PastDelivery {
-                service,
-                brought_at: Some(brought_at),
-                delivered: serde_json::from_str(&delivered).ok(),
-                ..empty(id, delivery)
+                service: row.service,
+                brought_at: Some(row.brought_at),
+                delivered: serde_json::from_str(&row.delivered).ok(),
+                ..empty(row.acquisition_id, row.delivery)
             };
-            past.insert((id, delivery), found);
+            let of = past.entry((row.acquisition_id, row.delivery));
+            of.or_default().push(found);
         }
         for (id, delivery, detail, at) in decided {
             if let Ok(decision) = serde_json::from_str(&detail) {
-                let of = past
-                    .entry((id, delivery))
-                    .or_insert_with(|| empty(id, delivery));
-                of.decisions.push((decision, at));
+                let of = past.entry((id, delivery)).or_default();
+                if of.is_empty() {
+                    of.push(empty(id, delivery));
+                }
+                if let Some(last) = of.last_mut() {
+                    last.decisions.push((decision, at));
+                }
             }
         }
-        Ok(past.into_values().collect())
+        Ok(past.into_values().flatten().collect())
     }
 }
 
@@ -331,18 +346,21 @@ pub(crate) async fn remember(
     if let Some(delivered) = &word.delivered {
         sqlx::query(
             "DELETE FROM sorter_delivery WHERE acquisition_id = ?1 AND delivery =
-                 (SELECT delivery FROM acquisition_sorting WHERE acquisition_id = ?1)",
+                 (SELECT delivery FROM acquisition_sorting WHERE acquisition_id = ?1)
+                 AND (service IS NULL) = ?2",
         )
         .bind(id)
+        .bind(delivered.own)
         .execute(&mut *conn)
         .await?;
         // Files that were sent back before are still those of whoever
-        // brought them.
+        // brought them, and the admin's are never a service's.
         sqlx::query(
             "INSERT INTO sorter_delivery
                  (acquisition_id, delivery, service_id, service, brought_at, delivered, at)
-             SELECT q.acquisition_id, q.delivery, coalesce(old.service_id, s.id),
-                    coalesce(old.service, s.name), coalesce(old.brought_at, h.brought_at, ?3),
+             SELECT q.acquisition_id, q.delivery, iif(?4, NULL, coalesce(old.service_id, s.id)),
+                    iif(?4, NULL, coalesce(old.service, s.name)),
+                    iif(?4, ?3, coalesce(old.brought_at, h.brought_at, ?3)),
                     ?2, ?3
              FROM acquisition_sorting q
              LEFT JOIN acquisition_offer o ON o.acquisition_id = q.acquisition_id
@@ -350,12 +368,13 @@ pub(crate) async fn remember(
              LEFT JOIN acquisition_had h ON h.acquisition_id = q.acquisition_id
                   AND h.service_id = s.id
              LEFT JOIN sorter_delivery old ON old.acquisition_id = q.acquisition_id
-                  AND old.delivery = q.revived
+                  AND old.delivery = q.revived AND old.service IS NOT NULL
              WHERE q.acquisition_id = ?1",
         )
         .bind(id)
         .bind(serde_json::to_string(delivered)?)
         .bind(ts(now))
+        .bind(delivered.own)
         .execute(&mut *conn)
         .await?;
         sqlx::query(
@@ -437,16 +456,31 @@ pub(crate) async fn move_past(
     from: i64,
     to: i64,
 ) -> Result<(), DbError> {
-    // The numbers count for each apart.
+    // The numbers count for each apart: below all that are there.
+    let below: i64 = sqlx::query_scalar(
+        "SELECT min(0, coalesce(min(delivery), 0)) -
+                (SELECT max(0, coalesce(max(delivery), 0)) FROM
+                     (SELECT delivery, acquisition_id FROM sorter_delivery
+                      UNION ALL SELECT delivery, acquisition_id FROM sorter_decision)
+                 WHERE acquisition_id = ?1) - 1
+         FROM (SELECT delivery, acquisition_id FROM sorter_delivery
+               UNION ALL SELECT delivery, acquisition_id FROM sorter_decision)
+         WHERE acquisition_id = ?2",
+    )
+    .bind(from)
+    .bind(to)
+    .fetch_one(&mut *conn)
+    .await?;
     for moved in [
-        "UPDATE sorter_delivery SET acquisition_id = ?2, delivery = -abs(delivery)
+        "UPDATE sorter_delivery SET acquisition_id = ?2, delivery = delivery + ?3
          WHERE acquisition_id = ?1",
-        "UPDATE sorter_decision SET acquisition_id = ?2, delivery = -abs(delivery)
+        "UPDATE sorter_decision SET acquisition_id = ?2, delivery = delivery + ?3
          WHERE acquisition_id = ?1",
     ] {
         sqlx::query(moved)
             .bind(from)
             .bind(to)
+            .bind(below)
             .execute(&mut *conn)
             .await?;
     }

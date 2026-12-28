@@ -906,6 +906,38 @@ fn a_length_that_came_twice_is_believed() {
     assert!(matches!(choice, Choice::Fits(_)), "{choice:?}");
 }
 
+/// Two shops have the same previews.
+#[test]
+fn an_album_of_other_lengths_is_never_believed() {
+    let mut files = named(SIX);
+    let wishes = |count: usize| Wishes {
+        heard: (1001..)
+            .take(count)
+            .map(|recording| HeardLength {
+                recording: id(recording),
+                length_ms: 30_000,
+            })
+            .collect(),
+        ..Wishes::default()
+    };
+    for (count, believed) in [(2, true), (3, false), (6, false)] {
+        for file in &mut files[..count] {
+            file.facts.sound.length_ms = 30_000;
+        }
+        let choice = wished(&files, vec![edition(1, &[SIX])], &wishes(count));
+        match choice {
+            Choice::Fits(_) => assert!(believed, "{count}"),
+            Choice::Unclear {
+                reason, lengths, ..
+            } => {
+                assert!(!believed, "{count}");
+                assert_eq!((reason, lengths.len()), (Unclear::OtherLength, count));
+            }
+            Choice::WrongAlbum { .. } => panic!("{count}"),
+        }
+    }
+}
+
 /// The list for the admin: what each edition would make of the files, those
 /// with other tracks first.
 #[test]

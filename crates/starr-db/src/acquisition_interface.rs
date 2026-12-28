@@ -570,7 +570,7 @@ async fn orders(
                              iif(?7 AND q.wrong_since IS NOT NULL AND q.replaced_at IS NULL,
                                  'wrong_album', NULL)) AS again,
                     coalesce(q.delivery, 0) AS delivery, q.decision, q.basis, q.edition, q.replace,
-                    q.revived,
+                    iif(?7, q.revived, NULL) AS revived,
                     iif(?7, (SELECT d.detail ->> '$.edition.id' FROM sorter_decision d
                              WHERE d.acquisition_id = a.id AND d.kind = 'admin_chose'
                              ORDER BY d.id DESC LIMIT 1), NULL) AS earlier_edition,
@@ -1279,7 +1279,10 @@ async fn hand_to_adapters(conn: &mut SqliteConnection, now: DateTime<Utc>) -> Re
                     .await?;
                 offer(conn, album.id, service, now).await?;
             }
-            Turn::Rest { .. } if ask_about_the_best(conn, album.id, now).await? => {}
+            // A silent one may still write there, and bring it.
+            Turn::Rest { .. }
+                if !ways.iter().any(|(_, how)| *how == Some(Pass::Silent))
+                    && ask_about_the_best(conn, album.id, now).await? => {}
             Turn::Rest { unavailable } => {
                 let status = if unavailable {
                     ReportStatus::Unavailable

@@ -173,6 +173,9 @@ pub struct DeliveredDto {
     count: u32,
     /// The first 100.
     files: Vec<DeliveredFileDto>,
+    /// An admin put them there, and no service brought them.
+    #[serde(default)]
+    own: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
@@ -392,6 +395,7 @@ impl From<DeliveredDto> for Delivered {
         Self {
             count: delivered.count,
             files: delivered.files.into_iter().map(Into::into).collect(),
+            own: delivered.own,
         }
     }
 }
@@ -401,6 +405,7 @@ impl From<Delivered> for DeliveredDto {
         Self {
             count: delivered.count,
             files: delivered.files.into_iter().map(Into::into).collect(),
+            own: delivered.own,
         }
     }
 }

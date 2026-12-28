@@ -94,7 +94,7 @@ If the files leave a choice, the sorter makes it by fixed rules. The same files 
 - **Some files belong to no edition:** it takes the edition most of them fit, if that is complete then or at least three quarters of the files fit. The others stay in `incoming`.
 - **A track came twice:** it takes the file with the right length, then the quality you chose for music, then the better one. The other stays in `incoming`.
 - **The files have no titles:** number, order and length together are enough if they fit exactly one edition.
-- **It isn't right:** a track is much too short or too long, the files name another artist or album, or say too little. Then they [go back to your service](#it-goes-back-to-your-service). If a second service brings a track in the same wrong length, the sorter believes the files and not MusicBrainz.
+- **It isn't right:** a track is much too short or too long, the files name another artist or album, or say too little. Then they [go back to your service](#it-goes-back-to-your-service). If another service brings the same length for less than half of the tracks, the sorter believes the files and not MusicBrainz, unless they may be cut off. With M4A, Ogg Vorbis and Opus it can't tell that of a short file.
 - **You chose an edition for the album before:** that one counts more than any rule.
 
 Starr remembers each of these decisions with its reasons, and what the files were before they got their tags, also when the request has long ended. **The page doesn't show it yet**; a signed-in admin finds it under `deliveries` in [Starr's API](/music-without-lidarr/#call-starrs-api): `GET /api/v1/admin/requests/<id>`. Members don't see any of it.
@@ -165,7 +165,11 @@ To do it by hand, tag the files yourself, put them into your music folder and de
 
 ### It asks you
 
-This happens in three cases: with files you put there or changed yourself, with old music in the way, and when all your services had their turn and nothing they brought could be used. Then the sorter gets out the best of what it had sent back, and asks whether you want it as it is.
+This happens in three cases:
+
+- with files you put there or changed yourself. After a restart in the middle of an album, the sorter also takes those of a service for changed ones;
+- with old music in the way;
+- when all your services had their turn and nothing they brought could be used. Then the sorter gets out the best of what it had sent back, and asks whether you want it as it is.
 
 | Code | What it means | What you can do |
 | --- | --- | --- |
@@ -246,7 +250,7 @@ The service then hears why, and brings something else. You have nothing to do.
 | `wrong_album` | The files say that they are another album or name another artist, fit no edition well enough, or don't say what they are. |
 | `incomplete` | A track is much too short or too long, files are damaged, or there is no music in the folder that Starr can sort. |
 
-The service gets a second try, then the next one has its turn. If the last one fails too, [the sorter asks you](#it-asks-you) about the best of what had come, once. It doesn't ask about damaged files, or about what is older than four weeks.
+The service gets a second try, then the next one has its turn. If the last one fails too, [the sorter asks you](#it-asks-you) about the best of what had come, once. It doesn't ask about damaged files, files of which not one belongs to the album, or what is older than four weeks. It also doesn't if you have a part of the album already, or while a service is silent and may still bring it.
 
 Only what a service delivered goes back. What was returned lies in `incoming/.starr-returned` for 30 days and is then deleted, like [what a service left behind](#what-your-services-leave-behind).
 
