@@ -11,7 +11,7 @@ Your program gets these variables:
     ADAPTER_STARR_URL  where this program plays Starr
     ADAPTER_KEY        the key
     ADAPTER_INCOMING   the incoming folder, in which others have files too
-    ADAPTER_MUSIC      albums of placeholder files, as Artist/Album/...
+    ADAPTER_MUSIC      albums of placeholder files, as Artist/Album/... (not with --album)
     ADAPTER_STATE      a file it can keep its state in
     ADAPTER_EVERY      1: look at the list every second, so that this doesn't take long
 
@@ -110,7 +110,7 @@ class Refused(Exception):
 
 
 class Gone(Exception):
-    """No answer: the connection breaks off, or a proxy answers instead."""
+    """No answer: the connection breaks off, or a proxy answers with this status."""
 
 
 class Starr:
@@ -125,6 +125,8 @@ class Starr:
         self.calls = []  # (when, method, path, status), refused ones too
         self.mistakes = []  # (status, code, method, path)
         self.greeted = False
+        self.go_on = None  # the `next` of the last answer that had `more`
+        self.went_on = False
         self.before = None  # called before each answer: (order or None, status or None)
         self.look = lambda order: None  # called when an album is delivered
 
@@ -194,7 +196,8 @@ class Starr:
             self.calls.append((time.monotonic(), method, target, result[0]))
             if self.key in target:
                 self.mistakes.append((0, "key", method, url.path))
-            elif result[0] != 200:
+            elif result[0] != 200 and not (result[0] == 404 and self.order(order)):
+                # Not knowing yet that an order is gone is no mistake.
                 self.mistakes.append((result[0], result[1]["code"], method, target))
         return result
 
@@ -243,6 +246,8 @@ class Starr:
                 and order.status != "delivered"
             ]
             page = found[: self.page]
+            self.went_on = self.went_on or (self.go_on == since[0])
+            self.go_on = str(page[-1].seq) if len(found) > len(page) else self.go_on
             return {
                 "version": VERSION,
                 "orders": [order.seen() for order in page],
@@ -314,7 +319,7 @@ def fields(body, *known):
     def fits(name, value):
         if name == "progress":
             return isinstance(value, (int, float)) and not isinstance(value, bool)
-        return isinstance(value, str)
+        return isinstance(value, str) and not re.search("[\ud800-\udfff]", value)
 
     try:
         sent = json.loads(body, parse_constant=no)
@@ -329,7 +334,9 @@ def fields(body, *known):
 
 
 def one_line(text, longest):
-    text = " ".join("".join(" " if ord(c) < 32 else c for c in text or "").split())
+    # Without the marks that nobody sees, which Starr takes out as well.
+    unseen = "[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"
+    text = " ".join(re.sub(unseen, "", re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", text or "")).split())
     if len(text) > longest:
         raise Refused(422, "acquisition.message_too_long")
     return text
@@ -391,8 +398,8 @@ def serve(starr, port=0):
                 if not gone.args:
                     self.close_connection = True
                     return
-                status, kind, headers = 502, "text/html", {}
-                raw = b"<html><h1>502 Bad Gateway</h1></html>"
+                status, kind, headers = gone.args[0], "text/html", {}
+                raw = b"<html><h1>Nobody answers here</h1></html>"
             self.send_response(status)
             for name, value in {**headers, "Content-Type": kind}.items():
                 self.send_header(name, value)
@@ -465,7 +472,7 @@ class Incoming:
         """Files with something in them, wherever the adapter keeps them before `.done`."""
         found = []
         for folder in self.root.iterdir():
-            if folder.name in self.others or (folder / ".done").exists():
+            if folder.name in self.others or folder.is_symlink() or (folder / ".done").exists():
                 continue
             files = [folder] if folder.is_file() else [folder / f for f in listing(folder)]
             found += [f for f in files if f.is_file() and f.stat().st_size > 1]
@@ -608,9 +615,10 @@ class Check:
         self.program, self.starr, self.incoming = program, starr, incoming
         self.wait, self.settle, self.albums = options.wait, options.settle, options.album
         self.music = music  # None: the author named albums
+        self.canary = outside[0] / "made-by-a-title"
         self.outside = {folder: set(os.listdir(folder)) for folder in outside}
         # Numbers no run before used: an adapter may remember those.
-        self.number = int(time.time()) * 10
+        self.number = int(time.time())
         self.used = 0  # of the albums the author named
         self.taken = []  # orders whose folder the sorter emptied
         self.withdrawn = []
@@ -657,10 +665,19 @@ class Check:
     # Waiting.
 
     def until(self, reached, *orders, patience=None):
-        """Waits for `reached`; False when no new report came for a while."""
+        """Waits for `reached`; False when no new report came for a while, or it takes ages."""
         patience = patience or self.wait
-        since, news = time.monotonic(), None
+        began = since = time.monotonic()
+        news = None
         while not reached():
+            for order in orders:
+                failed = [r[2] for r in order.reports if r[1] == "failed"]
+                if len(failed) >= 5:
+                    self.wrong(
+                        f"It reported `failed` {len(failed)} times for {order}, the last time "
+                        f'with "{failed[-1]}". Wait some minutes before you try again.'
+                    )
+                    raise Stop
             if self.program.process.poll() is not None:
                 code = self.program.process.returncode
                 self.wrong(f"Your program ended by itself (exit code {code}). It should go on.")
@@ -670,7 +687,7 @@ class Check:
             latest = [len(o.reports) for o in orders]
             if latest != news:
                 since, news = time.monotonic(), latest
-            if time.monotonic() - since > patience:
+            if time.monotonic() - since > patience or time.monotonic() - began > 10 * patience:
                 return False
             time.sleep(0.02)
         return True
@@ -801,8 +818,7 @@ class Check:
         order = self.findable("Withdrawn Album")
 
         def before(called, status):
-            started = status in WORKING and self.incoming.unfinished()
-            if called is order and (started or status == "delivered"):
+            if called is order and status in ("downloading", "importing", "delivered"):
                 self.starr.withdraw(order)
 
         self.starr.before = before
@@ -824,13 +840,20 @@ class Check:
                 "all the same. The folder may be another service's by then: leave it alone."
             )
             self.withdrawn.remove(order)
+        elif order.reports[0][3] != "open" or self.first_withdrawn(order) == "delivered":
+            self.hint(
+                "It reported neither `downloading` nor `importing`, so Starr could only answer "
+                "`withdrawn` when all was done. Report while you load, and stop at that answer."
+            )
         elif not went_on:
             self.right("It stopped when Starr answered `withdrawn`.")
 
     def finished_all_the_same(self, order):
         """`.done` was made after the first answer that the album is withdrawn."""
-        first = next(r for r in order.reports if r[3] == "withdrawn")
-        return first[1] != "delivered" and self.incoming.is_done(order)
+        return self.first_withdrawn(order) != "delivered" and self.incoming.is_done(order)
+
+    def first_withdrawn(self, order):
+        return next(r[1] for r in order.reports if r[3] == "withdrawn")
 
     def wrong_album(self):
         """The wrong album comes back"""
@@ -857,9 +880,16 @@ class Check:
         orders = [self.unknown() for _ in range(5)]
         self.starr.page = 3
         self.starr.add(*orders)
+        self.starr.go_on, self.starr.went_on = None, False
         done = self.until(lambda: all(o.reports for o in orders), *orders)
         missed = [o for o in orders if not o.reports]
-        if done:
+        if done and not self.starr.went_on:
+            self.wrong(
+                "The list had `more: true`, and it never asked again with that `next` as "
+                "`since`. It saw the other albums only because the first were done: with 100 "
+                "albums in work the rest would stay hidden."
+            )
+        elif done:
             self.right("It found the albums of the second answer too.")
         else:
             self.wrong(
@@ -870,17 +900,21 @@ class Check:
     def slowed_down(self):
         """Starr asks for fewer calls (429)"""
         order, pause = self.findable("Slow Album"), 4
-        refusals, hits = [], []
+        refusals, refused, early = [], set(), []
 
         def before(called, status):
             now = time.monotonic()
+            what = (called, status)
             if refusals and now < refusals[-1] + pause:
-                # A call that was on its way already is no impatience.
-                if now > refusals[-1] + 0.5:
-                    hits.append(now - refusals[-1])
+                # Another call may not know of the refusal yet; the same one does.
+                if what in refused:
+                    early.append(now - refusals[-1])
+                refused.add(what)
                 left = refusals[-1] + pause - now
             elif called is order and len(refusals) < (2 if status == "delivered" else 1):
                 refusals.append(now)
+                refused.clear()
+                refused.add(what)
                 left = pause
             else:
                 return
@@ -892,18 +926,17 @@ class Check:
         try:
             self.delivery(order)
         finally:
-            if len(hits) > 2:
+            if early:
                 self.wrong(
-                    f"Starr answered 429 with `Retry-After: {pause}`, and your program called "
-                    f"again after {hits[0]:.1f} s, {len(hits)} times too early in all. Wait the "
-                    "seconds."
+                    f"Starr answered 429 with `Retry-After: {pause}`, and your program made the "
+                    f"same call again after {early[0]:.1f} s. Wait the seconds."
                 )
-        if len(hits) <= 2:
+        if not early:
             self.right("It waited, and no report was lost.")
 
     def away(self):
         """Starr is away for a while"""
-        order, pause = self.findable("Patient Album"), 5
+        order, pause = self.findable("Patient Album"), 8
         began = []
 
         def before(called, status):
@@ -911,8 +944,8 @@ class Check:
                 began.append(time.monotonic())
             if began and time.monotonic() < began[0] + pause:
                 began.append(None)
-                # In turns: the connection breaks, or a proxy says that Starr is down.
-                raise Gone(*["proxy"] * (len(began) % 2))
+                # In turns: the connection breaks, or a proxy says so, not always with 502.
+                raise Gone(*[[], [502], [404]][len(began) % 3])
 
         self.starr.before = before
         self.starr.add(order)
@@ -945,8 +978,8 @@ class Check:
         contents = self.delivery(order)
         if half in contents:
             self.wrong(
-                "It was stopped while it wrote a file, and after the restart it delivered the "
-                "half file. Begin such a file anew."
+                "A restart can leave half a file, and it delivered that file as it was. Empty "
+                "the folder before you begin."
             )
         else:
             self.right("After the restart it finished the album.")
@@ -959,11 +992,15 @@ class Check:
 
     def leave_half_a_file(self):
         """Cuts the newest file as a power cut would; what it is then."""
-        files = self.incoming.unfinished()
+        # Never the author's own file, to which a link leads.
+        files = [f for f in self.incoming.unfinished() if f.lstat().st_nlink == 1]
+        files = [f for f in files if not f.is_symlink()]
         if not files:
             return None
         newest = max(files, key=lambda f: f.stat().st_mtime_ns)
-        os.truncate(newest, newest.stat().st_size // 2)
+        half = newest.read_bytes()[: newest.stat().st_size // 2]
+        newest.unlink()
+        newest.write_bytes(half)
         return digest(newest)
 
     def awkward(self):
@@ -973,7 +1010,8 @@ class Check:
             self.order("..", "../../../outside", releaseGroup=None),
             self.order("/", "/", releaseGroup=None, tracks=None),
             self.order("-rf", "Très long … " * 30),
-            self.order("$(touch outside)", "`touch outside`; 🎵."),
+            # Run by a shell, it leaves a file where `tidy` looks.
+            self.order(f"$(touch {self.canary})", f"`touch {self.canary}`; 🎵."),
         ]
         if self.music:
             put_album(self.music / "Ünï _Quoted_ & Söhne" / "What _ Why_ _1_ _ _ _")
@@ -1014,7 +1052,7 @@ class Check:
                 "to the folders of your orders."
             )
         if self.wrongs == wrongs:
-            self.right("Nothing is where it doesn't belong.")
+            self.right("Nothing is where it doesn't belong, as far as this program can see.")
 
     PARTS = {
         "new": new,
@@ -1083,7 +1121,7 @@ MISTAKES = {
     "auth.unauthenticated": "Starr answered 401. Either the header `Authorization: Bearer <key>` "
     "with the key in ADAPTER_KEY is missing, or Starr has no such call for a service.",
     "auth.forbidden": "this call is for the sorter only.",
-    "acquisition.order_not_found": "you never had an order with this ID, or don't have it now.",
+    "acquisition.order_not_found": "you never had an order with this ID.",
     "acquisition.report_too_large": "the body is larger than 16 KB.",
     "acquisition.since_invalid": "`since` has to be the `next` of an answer, unchanged.",
     "acquisition.report_invalid": "Starr can't read this. Send JSON with `Content-Type: "
@@ -1169,12 +1207,15 @@ def main():
         "ADAPTER_STARR_URL": f"http://127.0.0.1:{server.server_port}",
         "ADAPTER_KEY": starr.key,
         "ADAPTER_INCOMING": str(root),
-        "ADAPTER_MUSIC": str(music),
         "ADAPTER_STATE": str(state / "state.json"),
         "ADAPTER_EVERY": "1",
         "PYTHONUNBUFFERED": "1",
     }
     env.pop("ADAPTER_KEY_FILE", None)
+    if not options.album:
+        env["ADAPTER_MUSIC"] = str(music)
+    # A CI job that is cancelled must not leave the adapter behind.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(2))
     program = Program(options.command, env, options.verbose)
     incoming = Incoming(root)
     outside = [temp, temp / "around", inner]

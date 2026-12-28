@@ -122,6 +122,10 @@ class Withdrawn(Exception):
     """The album isn't ours any more."""
 
 
+class Refused(Exception):
+    """Starr doesn't take a call, and says why in a code."""
+
+
 def call(path, body=None):
     """Starr's answer. Waits as long as Starr is away or asks for fewer calls."""
     data = None if body is None else json.dumps(body).encode()
@@ -133,18 +137,26 @@ def call(path, body=None):
             with urllib.request.urlopen(request, timeout=30) as answer:
                 return json.load(answer)
         except urllib.error.HTTPError as error:
-            if error.code == 401:
-                sys.exit("Starr doesn't accept the key.")
+            why, code = error, code_of(error)
             if error.code == 429:
                 seconds = error.headers.get("Retry-After", "")
                 wait = int(seconds) if seconds.isdigit() else 60
-            elif error.code < 500:
-                raise
-            why = error
+            elif code == "auth.unauthenticated":
+                sys.exit("Starr doesn't accept the key.")
+            elif code and error.code < 500:
+                raise Refused(code) from None
         except (OSError, http.client.HTTPException, ValueError) as error:
             why = error  # no connection, or an answer that isn't Starr's
         log(f"Calling Starr again in {wait} s: {why}")
         time.sleep(wait)
+
+
+def code_of(error):
+    """Starr's reason; None if something in front of it answered, such as a proxy."""
+    try:
+        return json.load(error)["code"]
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
+        return None
 
 
 def hello(trouble):
@@ -169,8 +181,8 @@ def report(order, status, **more):
     """Tell Starr how far the album is."""
     try:
         answer = call(f"/wanted/{order['id']}/status", {"status": status, **more})
-    except urllib.error.HTTPError as error:
-        if error.code == 404:  # Starr was restored from an older backup
+    except Refused as refused:
+        if str(refused) == "acquisition.order_not_found":  # Starr was restored from a backup
             raise Withdrawn from None
         raise
     if answer["order"] != "open":
@@ -179,42 +191,58 @@ def report(order, status, **more):
 
 def handle(order):
     """Work on one album. False if it has to be tried again."""
-    name = f"{order['artist']} - {order['title']}"
-    # The only place to write to, and only while the album is ours: everything
-    # else in the incoming folder belongs to others.
-    folder = INCOMING / str(order["id"])
+    done = True
     try:
-        report(order, "accepted")
-        state = read_state()
-        tried = state.get(str(order["id"]), []) if order["again"] else []
-        remove(folder)  # left behind by a restart, or by another adapter
-        folder.mkdir()
-        report(order, "searching")
-        found = bring(order, folder, tried, lambda p: report(order, "downloading", progress=p))
-        if found is None:
-            remove(folder)
-            report(order, "not_found")
-            log(f"{name}: not found")
-            return True
-        report(order, "importing")
-        write_state({**state, str(order["id"]): [*tried, found]})
-        # The mark comes last, and right after it the news.
-        (folder / ".done").touch()
-        report(order, "delivered")
-        log(f"{name}: delivered {found}")
+        result = deliver(order)
     except Withdrawn:
         # The folder stays as it is: another adapter may be writing there already.
-        log(f"{name}: not wanted from here any more")
+        result = "not wanted from here any more"
     except Exception as error:
-        log(f"{name}: failed, {error!r}")
+        result, done = f"failed, {error!r}", False
         # A file name can hold bytes that are no text, which Starr refuses.
         message = str(error).encode(errors="replace").decode()[:200]
         try:
             report(order, "failed", message=message)
         except Withdrawn:
-            return True
-        return False
-    return True
+            done = True
+    log(f"{order['artist']} - {order['title']}: {result}")
+    return done
+
+
+def deliver(order):
+    wrong = brought_in_vain(order)
+    report(order, "accepted")
+    order["status"] = "accepted"
+    # The only place to write to, and only while the album is ours: everything
+    # else in the incoming folder belongs to others.
+    folder = INCOMING / str(order["id"])
+    remove(folder)  # left behind by a restart, or by another adapter
+    folder.mkdir()
+    report(order, "searching")
+    found = bring(order, folder, wrong, lambda p: report(order, "downloading", progress=p))
+    if found is None:
+        remove(folder)
+        report(order, "not_found")
+        return "not found"
+    report(order, "importing")
+    remember(order, wrong, found)
+    # The mark comes last, and right after it the news.
+    (folder / ".done").touch()
+    report(order, "delivered")
+    return f"delivered {found}"
+
+
+def brought_in_vain(order):
+    """What was delivered for this order before, and was wrong."""
+    if not order["again"]:
+        return []
+    known = read_state().get(str(order["id"]), {"wrong": [], "last": None})
+    # Without a status the order just came back, so the last delivery was wrong
+    # too. With one it is the same try, going on after a restart.
+    if order["status"] is None and known["last"]:
+        known = {"wrong": [*known["wrong"], known["last"]], "last": None}
+        remember(order, **known)
+    return known["wrong"]
 
 
 def remove(folder):
@@ -225,13 +253,12 @@ def remove(folder):
 
 
 def read_state():
-    """What was delivered for which order, to bring something else if it was wrong."""
     return json.loads(STATE.read_text()) if STATE.exists() else {}
 
 
-def write_state(state):
+def remember(order, wrong, last):
     new = STATE.with_name(STATE.name + ".new")
-    new.write_text(json.dumps(state))
+    new.write_text(json.dumps({**read_state(), str(order["id"]): {"wrong": wrong, "last": last}}))
     new.replace(STATE)  # in one step: a power cut leaves the old one
 
 
@@ -240,6 +267,8 @@ def log(text):
 
 
 def main():
+    # A name the terminal can't show must not stop anything.
+    sys.stdout.reconfigure(errors="backslashreplace")
     trouble, greeted = None, False
     todo, since, all_read_at = {}, None, 0.0
     while True:

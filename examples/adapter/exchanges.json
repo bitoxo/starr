@@ -3,7 +3,7 @@
     "What a service calls and what Starr answers. A test of the server (crates/starr-server/tests/wishlist/exchanges.rs)",
     "and one of check.py (test.py) go through these steps, so the two can't drift apart.",
     "\"<name>\" stands for a value that is only known later: the first answer sets it. \"admin\" is something the admin does;",
-    "\"minute\" lets a minute pass. \"times\" repeats a call."
+    "\"minute\" lets a minute pass. \"times\" repeats a call. \"raw\" is a body as it is, sent as \"type\"; \"<17000 bytes>\" is that much text."
   ],
   "albums": {
     "one": {
@@ -158,6 +158,12 @@
     { "call": "POST /wanted/<one>/status", "body": { "status": "downloading", "progress": "0.6" }, "status": 422, "answer": { "code": "acquisition.report_invalid" } },
     { "call": "POST /wanted/<one>/status", "body": { "status": "finished" }, "status": 422, "answer": { "code": "acquisition.report_invalid" } },
     { "call": "POST /wanted/<one>/status", "body": { "status": "searching", "url": "x" }, "status": 422, "answer": { "code": "acquisition.report_invalid" } },
+    { "call": "POST /wanted/<one>/status", "body": { "status": "failed", "message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }, "status": 422, "answer": { "code": "acquisition.message_too_long" } },
+    { "call": "POST /wanted/<one>/status", "body": { "status": "failed", "message": "\u200b\u007fxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }, "status": 200, "answer": { "order": "open" } },
+    { "call": "POST /wanted/<one>/status", "raw": "{ \"status\": \"failed\", \"message\": \"\\udcff\" }", "type": "application/json", "status": 422, "answer": { "code": "acquisition.report_invalid" } },
+    { "call": "POST /wanted/<one>/status", "raw": "status=failed", "type": "application/json", "status": 422, "answer": { "code": "acquisition.report_invalid" } },
+    { "call": "POST /wanted/<one>/status", "raw": "{ \"status\": \"failed\" }", "type": "text/plain", "status": 422, "answer": { "code": "acquisition.report_invalid" } },
+    { "call": "POST /wanted/<one>/status", "raw": "<17000 bytes>", "type": "application/json", "status": 413, "answer": { "code": "acquisition.report_too_large" } },
     { "call": "POST /wanted/<one>/status", "body": { "status": "unclear" }, "status": 422, "answer": { "code": "acquisition.code_invalid" } },
     { "call": "POST /wanted/<one>/status", "body": { "status": "returned", "code": "ugly" }, "status": 422, "answer": { "code": "acquisition.code_invalid" } },
     { "call": "POST /wanted/<one>/status", "body": { "status": "sorting" }, "status": 422, "answer": { "code": "acquisition.status_of_other_role" } },
@@ -210,6 +216,7 @@
     { "call": "POST /hello", "body": { "state": "ready" }, "status": 200, "answer": { "version": 2, "name": "Checked", "role": "adapter", "paused": true } },
     { "call": "POST /wanted/<one>/status", "body": { "status": "delivered" }, "status": 200, "answer": { "order": "open" } },
     { "call": "GET /wanted", "status": 200, "answer": { "version": 2, "orders": [], "next": "<next0>", "more": false } },
+    { "call": "POST /wanted/<two>/status", "body": { "status": "accepted" }, "status": 200, "answer": { "order": "withdrawn" } },
     { "admin": "resume" },
     { "call": "POST /wanted/<one>/status", "body": { "status": "delivered" }, "status": 200, "answer": { "order": "open" } },
     { "call": "GET /wanted/<one>", "status": 404, "answer": { "code": "acquisition.order_not_found" } },

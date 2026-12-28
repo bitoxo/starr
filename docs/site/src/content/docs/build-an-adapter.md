@@ -99,7 +99,7 @@ def bring(order, folder, tried, progress):
 
 - `order` has what Starr says about the album, as in [Get your albums](/own-service/#get-your-albums).
 - `tried` names what you brought before for this album, and it was wrong. Bring something else.
-- Call `progress` with a number from 0 to 1 now and then. If Starr doesn't want the album any more, that call ends the function.
+- Call `progress` with a number from 0 to 1 now and then, at least once a day, or the next service gets the album. If Starr doesn't want the album any more, that call ends the function.
 - If something goes wrong, raise an exception. Admins read its text, and the adapter tries again 15 minutes later.
 
 The rest of the file talks to Starr. It waits while Starr is away, survives a restart in the middle, and reports each step.
@@ -121,7 +121,7 @@ To write one in another language, read `adapter.py` as a pattern, and [Connect a
 python3 check.py --album "Radiohead/OK Computer" -- ./my-adapter
 ```
 
-`--album` names an album your adapter really finds. Without it, `check.py` makes up albums and puts them into the folder in `ADAPTER_MUSIC`, which only an adapter like the sample reads. With it, your adapter brings the album several times.
+`--album` names an album your adapter really finds. Your adapter then brings it several times. Without `--album`, `check.py` makes up albums and puts them into the folder in `ADAPTER_MUSIC`, which only an adapter like the sample reads.
 
 Your program finds the address, the key and the folder in the same variables as the sample: `ADAPTER_STARR_URL`, `ADAPTER_KEY` and `ADAPTER_INCOMING`. If it calls them something else, write a small script that passes them on.
 

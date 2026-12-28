@@ -9,8 +9,10 @@ use super::interface::{as_service, setup};
 use super::*;
 use crate::common::Req;
 use axum::http::Method;
+use http_body_util::BodyExt;
 use starr_core::service_report::ReportStatus;
 use starr_server::auth::service_key::ENDPOINTS;
+use tower::ServiceExt;
 use wiremock::matchers::{path, query_param};
 use wiremock::{Mock, ResponseTemplate};
 
@@ -35,6 +37,25 @@ async fn one_edition(s: &Setup) {
         .with_priority(1)
         .mount(&s.m.mb)
         .await;
+}
+
+/// A body that no client of ours would send.
+async fn send_raw(s: &Setup, target: &str, key: &str, kind: &str, body: String) -> TestResponse {
+    let request = axum::http::Request::post(target)
+        .header("authorization", format!("Bearer {key}"))
+        .header("content-type", kind)
+        .body(axum::body::Body::from(body))
+        .unwrap();
+    let res = s.m.env.app.router.clone().oneshot(request).await.unwrap();
+    let (status, headers) = (res.status(), res.headers().clone());
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let raw = String::from_utf8_lossy(&bytes).into_owned();
+    TestResponse {
+        status,
+        headers,
+        body: serde_json::from_str(&raw).unwrap(),
+        raw,
+    }
 }
 
 /// `expected` with its `<names>`; one that is new takes its value from `got`.
@@ -111,9 +132,15 @@ async fn the_server_answers_as_the_check_program_for_adapters_does() {
         let method = Method::from_bytes(method.as_bytes()).unwrap();
         let key = step["key"].as_str().unwrap_or(&key);
         for _ in 0..step["times"].as_u64().unwrap_or(1) {
-            let body = step.get("body").cloned();
-            let req = Req::new(method.clone(), &format!("{API}{target}"), body);
-            let res = s.send(as_service(req, key)).await;
+            let target = format!("{API}{target}");
+            let res = if let Some(raw) = step["raw"].as_str() {
+                let body = raw.replace("<17000 bytes>", &"x".repeat(17_000));
+                send_raw(&s, &target, key, step["type"].as_str().unwrap(), body).await
+            } else {
+                let body = step.get("body").cloned();
+                s.send(as_service(Req::new(method.clone(), &target, body), key))
+                    .await
+            };
             assert_eq!(
                 res.status.as_u16(),
                 step["status"],
