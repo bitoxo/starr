@@ -332,7 +332,7 @@ pub async fn get_leaving_lidarr(
         .await?
         .into_iter()
         .partition(|s| s.role == ServiceRole::Adapter);
-    let dto = |service| AcquisitionServiceDto::new(service, now);
+    let dto = |service| AcquisitionServiceDto::new(service, state.up_since, now);
     let mut lidarr = Vec::new();
     for service in db.list_services().await? {
         if !starr_worker::adapters::watches_artists(&service.adapter_type) {

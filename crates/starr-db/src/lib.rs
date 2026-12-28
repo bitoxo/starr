@@ -151,13 +151,86 @@ macro_rules! is_wrong_there {
     };
 }
 
-/// SQL: the most tracks a music server has of album `$album` (its id); 0
-/// when none lists it by its release group, or only a wrong one
-/// ([`is_wrong_there`]). Gone rows do not count.
+/// SQL: `$value` of the order for album `$album` (its id) on the wishlist
+/// (`w`, with `q`, what the sorter settled about it).
+macro_rules! of_the_order {
+    ($value:expr, $album:literal) => {
+        concat!(
+            "(SELECT ",
+            $value,
+            " FROM acquisition w
+              JOIN service_instance ws ON ws.id = w.service_instance_id
+                   AND ws.adapter_type = 'wishlist'
+              LEFT JOIN acquisition_sorting q ON q.acquisition_id = w.id
+              WHERE w.catalog_item_id = ",
+            $album,
+            ")"
+        )
+    };
+}
+
+/// SQL: how many tracks the edition has whose files album `$album` (its id)
+/// has, by the word of the sorter or of the source that had all of them
+/// before; NULL when neither said so.
+macro_rules! edition_tracks {
+    ($album:literal) => {
+        of_the_order!(
+            "coalesce(json_extract(q.album, '$.tracks'), w.source_tracks)",
+            $album
+        )
+    };
+}
+
+/// SQL: how many tracks album `$item` (`$id`: its id) should have: those of
+/// its edition ([`edition_tracks`]), else those of the usual one; NULL when
+/// nobody told. Whatever compares or shows a number of tracks takes this one.
+macro_rules! expected_tracks {
+    ($item:literal, $id:literal) => {
+        concat!(
+            "coalesce(",
+            edition_tracks!($id),
+            ", json_extract(",
+            $item,
+            ".metadata, '$.trackCount'))"
+        )
+    };
+}
+
+/// SQL: by the word of the sorter no track of order `$id` is missing.
+macro_rules! sorted_whole {
+    ($id:literal) => {
+        concat!(
+            "EXISTS (SELECT 1 FROM acquisition_sorting q WHERE q.acquisition_id = ",
+            $id,
+            " AND json_extract(q.album, '$.missing.count') = 0)"
+        )
+    };
+}
+
+/// SQL: the most tracks of its edition that album `$album` (its id) can have:
+/// without those the sorter misses. What a server shows beyond that are other
+/// files. The largest number there is when none are known to be missing.
+macro_rules! tracks_at_most {
+    ($album:expr) => {
+        concat!(
+            "coalesce((SELECT json_extract(q.album, '$.tracks')
+                             - json_extract(q.album, '$.missing.count')
+                 FROM acquisition w JOIN acquisition_sorting q ON q.acquisition_id = w.id
+                 WHERE w.catalog_item_id = ",
+            $album,
+            " AND json_extract(q.album, '$.missing.count') > 0), 9223372036854775807)"
+        )
+    };
+}
+
+/// SQL: the most tracks a music server has of album `$album` (its id), as far
+/// as they can be of its edition ([`tracks_at_most`]); 0 when none lists it
+/// by its release group, or only a wrong one ([`is_wrong_there`]). Gone rows
+/// do not count.
 macro_rules! tracks_there {
     ($album:literal) => {
         concat!(
-            "coalesce((SELECT max(coalesce(ti.tracks, 0)) FROM inventory ti
+            "min(coalesce((SELECT max(coalesce(ti.tracks, 0)) FROM inventory ti
                  JOIN service_role tr ON tr.service_instance_id = ti.service_instance_id
                       AND tr.kind = 'consume' AND tr.category = 'music'
                  WHERE ti.kind = 'album' AND ti.present_since IS NOT NULL
@@ -167,7 +240,23 @@ macro_rules! tracks_there {
             in_role_libraries!("tr", "ti"),
             " AND NOT ",
             is_wrong_there!("ti"),
-            "), 0)"
+            "), 0), ",
+            tracks_at_most!($album),
+            ")"
+        )
+    };
+}
+
+/// SQL: [`expected_tracks`], for acquisition `a` of the album: without a word
+/// on the wishlist, what its own source had counts.
+macro_rules! expected_of_order {
+    ($item:literal, $id:literal) => {
+        concat!(
+            "coalesce(",
+            edition_tracks!($id),
+            ", a.source_tracks, json_extract(",
+            $item,
+            ".metadata, '$.trackCount'))"
         )
     };
 }
@@ -182,27 +271,23 @@ macro_rules! tracks_columns {
             $item,
             ".kind = 'album', ",
             tracks_there!($id),
-            ", NULL) AS tracks_have, coalesce(a.source_tracks, json_extract(",
-            $item,
-            ".metadata, '$.trackCount')) AS tracks_total"
+            ", NULL) AS tracks_have, ",
+            expected_of_order!($item, $id),
+            " AS tracks_total"
         )
     };
 }
 
 /// SQL: a music server has all of album `c` (any of it, when nobody told how
-/// many tracks it has): Starr recognises it there by itself. Of one whose
-/// files another source had, that edition is all of it.
+/// many tracks it has): Starr recognises it there by itself.
 macro_rules! recognised {
     () => {
         concat!(
             "(",
             tracks_there!("c.id"),
-            " >= max(1, coalesce(
-                 (SELECT w.source_tracks FROM acquisition w
-                  JOIN service_instance ws ON ws.id = w.service_instance_id
-                       AND ws.adapter_type = 'wishlist'
-                  WHERE w.catalog_item_id = c.id),
-                 json_extract(c.metadata, '$.trackCount'), 1)))"
+            " >= max(1, coalesce(",
+            expected_tracks!("c", "c.id"),
+            ", 1)))"
         )
     };
 }

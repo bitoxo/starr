@@ -220,6 +220,46 @@ async fn a_failing_instance_is_reported_and_changes_nothing() {
     assert_eq!(db.inventory(id).await.unwrap(), vec![]);
 }
 
+/// The next check of all may be a quarter of an hour away, and until then
+/// nobody would hear that the server is off. The check tells an outage once,
+/// however often a read fails meanwhile.
+#[tokio::test]
+async fn a_server_that_cannot_be_read_is_checked_at_once_and_not_again() {
+    let db = Database::open_in_memory().await.unwrap();
+    let jobs = SystemJobs::new(CredentialKey::ephemeral());
+    // Port 9 (discard) refuses the connection.
+    let id = add(&db, &jobs, "jellyfin", "http://127.0.0.1:9", KEY).await;
+    watch_in(&db, id).await;
+    let checks = async || -> Vec<(i64, String)> {
+        sqlx::query_as("SELECT id, payload FROM job WHERE kind = 'services.check' ORDER BY id")
+            .fetch_all(db.pool())
+            .await
+            .unwrap()
+    };
+    for _ in 0..2 {
+        let report = jobs.run(JobKind::InventorySync, ctx(&db)).await.unwrap();
+        assert_eq!(report.failed(), 1);
+    }
+    let queued = checks().await;
+    assert_eq!(queued.len(), 1, "{queued:?}");
+    let check = JobContext {
+        payload: serde_json::from_str(&queued[0].1).unwrap(),
+        ..ctx(&db)
+    };
+    jobs.run(JobKind::ServicesCheck, check).await.unwrap();
+    // A restart passes unnoticed: only the look a minute later counts.
+    let service = db.get_service(id).await.unwrap().unwrap();
+    assert_eq!(service.last_error, None);
+    assert!(service.failing_since.is_some());
+
+    sqlx::query("DELETE FROM job")
+        .execute(db.pool())
+        .await
+        .unwrap();
+    jobs.run(JobKind::InventorySync, ctx(&db)).await.unwrap();
+    assert_eq!(checks().await, [], "known already");
+}
+
 #[tokio::test]
 async fn without_consume_instances_the_sync_has_nothing_to_do() {
     let db = Database::open_in_memory().await.unwrap();

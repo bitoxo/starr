@@ -73,7 +73,7 @@ pub enum ServiceStateDto {
     Paused,
     /// It has not used its key yet.
     New,
-    /// It has not called for a day.
+    /// It has not called for a day, the sorter for ten minutes.
     Silent,
     /// It says that it needs the admin (`message`).
     Attention,
@@ -81,12 +81,12 @@ pub enum ServiceStateDto {
 }
 
 impl ServiceStateDto {
-    fn of(service: &AcquisitionService, now: DateTime<Utc>) -> Self {
+    fn of(service: &AcquisitionService, up_since: DateTime<Utc>, now: DateTime<Utc>) -> Self {
         if service.paused {
             Self::Paused
         } else if service.last_used_at.is_none() {
             Self::New
-        } else if service.silent(now) {
+        } else if service.silent(up_since, now) {
             Self::Silent
         } else if service.needs_attention().is_some() {
             Self::Attention
@@ -121,8 +121,13 @@ impl AcquisitionServiceDto {
         self.state
     }
 
-    pub(super) fn new(service: AcquisitionService, now: DateTime<Utc>) -> Self {
-        let state = ServiceStateDto::of(&service, now);
+    /// `up_since`: when Starr started.
+    pub(super) fn new(
+        service: AcquisitionService,
+        up_since: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> Self {
+        let state = ServiceStateDto::of(&service, up_since, now);
         let (version, message) = service
             .hello
             .map_or((None, None), |hello| (hello.version, hello.text));
@@ -268,7 +273,7 @@ pub async fn list_acquisition_services(
     Ok(Json(
         services
             .into_iter()
-            .map(|service| AcquisitionServiceDto::new(service, now))
+            .map(|service| AcquisitionServiceDto::new(service, state.up_since, now))
             .collect(),
     ))
 }

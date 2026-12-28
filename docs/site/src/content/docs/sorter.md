@@ -82,6 +82,8 @@ It sorts FLAC, MP3, M4A, Ogg Vorbis and Opus. A `cover.jpg` or `cover.png` comes
 
 If only some tracks came, the sorter puts those in place and tells Starr which are missing. The rest can come later.
 
+From then on Starr expects as many tracks as **this edition** has, not as many as the usual one: 10 of 10 are the whole album even if most releases have 11, and 13 of 18 are not. While the sorter says that tracks are missing, the album stays on the list, whatever else your music server shows. So bring the rest through the sorter too, or select **Mark arrived**.
+
 You can stop or restart the sorter at any time. It finishes the album it works on, or does it again after the next start. If Starr doesn't answer, it keeps trying.
 
 ### What your services leave behind
@@ -218,6 +220,12 @@ Only what a service delivered goes back. What was returned lies in `incoming/.st
 ## When the sorter needs you
 
 If the disk is full, a folder isn't mounted or can't be written to, no album is at fault. Then the sorter itself shows **Needs attention** under **Services you run**, with the reason, and the Inbox has an entry. The same happens if files keep changing although `.done` is there. It tries again by itself, after one minute at first and every 30 minutes later.
+
+### When it is stopped
+
+A running sorter calls Starr at least once a minute. After 10 minutes without a call it is **Silent** under **Services you run**, with the time of its last call. While albums wait for it, the Inbox says **"… no longer calls"**. A restart or an update takes less time and isn't told.
+
+Start the container again with `docker compose up -d`. The entry goes away with the next call, and the sorter goes on where it stopped. If it ends again by itself, see below.
 
 ### When it doesn't start
 

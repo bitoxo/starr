@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use starr_adapter_kit::ServiceClient;
 use starr_core::adapters::{AdapterError, RateLimit};
-use starr_core::sorting::Findings;
+use starr_core::sorting::{Findings, SortedAlbum};
 use url::Url;
 use uuid::Uuid;
 
@@ -179,6 +179,9 @@ pub struct Report {
     /// What the admin can decide, with `unclear`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub findings: Option<Findings>,
+    /// What is in the music folder now, with `sorted`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub album: Option<SortedAlbum>,
 }
 
 /// Which files a report is about, and the last answer it takes into account.
@@ -197,6 +200,7 @@ impl Report {
             code,
             message: message.map(one_line),
             findings: None,
+            album: None,
         }
     }
 }
@@ -281,6 +285,20 @@ impl Starr {
     }
 
     pub async fn report(&self, id: i64, report: &Report, about: &About) -> Result<Standing, Trip> {
+        match self.send(id, report, about).await {
+            // A Starr from before it took `album` knows no such field.
+            Err(Trip::Refused(_)) if report.album.is_some() => {
+                let known = Report {
+                    album: None,
+                    ..report.clone()
+                };
+                self.send(id, &known, about).await
+            }
+            answer => answer,
+        }
+    }
+
+    async fn send(&self, id: i64, report: &Report, about: &About) -> Result<Standing, Trip> {
         #[derive(Serialize)]
         struct Body<'a> {
             #[serde(flatten)]

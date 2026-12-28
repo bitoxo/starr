@@ -18,9 +18,14 @@ pub const REPORT_LIFETIME: TimeDelta = TimeDelta::hours(24);
 /// admins are told that it is not recognised.
 pub const RECOGNISED_WITHIN: TimeDelta = TimeDelta::hours(1);
 
-/// A service that has not called for this long, or never in this time after
-/// it got its key, is silent.
+/// An adapter that has not called for this long, or never in this time after
+/// it got its key, is silent. Starr does not know how often it means to call.
 pub const SILENT_AFTER: TimeDelta = TimeDelta::hours(24);
+
+/// The same for the sorter, which is Starr's own and calls every 30 seconds,
+/// and every minute while it works. Longer than its longest pause after Starr
+/// was away (five minutes) and than an update or restart of its container.
+pub const SORTER_SILENT_AFTER: TimeDelta = TimeDelta::minutes(10);
 
 /// Longest text of a report, in characters.
 pub const REPORT_TEXT_MAX_CHARS: usize = 200;
@@ -113,6 +118,12 @@ impl ReportStatus {
                 ServiceRole::Sorter
             }
         }
+    }
+
+    /// Whether nothing goes on before an admin did something.
+    #[must_use]
+    pub const fn needs_admin(self) -> bool {
+        matches!(self, Self::Failed | Self::Unclear | Self::Rejected)
     }
 
     /// Whether it needs a code that says why.

@@ -59,8 +59,10 @@ pub struct Whereabouts {
     pub sorter_paused: bool,
     /// There is an adapter that takes albums.
     pub adapters: bool,
+    /// By the word of the sorter no track is missing.
+    pub complete: bool,
     /// The files are in place, the libraries were read since, and no music
-    /// server shows any of it.
+    /// server shows any of it, or not all although it is `complete`.
     pub not_recognised: bool,
 }
 
@@ -88,7 +90,11 @@ impl Whereabouts {
         };
         Some(working.unwrap_or_else(|| {
             if self.state == AcquisitionState::PartiallyAvailable {
-                return Station::PartlyThere;
+                return if self.complete {
+                    Station::WaitingForServer
+                } else {
+                    Station::PartlyThere
+                };
             }
             match self.report {
                 Some(R::Delivered | R::Sorted) => Station::WaitingForServer,
@@ -136,6 +142,7 @@ mod tests {
         with_sorter: false,
         sorter_paused: false,
         adapters: true,
+        complete: false,
         not_recognised: false,
     };
 
@@ -219,6 +226,20 @@ mod tests {
             };
             assert_eq!(at(half), (Some(Station::PartlyThere), rest), "{report:?}");
         }
+        // Nothing is left to bring.
+        let whole = Whereabouts {
+            state: A::PartiallyAvailable,
+            report: Some(R::Sorted),
+            complete: true,
+            ..ALBUM
+        };
+        assert_eq!(at(whole), (Some(Station::WaitingForServer), None));
+        let stuck = Whereabouts {
+            not_recognised: true,
+            ..whole
+        };
+        let check = Some(NextStep::CheckServer);
+        assert_eq!(at(stuck), (Some(Station::WaitingForServer), check));
         let more = Whereabouts {
             state: A::PartiallyAvailable,
             report: Some(R::Downloading),

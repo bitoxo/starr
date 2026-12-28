@@ -89,6 +89,8 @@ pub struct AppState {
     pub db: Database,
     pub settings: Arc<HttpSettings>,
     pub clock: Clock,
+    /// When this process started.
+    pub(crate) up_since: chrono::DateTime<chrono::Utc>,
     /// Wakes the in-process worker after enqueueing a job. In split mode no
     /// worker listens; the worker process finds the job with its periodic
     /// queue check (`WorkerConfig::due_check`, one second).
@@ -139,6 +141,7 @@ impl AppState {
             db,
             settings: Arc::new(settings),
             clock: Clock::system(),
+            up_since: chrono::Utc::now(),
             wake: Arc::new(Notify::new()),
             setup_token: SetupToken::default(),
             hashing: Arc::new(Semaphore::new(
@@ -222,6 +225,7 @@ impl AppState {
     /// Replace the clock (tests).
     #[must_use]
     pub fn with_clock(mut self, clock: Clock) -> Self {
+        self.up_since = clock.now();
         self.clock = clock;
         self
     }

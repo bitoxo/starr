@@ -227,6 +227,8 @@ async fn count_tracks(
                 || differences(&ordered[f.order], &listed[f.album]) == [Difference::Tracks]
         })
         .map(|f| f.order)
+        // The usual number says nothing about another edition.
+        .filter(|order| !orders[*order].counted)
         .collect();
     let mut failures = 0;
     for at in uncounted {

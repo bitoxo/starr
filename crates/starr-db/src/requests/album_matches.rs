@@ -24,6 +24,9 @@ pub struct MatchOrder {
     pub acquisition_id: i64,
     pub release_group: Uuid,
     pub album: OrderedAlbum,
+    /// Its number of tracks is that of the edition there is, not the usual
+    /// one.
+    pub counted: bool,
     /// Set for one that was matched with an album the server no longer
     /// lists: that match.
     pub lost: Option<LostMatch>,
@@ -137,6 +140,7 @@ struct OrderedRow {
     secondary_types: Option<String>,
     year: Option<i64>,
     track_count: Option<i64>,
+    counted: bool,
     unasked: bool,
     settled: bool,
 }
@@ -165,8 +169,8 @@ impl OrderedRow {
 
 /// SQL: the columns of an [`OrderedRow`] for acquisition `a` of album `c` by
 /// artist `p`. A part of the album under its own ID, wherever, means that
-/// the files without one are asked about, as does a wrong album: they may be
-/// it.
+/// the files without one are asked about; so do tracks the sorter misses, and
+/// a wrong album: they may be it.
 macro_rules! ordered_columns {
     () => {
         concat!(
@@ -177,8 +181,16 @@ macro_rules! ordered_columns {
             " AS artist_id, c.title,
               json_extract(c.metadata, '$.secondaryTypes') AS secondary_types,
               CAST(substr(json_extract(c.metadata, '$.releaseDate'), 1, 4) AS INTEGER) AS year,
-              coalesce(a.source_tracks, json_extract(c.metadata, '$.trackCount')) AS track_count,
-              NOT EXISTS (SELECT 1 FROM server_album_match r
+              ",
+            expected_of_order!("c", "c.id"),
+            " AS track_count,
+              coalesce(",
+            edition_tracks!("c.id"),
+            ", a.source_tracks) IS NOT NULL AS counted,
+              NOT EXISTS (SELECT 1 FROM acquisition_sorting q
+                          WHERE q.acquisition_id = a.id
+                            AND json_extract(q.album, '$.missing.count') > 0)
+              AND NOT EXISTS (SELECT 1 FROM server_album_match r
                           WHERE r.catalog_item_id = c.id AND r.state = 'refused')
               AND NOT EXISTS (SELECT 1 FROM inventory ti
                               WHERE ti.kind = 'album' AND ti.present_since IS NOT NULL
@@ -463,6 +475,7 @@ impl Database {
             .filter_map(|row| {
                 Some(MatchOrder {
                     acquisition_id: row.ordered.acquisition_id,
+                    counted: row.ordered.counted,
                     release_group: mbid(row.ordered.release_group.as_deref())?,
                     lost: row
                         .lost_id

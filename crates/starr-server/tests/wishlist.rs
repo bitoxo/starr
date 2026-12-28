@@ -13,6 +13,8 @@ mod arrived_wrong;
 mod by_hand;
 #[path = "wishlist/decisions.rs"]
 mod decisions;
+#[path = "wishlist/edition.rs"]
+mod edition;
 #[path = "wishlist/exchanges.rs"]
 mod exchanges;
 #[path = "wishlist/feedback.rs"]

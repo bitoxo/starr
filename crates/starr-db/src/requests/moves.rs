@@ -249,7 +249,8 @@ const NEVER_A_PART: &str = "9999-12-31T23:59:59.999Z";
 /// with that many, whatever the usual edition has.
 ///
 /// Nothing of this if an admin did not want the files it had
-/// (`are_refused`): these may be the same.
+/// (`are_refused`): these may be the same. Nor if the sorter counted what it
+/// put in place: that stays what is there.
 pub(super) async fn files_in_place(
     conn: &mut SqliteConnection,
     to: i64,
@@ -259,11 +260,31 @@ pub(super) async fn files_in_place(
     if crate::acquisition_interface::are_refused(&mut *conn, to).await? {
         return Ok(());
     }
+    let counted: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM acquisition_sorting
+                        WHERE acquisition_id = ? AND album IS NOT NULL)",
+    )
+    .bind(to)
+    .fetch_one(&mut *conn)
+    .await?;
+    if counted {
+        return Ok(());
+    }
     sqlx::query("UPDATE acquisition SET source_tracks = ? WHERE id = ?")
         .bind(tracks)
         .bind(to)
         .execute(&mut *conn)
         .await?;
+    put_in_place(conn, to, now).await
+}
+
+/// All files of order `to` are in place, by nobody's service, unless one
+/// brought some since it is on the list.
+async fn put_in_place(
+    conn: &mut SqliteConnection,
+    to: i64,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
     // Not before it was put on the list, or it would count as from before.
     let placed = sqlx::query(
         "INSERT INTO acquisition_offer
@@ -296,15 +317,23 @@ pub(super) async fn files_in_place(
     Ok(())
 }
 
-/// Acquisition `id` is on the wishlist now (or again). If a source is known
-/// to have every track of the album, by this order or by one that is still
-/// open there, its files are in place ([`files_in_place`]). A failed one
+/// Acquisition `id` is on the wishlist now (or again). If the sorter found
+/// its files whole, or a source is known to have every track of the album, by
+/// this order or by one that is still open there, they are in place
+/// ([`files_in_place`]). A failed one
 /// nobody wants any more is no news of any files.
 pub(super) async fn known_files_in_place(
     conn: &mut SqliteConnection,
     id: i64,
     now: DateTime<Utc>,
 ) -> Result<(), DbError> {
+    let whole: bool = sqlx::query_scalar(concat!("SELECT ", sorted_whole!("?")))
+        .bind(id)
+        .fetch_one(&mut *conn)
+        .await?;
+    if whole {
+        return put_in_place(conn, id, now).await;
+    }
     let tracks: Option<Option<u32>> = sqlx::query_scalar(
         "SELECT coalesce(a.source_tracks,
                     (SELECT max(o.source_tracks) FROM acquisition o

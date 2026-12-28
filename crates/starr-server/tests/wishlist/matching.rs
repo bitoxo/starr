@@ -92,7 +92,7 @@ fn put_on(server: &FakeNavidrome, albums: &[Untagged<'_>]) {
 }
 
 /// Another Navidrome for music.
-async fn second_server(s: &Setup) -> (FakeNavidrome, MockServer) {
+pub async fn second_server(s: &Setup) -> (FakeNavidrome, MockServer) {
     let (navidrome, server) = fake_navidrome().await;
     let res = s
         .admin(post(
@@ -770,5 +770,34 @@ async fn a_match_ends_the_turns_of_the_services_and_its_undo_starts_them_anew() 
     for key in [&first, &second] {
         assert_eq!(interface::ids(&s.wanted(key, None).await), [0; 0]);
         s.reported(key, order, loading.clone(), "arrived").await;
+    }
+}
+
+/// The usual number of tracks says nothing about an album of which the sorter
+/// knows the edition.
+#[tokio::test]
+async fn the_edition_that_was_sorted_is_matched() {
+    for (missing, state) in [(0, "available"), (2, "submitted")] {
+        let s = interface::setup().await;
+        s.waits(OK_COMPUTER).await;
+        s.counted().await;
+        let order = s.order("OK Computer").await;
+        let (_, sorter) = s.new_service("Sorter", "sorter").await;
+        s.reported(&sorter, order, json!({ "status": "sorting" }), "open")
+            .await;
+        let report = json!({ "status": "sorted", "album": {
+            "edition": sorting::FIRST, "tracks": 10, "missing": { "count": missing, "first": [] } } });
+        s.reported(&sorter, order, report, "open").await;
+        // As many as the usual one has: that is another edition.
+        s.put_on_server(&[CLEAR]);
+        s.read(1).await;
+        assert_eq!(s.state(&s.noah).await, "submitted", "{missing}");
+        assert_eq!(s.asked().await.len(), 1);
+        s.put_on_server(&[Untagged {
+            tracks: 10,
+            ..CLEAR
+        }]);
+        s.read(1).await;
+        assert_eq!(s.state(&s.noah).await, state, "{missing}");
     }
 }

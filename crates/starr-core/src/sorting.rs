@@ -55,6 +55,32 @@ pub struct Names {
     pub first: Vec<String>,
 }
 
+impl Names {
+    fn check(&self) -> bool {
+        self.first.len() <= MAX_FIRST_NAMES
+            && usize::try_from(self.count).is_ok_and(|count| count >= self.first.len())
+            && self.first.iter().all(|name| is_plain(name))
+    }
+}
+
+/// An album as it lies in the music folder now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SortedAlbum {
+    pub edition: Uuid,
+    /// Tracks the edition has.
+    pub tracks: u32,
+    /// Those without a file.
+    pub missing: Names,
+}
+
+impl SortedAlbum {
+    /// Refuses what cannot be: something was sorted, so one track is there.
+    pub fn check(&self) -> Result<(), InvalidReport> {
+        let good = self.missing.check() && self.missing.count < self.tracks;
+        good.then_some(()).ok_or(InvalidReport::Findings)
+    }
+}
+
 /// Old files that would go to the bin for the new ones.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Replacement {
@@ -70,13 +96,8 @@ pub struct Replacement {
 impl Findings {
     /// Refuses what the admin could not be shown as it is.
     pub fn check(&self) -> Result<(), InvalidReport> {
-        let names = |names: &Names| {
-            names.first.len() <= MAX_FIRST_NAMES
-                && usize::try_from(names.count).is_ok_and(|count| count >= names.first.len())
-                && names.first.iter().all(|name| is_plain(name))
-        };
         let candidate = |candidate: &Candidate| {
-            names(&candidate.missing) && names(&candidate.left) && is_word(&candidate.reason)
+            candidate.missing.check() && candidate.left.check() && is_word(&candidate.reason)
         };
         let replacement = |old: &Replacement| {
             is_opaque(&old.token)
@@ -151,6 +172,23 @@ mod tests {
                 files: vec!["01 - Old.mp3".to_owned()],
             }),
         }
+    }
+
+    #[test]
+    fn an_album_lacks_fewer_tracks_than_it_has() {
+        let album = |tracks, count, first: &[&str]| {
+            let first = first.iter().map(|&name| name.to_owned()).collect();
+            SortedAlbum {
+                edition: Uuid::from_u128(1),
+                tracks,
+                missing: Names { count, first },
+            }
+            .check()
+            .is_ok()
+        };
+        assert!(album(10, 0, &[]) && album(18, 5, &["1-1 First"]));
+        assert!(!album(0, 0, &[]) && !album(5, 5, &[]) && !album(5, 0, &["1-1 First"]));
+        assert!(!album(5, 1, &["a\nb"]));
     }
 
     #[test]

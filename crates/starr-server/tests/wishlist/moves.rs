@@ -76,7 +76,7 @@ pub async fn at_lidarr(albums: &[&str]) -> AtLidarr {
     at_lidarr_in(without_source().await, albums).await
 }
 
-async fn at_lidarr_in(s: Setup, albums: &[&str]) -> AtLidarr {
+pub async fn at_lidarr_in(s: Setup, albums: &[&str]) -> AtLidarr {
     let (lidarr, server) = fake_lidarr().await;
     let lidarr_id = s.add_lidarr(&server.uri()).await;
     s.lidarr_as_source(lidarr_id).await;

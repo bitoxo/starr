@@ -15,12 +15,12 @@ const TOLD: &str = "request_available";
 
 impl Setup {
     /// The app's clock stands still, the worker's does not.
-    fn catch_up(&self) {
+    pub fn catch_up(&self) {
         let clock = &self.m.env.app.clock;
         clock.advance(Utc::now() - clock.now());
     }
 
-    async fn is_wrong(&self, order: i64) {
+    pub async fn is_wrong(&self, order: i64) {
         self.catch_up();
         let res = self.wrong_album(order).await;
         assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
