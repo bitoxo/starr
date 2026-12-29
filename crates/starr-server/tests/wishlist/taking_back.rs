@@ -11,54 +11,54 @@ use std::fs;
 use std::path::Path;
 use uuid::Uuid;
 
-const ALBUM: &str = "Radiohead/OK Computer (1997)";
+pub const ALBUM: &str = "Radiohead/OK Computer (1997)";
 
 /// Other files of each track than `right`, by their names.
-fn better(n: u32) -> String {
+pub fn better(n: u32) -> String {
     format!("0{n} Tone {n}x.flac")
 }
 
 /// Half of them are of the album.
-fn half(n: u32) -> String {
+pub fn half(n: u32) -> String {
     if n <= 2 { right(n) } else { other(n) }
 }
 
 impl Shop {
-    async fn detail(&self) -> Value {
+    pub async fn detail(&self) -> Value {
         let request = self.s.my_requests(&self.s.noah).await[0]["id"].clone();
         let path = format!("/api/v1/admin/requests/{request}");
         self.s.admin(get(&path)).await.body
     }
 
-    async fn run(&self) -> Value {
+    pub async fn run(&self) -> Value {
         self.detail().await["files"][0]["run"].clone()
     }
 
-    async fn say(&self, what: &str, body: Value) -> TestResponse {
+    pub async fn say(&self, what: &str, body: Value) -> TestResponse {
         let path = format!("/api/v1/admin/acquisitions/{}/{what}", self.order);
         self.s.admin(post(&path, body)).await
     }
 
-    async fn says_ok(&self, what: &str, body: Value) -> Value {
+    pub async fn says_ok(&self, what: &str, body: Value) -> Value {
         let res = self.say(what, body).await;
         assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
         res.body
     }
 
     /// Kind, state and code of everything an admin said.
-    async fn said(&self) -> Value {
+    pub async fn said(&self) -> Value {
         let detail = self.detail().await;
         let all = detail["corrections"].as_array().unwrap().iter();
         all.map(|said| json!([said["kind"], said["state"], said["code"]]))
             .collect()
     }
 
-    fn album(&self) -> Vec<String> {
+    pub fn album(&self) -> Vec<String> {
         names(&self.folders.music.join(ALBUM))
     }
 
     /// The audio in the album's folder: how many different files.
-    fn content(&self) -> Vec<Vec<u8>> {
+    pub fn content(&self) -> Vec<Vec<u8>> {
         let folder = self.folders.music.join(ALBUM);
         let mut all: Vec<_> = names(&folder)
             .iter()
@@ -68,16 +68,16 @@ impl Shop {
         all
     }
 
-    fn aside(&self) -> Vec<String> {
+    pub fn aside(&self) -> Vec<String> {
         names(&self.folders.incoming.join(".starr-returned"))
     }
 
-    async fn at_noah(&self) -> String {
+    pub async fn at_noah(&self) -> String {
         self.s.state(&self.s.noah).await
     }
 
     /// The adapter brings it and the sorter sorts it.
-    async fn sorted(&mut self) -> Value {
+    pub async fn sorted(&mut self) -> Value {
         self.deliver(4, right).await;
         self.rounds().await;
         assert_eq!(self.album().len(), 4);

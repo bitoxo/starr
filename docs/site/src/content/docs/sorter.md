@@ -229,7 +229,7 @@ If wrong files are still in your music folder, for example because you said it w
 
 ### Take it back
 
-What the sorter did last with an album can be undone for 29 days, as long as the bin has the old files. With `{ "run": "…" }`, the files in the bin return, and those the sorter put there go into the bin. From then on the returned files are right for Starr: it stops looking for the album. The same call undoes that again.
+What the sorter did last with an album can be undone for 29 days, as long as the bin has the old files. With `{ "run": "…" }`, the files in the bin return, and those the sorter put there go into the bin. From then on the returned files are right for Starr: it stops looking for the album, unless you only undo [the choice of another edition](#it-is-another-edition). The same call undoes that again.
 
 The sorter can also take a delivery it sent back, as it is: `POST …/put-back` with `{ "delivery": 3 }`. The number is under `deliveries` at the request. That works for four weeks, if some of the files fit an edition. If they are gone or others by now, or can't be sorted, they stay where they are. If the album's folder has files the sorter put there, add their `run`: they go to the bin for it.
 
@@ -248,6 +248,46 @@ The sorter can also take a delivery it sent back, as it is: `POST …/put-back` 
 | `changed` | Somebody changed or moved one of the files since the sorter put it there. |
 | `gone` | The files are no longer where they were. |
 | `name_taken` | Another file in the album's folder has the name of one that would return. |
+
+### It is another edition
+
+The album is right, but the sorter took it for the wrong edition: a standard album instead of the anniversary one, for example. You can say which one it is. The same audio then gets the names and tags of that edition. Nothing is fetched, and the request stays as it is.
+
+Only the sorter has your files, so ask it first which editions they can be, then choose from its answer. It answers after what it is doing right now; with an album of many editions that can take minutes.
+
+| Call | What it does |
+| --- | --- |
+| `POST /api/v1/admin/acquisitions/<id>/editions` with `{ "run": "…" }` | Asks the sorter. It only looks. |
+| `GET /api/v1/admin/acquisitions/<id>/editions` | The answer, once `state` is `known`: up to ten editions, how many tracks each has, for how many there is a file, which are missing and which files would go. |
+| `POST /api/v1/admin/acquisitions/<id>/edition` with `{ "run": "…", "edition": "…" }` | Chooses one by its `edition.id`. |
+
+- **Files that are no track of it go to the bin**, not away. If you choose yet another edition that has them, they return, as long as the bin has them (`until`).
+- **Files the sorter had set aside come in** if they are a track of it. It copies them from where they lie.
+- **Missing tracks stay missing.** The album then shows as "11 of 12", and no service looks for the rest. For that, say that the files [aren't good enough](#the-files-arent-right).
+- Later deliveries of the album are compared with the edition you chose.
+- To undo it, [take it back](#take-it-back). The old names and tags return. A search for better files goes on. If you say later that the album is wrong, these files stay in the bin, and what was there before them returns, as long as the bin has all of it.
+- If anything would come out differently than you were shown, because a file or MusicBrainz changed, nothing moves and you are asked to look again (`changed`).
+- For the time in between, the files take their room three times: in the folder, as copies, and then in the bin.
+
+**What your members may lose** is under `lost` with each edition, for each music server. Files keep their names if number and title stay the same.
+
+| Server | Lost when a file gets another name | Lost when a title, number or disc changes |
+| --- | --- | --- |
+| Navidrome | stars, play counts, playlist entries; the album's star if all files do | – |
+| Jellyfin | playlist entries; stars and play counts if the title or number changes too | – |
+| Emby | playlist entries | stars and play counts, and possibly the album's star |
+
+Files that go lose all of theirs. If you take the choice back, most of it returns with the old files.
+
+| Code | What it means |
+| --- | --- |
+| `acquisitions.edition_not_offered` | The sorter didn't name this edition for the files as they are now. Ask it again. |
+| `acquisitions.edition_already_there` | The files are this edition. |
+| `acquisitions.no_sorter` | Starr has no sorter that could do it. |
+| `own_files` | There is music in the album's folder that the sorter didn't put there. It can't say what that is, so it changes none of the names. Move your files away, or sort the album by hand. |
+| `no_editions` | MusicBrainz has no edition of the album with its tracks. |
+
+The sorter has to be at least as new as Starr for this. An older one doesn't answer, and moves nothing.
 
 ### Choose the edition
 

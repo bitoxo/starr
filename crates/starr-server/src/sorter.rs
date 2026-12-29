@@ -773,11 +773,11 @@ impl Sorter {
         let whole = due || self.relist;
         let mut since = self.next.clone().filter(|_| !whole);
         let mut found = Vec::new();
-        let mut corrections;
+        let (mut corrections, mut editions);
         loop {
             let page = self.starr.page(since.as_deref()).await?;
             found.extend(page.orders);
-            corrections = page.corrections;
+            (corrections, editions) = (page.corrections, page.other_editions);
             let stuck = since.as_ref() == Some(&page.next) || found.len() > MAX_ORDERS;
             since = Some(page.next);
             if !page.more {
@@ -788,7 +788,7 @@ impl Sorter {
             }
         }
         self.next = since;
-        self.take_corrections(corrections);
+        self.take_corrections(corrections, editions);
         let mut before = if whole {
             std::mem::take(&mut self.orders)
         } else {
@@ -1180,6 +1180,18 @@ impl Sorter {
         Ok(Go::On)
     }
 
+    /// Waits until Starr takes another question about editions. `false`:
+    /// `shutdown` came first.
+    async fn may_read_details(&self, shutdown: &CancellationToken) -> bool {
+        let Some(at) = self.details_at else {
+            return true;
+        };
+        tokio::select! {
+            () = tokio::time::sleep_until(at + self.timing.details) => true,
+            () = shutdown.cancelled() => false,
+        }
+    }
+
     /// The order as Starr has it now, taken over first if it is only a
     /// candidate; or what to do instead of sorting.
     async fn read_order(
@@ -1188,11 +1200,8 @@ impl Sorter {
         shutdown: &CancellationToken,
     ) -> Result<Result<client::Details, Go>, Trip> {
         let id = place.order;
-        if let Some(at) = self.details_at {
-            tokio::select! {
-                () = tokio::time::sleep_until(at + self.timing.details) => {}
-                () = shutdown.cancelled() => return Ok(Err(Go::Stop)),
-            }
+        if !self.may_read_details(shutdown).await {
+            return Ok(Err(Go::Stop));
         }
         let incoming = self.incoming.clone();
         let writable = off_thread(move || incoming.is_writable(place)).await;

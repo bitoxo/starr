@@ -30,6 +30,7 @@ pub const ENDPOINTS: &[(&str, &str)] = &[
 /// Those that only a sorter calls: an adapter's key gets a 403.
 const FOR_SORTERS: &[(&str, &str)] = &[
     ("GET", "/api/v1/acquisition/wanted/{id}/cover"),
+    ("GET", "/api/v1/acquisition/corrections/{id}"),
     ("POST", "/api/v1/acquisition/corrections/{id}"),
 ];
 

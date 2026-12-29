@@ -4,7 +4,7 @@
 use sha2::{Digest, Sha256};
 use starr_core::sorting::{
     Candidate, Findings, HeldBin, Holds, MAX_CANDIDATES, MAX_FIRST_NAMES, MAX_OLD_BYTES,
-    MAX_OLD_FILES, Names, Replacement, SortedAlbum, plain,
+    MAX_OLD_FILES, Names, OtherEdition, OtherEditions, Replacement, SortedAlbum, plain,
 };
 use starr_sort::Problem;
 use starr_sort::There;
@@ -95,8 +95,29 @@ pub fn held(holds: &starr_sort::Holds, replaced: bool) -> Holds {
             Some(HeldBin {
                 day: bin.day?.to_string(),
                 files: names(&bin.files),
+                same: bin.same,
             })
         }),
+    }
+}
+
+/// What an album could be instead, as Starr keeps it.
+pub fn other_editions(offers: &starr_sort::Offers) -> OtherEditions {
+    let offer = |offer: &starr_sort::Offer| OtherEdition {
+        edition: offer.release,
+        tracks: count(offer.tracks),
+        fit: count(offer.fit),
+        missing: names(&offer.missing.iter().map(title).collect::<Vec<_>>()),
+        left: names(&offer.left),
+        added: count(offer.added),
+        renamed: count(offer.renamed),
+        retitled: count(offer.retitled),
+        plan: offer.plan.clone(),
+    };
+    OtherEditions {
+        there: offers.there,
+        day: offers.day.map(|day| day.to_string()),
+        editions: offers.editions.iter().map(offer).collect(),
     }
 }
 

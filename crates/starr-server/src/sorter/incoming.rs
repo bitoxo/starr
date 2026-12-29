@@ -257,6 +257,18 @@ impl Incoming {
         }
     }
 
+    /// Every folder in which files of `order` may still lie, below the
+    /// incoming one: that of the adapter, the admin's, and what went back.
+    pub fn all_of(&self, order: i64) -> io::Result<Vec<String>> {
+        let places = [false, true].map(|own| Place { order, own }.to_string());
+        let aside = self
+            .names_aside()?
+            .into_iter()
+            .filter(|name| read_settled(name).is_some_and(|(_, settled, _)| settled == order));
+        let aside = aside.map(|name| format!("{ASIDE}/{name}"));
+        Ok(places.into_iter().chain(aside).collect())
+    }
+
     fn aside(&self) -> io::Result<OwnedFd> {
         self.folder(ASIDE)
     }

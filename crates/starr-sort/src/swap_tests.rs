@@ -339,13 +339,47 @@ fn discs() -> Bench {
     bench
 }
 
+/// What an admin said, of a word or of an edition.
+#[derive(Clone, Copy)]
+enum What {
+    Word(Word),
+    Edition(u128),
+}
+
+/// The same for what was there when it was said.
+enum Act {
+    Word(Correction),
+    Edition(relabel::Shown),
+}
+
+impl Act {
+    fn new(bench: &Bench, what: What) -> Self {
+        match what {
+            What::Word(what) => Self::Word(word(bench, what)),
+            What::Edition(number) => Self::Edition(relabel::shown(bench, number)),
+        }
+    }
+
+    fn on(&self, disk: &Disk, bench: &Bench, day: NaiveDate) -> Result<Corrected, Uncorrected> {
+        let (folders, tagger) = (bench.folders(), Tagger::inside());
+        match self {
+            Self::Word(correction) => {
+                correct_on(disk, *correction, &folders, &tagger, day, &|| true)
+            }
+            Self::Edition(shown) => relabel::take_on(disk, bench, shown, day, &|| true),
+        }
+    }
+}
+
 /// Ends at every step of a swap. Right after, every file is somewhere; after
 /// the next run, all is as if nothing had happened, also if that is a day
 /// later or begins with another album.
-fn swapped_at_every_step(prepare: impl Fn() -> Bench, what: Word, apart: bool) {
+fn swapped_at_every_step(prepare: impl Fn() -> Bench, what: What, apart: bool) {
     let undisturbed = prepare();
     let old = recordings(&undisturbed);
-    let expected = say(&undisturbed, what).unwrap();
+    let expected = Act::new(&undisturbed, what)
+        .on(&roomy(), &undisturbed, today())
+        .unwrap();
     let (new, sounds) = (undisturbed.names("music"), recordings(&undisturbed));
     let tomorrow = today().succ_opt().unwrap();
     for (for_good, kind, by) in [
@@ -356,13 +390,11 @@ fn swapped_at_every_step(prepare: impl Fn() -> Bench, what: Word, apart: bool) {
         for at in (0..).step_by(by) {
             let bench = prepare();
             let before = everything(&bench, ALL);
-            let correction = word(&bench, what);
+            let act = Act::new(&bench, what);
             let folders = bench.folders();
             let (mut disk, steps) = failing(at, for_good, kind);
             disk.mount = apart.then(|| bench.path("bin"));
-            let on = |disk: &Disk, day| {
-                correct_on(disk, correction, &folders, &Tagger::inside(), day, &|| true)
-            };
+            let on = |disk: &Disk, day| act.on(disk, &bench, day);
             let result = on(&disk, today());
             if steps.get() <= at {
                 assert!(at > 20, "only {at} steps");
@@ -416,12 +448,12 @@ fn say_on(disk: &Disk, bench: &Bench, what: Word) -> Result<Corrected, Uncorrect
 
 #[test]
 fn a_crash_while_old_files_return() {
-    swapped_at_every_step(discs, Word::PutBack, false);
+    swapped_at_every_step(discs, What::Word(Word::PutBack), false);
 }
 
 #[test]
 fn a_crash_while_old_files_return_from_another_disk() {
-    swapped_at_every_step(discs, Word::Wrong, true);
+    swapped_at_every_step(discs, What::Word(Word::Wrong), true);
 }
 
 fn wrong_album() -> Bench {
@@ -433,12 +465,12 @@ fn wrong_album() -> Bench {
 
 #[test]
 fn a_crash_while_a_wrong_album_goes() {
-    swapped_at_every_step(wrong_album, Word::Wrong, false);
+    swapped_at_every_step(wrong_album, What::Word(Word::Wrong), false);
 }
 
 #[test]
 fn a_crash_while_a_wrong_album_goes_to_another_disk() {
-    swapped_at_every_step(wrong_album, Word::Wrong, true);
+    swapped_at_every_step(wrong_album, What::Word(Word::Wrong), true);
 }
 
 /// A crash after half of the files went, and somebody saves another one
@@ -529,3 +561,6 @@ fn a_part_of_the_old_files_keeps_no_wrong_album() {
     assert_eq!((done.binned, done.returned), (7, 0));
     assert_eq!(bench.names("music"), Vec::<String>::new());
 }
+
+#[path = "relabel_tests.rs"]
+mod relabel;

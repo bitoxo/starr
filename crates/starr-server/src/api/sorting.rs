@@ -200,7 +200,10 @@ const EDITIONS_WAIT: Duration = Duration::from_secs(10);
 
 /// The album's editions by ID; `None` if they cannot be read now. The sorter
 /// asked for them before, so mostly they are at hand.
-async fn editions(state: &AppState, album: Option<Uuid>) -> Option<HashMap<Uuid, Edition>> {
+pub(super) async fn editions(
+    state: &AppState,
+    album: Option<Uuid>,
+) -> Option<HashMap<Uuid, Edition>> {
     let musicbrainz = state.catalog.musicbrainz_lookups(&state.db).await.ok()?;
     let reading = musicbrainz.catalog.editions(album?, ALL_EDITION_PAGES);
     let Ok(found) = tokio::time::timeout(EDITIONS_WAIT, reading).await else {
@@ -286,7 +289,7 @@ impl SortingQuestion {
 }
 
 impl SortingEdition {
-    fn new(id: Uuid, known: Option<Edition>) -> Self {
+    pub(super) fn new(id: Uuid, known: Option<Edition>) -> Self {
         let id = id.to_string();
         let Some(known) = known else {
             return Self {

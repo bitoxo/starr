@@ -330,7 +330,7 @@ impl Database {
 }
 
 /// Keep a decision about the files order `id` has now.
-async fn keep_decision(
+pub(crate) async fn keep_decision(
     conn: &mut SqliteConnection,
     id: i64,
     decision: &SorterDecision,
@@ -440,7 +440,10 @@ fn refused_by_rule<'a>(report: &'a ServiceReport, word: &SorterWord) -> Option<&
     report.code.as_deref().filter(|_| by_rule)
 }
 
-async fn forget_own_refusals(conn: &mut SqliteConnection, id: i64) -> Result<(), DbError> {
+pub(crate) async fn forget_own_refusals(
+    conn: &mut SqliteConnection,
+    id: i64,
+) -> Result<(), DbError> {
     sqlx::query(
         "UPDATE sorter_delivery SET refused = NULL WHERE acquisition_id = ?
              AND refused IN ('wrong_album', 'incomplete')",
@@ -537,11 +540,12 @@ pub(crate) async fn move_past(
         "UPDATE sorter_correction SET acquisition_id = ?2, delivery = NULL,
              state = iif(state = 'open', 'ended', state) WHERE acquisition_id = ?1",
         // The sorter has one note for the album, whichever order it was.
-        "INSERT INTO acquisition_sorting (acquisition_id, delivery, run, bin, kept_since)
-         SELECT ?2, 0, run, bin, kept_since FROM acquisition_sorting
+        "INSERT INTO acquisition_sorting (acquisition_id, delivery, run, bin, kept_since, same_since)
+         SELECT ?2, 0, run, bin, kept_since, same_since FROM acquisition_sorting
          WHERE acquisition_id = ?1 AND run IS NOT NULL
          ON CONFLICT (acquisition_id) DO UPDATE SET run = excluded.run, bin = excluded.bin,
-             kept_since = coalesce(kept_since, excluded.kept_since) WHERE run IS NULL",
+             kept_since = coalesce(kept_since, excluded.kept_since),
+             same_since = excluded.same_since WHERE run IS NULL",
     ] {
         sqlx::query(moved)
             .bind(from)

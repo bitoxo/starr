@@ -74,6 +74,7 @@ struct Fake {
     /// What admins took back, and what was said to come of it.
     corrections: Vec<Value>,
     corrected: Vec<(String, Value)>,
+    editions: Vec<Value>,
     /// What the details of an order say besides.
     brief: BTreeMap<&'static str, Value>,
     /// What else an order says.
@@ -209,12 +210,36 @@ impl Fake {
         if !self.corrections.is_empty() {
             page["corrections"] = json!(self.corrections);
         }
+        if !self.editions.is_empty() {
+            page["otherEditions"] = json!(self.editions);
+        }
         ResponseTemplate::new(200).set_body_json(page)
+    }
+
+    /// What the sorter reads for a look or a choice.
+    fn album_of_task(&self, version: u32) -> ResponseTemplate {
+        if self.special.contains(&"no_editions_now") {
+            return ResponseTemplate::new(503);
+        }
+        self.details(42, None, version)
+    }
+
+    fn details(&self, id: i64, status: Option<&str>, version: u32) -> ResponseTemplate {
+        let mut details = details_json(id, status, version, self);
+        for (name, value) in &self.brief {
+            details[*name] = value.clone();
+        }
+        ResponseTemplate::new(200).set_body_json(details)
     }
 
     /// The sorter says what came of correction `id`.
     fn closed(&mut self, id: &str, body: Value) -> ResponseTemplate {
+        let knows_same = !self.special.contains(&"no_same");
+        if !knows_same && body["holds"]["bin"].get("same").is_some() {
+            return ResponseTemplate::new(422);
+        }
         self.corrections.retain(|open| open["id"] != id);
+        self.editions.retain(|open| open["id"] != id);
         self.corrected.push((id.to_owned(), body));
         if let Some(at) = self.deaf.iter().position(|lost| *lost == "corrected") {
             self.deaf.remove(at);
@@ -286,7 +311,10 @@ impl Respond for Shared {
             return fake.folders(version);
         }
         if let Some(id) = path.strip_prefix("corrections/") {
-            return fake.closed(id, body);
+            return match request.method.as_str() {
+                "GET" => fake.album_of_task(version),
+                _ => fake.closed(id, body),
+            };
         }
         let mut parts = path.split('/').skip(1);
         let id: i64 = parts.next().unwrap().parse().unwrap();
@@ -306,11 +334,7 @@ impl Respond for Shared {
             if fake.unknown.contains(&id) {
                 return ResponseTemplate::new(503);
             }
-            let mut details = details_json(id, status, version, &fake);
-            for (name, value) in &fake.brief {
-                details[*name] = value.clone();
-            }
-            return ok(details);
+            return fake.details(id, status, version);
         }
         let reported = body["status"].as_str().unwrap().to_owned();
         if reported == "sorting"
@@ -2247,6 +2271,172 @@ async fn what_an_admin_takes_back_moves_once() {
         assert_eq!(bench.album(42), ALL);
         let last = bench.corrected().last().unwrap().clone();
         assert_eq!(last, json!(["done", null, 4]));
+    }
+}
+
+impl Bench {
+    fn asks(&self, run: &Value, choose: &Value) {
+        self.fake(|fake| {
+            let mut task = json!({
+                "id": Uuid::new_v4(), "order": 42, "releaseGroup": album_id(42), "run": run,
+            });
+            if !choose.is_null() {
+                task["choose"] = choose.clone();
+            }
+            fake.editions.push(task);
+        });
+    }
+
+    fn told(&self) -> Value {
+        self.fake(|fake| fake.corrected.last().unwrap().1.clone())
+    }
+
+    /// Chooses the only edition there is, as if it were another one.
+    async fn becomes(&self, sorter: &mut Sorter, run: &Value) -> Value {
+        self.asks(run, &Value::Null);
+        rounds(sorter).await;
+        let offer = self.told()["editions"]["editions"][0].clone();
+        self.asks(
+            run,
+            &json!({ "edition": offer["edition"], "plan": offer["plan"] }),
+        );
+        rounds(sorter).await;
+        self.told()
+    }
+}
+
+/// Nobody waits for an answer to it but the admin.
+#[tokio::test]
+async fn deliveries_do_not_wait_for_a_look() {
+    let bench = Bench::new().await;
+    bench.fake(|fake| fake.special.push("no_editions_now"));
+    bench.asks(&json!(Uuid::new_v4()), &Value::Null);
+    bench.deliver(42, 1..=4);
+    rounds(&mut bench.sorter()).await;
+    assert_eq!(bench.last(42), is("sorted", ""));
+    assert_eq!(bench.fake(|fake| fake.editions.len()), 1);
+}
+
+/// What the edition had no track for lies where the service brought it.
+#[tokio::test]
+async fn a_look_finds_the_files_left_over() {
+    let bench = Bench::new().await;
+    // With a checksum of its own: the same audio counts once.
+    let mut fifth = tone();
+    fifth[26] ^= 1;
+    bench.put("42/05 - Tone 5x.flac", &fifth);
+    bench.deliver(42, 1..=4);
+    let mut sorter = bench.sorter();
+    rounds(&mut sorter).await;
+    assert_eq!(bench.last(42), is("sorted", ""));
+    assert_eq!(bench.album(42), ALL);
+    bench.fake(|fake| {
+        let mut editions = details_json(42, None, 2, fake)["editions"].clone();
+        let tracks = &mut editions[0]["media"][0]["tracks"];
+        let mut fifth = tracks[3].clone();
+        fifth["id"] = json!(Uuid::from_u128(4_299));
+        fifth["recording"] = json!(Uuid::from_u128(4_298));
+        fifth["position"] = json!(5);
+        fifth["title"] = json!("Tone 5x");
+        tracks.as_array_mut().unwrap().push(fifth);
+        editions[0]["tracks"] = json!(5);
+        fake.brief.insert("editions", editions);
+    });
+    bench.asks(&bench.run(), &Value::Null);
+    rounds(&mut sorter).await;
+    let offer = bench.told()["editions"]["editions"][0].clone();
+    assert_eq!((&offer["fit"], &offer["added"]), (&json!(5), &json!(1)));
+}
+
+/// It was done, but Starr did not hear it, and now it has no edition of the
+/// album any more.
+#[tokio::test]
+async fn a_choice_that_was_carried_out_is_not_called_refused() {
+    let bench = Bench::new().await;
+    bench.deliver(42, 1..=4);
+    let mut sorter = bench.sorter();
+    rounds(&mut sorter).await;
+    let run = bench.run();
+    bench.asks(&run, &Value::Null);
+    rounds(&mut sorter).await;
+    let offer = bench.told()["editions"]["editions"][0].clone();
+    bench.asks(
+        &run,
+        &json!({ "edition": offer["edition"], "plan": offer["plan"] }),
+    );
+    let open = bench.fake(|fake| {
+        fake.deaf.push("corrected");
+        fake.editions.clone()
+    });
+    round(&mut sorter).await;
+    assert_eq!(bench.told()["state"], "done");
+    bench.fake(|fake| {
+        fake.editions = open;
+        fake.brief.insert("editions", json!([]));
+    });
+    let mut sorter = bench.sorter();
+    rounds(&mut sorter).await;
+    assert_eq!(bench.told()["state"], "done", "{}", bench.told());
+    // A look finds none, and says so.
+    bench.asks(&bench.told()["holds"]["run"], &Value::Null);
+    rounds(&mut sorter).await;
+    assert_eq!(bench.told()["code"], "no_editions");
+}
+
+/// A Starr that knows no other editions hears all but that.
+#[tokio::test]
+async fn an_earlier_starr_hears_what_was_put_back_after_a_choice() {
+    let bench = Bench::new().await;
+    bench.deliver(42, 1..=4);
+    let mut sorter = bench.sorter();
+    rounds(&mut sorter).await;
+    let told = bench.becomes(&mut sorter, &bench.run()).await;
+    assert_eq!(told["holds"]["bin"]["same"], true, "{told}");
+    bench.fake(|fake| fake.special.push("no_same"));
+    bench.takes_back("put_back", &told["holds"]["run"]);
+    rounds(&mut sorter).await;
+    let told = bench.told();
+    assert_eq!(
+        (&told["state"], &told["returned"]),
+        (&json!("done"), &json!(4))
+    );
+    assert_eq!(told["holds"]["bin"].get("same"), None);
+    assert_eq!(bench.fake(|fake| fake.corrections.len()), 0);
+}
+
+/// Files moved after somebody asked: the look is at those there now, not a
+/// "changed" that nobody understands.
+#[tokio::test]
+async fn a_look_waits_for_the_files_that_are_to_move() {
+    // Which of the two comes first is chance.
+    for _ in 0..4 {
+        let bench = Bench::new().await;
+        bench.deliver(42, 1..=4);
+        let mut sorter = bench.sorter();
+        rounds(&mut sorter).await;
+        let told = bench.becomes(&mut sorter, &bench.run()).await;
+        let run = &told["holds"]["run"];
+        let before = bench.corrected().len();
+        bench.asks(run, &Value::Null);
+        bench.takes_back("put_back", run);
+        round(&mut sorter).await;
+        // As Starr does: the same look, at what is there now.
+        let now = bench.fake(|fake| {
+            let moved = fake
+                .corrected
+                .iter()
+                .rfind(|(_, body)| body["returned"] == 4);
+            let now = moved.unwrap().1["holds"]["run"].clone();
+            for open in &mut fake.editions {
+                open["run"] = now.clone();
+            }
+            now
+        });
+        assert_ne!(now, *run);
+        rounds(&mut sorter).await;
+        let after = bench.corrected().split_off(before);
+        assert!(after.iter().all(|said| said[0] == "done"), "{after:?}");
+        assert_eq!(after.len(), 2);
     }
 }
 

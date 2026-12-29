@@ -105,11 +105,64 @@ pub struct HeldBin {
     /// `2026-01-31`: they are deleted 30 days after it.
     pub day: String,
     pub files: Names,
+    /// The same audio is in the folder, as another edition.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub same: bool,
+}
+
+/// What an album in the music folder can be, by the files there are.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OtherEditions {
+    /// What it was sorted as, if it is known.
+    pub there: Option<Uuid>,
+    /// Some files would return from the bin: the day the first of them went
+    /// there, as in [`HeldBin`].
+    pub day: Option<String>,
+    /// The likeliest first; the one that is there can be among them.
+    pub editions: Vec<OtherEdition>,
+}
+
+/// An edition the files can get the names and tags of.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OtherEdition {
+    pub edition: Uuid,
+    /// Tracks it has, and how many of them there is a file for.
+    pub tracks: u32,
+    pub fit: u32,
+    /// Tracks without a file.
+    pub missing: Names,
+    /// Files in the folder that are none of its tracks: they would go to the
+    /// bin.
+    pub left: Names,
+    /// Files that would come into the folder: they were set aside, or an
+    /// edition before had no track for them.
+    pub added: u32,
+    /// Files in the folder that would get another name, or another title,
+    /// number or disc.
+    pub renamed: u32,
+    pub retitled: u32,
+    /// The sorter's word for all of this: only this is carried out.
+    pub plan: String,
+}
+
+impl OtherEditions {
+    pub fn check(&self) -> Result<(), InvalidReport> {
+        let edition = |edition: &OtherEdition| {
+            edition.missing.check()
+                && edition.left.check()
+                && (1..=edition.tracks).contains(&edition.fit)
+                && is_opaque(&edition.plan)
+        };
+        let good = self.editions.len() <= MAX_CANDIDATES
+            && self.editions.iter().all(edition)
+            && self.day.iter().all(|day| is_day(day));
+        good.then_some(()).ok_or(InvalidReport::Findings)
+    }
 }
 
 impl Holds {
     pub fn check(&self) -> Result<(), InvalidReport> {
-        let whole = |bin: &HeldBin| bin.day.len() == 10 && is_date(&bin.day) && bin.files.check();
+        let whole = |bin: &HeldBin| is_day(&bin.day) && bin.files.check();
         let good = self.bin.iter().all(whole);
         good.then_some(()).ok_or(InvalidReport::Findings)
     }
@@ -135,6 +188,25 @@ pub enum CorrectionOutcome {
     },
     /// Nothing was moved; why, as a word.
     Refused(String),
+}
+
+/// What the sorter says of the editions the files of an album can be.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Looked {
+    /// Why it cannot say, as a word, instead.
+    pub found: Result<OtherEditions, String>,
+    /// As in [`Corrected`].
+    pub holds: Option<Holds>,
+}
+
+impl Looked {
+    pub fn check(&self) -> Result<(), InvalidReport> {
+        match &self.found {
+            Ok(found) => found.check()?,
+            Err(code) => is_word(code).then_some(()).ok_or(InvalidReport::Findings)?,
+        }
+        self.holds.as_ref().map_or(Ok(()), Holds::check)
+    }
 }
 
 impl Corrected {
@@ -430,6 +502,10 @@ impl Delivered {
 }
 
 /// `1997`, `1997-06` or `1997-06-16`.
+fn is_day(text: &str) -> bool {
+    text.len() == 10 && is_date(text)
+}
+
 fn is_date(text: &str) -> bool {
     [4, 7, 10].contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit() || b == b'-')
 }

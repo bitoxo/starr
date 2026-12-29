@@ -20,11 +20,12 @@ use crate::child::{ChildError, Tagger};
 use crate::clues::{AudioFile, Clues};
 use crate::disk::{self, Disk, ListError};
 use crate::library::is_audio;
-use crate::note::{self, Binned, Corrected, InBin, Last, Note, Placed};
+use crate::names::key;
+use crate::note::{self, Aside, Binned, Corrected, InBin, Last, Note, Placed};
 use crate::report::Problem;
 use crate::run::{
-    BIN, BIN_DONE, Folders, Leaving, MAX_COVER, STAGED, WORKSHOP, Workplace, check, clear_run,
-    has_begun, is_there, lock, note_kept, to_bin,
+    BIN, BIN_DONE, Folders, Leaving, Lock, MAX_COVER, STAGED, WORKSHOP, Workplace, check,
+    clear_run, has_begun, is_there, lock, note_kept, to_bin,
 };
 
 /// What an admin said.
@@ -58,6 +59,8 @@ pub enum Refused {
     Gone,
     /// Another file has the name of one that should return.
     NameTaken,
+    /// Audio is in the folder that Starr did not put there.
+    OwnFiles,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,9 +86,9 @@ impl From<io::Error> for Uncorrected {
 /// with all files in the bin or in their places.
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Swap {
-    /// The [`Correction::task`]. The name tells it from the journal of a run.
+    /// The name tells it from the journal of a run.
     #[serde(rename = "swap")]
-    task: Uuid,
+    pub task: Task,
     album: Uuid,
     folder: String,
     /// The run's folder in the bin.
@@ -94,12 +97,40 @@ pub(crate) struct Swap {
     /// Path and stamp of these when all was looked at.
     stamps: Vec<(String, String)>,
     /// With the stamps of the copies.
-    returning: Vec<Placed>,
+    pub returning: Vec<Placed>,
     /// The folder's next state, but for what these two bring.
     next: Note,
     /// Of what returns.
     #[serde(default)]
-    edition: Option<note::There>,
+    pub edition: Option<note::There>,
+    /// It is the audio of what leaves.
+    #[serde(default)]
+    pub same: bool,
+    /// What goes into the bin along with what leaves.
+    #[serde(default)]
+    aside: Aside,
+    /// For files of the same audio: what was in the bin before them.
+    #[serde(default)]
+    under: Option<Box<Binned>>,
+}
+
+/// Which word of an admin it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub(crate) enum Task {
+    /// The [`Correction::task`].
+    Returns(Uuid),
+    /// The [`crate::Chosen::task`]. A sorter that knows no other editions
+    /// cannot read this, and what it would forget stays known.
+    Relabels { relabels: Uuid },
+}
+
+impl Task {
+    fn number(self) -> Uuid {
+        match self {
+            Self::Returns(task) | Self::Relabels { relabels: task } => task,
+        }
+    }
 }
 
 impl Swap {
@@ -143,53 +174,97 @@ pub(crate) fn correct_on(
     today: NaiveDate,
     still: &dyn Fn() -> bool,
 ) -> Result<Corrected, Uncorrected> {
+    let Correction { album, run, .. } = correction;
+    let (_lock, note) = match open(disk, folders, album, run, Some(correction.task), today)? {
+        Opened::Note(lock, note) => (lock, *note),
+        Opened::Done(corrected) => return Ok(corrected),
+    };
+    Job::run(disk, folders, tagger, album, note, today, |job| {
+        job.prepare(correction, still)
+    })
+}
+
+/// An album whose files nobody else moves while the lock is held.
+pub(crate) enum Opened {
+    Note(Lock, Box<Note>),
+    /// This was carried out before.
+    Done(Corrected),
+}
+
+/// Finishes what earlier runs left, and sees whether the folder is as the
+/// admin saw it.
+pub(crate) fn open(
+    disk: &Disk,
+    folders: &Folders,
+    album: Uuid,
+    run: Uuid,
+    task: Option<Uuid>,
+    today: NaiveDate,
+) -> Result<Opened, Uncorrected> {
     let workshop = folders.music.join(WORKSHOP);
     check(folders)?;
-    let _lock = lock(&workshop)?;
+    let lock = lock(&workshop)?;
     let stuck = crate::run::recover(disk, &workshop, folders, today)?;
-    if let Some((_, problem)) = stuck.into_iter().find(|(id, _)| *id == correction.album) {
+    if let Some((_, problem)) = stuck.into_iter().find(|(id, _)| *id == album) {
         return Err(problem.into());
     }
-    let Some(note) = note::read(&folders.music, correction.album)? else {
+    let Some(note) = note::read(&folders.music, album)? else {
         return Err(Uncorrected::Refused(Refused::Changed));
     };
     if let Some(last) = &note.last
-        && last.task == correction.task
+        && Some(last.task) == task
     {
-        return Ok(last.corrected.clone());
+        return Ok(Opened::Done(last.corrected.clone()));
     }
-    if note.run != correction.run {
+    if note.run != run {
         return Err(Uncorrected::Refused(Refused::Changed));
     }
-    let run = workshop.join(Uuid::new_v4().to_string());
-    let job = Job {
-        at: Workplace {
-            disk,
-            folders,
-            run: &run,
-        },
-        tagger,
-        album: correction.album,
-        note,
-    };
-    match job.prepare(correction, still) {
-        Ok(swap) => finish(disk, folders, &run, &swap, today, false),
-        Err(err) => {
-            // The journal may be there although writing it reported an error.
-            let _ = clear_run(disk, &run);
-            Err(err)
-        }
-    }
+    Ok(Opened::Note(lock, Box::new(note)))
 }
 
-struct Job<'a> {
-    at: Workplace<'a>,
-    tagger: &'a Tagger,
-    album: Uuid,
-    note: Note,
+pub(crate) struct Job<'a> {
+    pub at: Workplace<'a>,
+    pub tagger: &'a Tagger,
+    pub album: Uuid,
+    pub note: Note,
 }
 
 impl Job<'_> {
+    /// Prepares a swap in a folder of its own and moves the files.
+    pub fn run(
+        disk: &Disk,
+        folders: &Folders,
+        tagger: &Tagger,
+        album: Uuid,
+        note: Note,
+        today: NaiveDate,
+        prepare: impl FnOnce(&Job) -> Result<Swap, Uncorrected>,
+    ) -> Result<Corrected, Uncorrected> {
+        let run = folders
+            .music
+            .join(WORKSHOP)
+            .join(Uuid::new_v4().to_string());
+        let job = Job {
+            at: Workplace {
+                disk,
+                folders,
+                run: &run,
+            },
+            tagger,
+            album,
+            note,
+        };
+        match prepare(&job) {
+            Ok(swap) => finish(disk, folders, &run, &swap, today, false),
+            Err(err) => {
+                // The journal may be there although writing it reported an
+                // error.
+                let _ = clear_run(disk, &run);
+                Err(err)
+            }
+        }
+    }
+
     /// Looks at every file, copies those that return and writes the journal.
     /// Changes nothing outside of the run's folder.
     fn prepare(
@@ -197,10 +272,15 @@ impl Job<'_> {
         Correction { task, word, .. }: Correction,
         still: &dyn Fn() -> bool,
     ) -> Result<Swap, Uncorrected> {
-        let (disk, folders) = (self.at.disk, self.at.folders);
         let note = &self.note;
+        let binned = note.binned.as_ref();
+        // Only the audio went when it became another edition.
+        let same = word == Word::PutBack && binned.is_some_and(|bin| bin.same);
         let (go, stay): (Vec<_>, Vec<_>) =
-            (note.placed.iter().cloned()).partition(|file| word == Word::PutBack || !file.own);
+            (note.placed.iter().cloned()).partition(|file| match word {
+                Word::PutBack => !same || is_audio(&file.name),
+                Word::Wrong => !file.own,
+            });
         let (mut leaving, mut stamps) = (Vec::new(), Vec::new());
         for file in go {
             if let Some(stamp) = self.is_there_still(&file)? {
@@ -211,7 +291,11 @@ impl Job<'_> {
         if leaving.len() + stay.len() < note.placed.len() && self.is_elsewhere()? {
             return Err(Uncorrected::Refused(Refused::Changed));
         }
-        let binned = note.binned.as_ref();
+        // The same files as another edition are as wrong.
+        let binned = match word {
+            Word::Wrong => binned.and_then(|bin| bin.not_same()),
+            Word::PutBack => binned,
+        };
         // Old files that are not all there any more keep no wrong ones in
         // place, and a part of them does not return.
         let binned = binned.filter(|bin| {
@@ -229,18 +313,40 @@ impl Job<'_> {
         for file in back {
             returning.push(self.copy(file)?);
         }
-        if !still() {
-            return Err(Problem::Withdrawn.into());
+        let mut swap = Swap {
+            task: Task::Returns(task),
+            returning,
+            edition: binned.and_then(|bin| bin.edition.clone()),
+            same,
+            ..self.swap(leaving, stamps, stay)
+        };
+        if !same {
+            // Each set of files has its own.
+            let comes = binned.map_or_default(|bin| bin.aside.clone());
+            swap.aside = std::mem::replace(&mut swap.next.aside, comes);
+            swap.under = None;
         }
+        self.begin(swap, still)
+    }
+
+    /// A swap in which these files leave and nothing returns yet.
+    pub fn swap(
+        &self,
+        leaving: Vec<Placed>,
+        stamps: Vec<(String, String)>,
+        stay: Vec<Placed>,
+    ) -> Swap {
+        let note = &self.note;
         let number = Uuid::new_v4().simple().to_string();
-        let swap = Swap {
-            task,
+        let under = note.binned.as_ref().and_then(Binned::not_same);
+        Swap {
+            task: Task::Returns(Uuid::nil()),
             album: self.album,
             folder: note.folder.clone(),
             bin: number[..8].to_owned(),
             leaving,
             stamps,
-            returning,
+            returning: Vec::new(),
             next: Note {
                 run: Uuid::new_v4(),
                 folder: note.folder.clone(),
@@ -249,12 +355,32 @@ impl Job<'_> {
                 edition: note.edition.clone(),
                 binned: None,
                 last: None,
+                aside: note.aside.clone(),
             },
-            edition: binned.and_then(|bin| bin.edition.clone()),
-        };
+            edition: None,
+            same: false,
+            aside: Aside::default(),
+            under: under.cloned().map(Box::new),
+        }
+    }
+
+    /// Writes the journal, if the admin and the files are still the same:
+    /// making copies took its time.
+    pub fn begin(&self, swap: Swap, still: &dyn Fn() -> bool) -> Result<Swap, Uncorrected> {
+        if !still() {
+            return Err(Problem::Withdrawn.into());
+        }
+        let (disk, music) = (self.at.disk, &self.at.folders.music);
+        for (name, stamp) in &swap.stamps {
+            match disk::open_below(music, &format!("{}/{name}", swap.folder)) {
+                Ok((_, now)) if now == *stamp => {}
+                Err(err) if !note::is_absent(&err) => return Err(err.into()),
+                _ => return Err(Uncorrected::Refused(Refused::Changed)),
+            }
+        }
         let text = serde_json::to_vec(&swap).map_err(io::Error::other)?;
         self.at.begin(&text)?;
-        disk.sync_folder(&folders.music.join(WORKSHOP))?;
+        disk.sync_folder(&music.join(WORKSHOP))?;
         Ok(swap)
     }
 
@@ -265,7 +391,7 @@ impl Job<'_> {
 
     /// The stamp a file of the note has now, if it is there; refused if it is
     /// another one by now. Other tags make no other file.
-    fn is_there_still(&self, file: &Placed) -> Result<Option<String>, Uncorrected> {
+    pub fn is_there_still(&self, file: &Placed) -> Result<Option<String>, Uncorrected> {
         let path = format!("{}/{}", self.note.folder, file.name);
         let (open, stamp) = match disk::open_below(&self.at.folders.music, &path) {
             Ok(found) => found,
@@ -276,7 +402,7 @@ impl Job<'_> {
         Ok(Some(stamp))
     }
 
-    fn is_same(&self, file: &Placed, open: File, stamp: &str) -> Result<(), Uncorrected> {
+    pub fn is_same(&self, file: &Placed, open: File, stamp: &str) -> Result<(), Uncorrected> {
         if disk::is_moved(stamp, &file.stamp)
             || file.audio.is_some() && self.sum(&file.name, open)? == file.audio
         {
@@ -286,7 +412,7 @@ impl Job<'_> {
     }
 
     /// `None` for a file nobody can read.
-    fn sum(&self, name: &str, file: File) -> Result<Option<String>, Uncorrected> {
+    pub fn sum(&self, name: &str, file: File) -> Result<Option<String>, Uncorrected> {
         if !is_audio(name) {
             let mut bytes = Vec::new();
             file.take(MAX_COVER as u64 + 1).read_to_end(&mut bytes)?;
@@ -302,7 +428,7 @@ impl Job<'_> {
     /// Files of the note are gone. Nothing is lost by that; but if there is
     /// other music in the folder, or the album in another one, somebody gave
     /// them other names, and what returned would lie beside them.
-    fn is_elsewhere(&self) -> Result<bool, Uncorrected> {
+    pub fn is_elsewhere(&self) -> Result<bool, Uncorrected> {
         let (music, folder) = (&self.at.folders.music, &self.note.folder);
         let known: HashSet<&str> = self.note.placed.iter().map(|f| f.name.as_str()).collect();
         let list = |folder: &str| match disk::list_below(music, folder) {
@@ -354,7 +480,7 @@ impl Job<'_> {
     fn look_at(&self, back: &[InBin], leaving: &[Placed]) -> Result<u64, Uncorrected> {
         let folders = self.at.folders;
         // As a file system without case takes them.
-        let free: HashSet<String> = leaving.iter().map(|f| f.name.to_lowercase()).collect();
+        let free: HashSet<String> = leaving.iter().map(|f| key(&f.name)).collect();
         let mut size = 0;
         for file in back {
             let (open, stamp) = match disk::open_below(&folders.bin.join(BIN), &file.path) {
@@ -372,7 +498,7 @@ impl Job<'_> {
                 Err(err) if err.kind() == ErrorKind::NotADirectory => true,
                 taken => taken?,
             };
-            if taken && !free.contains(&file.was.name.to_lowercase()) {
+            if taken && !free.contains(&key(&file.was.name)) {
                 return Err(Uncorrected::Refused(Refused::NameTaken));
             }
         }
@@ -405,6 +531,7 @@ impl Job<'_> {
             stamp: disk::stamp_of(&to)?,
             audio,
             own: file.was.own,
+            came: file.was.came.clone(),
         })
     }
 }
@@ -570,9 +697,17 @@ fn take_note(
     let mut note = swap.next.clone();
     let went = std::mem::replace(&mut note.edition, corrected.edition.clone());
     note.placed.extend(returned);
-    note.binned = Binned::new(gone, went, true);
+    if swap.same {
+        let old = std::mem::take(&mut note.aside.spare);
+        note.aside.spare = note::spare(old, &gone, &note.placed);
+    }
+    note.binned = Binned::new(gone, went, true, swap.aside.clone()).map(|bin| Binned {
+        same: swap.same,
+        under: swap.under.clone(),
+        ..bin
+    });
     note.last = Some(Last {
-        task: swap.task,
+        task: swap.task.number(),
         corrected: corrected.clone(),
     });
     note::write(disk, &folders.music, swap.album, &note)?;

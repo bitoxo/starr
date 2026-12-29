@@ -65,7 +65,7 @@ pub struct PlannedFile {
 }
 
 impl PlannedFile {
-    fn new(
+    pub fn new(
         album: &Album,
         edition: &Edition,
         file: usize,

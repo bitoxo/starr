@@ -10,18 +10,23 @@
 use std::collections::HashSet;
 
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
+use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
 use starr_core::service_report::{Again, ReportStatus, ServiceReport};
 use starr_core::sorting::{
-    Corrected, CorrectionOutcome, Delivered, HeldBin, Holds, Names, SorterDecision,
+    Corrected, CorrectionOutcome, DecidedEdition, DecisionKind, Delivered, HeldBin, Holds, Looked,
+    Names, OtherEdition, OtherEditions, SortedAlbum, SorterDecision,
 };
+use starr_core::turns::ServiceRole;
 use uuid::Uuid;
 
 use crate::acquisition_interface::{
     bring_again, give_out, is_wanted, refuse_files, send_back, sorter, take_away, was_delivered,
 };
 use crate::acquisition_services::Caller;
-use crate::acquisition_sorting::{KEPT_FOR, SorterWord, forget_album, keep_album};
+use crate::acquisition_sorting::{
+    KEPT_FOR, SorterWord, forget_album, forget_own_refusals, keep_album, keep_decision,
+};
 use crate::requests::{Actor, by_hand, mbid};
 use crate::{Database, DbError, ts};
 
@@ -46,6 +51,7 @@ pub enum CorrectionKind {
     Poor,
     PutBack,
     Take,
+    Edition,
 }
 
 impl CorrectionKind {
@@ -56,7 +62,21 @@ impl CorrectionKind {
             Self::Poor => "poor",
             Self::PutBack => "put_back",
             Self::Take => "take",
+            Self::Edition => "edition",
         }
+    }
+
+    /// `None` for one of a newer release.
+    fn parse(kind: &str) -> Option<Self> {
+        let mut all = [
+            Self::Wrong,
+            Self::Poor,
+            Self::PutBack,
+            Self::Take,
+            Self::Edition,
+        ]
+        .into_iter();
+        all.find(|known| known.as_str() == kind)
     }
 }
 
@@ -79,6 +99,12 @@ pub enum Said {
     Open,
     /// Of this delivery nothing is known that could be taken.
     CannotTake,
+    /// Nobody could do it.
+    NoSorter,
+    /// The sorter did not say of these files that they can be that edition.
+    NotOffered,
+    /// They are that edition already.
+    AlreadyThis,
 }
 
 /// A word the sorter has to carry out.
@@ -87,9 +113,57 @@ pub struct OpenCorrection {
     pub id: Uuid,
     pub acquisition_id: i64,
     pub release_group: Uuid,
-    /// Else what is in the bin returns, whatever it is.
-    pub wrong: bool,
+    pub word: MovesFiles,
     pub run: Uuid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MovesFiles {
+    /// What the sorter put there goes; what it replaced returns.
+    Wrong,
+    /// What is in the bin returns, whatever it is.
+    PutBack,
+}
+
+/// An album whose files may be another edition: the sorter shall look, or
+/// make it that one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenEdition {
+    pub id: Uuid,
+    pub acquisition_id: i64,
+    pub release_group: Uuid,
+    pub run: Uuid,
+    /// The edition an admin chose, and the [`OtherEdition::plan`] of it.
+    /// Without it, it is to look which there are.
+    pub choose: Option<(Uuid, String)>,
+}
+
+/// What an admin can say of an album's edition.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditionsOf {
+    pub release_group: Option<Uuid>,
+    /// The state of the folder now; `None` if nothing is known of it.
+    pub run: Option<Uuid>,
+    pub look: Look,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Look {
+    /// Nobody asked since the files changed last.
+    None,
+    /// The sorter has not answered yet.
+    Asked,
+    Known(OtherEditions),
+    /// It cannot say; why, as a word.
+    Refused(String),
+}
+
+/// The sorter's last answer, as it is stored.
+#[derive(Serialize, Deserialize)]
+struct StoredLook {
+    run: Uuid,
+    found: Option<OtherEditions>,
+    code: Option<String>,
 }
 
 /// Files that were refused for an album.
@@ -119,6 +193,8 @@ pub struct PastCorrection {
     pub id: String,
     pub kind: String,
     pub delivery: Option<i64>,
+    /// With `edition`: the release ID.
+    pub edition: Option<String>,
     pub by_name: String,
     pub at: DateTime<Utc>,
     pub state: String,
@@ -209,6 +285,7 @@ impl Database {
             kind,
             delivery: None,
             run,
+            edition: None,
             // That better ones are wanted is open until they are there.
             open: moves || fault == Fault::Poor,
         };
@@ -288,6 +365,7 @@ impl Database {
             kind: CorrectionKind::PutBack,
             delivery: None,
             run: Some(run),
+            edition: None,
             open: true,
         };
         let id = say(&mut tx, id, new, actor.name, now).await?;
@@ -342,6 +420,7 @@ impl Database {
             kind: CorrectionKind::Take,
             delivery: Some(delivery),
             run: there,
+            edition: None,
             open: true,
         };
         let correction = say(&mut tx, id, new, actor.name, now).await?;
@@ -353,6 +432,177 @@ impl Database {
             id: correction,
             moves: true,
         })
+    }
+
+    /// The sorter shall say which editions the files of album `id` can be.
+    /// `run` as in [`Database::refuse_files_there`].
+    pub async fn look_for_editions(&self, id: i64, run: Uuid) -> Result<Said, DbError> {
+        let mut tx = self.begin_write().await?;
+        if let Some(said) = no_edition_now(&mut tx, id, run).await? {
+            return Ok(said);
+        }
+        let look = Uuid::new_v4();
+        sqlx::query(
+            "UPDATE acquisition_sorting SET look = coalesce(look, ?), looked = NULL
+             WHERE acquisition_id = ?",
+        )
+        .bind(look.to_string())
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(Said::Taken {
+            id: look,
+            moves: false,
+        })
+    }
+
+    /// Which editions the files of album `id` can be; `None` for no album a
+    /// sorter had.
+    pub async fn editions_of(&self, id: i64) -> Result<Option<EditionsOf>, DbError> {
+        type Row = (Option<String>, Option<String>, bool, Option<String>);
+        let row: Option<Row> = sqlx::query_as(concat!(
+            "SELECT ",
+            mb_release_group_key!("a.catalog_item_id"),
+            ", q.run, q.look IS NOT NULL, q.looked
+             FROM acquisition_sorting q JOIN acquisition a ON a.id = q.acquisition_id
+             WHERE q.acquisition_id = ?"
+        ))
+        .bind(id)
+        .fetch_optional(self.pool())
+        .await?;
+        Ok(row.map(|(release_group, run, asked, looked)| {
+            let run = run.as_deref().and_then(parse);
+            let look = if asked {
+                Look::Asked
+            } else {
+                look_at(looked.as_deref(), run)
+            };
+            EditionsOf {
+                release_group: mbid(release_group.as_deref()),
+                run,
+                look,
+            }
+        }))
+    }
+
+    /// The files of album `id` get the names and tags of `edition`, one of
+    /// those the sorter named for exactly these files. The request stays as
+    /// it is, and nothing is fetched for it.
+    pub async fn choose_other_edition(
+        &self,
+        id: i64,
+        run: Uuid,
+        edition: Uuid,
+        actor: Actor<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<Said, DbError> {
+        let mut tx = self.begin_write().await?;
+        if let Some(said) = no_edition_now(&mut tx, id, run).await? {
+            return Ok(said);
+        }
+        let looked: Option<String> =
+            sqlx::query_scalar("SELECT looked FROM acquisition_sorting WHERE acquisition_id = ?")
+                .bind(id)
+                .fetch_one(&mut *tx)
+                .await?;
+        let Look::Known(found) = look_at(looked.as_deref(), Some(run)) else {
+            return Ok(Said::NotOffered);
+        };
+        if found.there == Some(edition) {
+            return Ok(Said::AlreadyThis);
+        }
+        let mut offers = found.editions.into_iter();
+        let Some(offer) = offers.find(|offer| offer.edition == edition) else {
+            return Ok(Said::NotOffered);
+        };
+        let new = New {
+            kind: CorrectionKind::Edition,
+            delivery: None,
+            run: Some(run),
+            edition: Some(offer),
+            open: true,
+        };
+        let id = say(&mut tx, id, new, actor.name, now).await?;
+        tx.commit().await?;
+        Ok(Said::Taken { id, moves: true })
+    }
+
+    /// Albums that may be another edition, for the sorter `caller`.
+    pub async fn open_editions(&self, caller: Caller) -> Result<Vec<OpenEdition>, DbError> {
+        type Row = (
+            String,
+            i64,
+            Option<String>,
+            String,
+            Option<String>,
+            Option<String>,
+        );
+        if caller.paused || caller.role != ServiceRole::Sorter {
+            return Ok(Vec::new());
+        }
+        let rows: Vec<Row> = sqlx::query_as(concat!(
+            "SELECT k.id, k.acquisition_id, ",
+            mb_release_group_key!("a.catalog_item_id"),
+            ", k.run, k.edition, k.plan
+             FROM (SELECT id, acquisition_id, run, edition, plan FROM sorter_correction
+                   WHERE state = 'open' AND kind = 'edition'
+                   UNION ALL
+                   SELECT look, acquisition_id, run, NULL, NULL FROM acquisition_sorting
+                   WHERE look IS NOT NULL) k
+             JOIN acquisition a ON a.id = k.acquisition_id
+             WHERE k.run IS NOT NULL ORDER BY k.acquisition_id, k.edition"
+        ))
+        .fetch_all(self.pool())
+        .await?;
+        let read = rows
+            .into_iter()
+            .filter_map(|(id, order, album, run, edition, plan)| {
+                Some(OpenEdition {
+                    id: parse(&id)?,
+                    acquisition_id: order,
+                    release_group: mbid(album.as_deref())?,
+                    run: parse(&run)?,
+                    choose: match edition {
+                        Some(edition) => Some((parse(&edition)?, plan?)),
+                        None => None,
+                    },
+                })
+            });
+        Ok(read.collect())
+    }
+
+    /// The sorter's answer to look `id` ([`Database::look_for_editions`]).
+    /// `None` for one that nobody waits for.
+    pub async fn finish_look(&self, id: Uuid, looked: &Looked) -> Result<Option<bool>, DbError> {
+        let mut tx = self.begin_write().await?;
+        let found: Option<(i64, Option<String>)> =
+            sqlx::query_as("SELECT acquisition_id, run FROM acquisition_sorting WHERE look = ?")
+                .bind(id.to_string())
+                .fetch_optional(&mut *tx)
+                .await?;
+        let Some((order, run)) = found else {
+            return Ok(None);
+        };
+        let run = run.as_deref().and_then(parse).unwrap_or_default();
+        let (found, code) = match &looked.found {
+            Ok(found) => (Some(found.clone()), None),
+            Err(code) => (None, Some(code.clone())),
+        };
+        let answer = StoredLook { run, found, code };
+        sqlx::query(
+            "UPDATE acquisition_sorting SET look = NULL, looked = ? WHERE acquisition_id = ?",
+        )
+        .bind(serde_json::to_string(&answer)?)
+        .bind(order)
+        .execute(&mut *tx)
+        .await?;
+        // Files that changed unseen are others than those of the answer.
+        if let Some(holds) = &looked.holds {
+            store(&mut tx, order, holds).await?;
+        }
+        tx.commit().await?;
+        Ok(Some(true))
     }
 
     /// What the sorter `caller` has to move, the oldest word first.
@@ -375,7 +625,13 @@ impl Database {
                 id: parse(id)?,
                 acquisition_id: *order,
                 release_group: mbid(album.as_deref())?,
-                wrong: kind == CorrectionKind::Wrong.as_str(),
+                word: match CorrectionKind::parse(kind)? {
+                    CorrectionKind::Wrong => MovesFiles::Wrong,
+                    CorrectionKind::PutBack => MovesFiles::PutBack,
+                    CorrectionKind::Poor | CorrectionKind::Take | CorrectionKind::Edition => {
+                        return None;
+                    }
+                },
                 run: parse(run)?,
             })
         });
@@ -444,11 +700,24 @@ impl Database {
         if state != "open" {
             return Ok(Some(false));
         }
+        let kind = CorrectionKind::parse(&kind);
+        let was_same = bin_is_same(&mut tx, order).await?;
         if let Some(holds) = &corrected.holds {
             store(&mut tx, order, holds).await?;
         }
         match &corrected.outcome {
-            CorrectionOutcome::Refused(code) => close(&mut tx, id, "refused", code).await?,
+            CorrectionOutcome::Refused(code) => {
+                close(&mut tx, id, "refused", code).await?;
+                if kind == Some(CorrectionKind::Edition) {
+                    // What it was chosen from is not so any more.
+                    sqlx::query(
+                        "UPDATE acquisition_sorting SET looked = NULL WHERE acquisition_id = ?",
+                    )
+                    .bind(order)
+                    .execute(&mut *tx)
+                    .await?;
+                }
+            }
             CorrectionOutcome::Done {
                 returned,
                 kept,
@@ -468,22 +737,33 @@ impl Database {
                 .bind(id.to_string())
                 .execute(&mut *tx)
                 .await?;
-                sqlx::query(
-                    "UPDATE sorter_delivery SET place = CASE
-                         WHEN place = 'music' THEN 'bin'
-                         WHEN ?2 THEN 'music' END
-                     WHERE acquisition_id = ?1 AND place IS NOT NULL",
-                )
-                .bind(order)
-                .bind(*returned > 0)
-                .execute(&mut *tx)
-                .await?;
-                if kind == CorrectionKind::PutBack.as_str() {
-                    are_right(&mut tx, order, &by, now).await?;
-                    keep_album(&mut tx, order, album.as_ref()).await?;
-                } else {
+                match kind {
+                    Some(CorrectionKind::Edition) => {
+                        became(&mut tx, order, album.as_ref(), now).await?;
+                        sqlx::query(
+                            "UPDATE acquisition_sorting SET same_since =
+                                 (SELECT max(id) FROM sorter_delivery WHERE acquisition_id = ?1)
+                             WHERE acquisition_id = ?1",
+                        )
+                        .bind(order)
+                        .execute(&mut *tx)
+                        .await?;
+                    }
+                    Some(CorrectionKind::PutBack) => {
+                        change_places(&mut tx, order, *returned > 0, was_same).await?;
+                        if was_same {
+                            became(&mut tx, order, album.as_ref(), now).await?;
+                            others_went(&mut tx, order).await?;
+                        } else {
+                            are_right(&mut tx, order, &by, now).await?;
+                            keep_album(&mut tx, order, album.as_ref()).await?;
+                        }
+                    }
                     // The order goes on: the next files are any edition's.
-                    forget_album(&mut tx, order).await?;
+                    _ => {
+                        change_places(&mut tx, order, *returned > 0, false).await?;
+                        forget_album(&mut tx, order).await?;
+                    }
                 }
             }
         }
@@ -495,7 +775,7 @@ impl Database {
     /// What admins said about these acquisitions, from the first on.
     pub async fn past_corrections(&self, ids: &[i64]) -> Result<Vec<PastCorrection>, DbError> {
         Ok(sqlx::query_as(
-            "SELECT acquisition_id, id, kind, delivery, by_name, at, state, code, returned, kept,
+            "SELECT acquisition_id, id, kind, delivery, edition, by_name, at, state, code, returned, kept,
                     moved_at
              FROM sorter_correction
              WHERE acquisition_id IN (SELECT value FROM json_each(?)) ORDER BY at, rowid",
@@ -537,7 +817,124 @@ struct New {
     kind: CorrectionKind,
     delivery: Option<i64>,
     run: Option<Uuid>,
+    edition: Option<OtherEdition>,
     open: bool,
+}
+
+/// Why the sorter cannot make album `id` another edition now, or look which
+/// it could be.
+async fn no_edition_now(
+    conn: &mut SqliteConnection,
+    id: i64,
+    run: Uuid,
+) -> Result<Option<Said>, DbError> {
+    if !by_hand::is_there(conn, id).await? && !is_wanted(conn, id).await? {
+        return Ok(Some(Said::NotFound));
+    }
+    if sorter(conn).await?.is_none() {
+        return Ok(Some(Said::NoSorter));
+    }
+    stands_in_the_way(conn, id, Some(run)).await
+}
+
+/// The stored answer of the sorter, if it is about the state `run`.
+fn look_at(looked: Option<&str>, run: Option<Uuid>) -> Look {
+    let looked = looked.and_then(|json| serde_json::from_str::<StoredLook>(json).ok());
+    match looked.filter(|looked| Some(looked.run) == run) {
+        Some(StoredLook {
+            found: Some(found), ..
+        }) => Look::Known(found),
+        Some(StoredLook {
+            code: Some(code), ..
+        }) => Look::Refused(code),
+        _ => Look::None,
+    }
+}
+
+/// Whether the bin holds the audio that is in the folder too.
+async fn bin_is_same(conn: &mut SqliteConnection, id: i64) -> Result<bool, DbError> {
+    let same: Option<Option<bool>> = sqlx::query_scalar(
+        "SELECT bin ->> '$.same' FROM acquisition_sorting WHERE acquisition_id = ?",
+    )
+    .bind(id)
+    .fetch_optional(conn)
+    .await?;
+    Ok(same.flatten().unwrap_or_default())
+}
+
+/// The files in the folder of order `id` went to the bin. `returned`: those
+/// from there are in the folder. `same`: that was so for the deliveries since
+/// they became another edition; the files of the others are at both places.
+async fn change_places(
+    conn: &mut SqliteConnection,
+    id: i64,
+    returned: bool,
+    same: bool,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE sorter_delivery SET place = CASE
+             WHEN place = 'music' THEN 'bin'
+             WHEN ?2 THEN 'music' END
+         WHERE acquisition_id = ?1 AND place IS NOT NULL
+           AND NOT (?3 AND id <= coalesce((SELECT same_since FROM acquisition_sorting
+                                           WHERE acquisition_id = ?1), 0))",
+    )
+    .bind(id)
+    .bind(returned)
+    .bind(same)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// The files of order `id` are another edition now, as an admin wanted. That
+/// is no other audio: the request stays as it is, and better files that are
+/// wanted still are.
+async fn became(
+    conn: &mut SqliteConnection,
+    id: i64,
+    album: Option<&SortedAlbum>,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    keep_album(conn, id, album).await?;
+    if let Some(album) = album {
+        chose(conn, id, album, now).await?;
+    }
+    sqlx::query("UPDATE acquisition_sorting SET kept_since = ? WHERE acquisition_id = ?")
+        .bind(ts(now))
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query(
+        "UPDATE sorter_correction SET run =
+             (SELECT run FROM acquisition_sorting WHERE acquisition_id = ?1)
+         WHERE acquisition_id = ?1 AND state = 'open' AND kind = 'poor'",
+    )
+    .bind(id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// An admin wants order `id` to be this edition: later deliveries, too.
+async fn chose(
+    conn: &mut SqliteConnection,
+    id: i64,
+    album: &SortedAlbum,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    let fit = album.tracks.saturating_sub(album.missing.count);
+    let decision = SorterDecision {
+        edition: Some(DecidedEdition {
+            id: album.edition,
+            date: None,
+            tracks: album.tracks,
+            fit,
+        }),
+        ..SorterDecision::new(DecisionKind::AdminChose, fit)
+    };
+    keep_decision(conn, id, &decision, now).await?;
+    forget_own_refusals(conn, id).await
 }
 
 async fn say(
@@ -549,14 +946,17 @@ async fn say(
 ) -> Result<Uuid, DbError> {
     let correction = Uuid::new_v4();
     sqlx::query(
-        "INSERT INTO sorter_correction (id, acquisition_id, kind, delivery, run, by_name, at, state)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO sorter_correction (id, acquisition_id, kind, delivery, run, edition, plan,
+                                        by_name, at, state)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(correction.to_string())
     .bind(id)
     .bind(new.kind.as_str())
     .bind(new.delivery)
     .bind(new.run.map(|run| run.to_string()))
+    .bind(new.edition.as_ref().map(|offer| offer.edition.to_string()))
+    .bind(new.edition.map(|offer| offer.plan))
     .bind(by)
     .bind(ts(now))
     .bind(if new.open { "open" } else { "done" })
@@ -656,7 +1056,7 @@ async fn is_asked(conn: &mut SqliteConnection, id: i64) -> Result<bool, DbError>
 pub(crate) async fn is_to_move(conn: &mut SqliteConnection, id: i64) -> Result<bool, DbError> {
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM sorter_correction WHERE acquisition_id = ?
-                        AND state = 'open' AND kind IN ('wrong', 'put_back'))",
+                        AND state = 'open' AND kind IN ('wrong', 'put_back', 'edition'))",
     )
     .bind(id)
     .fetch_one(conn)
@@ -713,6 +1113,13 @@ pub(crate) async fn give_up(conn: &mut SqliteConnection, id: i64) -> Result<(), 
         "UPDATE sorter_correction SET state = 'ended' WHERE state = 'open'
              AND (kind <> 'poor' OR acquisition_id IN
                   (SELECT acquisition_id FROM acquisition_offer WHERE service_id = ?1))
+             AND EXISTS (SELECT 1 FROM acquisition_service WHERE id = ? AND role = 'sorter')",
+    )
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "UPDATE acquisition_sorting SET look = NULL WHERE look IS NOT NULL
              AND EXISTS (SELECT 1 FROM acquisition_service WHERE id = ? AND role = 'sorter')",
     )
     .bind(id)
@@ -910,6 +1317,26 @@ async fn are_right(
     .execute(&mut *conn)
     .await?;
     allow_those_there(conn, id).await?;
+    refuse_the_bin(conn, id).await?;
+    by_hand::arrive_put_back(conn, id, by, now).await
+}
+
+/// Order `id` is the edition from before again, or the later one: that lifts
+/// no word on the audio, but for what the last undoing refused.
+async fn others_went(conn: &mut SqliteConnection, id: i64) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE sorter_delivery SET refused = NULL
+         WHERE acquisition_id = ? AND place = 'music' AND refused = 'put_back'",
+    )
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    refuse_the_bin(conn, id).await
+}
+
+/// Files that went to the bin for those an admin put back are not taken
+/// again.
+async fn refuse_the_bin(conn: &mut SqliteConnection, id: i64) -> Result<(), DbError> {
     sqlx::query(
         "UPDATE sorter_delivery SET refused = 'put_back' WHERE acquisition_id = ? AND place = 'bin'
              AND coalesce(refused, 'incomplete') IN ('wrong_album', 'incomplete')",
@@ -917,5 +1344,5 @@ async fn are_right(
     .bind(id)
     .execute(&mut *conn)
     .await?;
-    by_hand::arrive_put_back(conn, id, by, now).await
+    Ok(())
 }
