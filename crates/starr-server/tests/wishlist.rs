@@ -27,6 +27,8 @@ mod leaving;
 mod matching;
 #[path = "wishlist/moves.rs"]
 mod moves;
+#[path = "wishlist/other_edition.rs"]
+mod other_edition;
 #[path = "wishlist/rotation.rs"]
 mod rotation;
 #[path = "wishlist/scans.rs"]

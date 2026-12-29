@@ -13,11 +13,14 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use starr_core::auth::Subject;
-use starr_core::sorting::{Corrected, CorrectionOutcome, HeldBin, Holds, SortedAlbum};
+use starr_core::sorting::{
+    Corrected, CorrectionOutcome, HeldBin, Holds, Looked, OtherEdition, OtherEditions, SortedAlbum,
+};
 use starr_core::turns::ServiceRole;
 use starr_db::acquisition_services::Caller;
 use starr_db::sorter_corrections::{
-    Brief, Fault, InPlace, OpenCorrection, PastCorrection, Said, kept_until,
+    Brief, Fault, InPlace, MovesFiles, OpenCorrection, OpenEdition, PastCorrection, Said,
+    kept_until,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt};
@@ -207,14 +210,15 @@ pub async fn put_album_back(
         (None, None) => return Err(INVALID),
     };
     let taken = taken(&state, said).await?;
-    log(&state, &session.subject, action, id, body.delivery).await?;
+    let delivery = body.delivery.map(|delivery| ("delivery", delivery.into()));
+    log(&state, &session.subject, action, id, delivery).await?;
     Ok(Json(taken))
 }
 
-const INVALID: ApiError = ApiError::Validation("acquisitions.correction_invalid");
-const NOT_FOUND: ApiError = ApiError::NotFound("acquisitions.not_found");
+pub(super) const INVALID: ApiError = ApiError::Validation("acquisitions.correction_invalid");
+pub(super) const NOT_FOUND: ApiError = ApiError::NotFound("acquisitions.not_found");
 
-async fn taken(state: &AppState, said: Said) -> Result<CorrectionTaken, ApiError> {
+pub(super) async fn taken(state: &AppState, said: Said) -> Result<CorrectionTaken, ApiError> {
     let (id, moves) = match said {
         Said::Taken { id, moves } => (id, moves),
         Said::NotFound => return Err(NOT_FOUND),
@@ -228,6 +232,9 @@ async fn taken(state: &AppState, said: Said) -> Result<CorrectionTaken, ApiError
         Said::InUse => return Err(ApiError::Conflict("acquisitions.files_in_use")),
         Said::Open => return Err(ApiError::Conflict("acquisitions.correction_open")),
         Said::CannotTake => return Err(ApiError::Conflict("acquisitions.cannot_take")),
+        Said::NoSorter => return Err(ApiError::Conflict("acquisitions.no_sorter")),
+        Said::NotOffered => return Err(ApiError::Conflict("acquisitions.edition_not_offered")),
+        Said::AlreadyThis => return Err(ApiError::Conflict("acquisitions.edition_already_there")),
     };
     let servers = if moves {
         state.db.server_scans(state.clock.now()).await?
@@ -249,18 +256,18 @@ async fn taken(state: &AppState, said: Said) -> Result<CorrectionTaken, ApiError
     })
 }
 
-async fn log(
+pub(super) async fn log(
     state: &AppState,
     subject: &Subject,
     action: &str,
     id: i64,
-    delivery: Option<i64>,
+    about: Option<(&str, Value)>,
 ) -> Result<(), ApiError> {
     let found = state.db.list_acquisitions(Some(id), None).await?.pop();
     let title = found.ok_or(NOT_FOUND)?.title;
     let mut details = json!({ "acquisitionId": id });
-    if let Some(delivery) = delivery {
-        details["delivery"] = Value::from(delivery);
+    if let Some((name, value)) = about {
+        details[name] = value;
     }
     audit(state, subject, action, Some(&title), Some(details)).await
 }
@@ -294,10 +301,9 @@ impl From<OpenCorrection> for CorrectionDto {
             id: open.id.to_string(),
             order: open.acquisition_id,
             release_group: open.release_group.to_string(),
-            kind: if open.wrong {
-                CorrectionKindDto::Wrong
-            } else {
-                CorrectionKindDto::PutBack
+            kind: match open.word {
+                MovesFiles::Wrong => CorrectionKindDto::Wrong,
+                MovesFiles::PutBack => CorrectionKindDto::PutBack,
             },
             run: open.run.to_string(),
         }
@@ -310,6 +316,58 @@ pub(super) async fn open(state: &AppState, caller: Caller) -> Result<Vec<Correct
         return Ok(Vec::new());
     }
     let open = state.db.open_corrections(caller).await?;
+    Ok(open.into_iter().map(Into::into).collect())
+}
+
+/// An album that may be another edition than it was sorted as.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AcquisitionOtherEdition)]
+pub struct EditionTaskDto {
+    /// `GET /api/v1/acquisition/corrections/{id}` has the album and its
+    /// editions, and the answer goes there too.
+    id: String,
+    order: i64,
+    release_group: String,
+    /// The state of the album's folder it is for, as the sorter called it.
+    run: String,
+    /// The files get the names and tags of this edition. Without it, the
+    /// sorter only says which editions they can be, and moves nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    choose: Option<ChosenEditionDto>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = AcquisitionChosenEdition)]
+pub struct ChosenEditionDto {
+    /// Its release ID.
+    edition: String,
+    /// The `plan` the sorter named for it: if anything else would come of it
+    /// by now, no file is moved.
+    plan: String,
+}
+
+impl From<OpenEdition> for EditionTaskDto {
+    fn from(open: OpenEdition) -> Self {
+        Self {
+            id: open.id.to_string(),
+            order: open.acquisition_id,
+            release_group: open.release_group.to_string(),
+            run: open.run.to_string(),
+            choose: open.choose.map(|(edition, plan)| ChosenEditionDto {
+                edition: edition.to_string(),
+                plan,
+            }),
+        }
+    }
+}
+
+/// Which albums the sorter `caller` has to look at or make another edition.
+pub(super) async fn editions(
+    state: &AppState,
+    caller: Caller,
+) -> Result<Vec<EditionTaskDto>, ApiError> {
+    let open = state.db.open_editions(caller).await?;
     Ok(open.into_iter().map(Into::into).collect())
 }
 
@@ -401,6 +459,76 @@ pub struct HoldsDto {
 pub struct HeldBinDto {
     day: NaiveDate,
     files: NamesDto,
+    /// It is the audio that is in the folder too: only the names and tags
+    /// are those of another edition.
+    #[serde(default)]
+    same: bool,
+}
+
+/// Which editions the files of an album can be.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = AcquisitionEditionsFound)]
+pub struct EditionsFoundDto {
+    /// The release ID of the edition it was sorted as, if that is known.
+    #[schema(value_type = Option<String>)]
+    there: Option<Uuid>,
+    /// The day the first file went to the bin that would return for one of
+    /// them.
+    day: Option<NaiveDate>,
+    /// The likeliest first; up to 10.
+    editions: Vec<EditionFoundDto>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = AcquisitionEditionFound)]
+pub struct EditionFoundDto {
+    /// Its release ID.
+    #[schema(value_type = String)]
+    edition: Uuid,
+    /// Tracks it has.
+    tracks: u32,
+    /// Tracks there is a file for.
+    fit: u32,
+    /// Tracks without a file.
+    missing: NamesDto,
+    /// Files in the folder that would go to the bin.
+    left: NamesDto,
+    /// Files that would come into the folder.
+    #[serde(default)]
+    added: u32,
+    /// Files in the folder that would get another name.
+    #[serde(default)]
+    renamed: u32,
+    /// Files in the folder that would get another title, number or disc.
+    #[serde(default)]
+    retitled: u32,
+    /// The sorter's own word for everything that would happen; comes back
+    /// with `choose`.
+    #[schema(max_length = 100)]
+    plan: String,
+}
+
+impl From<EditionsFoundDto> for OtherEditions {
+    fn from(found: EditionsFoundDto) -> Self {
+        let editions = found.editions.into_iter().map(|found| OtherEdition {
+            edition: found.edition,
+            tracks: found.tracks,
+            fit: found.fit,
+            missing: found.missing.into(),
+            left: found.left.into(),
+            added: found.added,
+            renamed: found.renamed,
+            retitled: found.retitled,
+            plan: found.plan,
+        });
+        Self {
+            there: found.there,
+            day: found.day.map(|day| day.to_string()),
+            editions: editions.collect(),
+        }
+    }
 }
 
 impl From<HoldsDto> for Holds {
@@ -411,6 +539,7 @@ impl From<HoldsDto> for Holds {
             bin: holds.bin.map(|bin| HeldBin {
                 day: bin.day.to_string(),
                 files: bin.files.into(),
+                same: bin.same,
             }),
         }
     }
@@ -430,11 +559,13 @@ pub enum CorrectionStateDto {
 pub struct CorrectionReport {
     state: CorrectionStateDto,
     /// Needed with `refused`: `changed` (the files are not as they were),
-    /// `gone` (they are no longer in the bin) or `name_taken` (another file
-    /// has the name of one of them).
+    /// `gone` (they are no longer in the bin, or not in the folder),
+    /// `name_taken` (another file has the name of one of them) or `own_files`
+    /// (for another edition: audio is in the folder that the sorter did not
+    /// put there).
     #[schema(max_length = 40)]
     code: Option<String>,
-    /// With `done`: files that returned from the bin.
+    /// With `done`: files that returned from the bin, or have new tags.
     #[serde(default)]
     returned: u32,
     /// With `done`: files that could not be moved.
@@ -443,6 +574,9 @@ pub struct CorrectionReport {
     /// With `done`: the album as it is there now, if that is known.
     album: Option<SortedAlbumDto>,
     holds: Option<HoldsDto>,
+    /// With `done`, for one of `otherEditions` without `choose`: what the
+    /// sorter found.
+    editions: Option<EditionsFoundDto>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -451,8 +585,8 @@ pub struct CorrectionReportTaken {
     taken: bool,
 }
 
-/// EXPERIMENTAL. For the sorter: what came of one of the `corrections` in
-/// its list. Needs the sorter's key (`Authorization: Bearer`), not a session;
+/// EXPERIMENTAL. For the sorter: what came of one of the `corrections` or
+/// `otherEditions` in its list. Needs the sorter's key (`Authorization: Bearer`), not a session;
 /// at most 120 calls a minute.
 #[utoipa::path(post, path = "/api/v1/acquisition/corrections/{id}", tag = "acquisition",
     params(("id" = String, Path, description = "ID of a correction from the list")),
@@ -481,6 +615,20 @@ pub async fn report_correction(
         StatusCode::PAYLOAD_TOO_LARGE => ApiError::TooLarge("acquisition.report_too_large"),
         _ => REFUSED,
     })?;
+    let now = state.clock.now();
+    let unknown = ApiError::NotFound("acquisition.correction_not_found");
+    let Ok(id) = id.parse() else {
+        return Err(unknown);
+    };
+    if let Some(found) = body.editions {
+        let looked = Looked {
+            found: Ok(found.into()),
+            holds: body.holds.map(Into::into),
+        };
+        looked.check().map_err(|_| REFUSED)?;
+        let taken = state.db.finish_look(id, &looked).await?.ok_or(unknown)?;
+        return Ok(Json(CorrectionReportTaken { taken }));
+    }
     let corrected = Corrected {
         outcome: match body.state {
             CorrectionStateDto::Refused => CorrectionOutcome::Refused(body.code.ok_or(REFUSED)?),
@@ -493,12 +641,20 @@ pub async fn report_correction(
         holds: body.holds.map(Into::into),
     };
     corrected.check().map_err(|_| REFUSED)?;
-    let now = state.clock.now();
-    let taken = match id.parse() {
-        Ok(id) => state.db.finish_correction(id, &corrected, now).await?,
-        Err(_) => None,
-    }
-    .ok_or(ApiError::NotFound("acquisition.correction_not_found"))?;
+    let taken = match state.db.finish_correction(id, &corrected, now).await? {
+        Some(taken) => taken,
+        // It could not even look.
+        None => match &corrected.outcome {
+            CorrectionOutcome::Refused(code) => {
+                let looked = Looked {
+                    found: Err(code.clone()),
+                    holds: corrected.holds.clone(),
+                };
+                state.db.finish_look(id, &looked).await?.ok_or(unknown)?
+            }
+            CorrectionOutcome::Done { .. } => return Err(unknown),
+        },
+    };
     let moved = matches!(corrected.outcome, CorrectionOutcome::Done { .. });
     if taken && moved {
         // The report is taken: that Starr looks later is no failure of it.
@@ -528,6 +684,9 @@ pub struct BinnedFiles {
     files: NamesDto,
     /// The last day they can be put back.
     until: Option<NaiveDate>,
+    /// It is the audio that is there now, with the names and tags of the
+    /// edition it was before.
+    same: bool,
 }
 
 impl From<InPlace> for AlbumFiles {
@@ -537,6 +696,7 @@ impl From<InPlace> for AlbumFiles {
             run: there.run.to_string(),
             bin: there.bin.map(|bin| BinnedFiles {
                 until: kept_until(&bin.day),
+                same: bin.same,
                 files: bin.files.into(),
             }),
             kept_since: there.kept_since,
@@ -550,9 +710,11 @@ impl From<InPlace> for AlbumFiles {
 pub struct AlbumCorrection {
     acquisition_id: i64,
     id: String,
-    /// `wrong`, `poor`, `put_back` or `take` (`delivery`).
+    /// `wrong`, `poor`, `put_back`, `take` (`delivery`) or `edition`.
     kind: String,
     delivery: Option<i64>,
+    /// With `edition`: the release ID of the one that was chosen.
+    edition: Option<String>,
     /// Who said so.
     by: String,
     at: DateTime<Utc>,
@@ -560,7 +722,8 @@ pub struct AlbumCorrection {
     /// `ended` (something else was said since).
     state: String,
     code: Option<String>,
-    /// Files that returned from the bin.
+    /// Files that returned from the bin; with `edition`, files that are in
+    /// the folder with their new tags.
     returned: Option<i64>,
     /// Files that could not be moved.
     kept: NamesDto,
@@ -576,6 +739,7 @@ impl From<PastCorrection> for AlbumCorrection {
             id: past.id,
             kind: past.kind,
             delivery: past.delivery,
+            edition: past.edition,
             by: past.by_name,
             at: past.at,
             state: past.state,

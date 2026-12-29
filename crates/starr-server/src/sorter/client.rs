@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use starr_adapter_kit::ServiceClient;
 use starr_core::adapters::{AdapterError, RateLimit};
-use starr_core::sorting::{Delivered, Findings, Holds, Names, SortedAlbum, SorterDecision};
+use starr_core::sorting::{
+    Delivered, Findings, Holds, Names, OtherEditions, SortedAlbum, SorterDecision,
+};
 use url::Url;
 use uuid::Uuid;
 
@@ -32,6 +34,7 @@ const MAX_DETAILS: usize = 32 * 1024 * 1024;
 /// Largest cover, in bytes.
 const MAX_COVER: usize = 10 * 1024 * 1024;
 const WANTED: &str = "api/v1/acquisition/wanted";
+const CORRECTIONS: &str = "api/v1/acquisition/corrections";
 
 /// Why a call brought nothing.
 #[derive(Debug)]
@@ -75,6 +78,29 @@ pub struct Page {
     /// What an admin took back. An earlier Starr knows no such thing.
     #[serde(default)]
     pub corrections: Vec<Correction>,
+    /// Albums that may be another edition. Nor does it know these.
+    #[serde(default, rename = "otherEditions")]
+    pub other_editions: Vec<EditionTask>,
+}
+
+/// What an album in the music folder could be, or shall be, instead.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditionTask {
+    pub id: Uuid,
+    pub order: i64,
+    pub release_group: Uuid,
+    /// The state of the folder it is for.
+    pub run: Uuid,
+    /// Without it, Starr only wants to know what it could be.
+    pub choose: Option<ChosenEdition>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ChosenEdition {
+    pub edition: Uuid,
+    /// `starr-sort`'s word for all that happens then.
+    pub plan: String,
 }
 
 /// Something to do in the music folder for an admin.
@@ -275,7 +301,7 @@ pub struct Report {
     pub holds: Option<Holds>,
 }
 
-/// What came of a [`Correction`].
+/// What came of a [`Correction`] or an [`EditionTask`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CorrectionReport {
     pub state: &'static str,
@@ -287,6 +313,23 @@ pub struct CorrectionReport {
     pub album: Option<SortedAlbum>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub holds: Option<Holds>,
+    /// The answer to an [`EditionTask`] that chooses nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub editions: Option<OtherEditions>,
+}
+
+impl CorrectionReport {
+    pub fn refused(code: &'static str, holds: Option<Holds>) -> Self {
+        Self {
+            state: "refused",
+            code: Some(code),
+            returned: 0,
+            kept: Names::default(),
+            album: None,
+            holds,
+            editions: None,
+        }
+    }
 }
 
 /// Which files a report is about, and the last answer it takes into account.
@@ -378,6 +421,12 @@ impl Starr {
         read(self.0.get_json_large(&path, MAX_DETAILS, LONG).await?)
     }
 
+    /// The album of an [`EditionTask`].
+    pub async fn album_of(&self, task: Uuid) -> Result<Details, Trip> {
+        let path = format!("{CORRECTIONS}/{task}");
+        read(self.0.get_json_large(&path, MAX_DETAILS, LONG).await?)
+    }
+
     /// Whether the order is no longer the sorter's. An answer that takes long
     /// is one, too.
     pub async fn is_gone(&self, id: i64) -> bool {
@@ -425,11 +474,24 @@ impl Starr {
     }
 
     /// Says what came of an admin's word. One Starr no longer knows needs no
-    /// answer.
+    /// answer. A Starr from before other editions refuses to hear that the bin
+    /// has the same audio.
     pub async fn corrected(&self, id: Uuid, report: &CorrectionReport) -> Result<(), Trip> {
-        let path = format!("api/v1/acquisition/corrections/{id}");
-        let answer: Result<Value, _> = self.0.post_json(&path, report).await;
-        match answer.map_err(Trip::from) {
+        let path = format!("{CORRECTIONS}/{id}");
+        let send = async |report: &CorrectionReport| {
+            let answer: Result<Value, _> = self.0.post_json(&path, report).await;
+            answer.map_err(Trip::from)
+        };
+        let mut answer = send(report).await;
+        if matches!(answer, Err(Trip::Refused(_))) {
+            let mut known = report.clone();
+            let bin = known.holds.as_mut().and_then(|holds| holds.bin.as_mut());
+            if let Some(bin) = bin.filter(|bin| bin.same) {
+                bin.same = false;
+                answer = send(&known).await;
+            }
+        }
+        match answer {
             Ok(_) | Err(Trip::NotFound) => Ok(()),
             Err(trip) => Err(trip),
         }

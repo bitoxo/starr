@@ -24,6 +24,7 @@ mod library;
 mod names;
 mod note;
 mod plan;
+mod relabel;
 pub mod report;
 mod run;
 mod swap;
@@ -35,6 +36,7 @@ mod whole;
 pub use child::Tagger;
 pub use disk::{Entry, ListError, Listing, list_below};
 pub use note::{Corrected, HeldBin, Holds, There, holds};
+pub use relabel::{Chosen, Offer, Offers, Shelved, offers, relabel};
 pub use report::{Problem, Seen, Sorted};
 pub use run::{
     Folders, Instead, OWN, Order, Rejected, check, confirm, empty_bin, resume, set_up, sort,

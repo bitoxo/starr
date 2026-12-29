@@ -209,6 +209,31 @@ pub fn choose(
     preferred: Option<Uuid>,
     wishes: &Wishes,
 ) -> Choice {
+    in_case(files, album, preferred, wishes, |case| {
+        case.chosen().unwrap_or_else(|| case.decide(preferred))
+    })
+}
+
+/// Every edition an admin may choose for the files, as [`choose`] would take
+/// it then: the same ones, in the same order, as if it were
+/// [`Choice::Unclear`].
+#[must_use]
+pub fn editions(files: &[AudioFile], album: &Album, wishes: &Wishes) -> Vec<Fit> {
+    in_case(files, album, None, wishes, |case| {
+        let found = case.possible();
+        found
+            .map(|(_, m)| m.fit(Sure::Chosen, Vec::new()))
+            .collect()
+    })
+}
+
+fn in_case<T>(
+    files: &[AudioFile],
+    album: &Album,
+    preferred: Option<Uuid>,
+    wishes: &Wishes,
+    then: impl FnOnce(&Case) -> T,
+) -> T {
     let clues: Vec<Clues> = files.iter().map(|file| clues_of(file, album)).collect();
     let versions = album.versions();
     // A recording is as long in the editions that do not say so.
@@ -230,13 +255,7 @@ pub fn choose(
         wishes,
     };
     let find = |id: Option<Uuid>| with_tracks().find(|edition| Some(edition.id) == id);
-    let (chosen, wanted) = (find(wishes.chosen), find(wishes.wanted));
-    if let Some(found) = chosen
-        .map(|edition| Match::new(&facts, edition, true))
-        .filter(|m| !m.pairs.is_empty())
-    {
-        return Choice::Fits(found.fit(Sure::Chosen, Vec::new()));
-    }
+    let wanted = find(wishes.wanted);
 
     let mut matches: Vec<Match> = with_tracks()
         .map(|edition| Match::new(&facts, edition, false))
@@ -259,7 +278,7 @@ pub fn choose(
         telling: telling(files, &clues, album, &versions),
         lengths,
     };
-    case.decide(preferred)
+    then(&case)
 }
 
 /// The files, and every edition compared with them, the likeliest first.
@@ -276,6 +295,14 @@ struct Case<'a> {
 }
 
 impl Case<'_> {
+    /// The admin's word, if any file is a track of that edition.
+    fn chosen(&self) -> Option<Choice> {
+        let chosen = self.known.wishes.chosen?;
+        let m = self.matches.iter().find(|m| m.edition.id == chosen)?;
+        let found = Match::new(&self.known, m.edition, true);
+        (!found.pairs.is_empty()).then(|| Choice::Fits(found.fit(Sure::Chosen, Vec::new())))
+    }
+
     fn decide(&self, preferred: Option<Uuid>) -> Choice {
         let (files, clues) = (self.known.files, self.known.clues);
         // The files name another album. IDs do get merged, so the admin may
@@ -381,12 +408,19 @@ impl Case<'_> {
     /// What the admin may choose; `reason` is that of an edition nothing
     /// speaks against.
     fn candidates(&self, reason: Unclear) -> Vec<Candidate> {
-        let possible = others_first(self.matches).filter_map(|m| {
-            let found = Match::new(&self.known, m.edition, true);
+        let possible = self.possible().map(|(m, found)| {
             let reason = self.doubt(m).unwrap_or(reason);
-            (!found.pairs.is_empty()).then(|| found.candidate(self.known.files, reason))
+            found.candidate(self.known.files, reason)
         });
-        possible.take(MAX_CANDIDATES).collect()
+        possible.collect()
+    }
+
+    /// Editions any file is a track of, and what they are once chosen.
+    fn possible(&self) -> impl Iterator<Item = (&Match<'_>, Match<'_>)> {
+        others_first(self.matches)
+            .map(|m| (m, Match::new(&self.known, m.edition, true)))
+            .filter(|(_, found)| !found.pairs.is_empty())
+            .take(MAX_CANDIDATES)
     }
 
     fn unclear(&self, reason: Unclear, lengths: Vec<OtherLength>) -> Choice {

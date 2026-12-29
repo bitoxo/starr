@@ -6,6 +6,7 @@
 //! meanwhile, or never got to its place, is not in it. The disk counts more:
 //! whoever acts on a note looks at every file first.
 
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -17,8 +18,10 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::disk::{self, Disk};
+use crate::library::is_audio;
 use crate::report::{MissingTrack, Sorted};
 use crate::run::{BIN, Folders, WORKSHOP};
+use crate::tags::Tags;
 
 /// In the workshop.
 const NOTES: &str = "albums";
@@ -36,6 +39,18 @@ pub(crate) struct Note {
     /// The last correction that was carried out, until there is another.
     #[serde(default)]
     pub last: Option<Last>,
+    #[serde(default)]
+    pub aside: Aside,
+}
+
+/// More audio that came along with some files, but has no track in the
+/// edition they are now. In another one it can have.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Aside {
+    /// Was in the folder.
+    pub spare: Vec<InBin>,
+    /// Checksums of what a sort left over. Where it is by now, others know.
+    pub left: Vec<String>,
 }
 
 /// A file in its place.
@@ -50,6 +65,16 @@ pub(crate) struct Placed {
     /// word on this very file moves it.
     #[serde(default)]
     pub own: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub came: Option<Came>,
+}
+
+/// What a file said of itself when it was delivered.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Came {
+    /// Below the folder of its delivery.
+    pub path: String,
+    pub tags: Tags,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,6 +90,14 @@ pub(crate) struct Binned {
     pub edition: Option<There>,
     /// An admin did not want them there: they come back only on another word.
     pub refused: bool,
+    /// It is the audio that is in the folder too, as another edition.
+    #[serde(default)]
+    pub same: bool,
+    /// What was in the bin before that: files an admin did not call wrong.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub under: Option<Box<Binned>>,
+    #[serde(default)]
+    pub aside: Aside,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,6 +145,8 @@ pub struct HeldBin {
     /// Since when; of the first of them.
     pub day: Option<NaiveDate>,
     pub files: Vec<String>,
+    /// The same audio as in the folder, as another edition.
+    pub same: bool,
 }
 
 /// What is noted of this album; `None` without a note, or with one nobody
@@ -120,7 +155,8 @@ pub struct HeldBin {
 pub fn holds(folders: &Folders, album: Uuid) -> Option<Holds> {
     let note = read(&folders.music, album).ok()??;
     let bin = note.binned.map(|bin| HeldBin {
-        day: bin.day(),
+        day: bin.files.iter().filter_map(|file| day_of(&file.path)).min(),
+        same: bin.same,
         files: bin.files.into_iter().map(|file| file.was.name).collect(),
     });
     Some(Holds {
@@ -164,12 +200,20 @@ pub(crate) fn write(disk: &Disk, music: &Path, album: Uuid, note: &Note) -> io::
 
 impl Note {
     fn is_sane(&self) -> bool {
-        let binned = self.binned.iter().flat_map(|bin| &bin.files);
         disk::is_below(&self.folder)
             && self.placed.iter().all(|file| disk::is_below(&file.name))
-            && binned
-                .into_iter()
+            && self
+                .in_bin()
                 .all(|file| disk::is_below(&file.path) && disk::is_below(&file.was.name))
+    }
+
+    /// Everything that can still return.
+    pub fn in_bin(&self) -> impl Iterator<Item = &InBin> {
+        let bin = self.binned.iter();
+        let bins = bin.flat_map(|bin| [Some(bin), bin.under.as_deref()]);
+        let binned = bins.flatten();
+        let spare = self.aside.spare.iter();
+        spare.chain(binned.flat_map(|bin| bin.files.iter().chain(&bin.aside.spare)))
     }
 
     /// After a sort: `new` came, and `gone` went to the bin for them.
@@ -181,13 +225,29 @@ impl Note {
         gone: Vec<InBin>,
     ) -> Self {
         // One about another folder says nothing of this one.
-        let (mut placed, edition, binned, last) = match before {
-            Some(note) if note.folder == sorted.folder => {
-                (note.placed, note.edition, note.binned, note.last)
-            }
-            Some(note) => (Vec::new(), None, None, note.last),
-            None => (Vec::new(), None, None, None),
+        let (mut placed, edition, binned, last, mut aside) = match before {
+            Some(note) if note.folder == sorted.folder => (
+                note.placed,
+                note.edition,
+                note.binned,
+                note.last,
+                note.aside,
+            ),
+            Some(note) => (Vec::new(), None, None, note.last, Aside::default()),
+            None => (Vec::new(), None, None, None, Aside::default()),
         };
+        // What was left of the old files goes with them.
+        let went = if gone.is_empty() {
+            Aside::default()
+        } else {
+            std::mem::take(&mut aside)
+        };
+        let left = sorted.seen.iter().filter(|file| file.track.is_none());
+        for sum in left.filter_map(|file| file.audio.as_ref()) {
+            if !aside.left.contains(sum) {
+                aside.left.push(sum.clone());
+            }
+        }
         let is_new = |file: &Placed| new.iter().any(|new| new.name == file.name);
         placed.retain(|file| !is_new(file) && !gone.iter().any(|old| old.was.name == file.name));
         placed.extend(new);
@@ -200,8 +260,9 @@ impl Note {
                 expected: sorted.expected,
                 missing: sorted.missing.clone(),
             }),
-            binned: Binned::new(gone, edition, false).or(binned),
+            binned: Binned::new(gone, edition, false, went).or(binned),
             last,
+            aside,
         }
     }
 
@@ -214,23 +275,55 @@ impl Note {
 }
 
 impl Binned {
-    pub fn new(files: Vec<InBin>, edition: Option<There>, refused: bool) -> Option<Self> {
+    pub fn new(
+        files: Vec<InBin>,
+        edition: Option<There>,
+        refused: bool,
+        aside: Aside,
+    ) -> Option<Self> {
         (!files.is_empty()).then_some(Self {
             files,
             edition,
             refused,
+            same: false,
+            under: None,
+            aside,
         })
     }
-
-    fn day(&self) -> Option<NaiveDate> {
-        self.files
-            .iter()
-            .filter_map(|file| day_of(&file.path))
-            .min()
+    /// Itself, or what was there before the same files became another edition.
+    pub fn not_same(&self) -> Option<&Self> {
+        if self.same {
+            self.under.as_deref()
+        } else {
+            Some(self)
+        }
     }
 }
 
-fn day_of(path: &str) -> Option<NaiveDate> {
+/// Of all that was in the folder once, what is not in there now: `gone` went
+/// last. Of the same audio, the older ones are left out.
+pub(crate) fn spare(old: Vec<InBin>, gone: &[InBin], placed: &[Placed]) -> Vec<InBin> {
+    let mut there: HashMap<&str, usize> = HashMap::new();
+    for sum in placed.iter().filter_map(|file| file.audio.as_deref()) {
+        *there.entry(sum).or_default() += 1;
+    }
+    let mut spare: Vec<InBin> = old.into_iter().chain(gone.iter().cloned()).collect();
+    spare.retain(|file| {
+        let Some(sum) = file.was.audio.as_deref() else {
+            return false;
+        };
+        match there.get_mut(sum) {
+            Some(count) if *count > 0 => {
+                *count -= 1;
+                false
+            }
+            _ => is_audio(&file.was.name),
+        }
+    });
+    spare
+}
+
+pub(crate) fn day_of(path: &str) -> Option<NaiveDate> {
     path.split('/').next()?.parse().ok()
 }
 
@@ -294,6 +387,7 @@ pub(crate) fn in_bin(
                     stamp,
                     audio: None,
                     own: true,
+                    came: None,
                 };
                 return Ok(Some(InBin { path, was }));
             }

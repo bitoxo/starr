@@ -31,7 +31,7 @@ use uuid::Uuid;
 
 use super::acquisition_services::{QualityDto, RoleDto};
 use super::catalog::{ReleaseTypeDto, SecondaryTypeDto, adapter_error, open_error};
-use super::corrections::{self, BriefDto, CorrectionDto, HoldsDto};
+use super::corrections::{self, BriefDto, CorrectionDto, EditionTaskDto, HoldsDto};
 use super::decisions::{DeliveredDto, SorterDecisionDto};
 use super::discover::DatePrecisionDto;
 use super::error::{ApiError, ErrorBody};
@@ -71,6 +71,7 @@ pub(super) fn routes() -> OpenApiRouter<AppState> {
         .routes(routes!(acquisition_hello).layer(DefaultBodyLimit::max(MAX_REPORT_BYTES)))
         .routes(routes!(list_wanted))
         .routes(routes!(get_wanted))
+        .routes(routes!(get_corrected_album))
         .routes(routes!(list_open))
         .routes(routes!(get_cover))
         .routes(routes!(report_status))
@@ -180,6 +181,7 @@ pub struct WantedParams {
 
 /// Albums the service has, up to 100.
 #[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct WantedPage {
     /// The version of this interface.
     #[schema(example = 2)]
@@ -194,6 +196,10 @@ pub struct WantedPage {
     /// It stays here until the sorter says what came of it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     corrections: Vec<CorrectionDto>,
+    /// For the sorter only, on every page: albums that may be another
+    /// edition than they were sorted as.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    other_editions: Vec<EditionTaskDto>,
 }
 
 /// An album that is wanted. It says what the album is, and never who wants
@@ -394,6 +400,7 @@ pub async fn list_wanted(
     Ok(Json(WantedPage {
         version: VERSION,
         corrections: corrections::open(&state, caller).await?,
+        other_editions: corrections::editions(&state, caller).await?,
         orders: page
             .albums
             .into_iter()
@@ -600,20 +607,61 @@ pub async fn get_wanted(
         Err(_) => None,
     }
     .ok_or(ApiError::NotFound("acquisition.order_not_found"))?;
-    let mut found = match album.release_group {
-        Some(release_group) => read_editions(&state, caller, release_group).await?,
-        None => NO_EDITIONS,
-    };
-    found.sort(album.tracks);
     let brief = if caller.role == ServiceRole::Sorter {
         state.db.sorter_brief(album.id, now).await?.into()
     } else {
         BriefDto::default()
     };
+    details(&state, caller, album, brief).await
+}
+
+/// EXPERIMENTAL. For the sorter: the album of one of the `otherEditions` in
+/// its list, with its editions and their tracks, as for an order. Needs the
+/// sorter's key (`Authorization: Bearer`), not a session, and counts as a
+/// read of an order's editions.
+#[utoipa::path(get, path = "/api/v1/acquisition/corrections/{id}", tag = "acquisition",
+    params(("id" = String, Path, description = "ID of one of `otherEditions`")),
+    responses(
+        (status = 200, body = WantedDetails),
+        (status = 401, description = "`auth.unauthenticated` (no key, or not a current one)", body = ErrorBody),
+        (status = 403, description = "`auth.forbidden`: not the sorter", body = ErrorBody),
+        (status = 404, description = "`acquisition.correction_not_found` (also when it is closed)", body = ErrorBody),
+        (status = 409, description = "`requests.category_not_ready` (Starr has no `MusicBrainz`)", body = ErrorBody),
+        (status = 429, description = "`acquisition.too_many_requests`; `Retry-After` says when to go on", body = ErrorBody),
+        (status = 503, description = "`catalog.unavailable`: try again later", body = ErrorBody),
+        (status = 500, body = ErrorBody),
+    ))]
+pub async fn get_corrected_album(
+    ServiceKey(caller): ServiceKey,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Json<WantedDetails>, ApiError> {
+    if caller.role != ServiceRole::Sorter {
+        return Err(ApiError::Forbidden);
+    }
+    let album = match id.parse() {
+        Ok(id) => state.db.album_to_correct(caller, id).await?,
+        Err(_) => None,
+    }
+    .ok_or(ApiError::NotFound("acquisition.correction_not_found"))?;
+    details(&state, caller, album, BriefDto::default()).await
+}
+
+async fn details(
+    state: &AppState,
+    caller: Caller,
+    album: WantedAlbum,
+    brief: BriefDto,
+) -> Result<Json<WantedDetails>, ApiError> {
+    let mut found = match album.release_group {
+        Some(release_group) => read_editions(state, caller, release_group).await?,
+        None => NO_EDITIONS,
+    };
+    found.sort(album.tracks);
     let quality = state.db.music_quality().await?.into();
     Ok(Json(WantedDetails {
         version: VERSION,
-        order: WantedOrder::new(album, quality, now),
+        order: WantedOrder::new(album, quality, state.clock.now()),
         artists: credits(found.artists),
         editions: found.editions.into_iter().map(Into::into).collect(),
         editions_complete: found.complete,

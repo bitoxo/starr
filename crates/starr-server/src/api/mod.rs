@@ -49,6 +49,7 @@ pub(crate) use my_play_servers::PlayLoginLimits;
 mod my_plays;
 mod my_services;
 mod notifications;
+mod other_editions;
 mod password_tokens;
 mod podcasts;
 pub(crate) mod privacy;
@@ -200,6 +201,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .merge(own_service_routes())
         .routes(routes!(requests::retry_acquisition))
         .merge(corrections::routes())
+        .merge(other_editions::routes())
         .merge(album_note_routes())
         .routes(routes!(follows::list_follows, follows::create_follow))
         .routes(routes!(follows::delete_follow))

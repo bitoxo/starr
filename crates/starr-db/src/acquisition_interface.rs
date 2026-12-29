@@ -151,6 +151,18 @@ macro_rules! wanted_ids {
     };
 }
 
+/// SQL: what album `c` by artist `p` is.
+macro_rules! album_columns {
+    () => {
+        "coalesce(nullif(json_extract(c.metadata, '$.artistCredit'), ''),
+                  p.title, c.title) AS artist, c.title,
+         json_extract(c.metadata, '$.primaryType') AS primary_type,
+         json_extract(c.metadata, '$.secondaryTypes') AS secondary_types,
+         json_extract(c.metadata, '$.releaseDate') AS release_date,
+         json_extract(c.metadata, '$.datePrecision') AS date_precision"
+    };
+}
+
 /// SQL: `$now`, or when acquisition `$id` was put on the wishlist, if the
 /// clock was set back since: what is older than that belongs to a time when
 /// the album was wanted before.
@@ -246,6 +258,36 @@ impl Database {
         let found = orders(&mut tx, caller, 0, Some(id)).await?.pop();
         tx.commit().await?;
         Ok(found.map(|row| wanted_album(row, caller.role)))
+    }
+
+    /// The album that correction, or look, `id` of the sorter `caller` is
+    /// about. It is as well one the sorter is long done with.
+    pub async fn album_to_correct(
+        &self,
+        caller: Caller,
+        id: Uuid,
+    ) -> Result<Option<WantedAlbum>, DbError> {
+        let row: Option<WantedRow> = sqlx::query_as(concat!(
+            "SELECT 0 AS seq, a.id, ",
+            mb_release_group_key!("c.id"),
+            " AS release_group, ",
+            album_columns!(),
+            ", NULL AS tracks, 0 AS tracks_on_server, NULL AS status, NULL AS again,
+                    NULL AS again_text, 0 AS delivery, NULL AS decision, NULL AS basis,
+                    NULL AS edition, NULL AS replace, NULL AS revived, NULL AS earlier_edition,
+                    NULL AS earlier_lengths
+             FROM acquisition a
+             JOIN catalog_item c ON c.id = a.catalog_item_id
+             LEFT JOIN catalog_item p ON p.id = c.parent_id
+             WHERE a.id IN (SELECT acquisition_id FROM sorter_correction
+                            WHERE id = ?1 AND state = 'open'
+                            UNION ALL
+                            SELECT acquisition_id FROM acquisition_sorting WHERE look = ?1)"
+        ))
+        .bind(id.to_string())
+        .fetch_optional(self.pool())
+        .await?;
+        Ok(row.map(|row| wanted_album(row, caller.role)))
     }
 
     /// Take a report of `service` on order `id`. Only a service that has the
@@ -526,14 +568,9 @@ async fn orders(
     let rows = sqlx::query_as(concat!(
         "SELECT o.seq, a.id, ",
         mb_release_group_key!("c.id"),
-        " AS release_group,
-                    coalesce(nullif(json_extract(c.metadata, '$.artistCredit'), ''),
-                             p.title, c.title) AS artist, c.title,
-                    json_extract(c.metadata, '$.primaryType') AS primary_type,
-                    json_extract(c.metadata, '$.secondaryTypes') AS secondary_types,
-                    json_extract(c.metadata, '$.releaseDate') AS release_date,
-                    json_extract(c.metadata, '$.datePrecision') AS date_precision,
-                    ",
+        " AS release_group, ",
+        album_columns!(),
+        ", ",
         expected_tracks!("c", "c.id"),
         " AS tracks, ",
         tracks_there!("c.id"),

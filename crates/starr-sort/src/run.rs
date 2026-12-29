@@ -27,12 +27,13 @@ use crate::clues::{AudioFile, Clues};
 use crate::disk::{self, Disk, Entry, ListError, Listing};
 use crate::library::{find, is_audio};
 use crate::names::key;
-use crate::note::{self, Note, Placed};
+use crate::note::{self, Came, Note, Placed};
 use crate::plan::{self, Plan, Shelf, is_cover, plan};
 use crate::report::{
     BadFile, BadReason, MissingTrack, Problem, Replacement, Seen, SeenTrack, Sorted, show_seen,
 };
 use crate::swap::{self, Swap};
+use crate::tags::Tags;
 
 /// Below the music folder. The dot hides it from music servers.
 pub(crate) const WORKSHOP: &str = ".starr-sort";
@@ -259,10 +260,9 @@ pub fn empty_bin(folders: &Folders, today: NaiveDate, keep: &[Uuid]) -> io::Resu
     }
     let mut kept = Vec::new();
     for album in keep {
-        let note = note::read(&folders.music, *album)?;
-        let files = note.and_then(|note| note.binned).map(|bin| bin.files);
-        for file in files.into_iter().flatten() {
-            kept.extend(file.path.split('/').next().map(str::to_owned));
+        if let Some(note) = note::read(&folders.music, *album)? {
+            let days = note.in_bin().filter_map(|file| file.path.split('/').next());
+            kept.extend(days.map(str::to_owned));
         }
     }
     let mut deleted = 0;
@@ -985,40 +985,21 @@ impl Run<'_> {
             let path = staged.join(&planned.name);
             self.copy(entry, &path)?;
             self.disk.step()?;
-            let tagging = |detail: String| Problem::Tagging {
-                path: source.path.clone(),
-                detail,
-            };
-            let failed = |err| match err {
-                ChildError::Failed(detail) => Problem::Tagger { detail },
-                err => tagging(err.to_string()),
-            };
-            let file = OpenOptions::new().read(true).write(true).open(&path)?;
-            let sum = self
-                .tagger
-                .write(
-                    file,
-                    &planned.tags,
-                    picture.as_deref(),
-                    &self.folder.join("order.json"),
-                )
-                .map_err(|err| self.at().full_or(failed(err)))?;
+            let picture = picture.as_deref().zip(cover.map(<[u8]>::len));
+            let (stamp, sum) =
+                self.at()
+                    .label(self.tagger, &path, source, &planned.tags, picture)?;
             seen[planned.file].audio = Some(sum.clone());
-            let file = File::open(&path)?;
-            file.sync_all()?;
             noted.push(Placed {
                 name: planned.name.clone(),
-                stamp: disk::stamp_of(&file)?,
+                stamp,
                 audio: Some(sum),
                 own: false,
+                came: Some(Came {
+                    path: entry.path.clone(),
+                    tags: source.facts.tags.clone(),
+                }),
             });
-            let now = self.tagger.read(file).map_err(failed)?;
-            if now.tags != planned.tags
-                || now.sound != source.facts.sound
-                || cover.is_some_and(|bytes| now.cover != Some(bytes.len()))
-            {
-                return Err(tagging("read back differently".to_owned()));
-            }
             done.push(StagedFile {
                 name: planned.name.clone(),
                 source: Some(Source {
@@ -1073,6 +1054,7 @@ impl Run<'_> {
             stamp: disk::stamp_of(&File::open(&path)?)?,
             audio: Some(note::sum(bytes)),
             own: false,
+            came: None,
         })
     }
 
@@ -1105,6 +1087,43 @@ impl Workplace<'_> {
         self.disk.rename_new(&part, &self.run.join(JOURNAL))?;
         self.disk.sync_folder(self.run)?;
         Ok(())
+    }
+
+    /// Writes tags, and maybe a cover, into a copy of `source`, reads it back
+    /// and waits for the disk. Returns the stamp of the copy and the checksum
+    /// of its audio.
+    pub fn label(
+        &self,
+        tagger: &Tagger,
+        copy: &Path,
+        source: &AudioFile,
+        tags: &Tags,
+        cover: Option<(&Path, usize)>,
+    ) -> Result<(String, String), Problem> {
+        let tagging = |detail: String| Problem::Tagging {
+            path: source.path.clone(),
+            detail,
+        };
+        let failed = |err| match err {
+            ChildError::Failed(detail) => Problem::Tagger { detail },
+            err => tagging(err.to_string()),
+        };
+        let file = OpenOptions::new().read(true).write(true).open(copy)?;
+        let (picture, order) = (cover.map(|(path, _)| path), self.run.join("order.json"));
+        let sum = tagger
+            .write(file, tags, picture, &order)
+            .map_err(|err| self.full_or(failed(err)))?;
+        let file = File::open(copy)?;
+        file.sync_all()?;
+        let stamp = disk::stamp_of(&file)?;
+        let now = tagger.read(file).map_err(failed)?;
+        if now.tags != *tags
+            || now.sound != source.facts.sound
+            || cover.is_some_and(|(_, size)| now.cover != Some(size))
+        {
+            return Err(tagging("read back differently".to_owned()));
+        }
+        Ok((stamp, sum))
     }
 
     /// Is there room, and can files be moved to where they belong? Better
@@ -1494,6 +1513,7 @@ fn note_sorted(disk: &Disk, folders: &Folders, journal: &Journal) -> io::Result<
         let known = before.as_ref().filter(|note| note.folder == *folder);
         if let Some(was) = known.zip(stamp).and_then(|(n, (_, s))| n.placed(old, s)) {
             (found.was.audio, found.was.own) = (was.audio.clone(), was.own);
+            found.was.came.clone_from(&was.came);
         }
         gone.push(found);
     }
@@ -1617,15 +1637,22 @@ pub(crate) fn to_bin(
     for old in leaving.files {
         let from = format!("{album}/{old}");
         // Only a real file, and none behind a link.
-        match disk::open_below(&folders.music, &from) {
-            Ok(_) => {}
+        let now = match disk::open_below(&folders.music, &from) {
+            Ok((_, now)) => now,
             Err(err) if err.kind() == ErrorKind::NotFound && begun => continue,
             Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
             Err(err) => return Err(err),
-        }
+        };
         let Some((_, stamp)) = leaving.stamps.iter().find(|(path, _)| path == old) else {
             kept.push(old.clone());
             continue;
+        };
+        // Another owner or other rights make no other file, and half of the
+        // album is gone already.
+        let stamp = if begun && disk::is_moved(&now, stamp) {
+            &now
+        } else {
+            stamp
         };
         let to = format!("{below}/{old}");
         let folder = to.rsplit_once('/').map_or("", |(folder, _)| folder);

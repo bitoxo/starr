@@ -28,6 +28,22 @@ pub struct Album {
     pub complete: bool,
 }
 
+impl Album {
+    /// One of which nothing is known.
+    #[must_use]
+    pub const fn unknown(id: Uuid) -> Self {
+        Self {
+            id,
+            title: String::new(),
+            artists: Vec::new(),
+            types: Vec::new(),
+            first_release: None,
+            editions: Vec::new(),
+            complete: false,
+        }
+    }
+}
+
 /// One edition (`MusicBrainz`: release).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Edition {

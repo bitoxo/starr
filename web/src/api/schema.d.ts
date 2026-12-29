@@ -51,11 +51,17 @@ export interface paths {
       path?: never
       cookie?: never
     }
-    get?: never
+    /**
+     * EXPERIMENTAL. For the sorter: the album of one of the `otherEditions` in
+     *     its list, with its editions and their tracks, as for an order. Needs the
+     *     sorter's key (`Authorization: Bearer`), not a session, and counts as a
+     *     read of an order's editions.
+     */
+    get: operations['get_corrected_album']
     put?: never
     /**
-     * EXPERIMENTAL. For the sorter: what came of one of the `corrections` in
-     *     its list. Needs the sorter's key (`Authorization: Bearer`), not a session;
+     * EXPERIMENTAL. For the sorter: what came of one of the `corrections` or
+     *     `otherEditions` in its list. Needs the sorter's key (`Authorization: Bearer`), not a session;
      *     at most 120 calls a minute.
      */
     post: operations['report_correction']
@@ -349,6 +355,55 @@ export interface paths {
     get: operations['list_unlisted_albums']
     put?: never
     post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/acquisitions/{id}/edition': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Say that the files of an album are another edition, one of those the
+     *     sorter named. The same audio gets the names and tags of that one; files
+     *     that are no track of it go to the bin; files that were set aside come in
+     *     if they are one. The request stays as it is, and nothing is fetched for
+     *     tracks that are missing. Later deliveries of the album are compared with
+     *     this edition. `POST …/put-back` undoes it.
+     */
+    post: operations['choose_other_edition']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/acquisitions/{id}/editions': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Which editions the files of an album can be, and what comes of choosing
+     *     one. Ask the sorter first.
+     */
+    get: operations['get_editions']
+    put?: never
+    /**
+     * Ask the sorter which editions the files of an album can be. It moves
+     *     nothing for that, and answers after its current step: read the answer
+     *     here until `state` is no longer `asked`.
+     */
+    post: operations['look_for_editions']
     delete?: never
     options?: never
     head?: never
@@ -4795,6 +4850,15 @@ export interface components {
        */
       tracks: number
     }
+    AcquisitionChosenEdition: {
+      /** @description Its release ID. */
+      edition: string
+      /**
+       * @description The `plan` the sorter named for it: if anything else would come of it
+       *     by now, no file is moved.
+       */
+      plan: string
+    }
     /** @description What the sorter has to do in the music folder for an admin. */
     AcquisitionCorrection: {
       id: string
@@ -4947,6 +5011,57 @@ export interface components {
       /** @description How many tracks it has on all its media. */
       tracks: number
     }
+    AcquisitionEditionFound: {
+      /**
+       * Format: int32
+       * @description Files that would come into the folder.
+       */
+      added?: number
+      /** @description Its release ID. */
+      edition: string
+      /**
+       * Format: int32
+       * @description Tracks there is a file for.
+       */
+      fit: number
+      /** @description Files in the folder that would go to the bin. */
+      left: components['schemas']['SortingNames']
+      /** @description Tracks without a file. */
+      missing: components['schemas']['SortingNames']
+      /**
+       * @description The sorter's own word for everything that would happen; comes back
+       *     with `choose`.
+       */
+      plan: string
+      /**
+       * Format: int32
+       * @description Files in the folder that would get another name.
+       */
+      renamed?: number
+      /**
+       * Format: int32
+       * @description Files in the folder that would get another title, number or disc.
+       */
+      retitled?: number
+      /**
+       * Format: int32
+       * @description Tracks it has.
+       */
+      tracks: number
+    }
+    /** @description Which editions the files of an album can be. */
+    AcquisitionEditionsFound: {
+      /**
+       * Format: date
+       * @description The day the first file went to the bin that would return for one of
+       *     them.
+       */
+      day?: string | null
+      /** @description The likeliest first; up to 10. */
+      editions: components['schemas']['AcquisitionEditionFound'][]
+      /** @description The release ID of the edition it was sorted as, if that is known. */
+      there?: string | null
+    }
     /**
      * @description What the sorter asks the admin. Names are plain text without control
      *     characters.
@@ -4968,6 +5083,11 @@ export interface components {
       /** Format: date */
       day: string
       files: components['schemas']['SortingNames']
+      /**
+       * @description It is the audio that is in the folder too: only the names and tags
+       *     are those of another edition.
+       */
+      same?: boolean
     }
     AcquisitionHello: {
       /**
@@ -5016,6 +5136,20 @@ export interface components {
        */
       position: number
       tracks: components['schemas']['AcquisitionTrack'][]
+    }
+    /** @description An album that may be another edition than it was sorted as. */
+    AcquisitionOtherEdition: {
+      choose?: components['schemas']['AcquisitionChosenEdition'] | null
+      /**
+       * @description `GET /api/v1/acquisition/corrections/{id}` has the album and its
+       *     editions, and the answer goes there too.
+       */
+      id: string
+      /** Format: int64 */
+      order: number
+      releaseGroup: string
+      /** @description The state of the album's folder it is for, as the sorter called it. */
+      run: string
     }
     AcquisitionRefusedFiles: {
       /** @description SHA-256 of each file without its tags. */
@@ -5335,10 +5469,12 @@ export interface components {
       code?: string | null
       /** Format: int64 */
       delivery?: number | null
+      /** @description With `edition`: the release ID of the one that was chosen. */
+      edition?: string | null
       id: string
       /** @description Files that could not be moved. */
       kept: components['schemas']['SortingNames']
-      /** @description `wrong`, `poor`, `put_back` or `take` (`delivery`). */
+      /** @description `wrong`, `poor`, `put_back`, `take` (`delivery`) or `edition`. */
       kind: string
       /**
        * Format: date-time
@@ -5347,7 +5483,8 @@ export interface components {
       movedAt?: string | null
       /**
        * Format: int64
-       * @description Files that returned from the bin.
+       * @description Files that returned from the bin; with `edition`, files that are in
+       *     the folder with their new tags.
        */
       returned?: number | null
       /**
@@ -5418,6 +5555,34 @@ export interface components {
      * @enum {string}
      */
     AlbumDifference: 'version' | 'year' | 'tracks'
+    /** @description Which editions the files of an album can be. */
+    AlbumEditions: {
+      /**
+       * @description `own_files` (there is audio in the folder that the sorter did not put
+       *     there: it cannot say what that is), `changed` (somebody changed the
+       *     files, or gave them other names), `gone` or `no_editions` (`MusicBrainz`
+       *     has none of the album).
+       */
+      code?: string | null
+      /** @description The likeliest first; up to 10. */
+      editions: components['schemas']['PossibleEdition'][]
+      /**
+       * @description `false` when the catalog did not answer in time: titles, dates,
+       *     countries and formats are missing then.
+       */
+      editionsKnown: boolean
+      /** @description The state of the files: goes with your choice. */
+      run?: string | null
+      state: components['schemas']['EditionsState']
+      /** @description The release ID of the edition the files are now. */
+      there?: string | null
+      /**
+       * Format: date
+       * @description Files would return from the bin (`added`): the last day it has all of
+       *     them. Afterwards their tracks are missing.
+       */
+      until?: string | null
+    }
     /**
      * @description What is wrong with the files.
      * @enum {string}
@@ -5946,6 +6111,11 @@ export interface components {
     BinnedFiles: {
       files: components['schemas']['SortingNames']
       /**
+       * @description It is the audio that is there now, with the names and tags of the
+       *     edition it was before.
+       */
+      same: boolean
+      /**
        * Format: date
        * @description The last day they can be put back.
        */
@@ -6084,6 +6254,12 @@ export interface components {
       /** @description The ID of the question. */
       question: string
     }
+    ChooseOtherEdition: {
+      /** @description The release ID of one of its editions. */
+      edition: string
+      /** @description `run` of the answer you chose from. */
+      run: string
+    }
     CloseAlbumNote: {
       /** @description Read by those who miss it; at most 500 characters. */
       reason?: string | null
@@ -6186,16 +6362,19 @@ export interface components {
       album?: components['schemas']['AcquisitionSortedAlbum'] | null
       /**
        * @description Needed with `refused`: `changed` (the files are not as they were),
-       *     `gone` (they are no longer in the bin) or `name_taken` (another file
-       *     has the name of one of them).
+       *     `gone` (they are no longer in the bin, or not in the folder),
+       *     `name_taken` (another file has the name of one of them) or `own_files`
+       *     (for another edition: audio is in the folder that the sorter did not
+       *     put there).
        */
       code?: string | null
+      editions?: components['schemas']['AcquisitionEditionsFound'] | null
       holds?: components['schemas']['AcquisitionHolds'] | null
       /** @description With `done`: files that could not be moved. */
       kept?: components['schemas']['SortingNames']
       /**
        * Format: int32
-       * @description With `done`: files that returned from the bin.
+       * @description With `done`: files that returned from the bin, or have new tags.
        */
       returned?: number
       state: components['schemas']['CorrectionReportState']
@@ -6641,6 +6820,27 @@ export interface components {
      * @enum {string}
      */
     DownloadStage: 'importing' | 'arriving'
+    /**
+     * @description What a music server may not know any more once the files have other names
+     *     and tags.
+     */
+    EditionLoss: {
+      /** @description The star of the album. */
+      albumStar: boolean
+      /**
+       * Format: int32
+       * @description Files that disappear from playlists.
+       */
+      playlistEntries: number
+      server: string
+      /**
+       * Format: int32
+       * @description Files that lose their stars and play counts.
+       */
+      starsAndCounts: number
+    }
+    /** @enum {string} */
+    EditionsState: 'none' | 'asked' | 'known' | 'refused'
     /**
      * @description A consequence of an admin action beyond the record it changes: the
      *     confirmation dialog and the toast name these.
@@ -7518,6 +7718,10 @@ export interface components {
        * @description From the `202` answer of `POST /api/v1/auth/login`.
        */
       pendingToken: string
+    }
+    LookForEditions: {
+      /** @description `run` of the files as you saw them (`files` of the request). */
+      run: string
     }
     /**
      * @description What a music server does not give back when files change.
@@ -9205,6 +9409,41 @@ export interface components {
        *     writes.
        */
       paused: boolean
+    }
+    /** @description An edition, and what comes of choosing it. */
+    PossibleEdition: {
+      /**
+       * Format: int32
+       * @description Files that would come into the folder. They were set aside before, or
+       *     have been in the bin since another edition was chosen.
+       */
+      added: number
+      /** @description The files are this one now. */
+      current: boolean
+      edition: components['schemas']['SortingEdition']
+      /** Format: int32 */
+      fit: number
+      /** @description Files that are no track of it: they would go to the bin. */
+      left: components['schemas']['SortingNames']
+      /** @description What members may lose on each music server. */
+      lost: components['schemas']['EditionLoss'][]
+      /** @description Tracks without a file: the album would lack them. */
+      missing: components['schemas']['SortingNames']
+      /**
+       * Format: int32
+       * @description Files that would get another name.
+       */
+      renamed: number
+      /**
+       * Format: int32
+       * @description Files that would get another title, number or disc.
+       */
+      retitled: number
+      /**
+       * Format: int32
+       * @description Tracks it has, and how many of them there is a file for.
+       */
+      tracks: number
     }
     /** @description An existing account an invitation names. */
     PresetAccountDto: {
@@ -11241,6 +11480,11 @@ export interface components {
       next: string
       orders: components['schemas']['WantedOrder'][]
       /**
+       * @description For the sorter only, on every page: albums that may be another
+       *     edition than they were sorted as.
+       */
+      otherEditions?: components['schemas']['AcquisitionOtherEdition'][]
+      /**
        * Format: int32
        * @description The version of this interface.
        * @example 2
@@ -11541,6 +11785,90 @@ export interface operations {
         }
       }
       500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  get_corrected_album: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description ID of one of `otherEditions` */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['WantedDetails']
+        }
+      }
+      /** @description `auth.unauthenticated` (no key, or not a current one) */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden`: not the sorter */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisition.correction_not_found` (also when it is closed) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `requests.category_not_ready` (Starr has no `MusicBrainz`) */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisition.too_many_requests`; `Retry-After` says when to go on */
+      429: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `catalog.unavailable`: try again later */
+      503: {
         headers: {
           [name: string]: unknown
         }
@@ -12577,6 +12905,221 @@ export interface operations {
       }
       /** @description `auth.forbidden` (not an admin) */
       403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  choose_other_edition: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Acquisition id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChooseOtherEdition']
+      }
+    }
+    responses: {
+      /** @description What members may lose is with the edition (`GET …/editions`); here it is what every change of files may cost */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CorrectionTaken']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisitions.not_found` (also when a download service gets it) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisitions.edition_not_offered` (the sorter did not name it for these files: ask it again), `acquisitions.edition_already_there`, `acquisitions.no_sorter`, `acquisitions.outdated`, `acquisitions.files_in_use`, `acquisitions.correction_open` */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisitions.correction_invalid` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  get_editions: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Acquisition id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AlbumEditions']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisitions.not_found`: no sorter had it */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  look_for_editions: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Acquisition id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LookForEditions']
+      }
+    }
+    responses: {
+      /** @description It is asked */
+      202: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisitions.not_found` (also when a download service gets it) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisitions.no_sorter`, `acquisitions.outdated` (`run` is of an earlier state), `acquisitions.files_in_use` (the sorter is at work on a delivery), `acquisitions.correction_open` (it has not done what was said before) */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisitions.correction_invalid` */
+      422: {
         headers: {
           [name: string]: unknown
         }
