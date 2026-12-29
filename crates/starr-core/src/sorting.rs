@@ -87,6 +87,69 @@ impl SortedAlbum {
     }
 }
 
+/// What the sorter can take back of an album.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Holds {
+    /// The state of the album's folder: another one after every change the
+    /// sorter makes.
+    pub run: Uuid,
+    /// Old files went to the bin for those that are there now.
+    #[serde(default)]
+    pub replaced: bool,
+    pub bin: Option<HeldBin>,
+}
+
+/// What went to the bin last.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldBin {
+    /// `2026-01-31`: they are deleted 30 days after it.
+    pub day: String,
+    pub files: Names,
+}
+
+impl Holds {
+    pub fn check(&self) -> Result<(), InvalidReport> {
+        let whole = |bin: &HeldBin| bin.day.len() == 10 && is_date(&bin.day) && bin.files.check();
+        let good = self.bin.iter().all(whole);
+        good.then_some(()).ok_or(InvalidReport::Findings)
+    }
+}
+
+/// What came of an admin's word that the sorter had to carry out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Corrected {
+    pub outcome: CorrectionOutcome,
+    /// `None` if nothing is noted for the album.
+    pub holds: Option<Holds>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CorrectionOutcome {
+    Done {
+        /// Files that returned from the bin.
+        returned: u32,
+        /// Files that could not be moved, and are where they were.
+        kept: Names,
+        /// What is there now, if it is known.
+        album: Option<SortedAlbum>,
+    },
+    /// Nothing was moved; why, as a word.
+    Refused(String),
+}
+
+impl Corrected {
+    pub fn check(&self) -> Result<(), InvalidReport> {
+        let good = match &self.outcome {
+            CorrectionOutcome::Done { kept, album, .. } => {
+                kept.check() && album.iter().all(|album| album.check().is_ok())
+            }
+            CorrectionOutcome::Refused(code) => is_word(code),
+        };
+        good.then_some(()).ok_or(InvalidReport::Findings)?;
+        self.holds.as_ref().map_or(Ok(()), Holds::check)
+    }
+}
+
 /// Old files that would go to the bin for the new ones.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Replacement {
@@ -152,6 +215,10 @@ pub enum DecisionKind {
     Damaged,
     /// Sent back: no audio in it.
     NoAudio,
+    /// Sent back: the same files were not wanted before.
+    RejectedBefore,
+    /// Sent back: better files are wanted, and these are not.
+    NotBetter,
     /// An admin said which edition it is. Never by the sorter.
     AdminChose,
 }
@@ -173,7 +240,9 @@ impl DecisionKind {
             | Self::NotAllFit
             | Self::WrongAlbum
             | Self::Damaged
-            | Self::NoAudio => Some(ReportStatus::Returned),
+            | Self::NoAudio
+            | Self::RejectedBefore
+            | Self::NotBetter => Some(ReportStatus::Returned),
             Self::AdminChose => None,
         }
     }

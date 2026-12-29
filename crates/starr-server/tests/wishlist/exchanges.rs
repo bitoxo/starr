@@ -106,7 +106,7 @@ async fn the_server_answers_as_the_check_program_for_adapters_does() {
                     let id = &known[&format!("<{name}>")];
                     let path = format!("/api/v1/admin/acquisitions/{id}/wrong-album");
                     let res = s.admin(post(&path, json!({}))).await;
-                    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+                    assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
                 }
                 "arrived" => {
                     let res = s.mark(album["title"].as_str().unwrap()).await;

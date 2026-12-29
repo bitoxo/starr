@@ -16,7 +16,8 @@ use chrono::{DateTime, TimeDelta, Utc};
 use sqlx::SqliteConnection;
 use starr_core::service_report::{ReportStatus, ServiceReport};
 use starr_core::sorting::{
-    DecidedEdition, DecisionKind, Delivered, Findings, Replacement, SortedAlbum, SorterDecision,
+    DecidedEdition, DecisionKind, Delivered, Findings, Holds, Replacement, SortedAlbum,
+    SorterDecision,
 };
 use uuid::Uuid;
 
@@ -41,6 +42,8 @@ pub struct SorterWord {
     pub decisions: Vec<SorterDecision>,
     /// With every outcome; `None` from an older sorter.
     pub delivered: Option<Delivered>,
+    /// With `sorted`; `None` from an older sorter.
+    pub holds: Option<Holds>,
 }
 
 /// The admin's last answer, as the sorter gets it.
@@ -58,7 +61,7 @@ pub struct Decision {
 const MAX_REMEMBERED: i64 = 20;
 /// So long the sorter keeps what was sent back, less a day or two: a
 /// question about files that are about to go helps nobody.
-const KEPT_FOR: TimeDelta = TimeDelta::days(28);
+pub(crate) const KEPT_FOR: TimeDelta = TimeDelta::days(28);
 
 /// A delivery as it came, and what was decided about it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,6 +73,11 @@ pub struct PastDelivery {
     pub brought_at: Option<DateTime<Utc>>,
     /// `None` when only decisions are left of it.
     pub delivered: Option<Delivered>,
+    /// Files like these are not taken for this album again: by whose word
+    /// ([`crate::sorter_corrections::RefusedFiles`]).
+    pub refused: Option<String>,
+    /// Where the files are now: `music`, `bin`, or not known.
+    pub place: Option<String>,
     pub decisions: Vec<(SorterDecision, DateTime<Utc>)>,
 }
 
@@ -80,6 +88,8 @@ struct DeliveryRow {
     service: Option<String>,
     brought_at: DateTime<Utc>,
     delivered: String,
+    refused: Option<String>,
+    place: Option<String>,
 }
 
 /// Where the sorter is with an album, for the admin.
@@ -252,6 +262,8 @@ impl Database {
                 ..SorterDecision::new(DecisionKind::AdminChose, found.fit + found.left.count)
             };
             keep_decision(&mut tx, id, &decision, now).await?;
+            // The rules may see other files of it in another light now.
+            forget_own_refusals(&mut tx, id).await?;
         }
         to_the_end(&mut tx, id).await?;
         tx.commit().await?;
@@ -264,8 +276,8 @@ impl Database {
         let ids = serde_json::to_string(ids)?;
         let mut tx = self.pool().begin().await?;
         let came: Vec<DeliveryRow> = sqlx::query_as(
-            "SELECT acquisition_id, delivery, service, brought_at, delivered FROM sorter_delivery
-             WHERE acquisition_id IN (SELECT value FROM json_each(?)) ORDER BY id",
+            "SELECT acquisition_id, delivery, service, brought_at, delivered, refused, place
+             FROM sorter_delivery WHERE acquisition_id IN (SELECT value FROM json_each(?)) ORDER BY id",
         )
         .bind(&ids)
         .fetch_all(&mut *tx)
@@ -286,6 +298,8 @@ impl Database {
             service: None,
             brought_at: None,
             delivered: None,
+            refused: None,
+            place: None,
             decisions: Vec::new(),
         };
         for row in came {
@@ -293,6 +307,8 @@ impl Database {
                 service: row.service,
                 brought_at: Some(row.brought_at),
                 delivered: serde_json::from_str(&row.delivered).ok(),
+                refused: row.refused,
+                place: row.place,
                 ..empty(row.acquisition_id, row.delivery)
             };
             let of = past.entry((row.acquisition_id, row.delivery));
@@ -340,28 +356,31 @@ async fn keep_decision(
 pub(crate) async fn remember(
     conn: &mut SqliteConnection,
     id: i64,
+    report: &ServiceReport,
     word: &SorterWord,
-    now: DateTime<Utc>,
 ) -> Result<(), DbError> {
+    let now = report.at;
     if let Some(delivered) = &word.delivered {
-        sqlx::query(
+        let before: Option<(Option<String>, Option<String>)> = sqlx::query_as(
             "DELETE FROM sorter_delivery WHERE acquisition_id = ?1 AND delivery =
                  (SELECT delivery FROM acquisition_sorting WHERE acquisition_id = ?1)
-                 AND (service IS NULL) = ?2",
+                 AND (service IS NULL) = ?2 RETURNING refused, place",
         )
         .bind(id)
         .bind(delivered.own)
-        .execute(&mut *conn)
+        .fetch_optional(&mut *conn)
         .await?;
+        let (refused, place) = before.unwrap_or_default();
         // Files that were sent back before are still those of whoever
         // brought them, and the admin's are never a service's.
         sqlx::query(
             "INSERT INTO sorter_delivery
-                 (acquisition_id, delivery, service_id, service, brought_at, delivered, at)
+                 (acquisition_id, delivery, service_id, service, brought_at, delivered, at,
+                  refused, place)
              SELECT q.acquisition_id, q.delivery, iif(?4, NULL, coalesce(old.service_id, s.id)),
                     iif(?4, NULL, coalesce(old.service, s.name)),
                     iif(?4, ?3, coalesce(old.brought_at, h.brought_at, ?3)),
-                    ?2, ?3
+                    ?2, ?3, coalesce(?5, ?6), ?7
              FROM acquisition_sorting q
              LEFT JOIN acquisition_offer o ON o.acquisition_id = q.acquisition_id
              LEFT JOIN acquisition_service s ON s.id = o.delivered_by
@@ -375,10 +394,14 @@ pub(crate) async fn remember(
         .bind(serde_json::to_string(delivered)?)
         .bind(ts(now))
         .bind(delivered.own)
+        .bind(refused_by_rule(report, word))
+        .bind(refused)
+        .bind(place)
         .execute(&mut *conn)
         .await?;
         sqlx::query(
-            "DELETE FROM sorter_delivery WHERE acquisition_id = ?1 AND id NOT IN
+            "DELETE FROM sorter_delivery WHERE acquisition_id = ?1 AND place IS NULL
+                 AND coalesce(refused, '') NOT IN ('wrong', 'poor', 'put_back') AND id NOT IN
                  (SELECT id FROM sorter_delivery WHERE acquisition_id = ?1
                   ORDER BY id DESC LIMIT ?2)",
         )
@@ -400,6 +423,31 @@ pub(crate) async fn remember(
             keep_decision(conn, id, decision, now).await?;
         }
     }
+    Ok(())
+}
+
+/// Why files like those the report is about are not taken again, by the
+/// sorter's own rules. Only what the files themselves are to blame for, with
+/// all editions known: and not another length, as a second service that
+/// brings the same one makes it good.
+fn refused_by_rule<'a>(report: &'a ServiceReport, word: &SorterWord) -> Option<&'a str> {
+    use DecisionKind::{Damaged, NotAllFit, OtherNames, TooLittle, WrongAlbum};
+    let decision = word.decisions.first()?;
+    let kinds = [Damaged, NotAllFit, OtherNames, TooLittle, WrongAlbum];
+    let by_rule = report.status == ReportStatus::Returned
+        && decision.all_known
+        && kinds.contains(&decision.kind);
+    report.code.as_deref().filter(|_| by_rule)
+}
+
+async fn forget_own_refusals(conn: &mut SqliteConnection, id: i64) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE sorter_delivery SET refused = NULL WHERE acquisition_id = ?
+             AND refused IN ('wrong_album', 'incomplete')",
+    )
+    .bind(id)
+    .execute(conn)
+    .await?;
     Ok(())
 }
 
@@ -450,7 +498,8 @@ pub(crate) async fn revive(conn: &mut SqliteConnection, id: i64, old: i64) -> Re
     Ok(())
 }
 
-/// Acquisition `from` is about to go, as `to` is the same album.
+/// Acquisition `from` is about to go, as `to` is the same album. What the
+/// sorter still had to do for it is no longer asked for.
 pub(crate) async fn move_past(
     conn: &mut SqliteConnection,
     from: i64,
@@ -481,6 +530,22 @@ pub(crate) async fn move_past(
             .bind(from)
             .bind(to)
             .bind(below)
+            .execute(&mut *conn)
+            .await?;
+    }
+    for moved in [
+        "UPDATE sorter_correction SET acquisition_id = ?2, delivery = NULL,
+             state = iif(state = 'open', 'ended', state) WHERE acquisition_id = ?1",
+        // The sorter has one note for the album, whichever order it was.
+        "INSERT INTO acquisition_sorting (acquisition_id, delivery, run, bin, kept_since)
+         SELECT ?2, 0, run, bin, kept_since FROM acquisition_sorting
+         WHERE acquisition_id = ?1 AND run IS NOT NULL
+         ON CONFLICT (acquisition_id) DO UPDATE SET run = excluded.run, bin = excluded.bin,
+             kept_since = coalesce(kept_since, excluded.kept_since) WHERE run IS NULL",
+    ] {
+        sqlx::query(moved)
+            .bind(from)
+            .bind(to)
             .execute(&mut *conn)
             .await?;
     }
@@ -680,4 +745,33 @@ pub(crate) async fn note(
     .execute(conn)
     .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Another length can turn out to be right, and with editions unknown
+    /// the rule may have seen too little.
+    #[test]
+    fn a_rule_refuses_only_what_the_files_are_to_blame_for() {
+        use DecisionKind::{NotAllFit, OtherLength, WrongAlbum};
+        let of = |status, kind, all_known| {
+            let code = (status == ReportStatus::Returned).then_some("incomplete");
+            let report = ServiceReport::new(status, None, code, None, Utc::now()).unwrap();
+            let word = SorterWord {
+                decisions: vec![SorterDecision {
+                    all_known,
+                    ..SorterDecision::new(kind, 1)
+                }],
+                ..SorterWord::default()
+            };
+            refused_by_rule(&report, &word).is_some()
+        };
+        let returned = ReportStatus::Returned;
+        assert!(of(returned, WrongAlbum, true) && of(returned, NotAllFit, true));
+        assert!(!of(returned, NotAllFit, false));
+        assert!(!of(returned, OtherLength, true));
+        assert!(!of(ReportStatus::Sorted, NotAllFit, true));
+    }
 }

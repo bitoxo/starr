@@ -145,3 +145,79 @@ async fn deliveries_of_joined_orders_never_share_a_number() {
         ]
     );
 }
+
+/// What an admin said of an order that goes stays in the history of the
+/// other one, and nothing of it is carried out any more: its deliveries have
+/// other numbers there.
+#[tokio::test]
+async fn what_was_said_of_a_joined_order_goes_along() {
+    let dir = TempDir::new();
+    let db = wishlist(&dir).await;
+    let run = uuid::Uuid::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO acquisition_sorting (acquisition_id, delivery, run, bin)
+         VALUES (2, 1, ?, '{\"day\":\"2026-10-01\",\"files\":{\"count\":1,\"first\":[\"a.flac\"]}}')",
+    )
+    .bind(&run)
+    .execute(db.pool())
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO sorter_correction (id, acquisition_id, kind, delivery, run, by_name, at, state)
+         VALUES ('a', 2, 'put_back', NULL, ?1, 'admin', '2026-10-01T00:00:00.000Z', 'done'),
+                ('b', 2, 'take', 1, ?1, 'admin', '2026-10-02T00:00:00.000Z', 'open')",
+    )
+    .bind(&run)
+    .execute(db.pool())
+    .await
+    .unwrap();
+    let mut conn = db.pool().acquire().await.unwrap();
+    move_past(&mut conn, 2, 1).await.unwrap();
+    drop(conn);
+    let said = db.past_corrections(&[1]).await.unwrap();
+    let said: Vec<_> = said
+        .iter()
+        .map(|c| (c.id.as_str(), c.state.as_str(), c.delivery))
+        .collect();
+    assert_eq!(said, [("a", "done", None), ("b", "ended", None)]);
+    let there = db.files_in_place(&[1]).await.unwrap();
+    assert_eq!(there[0].run.to_string(), run);
+    assert_eq!(there[0].bin.as_ref().unwrap().files.count, 1);
+}
+
+/// What the sorter's rules refused is refused for 30 days, what an admin did
+/// not want for good. More files than are on record are never compared.
+#[tokio::test]
+async fn the_word_of_an_admin_lasts_longer_than_a_rule() {
+    let dir = TempDir::new();
+    let db = wishlist(&dir).await;
+    let day = |days| crate::ts(t0() - TimeDelta::days(days));
+    let file = |audio: &str| {
+        format!(
+            r#"{{"path":"a","format":"flac","lengthMs":1,"whole":true,"audio":"{audio}","track":null}}"#
+        )
+    };
+    for (delivery, reason, days, count) in [
+        (1, "wrong", 300, 1),
+        (2, "wrong_album", 31, 1),
+        (3, "incomplete", 29, 1),
+        (4, "poor", 1, 2),
+    ] {
+        let audio = file(&format!("{delivery:064}"));
+        sqlx::query(
+            "INSERT INTO sorter_delivery (acquisition_id, delivery, service, brought_at,
+                 delivered, at, refused) VALUES (1, ?1, 'S', ?2, ?3, ?2, ?4)",
+        )
+        .bind(delivery)
+        .bind(day(days))
+        .bind(format!(r#"{{"count":{count},"files":[{audio}]}}"#))
+        .bind(reason)
+        .execute(db.pool())
+        .await
+        .unwrap();
+    }
+    let brief = db.sorter_brief(1, t0()).await.unwrap();
+    let mut refused: Vec<_> = brief.refused.iter().map(|r| r.reason.as_str()).collect();
+    refused.sort_unstable();
+    assert_eq!(refused, ["incomplete", "wrong"]);
+}

@@ -33,6 +33,8 @@ mod rotation;
 mod scans;
 #[path = "wishlist/sorting.rs"]
 mod sorting;
+#[path = "wishlist/taking_back.rs"]
+mod taking_back;
 
 use axum::http::StatusCode;
 use common::lidarr::{MOON_SHAPED_POOL, OK_COMPUTER, RADIOHEAD, fake_lidarr};

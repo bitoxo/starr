@@ -321,6 +321,19 @@ macro_rules! on_the_list {
     };
 }
 
+/// SQL: acquisition `a` at service `s` is there, but an admin wants better
+/// files for it, or others that came: the services look for it once more.
+macro_rules! looked_for_again {
+    () => {
+        "s.adapter_type = 'wishlist' AND a.state = 'available'
+         AND EXISTS (SELECT 1 FROM sorter_correction k
+                     WHERE k.acquisition_id = a.id AND k.state = 'open'
+                       AND k.kind IN ('poor', 'take'))
+         AND EXISTS (SELECT 1 FROM request_item o
+                     WHERE o.acquisition_id = a.id AND o.decision = 'approved')"
+    };
+}
+
 /// SQL: since when a service the admin runs says that the files of
 /// acquisition `a` are in place, unless that was before `a` was last put on
 /// the wishlist.
@@ -392,6 +405,7 @@ pub mod runs;
 pub mod service_accounts;
 pub mod services;
 pub mod settings;
+pub mod sorter_corrections;
 pub mod source_lists;
 pub mod spotify_requests;
 #[cfg(test)]

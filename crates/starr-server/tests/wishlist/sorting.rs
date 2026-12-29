@@ -228,9 +228,21 @@ pub fn bring(folder: &Path, tracks: u32, name: impl Fn(u32) -> String) {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../starr-audio/tests/fixtures/tone.flac");
     fs::create_dir_all(folder).unwrap();
     for n in 1..=tracks {
-        fs::copy(&tone, folder.join(name(n))).unwrap();
+        fs::write(folder.join(name(n)), like(&tone, &name(n))).unwrap();
     }
     fs::write(folder.join(".done"), "").unwrap();
+}
+
+/// `tone` with other audio for each name: its header names another checksum.
+/// Files of the same name are the same.
+fn like(tone: &Path, name: &str) -> Vec<u8> {
+    let mut bytes = fs::read(tone).unwrap();
+    for (at, byte) in name.bytes().enumerate() {
+        // The last 16 bytes of STREAMINFO.
+        let place = &mut bytes[26 + at % 16];
+        *place = place.wrapping_mul(31).wrapping_add(byte);
+    }
+    bytes
 }
 
 #[tokio::test]

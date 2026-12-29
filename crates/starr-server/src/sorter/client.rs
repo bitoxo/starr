@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use starr_adapter_kit::ServiceClient;
 use starr_core::adapters::{AdapterError, RateLimit};
-use starr_core::sorting::{Delivered, Findings, SortedAlbum, SorterDecision};
+use starr_core::sorting::{Delivered, Findings, Holds, Names, SortedAlbum, SorterDecision};
 use url::Url;
 use uuid::Uuid;
 
@@ -63,6 +63,8 @@ impl From<AdapterError> for Trip {
 pub struct Welcome {
     pub name: String,
     pub role: String,
+    #[serde(default)]
+    pub paused: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -70,6 +72,51 @@ pub struct Page {
     pub orders: Vec<Listed>,
     pub next: String,
     pub more: bool,
+    /// What an admin took back. An earlier Starr knows no such thing.
+    #[serde(default)]
+    pub corrections: Vec<Correction>,
+}
+
+/// Something to do in the music folder for an admin.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Correction {
+    pub id: Uuid,
+    pub order: i64,
+    pub release_group: Uuid,
+    pub kind: CorrectionKind,
+    /// The state of the folder it is for.
+    pub run: Uuid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CorrectionKind {
+    Wrong,
+    PutBack,
+    /// Of a later Starr: nothing is moved for it.
+    #[serde(other)]
+    Other,
+}
+
+/// Files an admin, or the sorter, did not want for the album before.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct RefusedFiles {
+    pub reason: String,
+    pub audio: Vec<String>,
+}
+
+/// Files that went back once and are taken as they are.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Take {
+    pub edition: Uuid,
+    pub audio: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct MayReplace {
+    pub run: Uuid,
+    pub worse: bool,
 }
 
 /// Which folders the sorter may touch.
@@ -165,6 +212,10 @@ pub struct Details {
     pub artists: Vec<Credit>,
     pub editions: Vec<Edition>,
     pub editions_complete: bool,
+    #[serde(default)]
+    pub refused: Vec<RefusedFiles>,
+    pub take: Option<Take>,
+    pub may_replace: Option<MayReplace>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -219,6 +270,23 @@ pub struct Report {
     /// The files as they came.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub delivered: Option<Delivered>,
+    /// What can be taken back now, with `sorted`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub holds: Option<Holds>,
+}
+
+/// What came of a [`Correction`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CorrectionReport {
+    pub state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<&'static str>,
+    pub returned: u32,
+    pub kept: Names,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub album: Option<SortedAlbum>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub holds: Option<Holds>,
 }
 
 /// Which files a report is about, and the last answer it takes into account.
@@ -240,6 +308,7 @@ impl Report {
             album: None,
             decisions: Vec::new(),
             delivered: None,
+            holds: None,
         }
     }
 }
@@ -336,6 +405,9 @@ impl Starr {
     pub async fn report(&self, id: i64, report: &Report, about: &About) -> Result<Standing, Trip> {
         let mut known = report.clone();
         let mut answer = self.send(id, &known, about).await;
+        if matches!(answer, Err(Trip::Refused(_))) && known.holds.take().is_some() {
+            answer = self.send(id, &known, about).await;
+        }
         if matches!(answer, Err(Trip::Refused(_)))
             && (!known.decisions.is_empty() || known.delivered.is_some())
         {
@@ -350,6 +422,17 @@ impl Starr {
             answer = self.send(id, &known, about).await;
         }
         answer
+    }
+
+    /// Says what came of an admin's word. One Starr no longer knows needs no
+    /// answer.
+    pub async fn corrected(&self, id: Uuid, report: &CorrectionReport) -> Result<(), Trip> {
+        let path = format!("api/v1/acquisition/corrections/{id}");
+        let answer: Result<Value, _> = self.0.post_json(&path, report).await;
+        match answer.map_err(Trip::from) {
+            Ok(_) | Err(Trip::NotFound) => Ok(()),
+            Err(trip) => Err(trip),
+        }
     }
 
     async fn send(&self, id: i64, report: &Report, about: &About) -> Result<Standing, Trip> {

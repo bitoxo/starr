@@ -28,7 +28,10 @@ pub const ENDPOINTS: &[(&str, &str)] = &[
 ];
 
 /// Those that only a sorter calls: an adapter's key gets a 403.
-const FOR_SORTERS: &[(&str, &str)] = &[("GET", "/api/v1/acquisition/wanted/{id}/cover")];
+const FOR_SORTERS: &[(&str, &str)] = &[
+    ("GET", "/api/v1/acquisition/wanted/{id}/cover"),
+    ("POST", "/api/v1/acquisition/corrections/{id}"),
+];
 
 /// Calls a minute with one key: a list every few seconds and the progress
 /// of several albums.

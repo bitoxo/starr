@@ -7,6 +7,7 @@
 //! [`commit`] can be done twice, and the journal is the first thing to go
 //! when all is done.
 
+use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
 use std::os::unix::fs::MetadataExt;
@@ -19,24 +20,27 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::album::Album;
+use crate::album::{Album, Edition};
 use crate::child::{ChildError, Tagger};
-use crate::choose::{Choice, Fit, Wishes, choose};
-use crate::clues::AudioFile;
+use crate::choose::{Choice, Fit, Wishes, choose, is_worse};
+use crate::clues::{AudioFile, Clues};
 use crate::disk::{self, Disk, Entry, ListError, Listing};
 use crate::library::{find, is_audio};
+use crate::names::key;
+use crate::note::{self, Note, Placed};
 use crate::plan::{self, Plan, Shelf, is_cover, plan};
 use crate::report::{
     BadFile, BadReason, MissingTrack, Problem, Replacement, Seen, SeenTrack, Sorted, show_seen,
 };
+use crate::swap::{self, Swap};
 
 /// Below the music folder. The dot hides it from music servers.
-const WORKSHOP: &str = ".starr-sort";
-const JOURNAL: &str = "journal.json";
+pub(crate) const WORKSHOP: &str = ".starr-sort";
+pub(crate) const JOURNAL: &str = "journal.json";
 /// The album as it will be, below the run's folder.
-const STAGED: &str = "album";
+pub(crate) const STAGED: &str = "album";
 /// Exists once all old files are in the bin; lists those that are not.
-const BIN_DONE: &str = "bin-done";
+pub(crate) const BIN_DONE: &str = "bin-done";
 /// Exists as soon as the original of a copy in the bin may be deleted.
 const DELETING: &str = "deleting";
 
@@ -45,11 +49,11 @@ const MAX_FILE: u64 = 4 * 1024 * 1024 * 1024;
 /// These formats are held in memory while their tags are written.
 const MAX_FILE_IN_MEMORY: u64 = 1024 * 1024 * 1024;
 const MAX_DELIVERY: u64 = 100 * 1024 * 1024 * 1024;
-const MAX_COVER: usize = 10 * 1024 * 1024;
+pub(crate) const MAX_COVER: usize = 10 * 1024 * 1024;
 /// Stays free: other programs use the disk too.
 const KEEP_FREE: u64 = 1024 * 1024 * 1024;
 /// Starr's own folder in the bin: all in it may be deleted.
-const BIN: &str = "starr-bin";
+pub(crate) const BIN: &str = "starr-bin";
 /// Marks a delivery as finished; no part of it.
 const MARK: &str = ".done";
 /// How long replaced files stay in the bin.
@@ -84,6 +88,33 @@ pub struct Order {
     /// The [`Listing::look`] of the folder that all of this was decided for.
     /// Another one is [`Problem::StillWriting`].
     pub look: Option<u64>,
+    /// Files that were not wanted for this album before.
+    pub rejected: Vec<Rejected>,
+    /// The checksums of the files the admin meant; any others are
+    /// [`Problem::OtherFiles`].
+    pub only: Option<Vec<String>>,
+    /// The admin's word that files Starr put there may go for these.
+    pub instead: Option<Instead>,
+}
+
+/// Files known by what is heard of them ([`Seen::audio`]), whatever their
+/// names and tags are.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Rejected {
+    pub audio: Vec<String>,
+    /// Already some of them are not wanted, unless they are a whole edition.
+    /// Else it is all of them and no other.
+    pub some: bool,
+}
+
+/// Leave to replace what [`crate::holds`] names, without another question.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Instead {
+    /// Of exactly this state of the folder.
+    pub run: Uuid,
+    /// Also by files of a lower quality. Without it, those that are not
+    /// better are [`Problem::NotBetter`].
+    pub worse: bool,
 }
 
 /// None of them may lie in another one.
@@ -120,7 +151,7 @@ pub fn check(folders: &Folders) -> Result<(), Problem> {
     check_set_up(&folders.bin.join(BIN))
 }
 
-fn check_set_up(folder: &Path) -> Result<(), Problem> {
+pub(crate) fn check_set_up(folder: &Path) -> Result<(), Problem> {
     match fs::symlink_metadata(folder) {
         Ok(found) if found.is_dir() => Ok(()),
         Err(err) if err.kind() != ErrorKind::NotFound => Err(err.into()),
@@ -205,7 +236,10 @@ fn done_file(workshop: &Path, order: Uuid) -> PathBuf {
 /// Deletes what has been in the bin for more than 30 days and returns how
 /// many folders that were. Looks only at the folder that [`set_up`] made
 /// there, and keeps what belongs to a job that is not finished.
-pub fn empty_bin(folders: &Folders, today: NaiveDate) -> io::Result<usize> {
+///
+/// `keep`: albums an admin's word is still to be carried out for. What went
+/// to the bin for them last stays too.
+pub fn empty_bin(folders: &Folders, today: NaiveDate, keep: &[Uuid]) -> io::Result<usize> {
     // A clock that was never set would not tell what is old.
     let oldest = today.checked_sub_days(Days::new(BIN_DAYS));
     let Some(oldest) = oldest.filter(|_| today.year() >= FIRST_YEAR) else {
@@ -214,13 +248,21 @@ pub fn empty_bin(folders: &Folders, today: NaiveDate) -> io::Result<usize> {
     let mut open = Vec::new();
     for run in fs::read_dir(folders.music.join(WORKSHOP))? {
         match fs::read(run?.path().join(JOURNAL)) {
-            Ok(text) => match serde_json::from_slice::<Journal>(&text) {
+            Ok(text) => match serde_json::from_slice::<OfJournal>(&text) {
                 Ok(journal) => open.push(journal.bin),
                 // Nobody knows what it needs.
                 Err(_) => return Ok(0),
             },
             Err(err) if matches!(err.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {}
             Err(err) => return Err(err),
+        }
+    }
+    let mut kept = Vec::new();
+    for album in keep {
+        let note = note::read(&folders.music, *album)?;
+        let files = note.and_then(|note| note.binned).map(|bin| bin.files);
+        for file in files.into_iter().flatten() {
+            kept.extend(file.path.split('/').next().map(str::to_owned));
         }
     }
     let mut deleted = 0;
@@ -234,6 +276,7 @@ pub fn empty_bin(folders: &Folders, today: NaiveDate) -> io::Result<usize> {
         if entry.file_type()?.is_dir()
             // Nobody knows how long a file moved by a wrong clock is there.
             && date.is_some_and(|date| date < oldest && date.year() >= FIRST_YEAR)
+            && !kept.iter().any(|day| entry.file_name() == day.as_str())
             && !open.iter().any(|run| entry.path().join(run).exists())
         {
             fs::remove_dir_all(entry.path())?;
@@ -241,6 +284,49 @@ pub fn empty_bin(folders: &Folders, today: NaiveDate) -> io::Result<usize> {
         }
     }
     Ok(deleted)
+}
+
+/// Whether these are the files an admin meant, and none that were rejected
+/// before. Returns which rejected ones are among them: that is no good
+/// either, unless they are a whole edition.
+fn known_before(order: &Order, seen: &[Seen]) -> Result<Option<usize>, Problem> {
+    if let Some(only) = &order.only
+        && !are(seen, only)
+    {
+        return Err(Problem::OtherFiles);
+    }
+    let mut all = order.rejected.iter();
+    if let Some(at) = all.position(|rejected| are(seen, &rejected.audio)) {
+        return Err(Problem::RejectedBefore { at });
+    }
+    let mut all = order.rejected.iter();
+    Ok(all.position(|rejected| rejected.some && are_some(seen, &rejected.audio)))
+}
+
+fn fitting(choice: Choice) -> Result<Fit, Problem> {
+    match choice {
+        Choice::Fits(fit) => Ok(fit),
+        Choice::Unclear {
+            reason,
+            candidates,
+            lengths,
+        } => Err(Problem::Unclear {
+            reason,
+            candidates,
+            lengths,
+        }),
+        Choice::WrongAlbum {
+            album,
+            artist,
+            release_group,
+            candidates,
+        } => Err(Problem::WrongAlbum {
+            album,
+            artist,
+            release_group,
+            candidates,
+        }),
+    }
 }
 
 fn sort_on(
@@ -287,6 +373,10 @@ fn sort_on(
     if !bad.is_empty() {
         return Err(Problem::Unreadable { files: bad });
     }
+    if order.only.is_some() || !order.rejected.is_empty() {
+        sum(order, folders, tagger, &audio, seen);
+    }
+    let some = known_before(order, seen)?;
     let shelf = find(&folders.music, tagger, &order.album)?;
     // Another album of the same name: its folder may look empty now.
     let in_folder = |problem: &Problem| matches!(problem, Problem::Unfinished { folder, .. } if *folder == shelf.folder);
@@ -294,33 +384,17 @@ fn sort_on(
         return Err(problem);
     }
 
-    let fit = match choose(&files, &order.album, shelf.release(), &order.wishes) {
-        Choice::Fits(fit) => fit,
-        Choice::Unclear {
-            reason,
-            candidates,
-            lengths,
-        } => {
+    let choice = choose(&files, &order.album, shelf.release(), &order.wishes);
+    if let Some(at) = some
+        && !matches!(&choice, Choice::Fits(fit) if fit.missing.is_empty())
+    {
+        return Err(Problem::RejectedBefore { at });
+    }
+    let fit = match fitting(choice) {
+        Ok(fit) => fit,
+        Err(problem) => {
             sum(order, folders, tagger, &audio, seen);
-            return Err(Problem::Unclear {
-                reason,
-                candidates,
-                lengths,
-            });
-        }
-        Choice::WrongAlbum {
-            album,
-            artist,
-            release_group,
-            candidates,
-        } => {
-            sum(order, folders, tagger, &audio, seen);
-            return Err(Problem::WrongAlbum {
-                album,
-                artist,
-                release_group,
-                candidates,
-            });
+            return Err(problem);
         }
     };
     name_tracks(seen, &fit, &order.album);
@@ -355,6 +429,22 @@ fn sort_on(
             Err(problem)
         }
     }
+}
+
+/// The files are exactly those with these checksums.
+fn are(files: &[Seen], audio: &[String]) -> bool {
+    let known: HashSet<&String> = audio.iter().collect();
+    let these: HashSet<&String> = files
+        .iter()
+        .filter_map(|file| file.audio.as_ref())
+        .collect();
+    are_some(files, audio) && these.len() == known.len()
+}
+
+/// Each of the files has one of these checksums.
+fn are_some(files: &[Seen], audio: &[String]) -> bool {
+    let mut files = files.iter();
+    files.all(|file| file.audio.as_ref().is_some_and(|sum| audio.contains(sum)))
 }
 
 /// Another value whenever a file in this folder, which may be missing, changed.
@@ -470,8 +560,32 @@ impl Delivery<'_> {
     fn planned(&self) -> Result<(Plan, Vec<(String, String)>), Problem> {
         let mut problem = match self.plan(false, self.cover) {
             Err(problem) => problem,
+            // To files that are not good enough, none are added.
+            Ok(_)
+                if self.order.instead.is_some_and(|instead| !instead.worse)
+                    && self.shelf.has_audio() =>
+            {
+                Problem::OtherEdition {
+                    folder: self.shelf.folder.clone(),
+                    there: self.shelf.release(),
+                    delivered: self.fit.release,
+                    missing: self.missing(),
+                    replacement: None,
+                }
+            }
             result => return result.map(|plan| (plan, Vec::new())),
         };
+        let in_the_way = problem.replacement().is_some();
+        if let Some(instead) = self.order.instead.filter(|_| in_the_way)
+            && !instead.worse
+            && !self.is_better()?
+        {
+            return Err(Problem::NotBetter {
+                release: self.fit.release,
+                tracks: self.edition()?.tracks().count(),
+                fit: self.fit.tracks.len(),
+            });
+        }
         // The album must not lose a track.
         if let Some(way_out) = problem
             .replacement()
@@ -481,7 +595,7 @@ impl Delivery<'_> {
             // next: the old one is always named.
             if let Ok(plan) = self.plan(true, true) {
                 let (offer, old) = self.offer(plan.result.replaced)?;
-                if self.order.replace.as_ref() == Some(&offer.token) {
+                if self.order.replace.as_ref() == Some(&offer.token) || self.is_granted(&old)? {
                     return Ok((self.plan(true, self.cover)?, old));
                 }
                 *way_out = Some(Box::new(offer));
@@ -490,13 +604,67 @@ impl Delivery<'_> {
         Err(problem)
     }
 
+    fn edition(&self) -> Result<&Edition, Problem> {
+        let mut editions = self.order.album.editions.iter();
+        // Cannot happen: the choice was made among them.
+        let found = editions.find(|e| e.id == self.fit.release);
+        found.ok_or_else(|| Problem::Disk {
+            detail: "edition not found".to_owned(),
+        })
+    }
+
+    /// The tracks the delivery lacks.
+    fn missing(&self) -> Vec<MissingTrack> {
+        let Ok(edition) = self.edition() else {
+            return Vec::new();
+        };
+        let tracks: Vec<_> = edition.tracks().collect();
+        let missing = self.fit.missing.iter().map(|&at| tracks[at]);
+        missing
+            .map(|(disc, track)| MissingTrack::new(edition, disc, track))
+            .collect()
+    }
+
+    /// The admin gave leave for all of these old files: Starr put them there,
+    /// and they are still the same.
+    fn is_granted(&self, old: &[(String, String)]) -> Result<bool, Problem> {
+        let Some(instead) = self.order.instead else {
+            return Ok(false);
+        };
+        let note = note::read(&self.folders.music, self.order.album.id)?;
+        let Some(note) =
+            note.filter(|note| note.run == instead.run && note.folder == self.shelf.folder)
+        else {
+            return Ok(false);
+        };
+        let ours = |(name, stamp): &(String, String)| {
+            note.placed(name, stamp).is_some_and(|file| !file.own)
+        };
+        Ok(old.iter().all(ours))
+    }
+
+    /// Whole, with every track of the old files, and of no lower quality.
+    fn is_better(&self) -> Result<bool, Problem> {
+        let edition = self.edition()?;
+        let has = |old: &AudioFile| {
+            let clues = Clues::new(old);
+            let title = clues.title.as_deref().map(key);
+            edition.tracks().any(|(_, track)| {
+                clues.recording == Some(track.recording)
+                    || title.as_ref() == Some(&key(&track.title))
+            })
+        };
+        let new: Vec<&AudioFile> = (self.fit.tracks.iter())
+            .map(|&(file, _)| &self.files[file])
+            .collect();
+        Ok(self.fit.missing.is_empty()
+            && self.shelf.files.iter().all(has)
+            && !is_worse(&new, &self.shelf.files, self.order.wishes.quality))
+    }
+
     fn plan(&self, replace: bool, cover: bool) -> Result<Plan, Problem> {
         let album = &self.order.album;
-        let edition = album.editions.iter().find(|e| e.id == self.fit.release);
-        // Cannot happen: the choice was made among them.
-        let edition = edition.ok_or_else(|| Problem::Disk {
-            detail: "edition not found".to_owned(),
-        })?;
+        let edition = self.edition()?;
         plan(
             album, edition, self.fit, self.files, self.shelf, replace, cover,
         )
@@ -537,7 +705,7 @@ impl Delivery<'_> {
 
 /// Held while a run works in a music folder; ends with it, or with the
 /// process.
-struct Lock(File);
+pub(crate) struct Lock(File);
 
 impl Drop for Lock {
     /// Closing the file would not do: a child that is being started for
@@ -548,7 +716,7 @@ impl Drop for Lock {
 }
 
 /// One run at a time in a music folder.
-fn lock(workshop: &Path) -> Result<Lock, Problem> {
+pub(crate) fn lock(workshop: &Path) -> Result<Lock, Problem> {
     let file = OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -693,6 +861,12 @@ fn cover_extension(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
+/// What every journal says: its folder in the bin.
+#[derive(Deserialize)]
+struct OfJournal {
+    bin: String,
+}
+
 /// What is left to do once every copy is ready.
 #[derive(Debug, Serialize, Deserialize)]
 struct Journal {
@@ -716,6 +890,10 @@ struct Journal {
     /// As in the [`Order`].
     #[serde(default)]
     agreed: Option<String>,
+    /// For the album's [`Note`]: its number, and the new files as they were
+    /// before they got into place.
+    #[serde(default)]
+    note: Option<(Uuid, Vec<Placed>)>,
     result: Sorted,
 }
 
@@ -761,6 +939,14 @@ struct Run<'a> {
 }
 
 impl Run<'_> {
+    fn at(&self) -> Workplace<'_> {
+        Workplace {
+            disk: self.disk,
+            folders: self.folders,
+            run: &self.folder,
+        }
+    }
+
     /// Makes the finished files in the staging folder and writes the
     /// journal. Changes nothing outside of it.
     fn prepare(
@@ -773,19 +959,25 @@ impl Run<'_> {
         last_look: &dyn Fn() -> Result<(), Problem>,
     ) -> Result<Journal, Problem> {
         let cover = delivered_cover.as_ref().map(|cover| &cover.bytes[..]);
-        self.check_target(plan, audio, cover.map_or(0, <[u8]>::len))?;
+        let copies: u64 = plan.files.iter().map(|f| audio[f.file].size).sum();
+        let covers = cover.map_or(0, <[u8]>::len) as u64 * (plan.files.len() as u64 + 2);
+        let (folder, replaced) = (&plan.result.folder, &plan.result.replaced);
+        self.at().check_target(folder, replaced, copies + covers)?;
         let staged = self.folder.join(STAGED);
         self.disk.step()?;
         fs::create_dir(&staged)?;
 
-        let mut done = Vec::new();
+        let (mut done, mut noted) = (Vec::new(), Vec::new());
         let picture = cover.map(|_| self.folder.join("cover"));
         if let (Some(bytes), Some(path)) = (cover, &picture) {
-            self.write_file(path, bytes)?;
+            self.at().write_file(path, bytes)?;
             if plan.cover_file {
-                let name = format!("cover.{}", cover_extension(bytes).unwrap_or("jpg"));
-                self.write_file(&staged.join(&name), bytes)?;
-                done.push(StagedFile { name, source: None });
+                let placed = self.stage_cover(bytes, &staged)?;
+                done.push(StagedFile {
+                    name: placed.name.clone(),
+                    source: None,
+                });
+                noted.push(placed);
             }
         }
         for planned in &plan.files {
@@ -810,10 +1002,16 @@ impl Run<'_> {
                     picture.as_deref(),
                     &self.folder.join("order.json"),
                 )
-                .map_err(|err| self.full_or(failed(err)))?;
-            seen[planned.file].audio = Some(sum);
+                .map_err(|err| self.at().full_or(failed(err)))?;
+            seen[planned.file].audio = Some(sum.clone());
             let file = File::open(&path)?;
             file.sync_all()?;
+            noted.push(Placed {
+                name: planned.name.clone(),
+                stamp: disk::stamp_of(&file)?,
+                audio: Some(sum),
+                own: false,
+            });
             let now = self.tagger.read(file).map_err(failed)?;
             if now.tags != planned.tags
                 || now.sound != source.facts.sound
@@ -853,6 +1051,7 @@ impl Run<'_> {
             delivered: self.order.folder.clone(),
             delivery: self.order.delivery.clone(),
             agreed: self.order.replace.clone(),
+            note: Some((Uuid::new_v4(), noted)),
             result: Sorted {
                 seen: seen.to_vec(),
                 ..plan.result.clone()
@@ -861,17 +1060,57 @@ impl Run<'_> {
         let text = serde_json::to_vec(&journal).map_err(|err| Problem::Disk {
             detail: err.to_string(),
         })?;
-        let part = self.folder.join("journal.part");
-        self.write_file(&part, &text)?;
-        self.disk.rename_new(&part, &self.folder.join(JOURNAL))?;
-        self.disk.sync_folder(&self.folder)?;
+        self.at().begin(&text)?;
         Ok(journal)
+    }
+
+    fn stage_cover(&self, bytes: &[u8], staged: &Path) -> Result<Placed, Problem> {
+        let name = format!("cover.{}", cover_extension(bytes).unwrap_or("jpg"));
+        let path = staged.join(&name);
+        self.at().write_file(&path, bytes)?;
+        Ok(Placed {
+            name,
+            stamp: disk::stamp_of(&File::open(&path)?)?,
+            audio: Some(note::sum(bytes)),
+            own: false,
+        })
+    }
+
+    fn copy(&self, entry: &Entry, to: &Path) -> Result<(), Problem> {
+        self.disk.step()?;
+        let mut from = open_unchanged(self.order, self.folders, entry)?;
+        io::copy(&mut from, &mut File::create_new(to)?)?;
+        if disk::stamp_of(&from)? != entry.stamp {
+            return Err(Problem::StillWriting {
+                path: entry.path.clone(),
+            });
+        }
+        Ok(())
+    }
+}
+
+/// Where a run works: its own folder in the workshop.
+#[derive(Clone, Copy)]
+pub(crate) struct Workplace<'a> {
+    pub disk: &'a Disk,
+    pub folders: &'a Folders,
+    pub run: &'a Path,
+}
+
+impl Workplace<'_> {
+    /// Writes the journal: from now on the run is finished, whatever happens.
+    pub fn begin(&self, journal: &[u8]) -> Result<(), Problem> {
+        let part = self.run.join("journal.part");
+        self.write_file(&part, journal)?;
+        self.disk.rename_new(&part, &self.run.join(JOURNAL))?;
+        self.disk.sync_folder(self.run)?;
+        Ok(())
     }
 
     /// Is there room, and can files be moved to where they belong? Better
     /// asked now than when the old ones are in the bin already. Creates the
     /// folder of this run.
-    fn check_target(&self, plan: &Plan, audio: &[&Entry], cover: usize) -> Result<(), Problem> {
+    pub fn check_target(&self, album: &str, replaced: &[String], new: u64) -> Result<(), Problem> {
         let enough = |folder: &Path, needed: u64| {
             let free = self.disk.free(folder)?;
             if free < needed.saturating_add(KEEP_FREE) {
@@ -879,22 +1118,19 @@ impl Run<'_> {
             }
             Ok(())
         };
-        let copies: u64 = plan.files.iter().map(|f| audio[f.file].size).sum();
-        let new = copies + cover as u64 * (plan.files.len() as u64 + 2);
         enough(&self.folders.music, new)?;
         self.disk.step()?;
-        fs::create_dir(&self.folder)?;
+        fs::create_dir(self.run)?;
 
         // The nearest folder that is there: the album, the artist, or all
         // music.
-        let target = self.folders.music.join(&plan.result.folder);
+        let target = self.folders.music.join(album);
         let mut nearest = target.as_path();
         while !is_there(nearest)? {
             nearest = nearest
                 .parent()
                 .ok_or_else(|| io::Error::from(ErrorKind::NotFound))?;
         }
-        let replaced = &plan.result.replaced;
         // Old files can lie in folders below, as `CD1`.
         let mut from: Vec<PathBuf> = replaced
             .iter()
@@ -905,14 +1141,14 @@ impl Run<'_> {
         from.dedup();
         let mut apart = false;
         for folder in from {
-            let (here, there) = (self.folder.join("probe"), folder.join(PROBE));
+            let (here, there) = (self.run.join("probe"), folder.join(PROBE));
             self.write_file(&here, b"")?;
             self.remove_probe(&there)?;
             self.disk.rename_new(&here, &there)?;
             let result = if replaced.is_empty() {
                 Ok(false)
             } else {
-                self.check_bin(&there, plan)
+                self.check_bin(&there, album, replaced)
             };
             self.remove_probe(&there)?;
             apart |= result?;
@@ -935,7 +1171,7 @@ impl Run<'_> {
 
     /// Whether files must be copied to get into the bin, and whether it can
     /// hold all of their names: some file systems refuse a few.
-    fn check_bin(&self, probe: &Path, plan: &Plan) -> Result<bool, Problem> {
+    fn check_bin(&self, probe: &Path, album: &str, replaced: &[String]) -> Result<bool, Problem> {
         let bin = self.folders.bin.join(BIN);
         check_set_up(&bin)?;
         let there = bin.join(PROBE);
@@ -951,8 +1187,8 @@ impl Run<'_> {
                     false
                 }
             };
-            for old in &plan.result.replaced {
-                let path = format!("{}/{old}", plan.result.folder);
+            for old in replaced {
+                let path = format!("{album}/{old}");
                 let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
                 self.disk.create_folder(&there, folder)?;
                 self.write_file(&there.join(path), b"")?;
@@ -970,7 +1206,7 @@ impl Run<'_> {
         Ok(())
     }
 
-    fn write_file(&self, path: &Path, bytes: &[u8]) -> Result<(), Problem> {
+    pub fn write_file(&self, path: &Path, bytes: &[u8]) -> Result<(), Problem> {
         self.disk.step()?;
         let mut file = File::create_new(path)?;
         file.write_all(bytes)?;
@@ -978,20 +1214,8 @@ impl Run<'_> {
         Ok(())
     }
 
-    fn copy(&self, entry: &Entry, to: &Path) -> Result<(), Problem> {
-        self.disk.step()?;
-        let mut from = open_unchanged(self.order, self.folders, entry)?;
-        io::copy(&mut from, &mut File::create_new(to)?)?;
-        if disk::stamp_of(&from)? != entry.stamp {
-            return Err(Problem::StillWriting {
-                path: entry.path.clone(),
-            });
-        }
-        Ok(())
-    }
-
     /// The child cannot say that the disk is full; its message is only text.
-    fn full_or(&self, problem: Problem) -> Problem {
+    pub fn full_or(&self, problem: Problem) -> Problem {
         match self.disk.free(&self.folders.music) {
             Ok(free) if free < 1024 * 1024 => Problem::DiskFull { needed: 0, free },
             _ => problem,
@@ -1001,7 +1225,7 @@ impl Run<'_> {
 
 /// Finishes or clears away what earlier runs left. Returns the albums of
 /// which one cannot be finished, and why.
-fn recover(
+pub(crate) fn recover(
     disk: &Disk,
     workshop: &Path,
     folders: &Folders,
@@ -1018,15 +1242,21 @@ fn recover(
             continue;
         }
         let run = entry.path();
-        let journal = match fs::read(run.join(JOURNAL)) {
-            Ok(text) => serde_json::from_slice::<Journal>(&text)
-                .ok()
-                .filter(Journal::is_sane),
+        let text = match fs::read(run.join(JOURNAL)) {
+            Ok(text) => Some(text),
             Err(err) if err.kind() == ErrorKind::NotFound => None,
             Err(err) => return Err(err.into()),
         };
+        let journal = text
+            .as_ref()
+            .and_then(|text| serde_json::from_slice::<Journal>(text).ok())
+            .filter(Journal::is_sane);
         // Starr makes no links.
         let linked = fs::symlink_metadata(run.join(STAGED)).is_ok_and(|found| found.is_symlink());
+        if let Some(swap) = text.as_deref().filter(|_| !linked).and_then(Swap::read) {
+            stuck.extend(swap::recover(disk, folders, &run, &swap, today)?);
+            continue;
+        }
         let Some(journal) = journal.filter(|_| !linked) else {
             if is_there(&run.join(JOURNAL))? {
                 // It may stand for files that are only in the bin now.
@@ -1040,7 +1270,7 @@ fn recover(
         };
         let album = journal.album;
         if !journal.old.is_empty() {
-            match has_begun(folders, &run, &journal) {
+            match has_begun(folders, &run, &journal.leaving()) {
                 Ok(true) => {}
                 // Whether the admin still wants it is asked anew.
                 Ok(false) => {
@@ -1069,22 +1299,22 @@ fn recover(
 /// Whether this run has moved an old file, so that it must be finished. Only
 /// what is in its own folder in the bin says so: from the album's folder,
 /// anybody may have taken a file.
-fn has_begun(folders: &Folders, run: &Path, journal: &Journal) -> io::Result<bool> {
+pub(crate) fn has_begun(folders: &Folders, run: &Path, leaving: &Leaving) -> io::Result<bool> {
     if is_there(&run.join(BIN_DONE))? {
         return Ok(true);
     }
-    let folder = &journal.result.folder;
+    let folder = leaving.folder;
     for day in fs::read_dir(folders.bin.join(BIN))? {
         let day = day?;
         // Whatever a file manager left there.
         if !day.file_type()?.is_dir() {
             continue;
         }
-        let binned = day.path().join(&journal.bin);
+        let binned = day.path().join(leaving.bin);
         if !is_there(&binned)? {
             continue;
         }
-        for (old, stamp) in &journal.old {
+        for (old, stamp) in leaving.stamps {
             let path = format!("{folder}/{old}");
             let found = match disk::open_below(&binned, &path) {
                 Ok((_, found)) => found,
@@ -1105,7 +1335,7 @@ fn has_begun(folders: &Folders, run: &Path, journal: &Journal) -> io::Result<boo
 
 /// The journal goes first: without it, whatever is left is only rubbish. A
 /// journal beside half of its files would say that the other half is sorted.
-fn clear_run(disk: &Disk, run: &Path) -> io::Result<()> {
+pub(crate) fn clear_run(disk: &Disk, run: &Path) -> io::Result<()> {
     if is_there(&run.join(JOURNAL))? {
         disk.remove_file(&run.join(JOURNAL))?;
         disk.sync_folder(run)?;
@@ -1115,7 +1345,7 @@ fn clear_run(disk: &Disk, run: &Path) -> io::Result<()> {
 }
 
 /// Not `Path::exists`: a disk that does not answer is no missing file.
-fn is_there(path: &Path) -> io::Result<bool> {
+pub(crate) fn is_there(path: &Path) -> io::Result<bool> {
     match fs::symlink_metadata(path) {
         Ok(_) => Ok(true),
         Err(err) if err.kind() == ErrorKind::NotFound => Ok(false),
@@ -1123,7 +1353,26 @@ fn is_there(path: &Path) -> io::Result<bool> {
     }
 }
 
+/// Files that go from an album's folder into the bin.
+pub(crate) struct Leaving<'a> {
+    pub folder: &'a str,
+    pub files: &'a [String],
+    /// Path and stamp of those that may go: one that has changed stays.
+    pub stamps: &'a [(String, String)],
+    /// The run's own folder in the bin, below that of the day.
+    pub bin: &'a str,
+}
+
 impl Journal {
+    fn leaving(&self) -> Leaving<'_> {
+        Leaving {
+            folder: &self.result.folder,
+            files: &self.result.replaced,
+            stamps: &self.old,
+            bin: &self.bin,
+        }
+    }
+
     /// Only names below the folders: the file lies where others can write.
     fn is_sane(&self) -> bool {
         disk::is_below(&self.result.folder)
@@ -1166,7 +1415,7 @@ fn commit(
         let kept = if is_there(&bin_done).map_err(unfinished)? {
             fs::read(&bin_done).and_then(|text| Ok(Some(serde_json::from_slice(&text)?)))
         } else {
-            to_bin(disk, folders, run, &journal, today, begun).and_then(|kept| {
+            to_bin(disk, folders, run, &journal.leaving(), today, begun).and_then(|kept| {
                 if let Some(kept) = &kept {
                     note_kept(disk, run, &bin_done, kept)?;
                 }
@@ -1201,6 +1450,9 @@ fn commit(
         }
     }
     if journal.files.iter().all(|file| file.source.is_none()) {
+        if !journal.result.replaced.is_empty() {
+            note_sorted(disk, folders, &journal).map_err(unfinished)?;
+        }
         clear_run(disk, run).map_err(unfinished)?;
         let detail = if journal.result.replaced.is_empty() {
             "nothing was put into place"
@@ -1214,10 +1466,39 @@ fn commit(
     for folder in target.ancestors().take(2) {
         disk.sync_folder(folder).map_err(unfinished)?;
     }
+    note_sorted(disk, folders, &journal).map_err(unfinished)?;
     journal.result.left = clear_delivery(disk, &folders.incoming, &journal);
     remember(disk, run, &journal).map_err(unfinished)?;
     clear_run(disk, run).map_err(unfinished)?;
     Ok(journal.result)
+}
+
+/// Keeps what this run put into the folder and what went to the bin for it,
+/// so that an admin can take it back.
+fn note_sorted(disk: &Disk, folders: &Folders, journal: &Journal) -> io::Result<()> {
+    let Some((number, files)) = &journal.note else {
+        return Ok(());
+    };
+    let before = note::read(&folders.music, journal.album)?;
+    if before.as_ref().is_some_and(|note| note.run == *number) {
+        return Ok(());
+    }
+    let folder = &journal.result.folder;
+    let new = note::in_place(folders, folder, files)?;
+    let mut gone = Vec::new();
+    for old in &journal.result.replaced {
+        let Some(mut found) = note::in_bin(folders, &journal.bin, folder, old)? else {
+            continue;
+        };
+        let stamp = journal.old.iter().find(|(path, _)| path == old);
+        let known = before.as_ref().filter(|note| note.folder == *folder);
+        if let Some(was) = known.zip(stamp).and_then(|(n, (_, s))| n.placed(old, s)) {
+            (found.was.audio, found.was.own) = (was.audio.clone(), was.own);
+        }
+        gone.push(found);
+    }
+    let note = Note::after(before, *number, &journal.result, new, gone);
+    note::write(disk, &folders.music, journal.album, &note)
 }
 
 /// The whole album in one step. `false` if something is in its place.
@@ -1273,7 +1554,12 @@ fn not_placed(result: &mut Sorted, file: &mut StagedFile) {
 }
 
 /// Before any new file is in its place.
-fn note_kept(disk: &Disk, run: &Path, bin_done: &Path, kept: &[String]) -> io::Result<()> {
+pub(crate) fn note_kept(
+    disk: &Disk,
+    run: &Path,
+    bin_done: &Path,
+    kept: &[String],
+) -> io::Result<()> {
     let part = run.join("bin-done.part");
     disk.step()?;
     let mut file = File::create(&part)?;
@@ -1307,18 +1593,18 @@ fn stamps<'a>(
 /// Moves the old files and returns those that are not the ones the admin
 /// agreed to any more: they stay. `None`: that is so before any was moved, and
 /// none is.
-fn to_bin(
+pub(crate) fn to_bin(
     disk: &Disk,
     folders: &Folders,
     run: &Path,
-    journal: &Journal,
+    leaving: &Leaving,
     today: NaiveDate,
     mut begun: bool,
 ) -> io::Result<Option<Vec<String>>> {
-    let album = &journal.result.folder;
+    let album = leaving.folder;
     let bin = folders.bin.join(BIN);
     // The day of the move, which can be a later one than that of the order.
-    let below = format!("{}/{}/{album}", today.format("%Y-%m-%d"), journal.bin);
+    let below = format!("{}/{}/{album}", today.format("%Y-%m-%d"), leaving.bin);
     let mut kept = Vec::new();
     let deleting = || {
         if is_there(&run.join(DELETING))? {
@@ -1328,7 +1614,7 @@ fn to_bin(
         File::create(run.join(DELETING))?.sync_all()?;
         disk.sync_folder(run)
     };
-    for old in &journal.result.replaced {
+    for old in leaving.files {
         let from = format!("{album}/{old}");
         // Only a real file, and none behind a link.
         match disk::open_below(&folders.music, &from) {
@@ -1337,7 +1623,7 @@ fn to_bin(
             Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
             Err(err) => return Err(err),
         }
-        let Some((_, stamp)) = journal.old.iter().find(|(path, _)| path == old) else {
+        let Some((_, stamp)) = leaving.stamps.iter().find(|(path, _)| path == old) else {
             kept.push(old.clone());
             continue;
         };

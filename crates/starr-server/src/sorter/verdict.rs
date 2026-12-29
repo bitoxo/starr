@@ -6,7 +6,7 @@ use starr_sort::choose::{OtherLength, Unclear};
 use starr_sort::report::{BadFile, BadReason, MissingTrack, Sorted};
 use uuid::Uuid;
 
-use super::client::Report;
+use super::client::{RefusedFiles, Report};
 use super::findings::{album, offered, replacement};
 use super::text::{MAX_QUESTION, MAX_TEXT, end, length, list, sentences, start};
 
@@ -33,19 +33,22 @@ pub enum Verdict {
 }
 
 /// What was asked of `starr-sort`.
-#[derive(Debug, Clone, Copy)]
-pub struct Asked {
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Asked<'a> {
     /// The album ordered.
     pub album: Uuid,
     /// All of its editions were known.
     pub complete: bool,
-    /// Another album was delivered for it before.
+    /// What is there is not what is wanted: another album was delivered
+    /// before, or an admin wants better files, or these.
     pub was_wrong: bool,
     /// The files went back once already, and nothing better came.
     pub revived: bool,
+    /// In the order of [`starr_sort::Order::rejected`].
+    pub refused: &'a [RefusedFiles],
 }
 
-pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked) -> Verdict {
+pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked<'_>) -> Verdict {
     let problem = match result {
         Ok(sorted) => return Verdict::Done(done(sorted)),
         Err(problem) => problem,
@@ -53,7 +56,6 @@ pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked) -> Verdict {
     let stays =
         |status, code, text: &str| Verdict::Stays(Report::new(status, Some(code), Some(text)));
     let rejected = |code, text: &str| stays("rejected", code, text);
-    let trouble = |line: String, all| Verdict::Trouble { line, all };
     match problem {
         Problem::AlreadyThere { .. } if asked.was_wrong => there_though_wrong(problem),
         Problem::AlreadyThere { album: old, .. } => {
@@ -117,6 +119,25 @@ pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked) -> Verdict {
             let path = end(path, MOST_OF_A_PATH);
             rejected("tagging_failed", &format!("Cannot tag {path}: {detail}"))
         }
+        Problem::RejectedBefore { at } => rejected_before(asked.refused.get(*at)),
+        Problem::NotBetter { .. } => back(
+            "incomplete",
+            "The files are no better than those that are there, or lack tracks",
+            None,
+        ),
+        Problem::OtherFiles => back(
+            "incomplete",
+            "The files are not those that were sent back",
+            None,
+        ),
+        problem => no_fault_of_it(problem),
+    }
+}
+
+/// What would happen to any order now.
+fn no_fault_of_it(problem: &Problem) -> Verdict {
+    let trouble = |line: String, all| Verdict::Trouble { line, all };
+    match problem {
         Problem::StillWriting { .. } | Problem::Withdrawn => Verdict::Wait,
         Problem::DiskFull { free, .. } => trouble(
             format!(
@@ -143,7 +164,20 @@ pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked) -> Verdict {
             false,
         ),
         Problem::Disk { detail } => trouble(format!("The disk reports: {detail}"), false),
+        // Of the order, and handled above.
+        problem => trouble(problem.to_string(), false),
     }
+}
+
+/// The service hears the same as the first time.
+fn rejected_before(files: Option<&RefusedFiles>) -> Verdict {
+    let wrong = files.is_none_or(|files| ["wrong", "wrong_album"].contains(&&*files.reason));
+    let code = if wrong { "wrong_album" } else { "incomplete" };
+    back(
+        code,
+        "The same files were refused for this album before",
+        None,
+    )
 }
 
 fn unreadable(files: &[BadFile]) -> Verdict {
@@ -169,7 +203,7 @@ fn wrong_album(
     album: Option<&String>,
     artist: Option<&String>,
     release_group: Option<Uuid>,
-    asked: Asked,
+    asked: Asked<'_>,
 ) -> Verdict {
     let not_all_fit = code(Unclear::NotAllFit);
     // The files say that they are this album, or may be an edition that was
@@ -325,6 +359,7 @@ mod tests {
             complete,
             was_wrong: false,
             revived: false,
+            ..Asked::default()
         };
         match verdict(&Err(problem), asked) {
             Verdict::Done(report) | Verdict::Stays(report) | Verdict::Back { report, .. } => {
@@ -404,6 +439,7 @@ mod tests {
                 complete,
                 was_wrong: false,
                 revived,
+                ..Asked::default()
             };
             let told = format!("{problem:?}");
             let Verdict::Back {
@@ -485,6 +521,7 @@ mod tests {
                 complete: true,
                 was_wrong: false,
                 revived: false,
+                ..Asked::default()
             };
             let Verdict::Stays(report) = verdict(&Err(problem), asked) else {
                 panic!("it stays");
@@ -530,6 +567,7 @@ mod tests {
                 complete: true,
                 was_wrong: false,
                 revived: false,
+                ..Asked::default()
             };
             match verdict(&Err(problem), asked) {
                 Verdict::Back { report, .. } => report.message.unwrap(),

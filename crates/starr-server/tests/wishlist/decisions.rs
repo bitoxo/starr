@@ -743,8 +743,12 @@ async fn the_best_of_what_went_back_is_asked_about_when_nobody_is_left() {
 #[tokio::test]
 async fn what_went_back_is_not_asked_about_twice() {
     let mut shop = shop(1).await;
-    let name = |n| if n <= 2 { right(n) } else { other(n) };
-    for _ in 0..2 {
+    // Others the second time: the same would not be looked at.
+    for time in 0..2 {
+        let name = |n| match n {
+            1 | 2 => right(n),
+            _ => format!("0{n} - Something {time}.flac"),
+        };
         shop.deliver(4, name).await;
         shop.rounds().await;
     }

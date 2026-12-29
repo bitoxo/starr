@@ -10,6 +10,7 @@
 
 mod album;
 mod client;
+mod corrections;
 mod decisions;
 mod findings;
 mod incoming;
@@ -29,14 +30,15 @@ use rustix::fs::{FlockOperation, Mode, flock};
 use rustix::io::Errno;
 use secrecy::{ExposeSecret, SecretString};
 use starr_sort::choose::{HeardLength, Quality, Wishes};
-use starr_sort::{Folders, Order, Problem, Tagger};
+use starr_sort::{Folders, Instead, Order, Problem, Rejected, Seen, Sorted, Tagger};
 use tokio::time::{Instant, sleep};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use self::client::{About, Decision, Listed, Report, Standing, Starr, Status, Trip};
+use self::client::{About, Decision, Listed, RefusedFiles, Report, Standing, Starr, Status, Trip};
+use self::corrections::Taking;
 use self::decisions::{Wanted, delivered, returned, taken};
-use self::findings::{basis, findings};
+use self::findings::{basis, findings, held};
 use self::incoming::{Incoming, Pending, Place};
 use self::text::CHANGED;
 use self::verdict::{Asked, Verdict, no_editions, verdict};
@@ -407,6 +409,8 @@ struct Open {
     candidate: bool,
     /// The files tried last were the admin's.
     own: bool,
+    /// They went back once, and the admin takes them as they are.
+    take: bool,
     /// The mark of the delivery an adapter reported, and what its folder
     /// looked like. Anything else in there was changed by the admin and does
     /// not go back.
@@ -450,6 +454,7 @@ impl Open {
             revived: None,
             candidate: true,
             own: false,
+            take: false,
             begun: None,
             missing: None,
             look: None,
@@ -568,7 +573,7 @@ pub struct Sorter {
     /// What Starr was told last about this sorter.
     said: Option<State>,
     /// Starr answered once.
-    known: bool,
+    welcome: Option<client::Welcome>,
     outages: u32,
     details_at: Option<Instant>,
     /// Folders the log has named.
@@ -578,6 +583,8 @@ pub struct Sorter {
     unfinished: Unfinished,
     /// Nobody has looked lately for what adapters left behind.
     may_be_abandoned: bool,
+    /// What admins took back. The album of each waits for it.
+    corrections: BTreeMap<Uuid, Taking>,
 }
 
 /// What an earlier run may have left half done in the music folder. It is
@@ -614,7 +621,7 @@ impl Sorter {
             whole_at: None,
             relist: false,
             said: None,
-            known: false,
+            welcome: None,
             outages: 0,
             details_at: None,
             named: HashSet::new(),
@@ -626,6 +633,7 @@ impl Sorter {
                 not_before: None,
             },
             may_be_abandoned: false,
+            corrections: BTreeMap::new(),
         }
     }
 
@@ -657,7 +665,7 @@ impl Sorter {
                 self.relist = true;
                 return Ok(wait);
             }
-            Err(Trip::NotFound) if !self.known => return Err(Stop::NoInterface),
+            Err(Trip::NotFound) if self.welcome.is_none() => return Err(Stop::NoInterface),
             Err(Trip::NotFound) => "404".to_owned(),
             Err(Trip::Away(why) | Trip::Refused(why)) => why,
         };
@@ -678,9 +686,14 @@ impl Sorter {
         let due = self.read_list().await?;
         self.find_own().await?;
         if due {
+            // The list said nothing of the bin if the sorter is paused.
+            self.said = None;
+            self.say_state().await?;
             self.tidy().await;
             self.may_be_abandoned = true;
         }
+        self.correct(shutdown).await?;
+        self.say_state().await?;
         let mut wait = self.timing.poll;
         let ids: Vec<i64> = self.orders.keys().copied().collect();
         for id in ids {
@@ -730,6 +743,7 @@ impl Sorter {
     /// Tells Starr whether the admin is needed, when that has changed.
     async fn say_state(&mut self) -> Result<(), Trip> {
         let trouble = self.orders.values().find_map(|open| open.trouble.clone());
+        let trouble = trouble.or_else(|| self.correction_trouble());
         let trouble = trouble.or_else(|| self.unfinished.trouble.clone());
         let state = trouble.map_or(State::Ready, State::Attention);
         if self.said.as_ref() == Some(&state) {
@@ -743,9 +757,10 @@ impl Sorter {
         if welcome.role != "sorter" {
             return Err(Trip::Stop(Stop::Role(welcome.name)));
         }
-        if !std::mem::replace(&mut self.known, true) {
+        if self.welcome.is_none() {
             tracing::info!(name = welcome.name, "connected to Starr");
         }
+        self.welcome = Some(welcome);
         self.said = Some(state);
         Ok(())
     }
@@ -758,9 +773,11 @@ impl Sorter {
         let whole = due || self.relist;
         let mut since = self.next.clone().filter(|_| !whole);
         let mut found = Vec::new();
+        let mut corrections;
         loop {
             let page = self.starr.page(since.as_deref()).await?;
             found.extend(page.orders);
+            corrections = page.corrections;
             let stuck = since.as_ref() == Some(&page.next) || found.len() > MAX_ORDERS;
             since = Some(page.next);
             if !page.more {
@@ -771,6 +788,7 @@ impl Sorter {
             }
         }
         self.next = since;
+        self.take_corrections(corrections);
         let mut before = if whole {
             std::mem::take(&mut self.orders)
         } else {
@@ -948,8 +966,16 @@ impl Sorter {
     /// after [`MAX_NAMES`] the others the next time.
     async fn tidy(&mut self) {
         let (folders, incoming) = (self.folders.clone(), self.incoming.clone());
+        let keep: Vec<Uuid> = self.albums_to_correct().collect();
+        // Starr does not say then what admins took back.
+        let paused = self.welcome.as_ref().is_some_and(|now| now.paused);
         let all = off_thread(move || {
-            match starr_sort::empty_bin(&folders, today()) {
+            let emptied = if paused {
+                Ok(0)
+            } else {
+                starr_sort::empty_bin(&folders, today(), &keep)
+            };
+            match emptied {
                 Ok(0) => {}
                 Ok(folders) => tracing::info!(folders, "deleted from the bin after 30 days"),
                 Err(err) => tracing::warn!(error = %err, "cannot empty the bin"),
@@ -1053,6 +1079,9 @@ impl Sorter {
         };
         let now = Instant::now();
         if open.not_before.is_some_and(|at| now < at) {
+            return Ok(Go::On);
+        }
+        if self.corrections.values().any(|taking| taking.is_for(id)) {
             return Ok(Go::On);
         }
         // Else every order would seem to be without files.
@@ -1193,7 +1222,7 @@ impl Sorter {
         let Some(open) = self.orders.get_mut(&id) else {
             return Ok(Err(Go::On));
         };
-        let details = match details {
+        let mut details = match details {
             Ok(details) => details,
             Err(Trip::NotFound) => {
                 // Withdrawn, or the sorter is paused.
@@ -1214,6 +1243,11 @@ impl Sorter {
         open.delivery = Some(details.order.delivery);
         open.decision.clone_from(&details.order.decision);
         open.revived = details.order.revived;
+        // What an admin said of a delivery is not about files of their own.
+        if place.own {
+            (details.take, details.may_replace) = (None, None);
+        }
+        open.take = details.take.is_some();
         open.own = place.own;
         Ok(Ok(details))
     }
@@ -1248,8 +1282,18 @@ impl Sorter {
         let asked = Asked {
             album: album.id,
             complete: album.complete,
-            was_wrong: again.is_some_and(|again| again.reason == "wrong_album"),
+            was_wrong: again.is_some_and(|again| again.reason == "wrong_album")
+                || details.may_replace.is_some(),
             revived: open.revived.is_some(),
+            refused: &details.refused,
+        };
+        // The admin's own files, and those that are in question again, are
+        // looked at whatever was said of them.
+        let is_news = !place.own && !asked.revived;
+        let rejected = if is_news {
+            rejected(&details.refused)
+        } else {
+            Vec::new()
         };
         let wanted = Wanted::new(&album);
         let earlier = &details.order;
@@ -1288,9 +1332,15 @@ impl Sorter {
             delivery: mark.clone(),
             album,
             wishes: Wishes {
-                chosen: edition,
+                chosen: edition.or(details.take.as_ref().map(|take| take.edition)),
                 ..wishes
             },
+            rejected,
+            only: details.take.map(|take| take.audio),
+            instead: details.may_replace.map(|may| Instead {
+                run: may.run,
+                worse: may.worse,
+            }),
             cover,
             replace,
             // Whatever was read above took its time.
@@ -1308,12 +1358,13 @@ impl Sorter {
         &mut self,
         id: i64,
         order: Order,
-        asked: Asked,
+        asked: Asked<'_>,
         (wanted, own): (&Wanted, bool),
         basis: String,
         changed: bool,
     ) -> Verdict {
         let (folders, tagger) = (self.folders.clone(), self.tagger.clone());
+        let take = order.only.is_some();
         // Making the copies can take long. Before old files go, Starr says
         // once more that the admin's word still holds.
         let (starr, about) = (self.starr.clone(), self.about(id));
@@ -1329,10 +1380,11 @@ impl Sorter {
         let sorting = tokio::task::spawn_blocking(move || {
             let mut seen = Vec::new();
             let result = starr_sort::sort(&order, &folders, &tagger, today(), &still, &mut seen);
-            (result, seen)
+            let holds = starr_sort::holds(&folders, order.album.id);
+            (result, seen, holds)
         });
         match sorting.await {
-            Ok((result, seen)) => {
+            Ok((result, seen, holds)) => {
                 if let Ok(sorted) = &result {
                     if !sorted.kept.is_empty() {
                         tracing::warn!(order = id, kept = ?sorted.kept, "old files changed while they were replaced, and are still there");
@@ -1351,6 +1403,10 @@ impl Sorter {
                 }
                 let mut verdict = verdict(&result, asked);
                 let came = (!seen.is_empty()).then(|| delivered(&seen, own));
+                if let Verdict::Done(report) = &mut verdict {
+                    let replaced = result.as_ref().is_ok_and(|done| !done.replaced.is_empty());
+                    report.holds = holds.map(|holds| held(&holds, replaced));
+                }
                 match (&mut verdict, &result) {
                     (Verdict::Done(report), Ok(sorted)) => {
                         report.decisions = taken(sorted, &seen, wanted);
@@ -1372,6 +1428,9 @@ impl Sorter {
                         }
                     }
                     _ => {}
+                }
+                if take {
+                    verdict = verdict.of_taken(&result, &seen, (wanted, own));
                 }
                 verdict
             }
@@ -1422,10 +1481,10 @@ impl Sorter {
             Verdict::Back {
                 question: Some(question),
                 ..
-            } if !is_brought || open.revived.is_some() => {
+            } if (!is_brought || open.revived.is_some()) && !open.take => {
                 self.stays(id, &question, Some(mark)).await?;
             }
-            Verdict::Back { report, .. } if !is_brought => {
+            Verdict::Back { report, .. } if !is_brought && !open.take => {
                 let text = report.message.unwrap_or_default();
                 let text = format!("The files stay in incoming/{place}. {text}");
                 let report = Report {
@@ -1576,6 +1635,66 @@ impl Sorter {
     }
 }
 
+/// In the order they were refused, so that what matches is found again. Last
+/// all that an admin called wrong: a service can mix them.
+fn rejected(refused: &[RefusedFiles]) -> Vec<Rejected> {
+    let is_wrong = |files: &&RefusedFiles| files.reason == "wrong";
+    let one = |files: &RefusedFiles| Rejected {
+        audio: files.audio.clone(),
+        some: is_wrong(&files),
+    };
+    let mut all: Vec<_> = refused.iter().map(one).collect();
+    if refused.iter().filter(is_wrong).count() > 1 {
+        let wrong = refused.iter().filter(is_wrong);
+        all.push(Rejected {
+            audio: wrong.flat_map(|files| files.audio.clone()).collect(),
+            some: true,
+        });
+    }
+    all
+}
+
+impl Verdict {
+    /// Files an admin takes as they are: only whether old files may go for
+    /// them is still a question. Else they go back to where they were.
+    fn of_taken(
+        self,
+        result: &Result<Sorted, Problem>,
+        seen: &[Seen],
+        (wanted, own): (&Wanted, bool),
+    ) -> Self {
+        let report = match self {
+            Self::Stays(report) => report,
+            Self::Back { report, .. } => {
+                return Self::Back {
+                    report,
+                    question: None,
+                };
+            }
+            other => return other,
+        };
+        let asks = |report: &Report| {
+            let findings = report.findings.as_ref();
+            findings.is_some_and(|findings| findings.replacement.is_some())
+        };
+        if asks(&report) {
+            return Self::Stays(report);
+        }
+        let problem = result.as_ref().err();
+        Self::Back {
+            report: Report {
+                decisions: problem
+                    .and_then(|problem| returned(problem, seen, wanted))
+                    .into_iter()
+                    .collect(),
+                delivered: Some(delivered(seen, own)),
+                ..Report::new("returned", Some("incomplete"), report.message.as_deref())
+            },
+            question: None,
+        }
+    }
+}
+
 /// Adds to an `unclear` what the admin can decide.
 fn ask(report: &mut Report, problem: &Problem, state: String, changed: bool) {
     if report.status != "unclear" {
@@ -1642,8 +1761,7 @@ mod tests {
         let asked = Asked {
             album: Uuid::nil(),
             complete: true,
-            was_wrong: false,
-            revived: false,
+            ..Asked::default()
         };
         let Verdict::Stays(mut report) = verdict(&Err(problem.clone()), asked) else {
             panic!("it stays");

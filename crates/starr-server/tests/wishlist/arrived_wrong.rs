@@ -8,7 +8,7 @@ use super::*;
 use chrono::{TimeDelta, Utc};
 
 /// Tracks, as many as any edition has.
-const ALL: u32 = 40;
+pub const ALL: u32 = 40;
 /// No order.
 const NONE: [i64; 0] = [];
 const TOLD: &str = "request_available";
@@ -23,7 +23,7 @@ impl Setup {
     pub async fn is_wrong(&self, order: i64) {
         self.catch_up();
         let res = self.wrong_album(order).await;
-        assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     }
 
     async fn delivers(&self, program: &Program, order: i64) {

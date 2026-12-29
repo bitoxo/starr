@@ -44,6 +44,27 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/acquisition/corrections/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * EXPERIMENTAL. For the sorter: what came of one of the `corrections` in
+     *     its list. Needs the sorter's key (`Authorization: Bearer`), not a session;
+     *     at most 120 calls a minute.
+     */
+    post: operations['report_correction']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/acquisition/hello': {
     parameters: {
       query?: never
@@ -334,6 +355,29 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/admin/acquisitions/{id}/put-back': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Take back what was decided about the files of an album: what went to the
+     *     bin last returns and what is there now goes there, or a delivery that was
+     *     sent back is taken as it is. From then on these files are right for
+     *     Starr. Doing it again undoes it, as long as the bin has the others (30
+     *     days).
+     */
+    post: operations['put_album_back']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/admin/acquisitions/{id}/retry': {
     parameters: {
       query?: never
@@ -430,11 +474,13 @@ export interface paths {
     get?: never
     put?: never
     /**
-     * Say that what a service you run delivered is another album: it gets the
-     *     album again and is told so. The second time the next service gets it. An
-     *     album that counts as arrived, however that came, is wanted again: the
-     *     files your music server has of it don't count until others were delivered.
-     *     Nobody is notified, and no file is touched.
+     * Say that the files of an album are not right. `wrong`: another album was
+     *     delivered; the service that brought it gets it again and is told so, the
+     *     second time the next one does. An album that counts as arrived, however
+     *     that came, is wanted again: the files your music server has of it don't
+     *     count until others were delivered. `poor`: the album stays available, and
+     *     a service looks for better files. Either way the same files are not taken
+     *     for this album again, whoever brings them. Nobody is notified.
      */
     post: operations['report_wrong_album']
     delete?: never
@@ -1080,7 +1126,8 @@ export interface paths {
      * Mark an album as arrived by hand: the music server has it, but Starr does
      *     not recognise it there (no `MusicBrainz` tags, or an edition with fewer
      *     tracks). It counts as available from then on, whatever Starr reads from
-     *     the music server, and its members are told once.
+     *     the music server, and its members are told once. If it has arrived, but a
+     *     service looks for better files, that ends.
      */
     post: operations['mark_arrived']
     /**
@@ -4718,6 +4765,16 @@ export interface components {
     }
     /** @enum {string} */
     AcquisitionAgainReason: 'wrong_album' | 'incomplete'
+    /** @description What an admin said about files for this album, for the sorter only. */
+    AcquisitionBrief: {
+      mayReplace?: components['schemas']['AcquisitionMayReplace'] | null
+      /**
+       * @description Files that were refused for it before. If a service brings the same
+       *     ones, they go back at once.
+       */
+      refused?: components['schemas']['AcquisitionRefusedFiles'][]
+      take?: components['schemas']['AcquisitionTake'] | null
+    }
     AcquisitionCandidate: {
       /** @description Its release ID at `MusicBrainz`. */
       edition: string
@@ -4738,6 +4795,18 @@ export interface components {
        */
       tracks: number
     }
+    /** @description What the sorter has to do in the music folder for an admin. */
+    AcquisitionCorrection: {
+      id: string
+      kind: components['schemas']['AcquisitionCorrectionKind']
+      /** Format: int64 */
+      order: number
+      releaseGroup: string
+      /** @description The state of the album's folder it is for, as the sorter called it. */
+      run: string
+    }
+    /** @enum {string} */
+    AcquisitionCorrectionKind: 'wrong' | 'put_back'
     /** @description One artist of a credit, in the credit's order. */
     AcquisitionCredit: {
       /** @description The artist's ID at `MusicBrainz`. */
@@ -4894,6 +4963,12 @@ export interface components {
       changed?: boolean
       replacement?: components['schemas']['AcquisitionReplacement'] | null
     }
+    /** @description What went to the bin last. */
+    AcquisitionHeldBin: {
+      /** Format: date */
+      day: string
+      files: components['schemas']['SortingNames']
+    }
     AcquisitionHello: {
       /**
        * @description With `attention`: what the admin has to do, as one line of plain
@@ -4909,11 +4984,25 @@ export interface components {
      * @enum {string}
      */
     AcquisitionHelloState: 'ready' | 'attention'
+    /** @description What the sorter can take back of an album. */
+    AcquisitionHolds: {
+      bin?: components['schemas']['AcquisitionHeldBin'] | null
+      /** @description Old files went to the bin for those that are there now. */
+      replaced?: boolean
+      /** @description The state of the album's folder: another one after every change. */
+      run: string
+    }
     /** @description A service with its new key, which is shown only in this answer. */
     AcquisitionKeyCreated: {
       /** Format: int64 */
       id: number
       key: string
+    }
+    AcquisitionMayReplace: {
+      /** @description Those the sorter put there, in this state of the folder. */
+      run: string
+      /** @description Also for files that are no better. */
+      worse: boolean
     }
     AcquisitionMedium: {
       /**
@@ -4927,6 +5016,15 @@ export interface components {
        */
       position: number
       tracks: components['schemas']['AcquisitionTrack'][]
+    }
+    AcquisitionRefusedFiles: {
+      /** @description SHA-256 of each file without its tags. */
+      audio: string[]
+      /**
+       * @description `wrong` (then a part of them is, too), `poor` or `put_back` by an
+       *     admin; `wrong_album` or `incomplete` by the sorter, for 30 days.
+       */
+      reason: string
     }
     /** @description Old files that would go to the bin for the new ones. */
     AcquisitionReplacement: {
@@ -5008,6 +5106,12 @@ export interface components {
       | 'available'
       | 'failed'
       | 'cancelled'
+    AcquisitionTake: {
+      /** @description SHA-256 of each file without its tags: others are not meant. */
+      audio: string[]
+      /** @description The release ID of the edition they are. */
+      edition: string
+    }
     AcquisitionTrack: {
       /** @description Empty where they are the album's. */
       artists: components['schemas']['AcquisitionCredit'][]
@@ -5167,6 +5271,8 @@ export interface components {
     }
     /** @description A request with its history. */
     AdminRequestDetail: {
+      /** @description EXPERIMENTAL. What admins said about those files, from the first on. */
+      corrections: components['schemas']['AlbumCorrection'][]
       /**
        * @description EXPERIMENTAL. Music sorted by a sorter of your own: what came for its
        *     albums and what was decided about it without asking. Also after the
@@ -5174,6 +5280,8 @@ export interface components {
        */
       deliveries: components['schemas']['SorterDelivery'][]
       events: components['schemas']['RequestEventDto'][]
+      /** @description EXPERIMENTAL. The files of these albums as the sorter left them. */
+      files: components['schemas']['AlbumFiles'][]
       request: components['schemas']['AdminRequest']
     }
     /** @description One unit of a request, as admins see it. */
@@ -5216,6 +5324,38 @@ export interface components {
     }
     /** @enum {string} */
     AdminStatus: 'active' | 'suspended'
+    /** @description What an admin said about the files of an album, and what came of it. */
+    AlbumCorrection: {
+      /** Format: int64 */
+      acquisitionId: number
+      /** Format: date-time */
+      at: string
+      /** @description Who said so. */
+      by: string
+      code?: string | null
+      /** Format: int64 */
+      delivery?: number | null
+      id: string
+      /** @description Files that could not be moved. */
+      kept: components['schemas']['SortingNames']
+      /** @description `wrong`, `poor`, `put_back` or `take` (`delivery`). */
+      kind: string
+      /**
+       * Format: date-time
+       * @description When files in the music folder changed for it.
+       */
+      movedAt?: string | null
+      /**
+       * Format: int64
+       * @description Files that returned from the bin.
+       */
+      returned?: number | null
+      /**
+       * @description `open`, `done`, `refused` (`code` says why, and no file was moved) or
+       *     `ended` (something else was said since).
+       */
+      state: string
+    }
     /** @description An album. */
     AlbumDetails: {
       /** @description The artist credit as printed (e.g. `A & B`). */
@@ -5278,6 +5418,24 @@ export interface components {
      * @enum {string}
      */
     AlbumDifference: 'version' | 'year' | 'tracks'
+    /**
+     * @description What is wrong with the files.
+     * @enum {string}
+     */
+    AlbumFault: 'wrong' | 'poor'
+    /** @description The files of an album as the sorter left them, and what can be done. */
+    AlbumFiles: {
+      /** Format: int64 */
+      acquisitionId: number
+      bin?: components['schemas']['BinnedFiles'] | null
+      /**
+       * Format: date-time
+       * @description An admin said that these files are right.
+       */
+      keptSince?: string | null
+      /** @description Goes with every word about these files, so that it is for them only. */
+      run: string
+    }
     /**
      * @description What led to an album.
      * @enum {string}
@@ -5785,6 +5943,14 @@ export interface components {
      * @enum {string}
      */
     Availability: 'new' | 'requested' | 'partially_available' | 'available'
+    BinnedFiles: {
+      files: components['schemas']['SortingNames']
+      /**
+       * Format: date
+       * @description The last day they can be put back.
+       */
+      until?: string | null
+    }
     /** @description A cast member (not clickable). */
     CastDto: {
       character: string
@@ -6015,6 +6181,38 @@ export interface components {
       title: string
       /** Format: int32 */
       trackCount?: number | null
+    }
+    CorrectionReport: {
+      album?: components['schemas']['AcquisitionSortedAlbum'] | null
+      /**
+       * @description Needed with `refused`: `changed` (the files are not as they were),
+       *     `gone` (they are no longer in the bin) or `name_taken` (another file
+       *     has the name of one of them).
+       */
+      code?: string | null
+      holds?: components['schemas']['AcquisitionHolds'] | null
+      /** @description With `done`: files that could not be moved. */
+      kept?: components['schemas']['SortingNames']
+      /**
+       * Format: int32
+       * @description With `done`: files that returned from the bin.
+       */
+      returned?: number
+      state: components['schemas']['CorrectionReportState']
+    }
+    /** @enum {string} */
+    CorrectionReportState: 'done' | 'refused'
+    CorrectionReportTaken: {
+      /** @description `false`: it was closed before, and the report changed nothing. */
+      taken: boolean
+    }
+    /** @description Your word is taken. */
+    CorrectionTaken: {
+      /** @description Its ID in the history of the request. */
+      correction: string
+      files: components['schemas']['FilesMove']
+      /** @description What members may lose for good. Empty when no file moves now. */
+      lost: components['schemas']['LostOnServer'][]
     }
     CreateAdminRequest: {
       /** @description Defaults to the username. */
@@ -6582,6 +6780,11 @@ export interface components {
      * @enum {string}
      */
     FallbackDto: 'musicbrainzUnreachable' | 'deezerFirst' | 'stored'
+    /**
+     * @description When files move.
+     * @enum {string}
+     */
+    FilesMove: 'after_this_step' | 'none'
     /** @description A follow of the logged-in member. Carries no other member's data. */
     Follow: {
       /**
@@ -7315,6 +7518,15 @@ export interface components {
        * @description From the `202` answer of `POST /api/v1/auth/login`.
        */
       pendingToken: string
+    }
+    /**
+     * @description What a music server does not give back when files change.
+     * @enum {string}
+     */
+    LostKind: 'given_since' | 'playlist_entries' | 'album_star' | 'all_if_purging'
+    LostOnServer: {
+      server: string
+      what: components['schemas']['LostKind'][]
     }
     /** @description A library mapped to the category on a consume instance. */
     MappedLibraryDto: {
@@ -9285,6 +9497,16 @@ export interface components {
       logo?: string | null
       name: string
     }
+    PutBack: {
+      /**
+       * Format: int64
+       * @description Take this delivery, which was sent back, as it is. Without it, what
+       *     went to the bin last returns, and what is there now goes there.
+       */
+      delivery?: number | null
+      /** @description `run` of the files as you saw them. Needed without `delivery`. */
+      run?: string | null
+    }
     /** @description A quality profile of a source. */
     QualityProfileDto: {
       /** Format: int64 */
@@ -10127,7 +10349,9 @@ export interface components {
      *     `lengths_believed` (another service brought the same length),
      *     `by_number` (no titles; number, order and length fit one edition only).
      *     With `returned`, why the files went back: `other_length`, `other_names`,
-     *     `too_little`, `not_all_fit`, `wrong_album`, `damaged`, `no_audio`.
+     *     `too_little`, `not_all_fit`, `wrong_album`, `damaged`, `no_audio`,
+     *     `rejected_before` (the same files were not wanted for this album),
+     *     `not_better` (better files than those there are wanted).
      *     `admin_chose` is an admin's word and never the sorter's.
      * @enum {string}
      */
@@ -10145,6 +10369,8 @@ export interface components {
       | 'wrong_album'
       | 'damaged'
       | 'no_audio'
+      | 'rejected_before'
+      | 'not_better'
       | 'admin_chose'
     /** @description A delivery as it came, and what was decided about it. */
     SorterDelivery: {
@@ -10161,6 +10387,14 @@ export interface components {
        *     the same album, which is one with this since.
        */
       delivery: number
+      /** @description Where the files are: `music`, `bin`, or not known. */
+      place?: string | null
+      /**
+       * @description Files like these are not taken for this album again: by the word of
+       *     an admin (`wrong`, `poor`, `put_back`), or for 30 days by the rules of
+       *     the sorter (`wrong_album`, `incomplete`).
+       */
+      refused?: string | null
       /**
        * @description The service that brought it, by its name then; absent for files an
        *     admin put there, and when only decisions are left.
@@ -10417,6 +10651,7 @@ export interface components {
        */
       delivery?: number | null
       findings?: components['schemas']['AcquisitionFindings'] | null
+      holds?: components['schemas']['AcquisitionHolds'] | null
       /**
        * @description A short text for admins, shown as one line of plain text; at most
        *     200 characters. Members never see it.
@@ -10893,7 +11128,7 @@ export interface components {
      */
     WaitingReason: 'held' | 'planHeld' | 'writeFailed'
     /** @description An order with everything Starr knows about the album. */
-    WantedDetails: {
+    WantedDetails: components['schemas']['AcquisitionBrief'] & {
       /** @description The album's artists; empty when it is not known at `MusicBrainz`. */
       artists: components['schemas']['AcquisitionCredit'][]
       /**
@@ -10992,6 +11227,11 @@ export interface components {
     }
     /** @description Albums the service has, up to 100. */
     WantedPage: {
+      /**
+       * @description For the sorter only: what to do in the music folder, on every page.
+       *     It stays here until the sorter says what came of it.
+       */
+      corrections?: components['schemas']['AcquisitionCorrection'][]
       /** @description There are more right now: ask again at once. */
       more: boolean
       /**
@@ -11202,6 +11442,15 @@ export interface components {
       count: number
       reason: components['schemas']['WaitingReason']
     }
+    WrongAlbumReport: {
+      reason?: components['schemas']['AlbumFault']
+      /**
+       * @description `run` of the files as you saw them (`files` of the request). With it
+       *     the sorter moves wrong files to the bin, and old ones that were
+       *     replaced by them return; without it no file is touched.
+       */
+      run?: string | null
+    }
   }
   responses: never
   parameters: never
@@ -11284,6 +11533,94 @@ export interface operations {
       }
       /** @description `auth.forbidden` (not an admin) */
       403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  report_correction: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description ID of a correction from the list */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CorrectionReport']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CorrectionReportTaken']
+        }
+      }
+      /** @description `auth.unauthenticated` (no key, or not a current one) */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden`: not the sorter */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisition.correction_not_found` */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisition.report_too_large` */
+      413: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisition.report_invalid` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisition.too_many_requests`; `Retry-After` says when to go on */
+      429: {
         headers: {
           [name: string]: unknown
         }
@@ -12257,6 +12594,85 @@ export interface operations {
       }
     }
   }
+  put_album_back: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description Acquisition id */
+        id: number
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PutBack']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CorrectionTaken']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisitions.not_found` (also when a download service gets it) */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisitions.nothing_to_put_back` (nothing in the bin, or not for much longer; no sorter), `acquisitions.cannot_take` (nothing is known of the delivery that fits, or it is older than 28 days), `acquisitions.outdated`, `acquisitions.files_in_use`, `acquisitions.correction_open` */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisitions.correction_invalid` (neither `run` nor `delivery`) */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
   retry_acquisition: {
     parameters: {
       query?: never
@@ -12537,14 +12953,19 @@ export interface operations {
       }
       cookie?: never
     }
-    requestBody?: never
+    requestBody?: {
+      content: {
+        'application/json': components['schemas']['WrongAlbumReport'] | null
+      }
+    }
     responses: {
-      /** @description Wanted again */
-      204: {
+      200: {
         headers: {
           [name: string]: unknown
         }
-        content?: never
+        content: {
+          'application/json': components['schemas']['CorrectionTaken']
+        }
       }
       /** @description `auth.unauthenticated` */
       401: {
@@ -12573,8 +12994,17 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `acquisitions.nothing_delivered` */
+      /** @description `acquisitions.nothing_delivered`, `acquisitions.outdated` (`run` is of an earlier state), `acquisitions.files_in_use` (the sorter is at work on a delivery), `acquisitions.correction_open` (it has not done what was said before) */
       409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisitions.correction_invalid` */
+      422: {
         headers: {
           [name: string]: unknown
         }
@@ -14622,6 +15052,15 @@ export interface operations {
       }
       /** @description `wishlist.not_listed` (not on the wishlist, or arrived already) */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `acquisitions.correction_open` (the sorter is about to move its files) */
+      409: {
         headers: {
           [name: string]: unknown
         }

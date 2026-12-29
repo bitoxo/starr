@@ -36,6 +36,9 @@ impl Bench {
             cover: Some(cover()),
             replace: None,
             look: None,
+            rejected: Vec::new(),
+            only: None,
+            instead: None,
         };
         let bench = Self {
             dir: TempDir::new(),
@@ -126,19 +129,28 @@ impl Bench {
 
     /// Every file below `folder` but the workshop's, with its content.
     fn files(&self, folder: &str) -> BTreeMap<String, Vec<u8>> {
+        fn below(root: &Path, folder: &str, found: &mut Vec<String>) {
+            for entry in fs::read_dir(root.join(folder)).into_iter().flatten() {
+                let entry = entry.unwrap();
+                let name = entry.file_name().into_string().unwrap();
+                let path = Path::new(folder).join(name);
+                let path = path.into_os_string().into_string().unwrap();
+                match entry.file_type().unwrap() {
+                    kind if kind.is_dir() => below(root, &path, found),
+                    kind if kind.is_file() => found.push(path),
+                    _ => {}
+                }
+            }
+        }
         let root = self.path(folder);
-        let listing = match disk::list(&root) {
-            Ok(listing) => listing,
-            Err(ListError::Io(_)) => return BTreeMap::new(),
-            Err(ListError::TooMuch) => panic!("{folder} is too deep for this"),
-        };
-        listing
-            .files
+        let mut found = Vec::new();
+        below(&root, "", &mut found);
+        found
             .into_iter()
             .filter(|file| {
-                !file.path.starts_with(&format!("{WORKSHOP}/")) && !file.path.ends_with(disk::PART)
+                !file.starts_with(&format!("{WORKSHOP}/")) && !file.ends_with(disk::PART)
             })
-            .map(|file| (file.path.clone(), fs::read(root.join(&file.path)).unwrap()))
+            .map(|file| (file.clone(), fs::read(root.join(&file)).unwrap()))
             .collect()
     }
 
@@ -233,9 +245,9 @@ fn a_delivery_becomes_an_album() {
     assert_eq!(tags.date.as_deref(), Some("2001-02-03"));
     assert_eq!(tags.original_date.as_deref(), Some("1999"));
     assert!(!bench.delivered().exists());
-    // Only the lock is left of the workshop.
+    // Only the lock is left of the workshop, and what is known of albums.
     let left = fs::read_dir(bench.dir.path().join("music").join(WORKSHOP));
-    assert_eq!(left.unwrap().count(), 1);
+    assert_eq!(left.unwrap().count(), 2);
     // Asked again, it says what is there.
     let again = Sorted {
         sure: Sure::Ids,
@@ -775,7 +787,7 @@ fn at_every_step(prepare: impl Fn() -> Bench, whole: bool, apart: bool) {
             let binned = bench.names("bin/starr-bin").len();
             assert!((bin..=bin + spare).contains(&binned), "step {at}: {binned}");
             let workshop = bench.path("music").join(WORKSHOP);
-            assert_eq!(fs::read_dir(workshop).unwrap().count(), 1, "step {at}");
+            assert_eq!(fs::read_dir(workshop).unwrap().count(), 2, "step {at}");
         }
     }
 }
@@ -1138,6 +1150,7 @@ fn a_journal_that_points_elsewhere_is_not_followed() {
             Some((path.clone(), disk::stamp_of(&file).unwrap()))
         };
         let journal = Journal {
+            note: None,
             old: replaced.iter().filter_map(stamp).collect(),
             order: id(1),
             album: id(9000),
@@ -1204,7 +1217,7 @@ fn the_bin_is_emptied_after_a_month() {
         fs::create_dir_all(dir.join(name).join("a")).unwrap();
     }
     fs::write(dir.join("2020-01-01"), "a file").unwrap();
-    let empty = |day: &str| empty_bin(&bench.folders(), day.parse().unwrap()).unwrap();
+    let empty = |day: &str| empty_bin(&bench.folders(), day.parse().unwrap(), &[]).unwrap();
     assert_eq!(empty("2026-12-27"), 1);
     assert!(!dir.join("2026-11-26").exists());
     assert_eq!(fs::read_dir(&dir).unwrap().count(), 5);
@@ -1238,7 +1251,7 @@ fn the_bin_keeps_what_an_unfinished_job_needs() {
         bin.retain(|name| !name.starts_with(PROBE));
         if !bin.is_empty() && bin.len() < 7 {
             assert!(matches!(result, Err(Problem::Unfinished { .. })));
-            assert_eq!(empty_bin(&bench.folders(), later).unwrap(), 0);
+            assert_eq!(empty_bin(&bench.folders(), later, &[]).unwrap(), 0);
             let folders = bench.folders();
             sort_on(
                 &Disk::real(),
@@ -1253,7 +1266,7 @@ fn the_bin_keeps_what_an_unfinished_job_needs() {
             let names = bench.names("bin/starr-bin");
             assert!(names[0].starts_with("2026-12-27/"), "{names:?}");
             assert!(names[6].starts_with("2027-03-01/"), "{names:?}");
-            assert_eq!(empty_bin(&folders, later).unwrap(), 1);
+            assert_eq!(empty_bin(&folders, later, &[]).unwrap(), 1);
             seen = true;
             break;
         }
@@ -2329,4 +2342,190 @@ fn a_delivery_is_remembered_as_it_came() {
         (seen[0].disc, seen[0].title.as_deref()),
         (Some(1), Some("One"))
     );
+}
+
+/// What came as delivered, with the checksums.
+fn heard(bench: &Bench) -> Vec<String> {
+    let mut sums = Vec::new();
+    for (path, _) in bench.files("incoming") {
+        if is_audio(&path) {
+            let mut file = File::open(bench.path("incoming").join(path)).unwrap();
+            sums.push(tags::sum(&mut file).unwrap());
+        }
+    }
+    sums
+}
+
+#[test]
+fn the_same_files_are_not_taken_again_whatever_they_are_called() {
+    let mut bench = six();
+    bench.deliver(SIX, 0..6);
+    let audio = heard(&bench);
+    let all = |some| Rejected {
+        audio: audio.clone(),
+        some,
+    };
+    let other = Rejected {
+        audio: vec!["0".to_owned()],
+        some: true,
+    };
+    bench.order.rejected = vec![other.clone(), all(false)];
+    let file = bench.delivered().join("01 - One.flac");
+    fs::rename(&file, bench.delivered().join("a b c.flac")).unwrap();
+    let problem = bench.sort().unwrap_err();
+    assert_eq!(problem, Problem::RejectedBefore { at: 1 });
+    // One of them was damaged and is another one now: that may be good.
+    bench.put("a b c.flac", &flac_of(length("One"), 3));
+    bench.sort().unwrap();
+}
+
+/// Of a wrong album, a part is wrong too; but the usual edition can be a
+/// part of a wrong longer one.
+#[test]
+fn a_part_of_a_wrong_album_is_wrong_unless_it_is_whole() {
+    let titles = [SIX, &["Bonus"]].concat();
+    for (tracks, some, good) in [(5, true, false), (5, false, true), (6, true, true)] {
+        let mut bench = six();
+        bench.deliver(&titles, 0..7);
+        let audio = heard(&bench);
+        fs::remove_dir_all(bench.delivered()).unwrap();
+        bench.order.rejected = vec![Rejected { audio, some }];
+        bench.deliver(SIX, 0..tracks);
+        let result = bench.sort();
+        assert_eq!(result.is_ok(), good, "{tracks} {some}: {result:?}");
+        if !good {
+            assert_eq!(result, Err(Problem::RejectedBefore { at: 0 }));
+        }
+    }
+}
+
+#[test]
+fn only_the_files_that_were_meant() {
+    let mut bench = six();
+    bench.deliver(SIX, 0..6);
+    let mut only = heard(&bench);
+    only.reverse();
+    bench.order.only = Some(only.clone());
+    bench.put("07 - Other.flac", &flac(2_000));
+    assert_eq!(bench.sort().unwrap_err(), Problem::OtherFiles);
+    fs::remove_file(bench.delivered().join("07 - Other.flac")).unwrap();
+    bench.sort().unwrap();
+}
+
+fn instead(bench: &Bench, worse: bool) -> Option<Instead> {
+    let run = crate::holds(&bench.folders(), bench.order.album.id)?.run;
+    Some(Instead { run, worse })
+}
+
+/// "Look for a better one": the files stay until one comes.
+#[test]
+fn better_files_replace_those_of_starr_without_another_question() {
+    let mp3 = fixture("tone.mp3");
+    let bring = |bench: &Bench, tracks: std::ops::Range<usize>, mp3: Option<&[u8]>| {
+        for at in tracks {
+            let name = format!("{:02} - {}", at + 1, SIX[at]);
+            match mp3 {
+                Some(bytes) => bench.put(&format!("{name}.mp3"), bytes),
+                None => bench.put(&format!("{name}.flac"), &flac_of(length(SIX[at]), 5)),
+            }
+        }
+    };
+    // What is there, what comes, and whether it takes the place.
+    let old = |bench: &mut Bench, lossless: bool| {
+        if lossless {
+            bench.deliver(SIX, 0..6);
+        } else {
+            for disc in &mut bench.order.album.editions[0].discs {
+                for track in disc {
+                    track.length_ms = None;
+                }
+            }
+            bring(bench, 0..6, Some(&mp3));
+        }
+        bench.sort().unwrap();
+    };
+    for (lossless, tracks, new_mp3, worse, taken) in [
+        (true, 6, false, false, true),
+        (false, 6, false, false, true),
+        (true, 5, false, false, false),
+        (true, 6, true, false, false),
+        (true, 6, true, true, true),
+    ] {
+        let what = format!("{lossless} {tracks} {new_mp3} {worse}");
+        let mut bench = six();
+        old(&mut bench, lossless);
+        for disc in &mut bench.order.album.editions[0].discs {
+            if new_mp3 {
+                for track in disc {
+                    track.length_ms = None;
+                }
+            }
+        }
+        let before = bench.files("music");
+        bench.order.instead = instead(&bench, worse);
+        bring(&bench, 0..tracks, new_mp3.then_some(&mp3[..]));
+        let result = bench.sort();
+        if taken {
+            let sorted = result.unwrap_or_else(|err| panic!("{what}: {err:?}"));
+            assert_eq!((sorted.added, sorted.replaced.len()), (6, 7), "{what}");
+        } else {
+            let Err(Problem::NotBetter { tracks: 6, fit, .. }) = result else {
+                panic!("{what}: {result:?}");
+            };
+            assert_eq!(fit, tracks, "{what}");
+            assert_eq!(bench.files("music"), before, "{what}");
+        }
+    }
+}
+
+/// The word is for what Starr put there, as it was then.
+#[test]
+fn leave_to_replace_ends_with_any_other_file() {
+    type Change = fn(&mut Bench);
+    let changes: [Change; 3] = [
+        |bench| {
+            let more = bench.path("music").join(PLACE).join("mine.flac");
+            fs::write(more, flac(1_234)).unwrap();
+        },
+        |bench| {
+            let path = bench.path("music").join(PLACE).join("02 - Second.flac");
+            let mut tags = bench.facts(&format!("{PLACE}/02 - Second.flac")).tags;
+            tags.title = Some("Mine".to_owned());
+            let mut file = File::options().read(true).write(true).open(path).unwrap();
+            tags::write(&mut file, &tags, None).unwrap();
+        },
+        |bench| bench.order.instead.as_mut().unwrap().run = id(77),
+    ];
+    for change in changes {
+        let mut bench = six();
+        bench.deliver(SIX, 0..6);
+        bench.sort().unwrap();
+        bench.order.instead = instead(&bench, true);
+        change(&mut bench);
+        let before = bench.files("music");
+        bench.recording = 1;
+        bench.deliver(SIX, 0..6);
+        // Asked about, as ever.
+        assert!(bench.offer().is_some());
+        assert_eq!(bench.files("music"), before);
+    }
+}
+
+#[path = "swap_tests.rs"]
+mod swap;
+
+/// A whole edition that lacks a track the album has now is not better.
+#[test]
+fn better_files_have_every_track_of_the_old_ones() {
+    let mut bench = six();
+    bench.deliver(SIX, 0..6);
+    bench.sort().unwrap();
+    bench.order.instead = instead(&bench, false);
+    let discs = &mut bench.order.album.editions[0].discs;
+    discs.last_mut().unwrap().pop();
+    let before = bench.files("music");
+    bench.recording = 1;
+    bench.deliver(SIX, 0..5);
+    assert!(matches!(bench.sort(), Err(Problem::NotBetter { .. })));
+    assert_eq!(bench.files("music"), before);
 }
