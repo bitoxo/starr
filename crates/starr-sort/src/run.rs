@@ -28,6 +28,7 @@ use crate::disk::{self, Disk, Entry, ListError, Listing};
 use crate::library::{find, is_audio};
 use crate::names::key;
 use crate::note::{self, Came, Note, Placed};
+use crate::old::{Kept, Old, WhyKept};
 use crate::plan::{self, Plan, Shelf, is_cover, plan};
 use crate::report::{
     BadFile, BadReason, MissingTrack, Problem, Replacement, Seen, SeenTrack, Sorted, show_seen,
@@ -96,6 +97,14 @@ pub struct Order {
     pub only: Option<Vec<String>>,
     /// The admin's word that files Starr put there may go for these.
     pub instead: Option<Instead>,
+    /// Leave to decide about old files without a question: whether they go
+    /// for these, or stay because they are the whole album. The kinds of all
+    /// music servers that must not lose anything by it; without any, no old
+    /// file goes. `None`: every old file is asked about.
+    ///
+    /// Only for files as a service brought them, with no word of an admin on
+    /// them or the old ones.
+    pub decide: Option<Vec<String>>,
 }
 
 /// Files known by what is heard of them ([`Seen::audio`]), whatever their
@@ -408,7 +417,13 @@ fn sort_on(
         shelf: &shelf,
         cover: cover.is_some(),
     };
-    let (plan, old) = delivery.planned()?;
+    let (plan, old) = match delivery.planned() {
+        Err(problem @ Problem::OldKept { .. }) => {
+            sum_all(order, folders, tagger, &audio, seen)?;
+            return Err(problem);
+        }
+        planned => planned?,
+    };
     sum(order, folders, tagger, &audio, seen);
     let run = Run {
         disk,
@@ -420,8 +435,8 @@ fn sort_on(
             .join(WORKSHOP)
             .join(Uuid::new_v4().to_string()),
     };
-    let last_look = || delivery.last_look(&plan, &listing, tagger, still);
-    match run.prepare(&plan, old, &delivery, cover, seen, &last_look) {
+    let last_look = || delivery.last_look(&plan, &old, &listing, tagger, still);
+    match run.prepare(&plan, old.clone(), &delivery, cover, seen, &last_look) {
         Ok(journal) => commit(disk, folders, &run.folder, journal, today, false),
         Err(problem) => {
             // The journal may be there although writing it reported an error.
@@ -522,6 +537,7 @@ impl Delivery<'_> {
     fn last_look(
         &self,
         plan: &Plan,
+        old: &[(String, String)],
         listing: &Listing,
         tagger: &Tagger,
         still: &dyn Fn() -> bool,
@@ -539,7 +555,8 @@ impl Delivery<'_> {
         }
         .planned())
         {
-            Ok((now, _)) if now.result == plan.result => {}
+            Ok((now, stamps)) if now.result == plan.result && stamps == old => {}
+            Err(Problem::OldKept { .. }) => return changed(folder),
             Err(problem) if !problem.has_offer() => return Err(problem),
             _ => return changed(folder),
         }
@@ -576,6 +593,7 @@ impl Delivery<'_> {
             result => return result.map(|plan| (plan, Vec::new())),
         };
         let in_the_way = problem.replacement().is_some();
+        let mut why = WhyKept::Incomplete;
         if let Some(instead) = self.order.instead.filter(|_| in_the_way)
             && !instead.worse
             && !self.is_better()?
@@ -591,6 +609,7 @@ impl Delivery<'_> {
             .replacement()
             .filter(|_| self.fit.missing.is_empty())
         {
+            why = WhyKept::Unsure;
             // Whether there is a new cover may differ from one time to the
             // next: the old one is always named.
             if let Ok(plan) = self.plan(true, true) {
@@ -599,9 +618,66 @@ impl Delivery<'_> {
                     return Ok((self.plan(true, self.cover)?, old));
                 }
                 *way_out = Some(Box::new(offer));
+                match self.unasked(&problem, &old)? {
+                    Ok(plan) => return Ok((plan, old)),
+                    Err(but) => why = but,
+                }
             }
         }
-        Err(problem)
+        let album = self.old(&problem).and_then(|old| old.whole());
+        Err(match album {
+            Some(album) => Problem::OldKept {
+                album: Box::new(album),
+                kept: Box::new(Kept {
+                    release: self.fit.release,
+                    tracks: self.edition()?.tracks().count(),
+                    fit: self.fit.tracks.len(),
+                    old: self.shelf.files.iter().map(|f| f.path.clone()).collect(),
+                    why,
+                }),
+            },
+            None => problem,
+        })
+    }
+
+    /// What there is to decide without a question about the old files.
+    fn old(&self, problem: &Problem) -> Option<Old<'_>> {
+        let same_edition = match problem {
+            Problem::AlreadyThere { .. } => true,
+            Problem::OtherEdition { .. } => false,
+            _ => return None,
+        };
+        Some(Old {
+            servers: self.order.decide.as_deref()?,
+            order: self.order,
+            fit: self.fit,
+            files: self.files,
+            shelf: self.shelf,
+            same_edition,
+        })
+    }
+
+    /// The plan, if the old files (with their stamps) go without a question,
+    /// or why they do not.
+    fn unasked(
+        &self,
+        problem: &Problem,
+        stamps: &[(String, String)],
+    ) -> Result<Result<Plan, WhyKept>, Problem> {
+        let Some(old) = self.old(problem) else {
+            return Ok(Err(WhyKept::NotAllowed));
+        };
+        let mut plan = self.plan(true, self.cover)?;
+        let (music, album) = (&self.folders.music, self.order.album.id);
+        let note = note::read(music, album)?;
+        if note.is_none() && note::is_there(music, album)? {
+            return Ok(Err(WhyKept::Unsure));
+        }
+        if let Some(why) = old.why_not(&plan.files, note.as_ref(), stamps) {
+            return Ok(Err(why));
+        }
+        plan.result.decisions.push(old.replaced());
+        Ok(Ok(plan))
     }
 
     fn edition(&self) -> Result<&Edition, Problem> {
@@ -789,6 +865,24 @@ fn sum(order: &Order, folders: &Folders, tagger: &Tagger, audio: &[&Entry], seen
             file.audio = open.and_then(|open| tagger.sum(open).ok());
         }
     }
+}
+
+/// All of them: only a delivery that is known file by file can be asked for
+/// once it is set aside.
+fn sum_all(
+    order: &Order,
+    folders: &Folders,
+    tagger: &Tagger,
+    audio: &[&Entry],
+    seen: &mut [Seen],
+) -> Result<(), Problem> {
+    for (file, entry) in seen.iter_mut().zip(audio) {
+        let sum = tagger.sum(open_unchanged(order, folders, entry)?);
+        file.audio = Some(sum.map_err(|err| Problem::Tagger {
+            detail: err.to_string(),
+        })?);
+    }
+    Ok(())
 }
 
 /// Notes which track each file was taken for.

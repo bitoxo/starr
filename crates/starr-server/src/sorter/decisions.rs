@@ -9,7 +9,7 @@ use starr_core::sorting::{
 };
 use starr_sort::album::{Album, ReleaseDate, credit_line};
 use starr_sort::choose::{Candidate, Decision, OtherLength, Unclear};
-use starr_sort::{Problem, Seen, Sorted};
+use starr_sort::{Kept, Problem, Seen, Sorted, WhyKept};
 use uuid::Uuid;
 
 use super::findings::{count, names, short};
@@ -129,9 +129,39 @@ pub fn taken(sorted: &Sorted, seen: &[Seen], wanted: &Wanted) -> Vec<SorterDecis
                 ..of(DecisionKind::LengthsBelieved)
             },
             Decision::ByNumber => of(DecisionKind::ByNumber),
+            Decision::ReplacedOld { there, old } => SorterDecision {
+                others: there
+                    .iter()
+                    .map(|r| wanted.edition(r.release, r.tracks, r.fit))
+                    .collect(),
+                old: names(old),
+                ..of(DecisionKind::ReplacedOld)
+            },
         }
     };
     sorted.decisions.iter().map(decide).collect()
+}
+
+/// That the old files, which are the `album`, stay and those that came do not
+/// take their place.
+pub fn kept(album: &Sorted, kept: &Kept, seen: &[Seen], wanted: &Wanted) -> SorterDecision {
+    let reason = match kept.why {
+        WhyKept::Incomplete => "incomplete",
+        WhyKept::OtherTracks => "other_tracks",
+        WhyKept::Worse => "worse",
+        WhyKept::NoBetter => "no_better",
+        WhyKept::Unsure => "unsure",
+        WhyKept::MembersLose => "members_lose",
+        WhyKept::NotAllowed => "not_allowed",
+    };
+    SorterDecision {
+        edition: Some(wanted.edition(kept.release, kept.tracks, kept.fit)),
+        others: vec![wanted.edition(album.release, album.expected, album.there)],
+        all_known: wanted.complete,
+        old: names(&kept.old),
+        reason: Some(reason.to_owned()),
+        ..SorterDecision::new(DecisionKind::KeptOld, count(seen.len()))
+    }
 }
 
 /// Why files go back to the service that brought them; `None` if they do not

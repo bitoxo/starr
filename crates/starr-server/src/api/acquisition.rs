@@ -31,7 +31,7 @@ use uuid::Uuid;
 
 use super::acquisition_services::{QualityDto, RoleDto};
 use super::catalog::{ReleaseTypeDto, SecondaryTypeDto, adapter_error, open_error};
-use super::corrections::{self, BriefDto, CorrectionDto, EditionTaskDto, HoldsDto};
+use super::corrections::{self, BriefDto, CorrectionDto, EditionTaskDto, HoldsDto, OldFilesDto};
 use super::decisions::{DeliveredDto, SorterDecisionDto};
 use super::discover::DatePrecisionDto;
 use super::error::{ApiError, ErrorBody};
@@ -1026,8 +1026,13 @@ pub enum OrderStateDto {
 }
 
 #[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct ReportTaken {
     order: OrderStateDto,
+    /// For the sorter, with `sorting`: as in the order, but as it is now. It
+    /// asks right before old files go.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    old_files: Option<OldFilesDto>,
 }
 
 /// EXPERIMENTAL. Report how far a service you run is with an album it has.
@@ -1073,11 +1078,18 @@ pub async fn report_status(
     }
     let word = sorter_word(caller.role, report.status, body)?;
     // An ID that is no number reads like any other unknown one.
-    let order = match id.parse() {
-        Ok(id) => state.db.report_on_order(caller, id, &report, &word).await?,
-        Err(_) => None,
+    let id = id.parse().ok();
+    let order = match id {
+        Some(id) => state.db.report_on_order(caller, id, &report, &word).await?,
+        None => None,
     }
     .ok_or(ApiError::NotFound("acquisition.order_not_found"))?;
+    let old_files = match id {
+        Some(id) if order == OrderState::Open && report.status == ReportStatus::Sorting => {
+            state.db.old_files(id).await?.map(Into::into)
+        }
+        _ => None,
+    };
     let in_place = matches!(
         report.status,
         ReportStatus::Delivered | ReportStatus::Sorted
@@ -1095,5 +1107,6 @@ pub async fn report_status(
             OrderState::Arrived => OrderStateDto::Arrived,
             OrderState::Withdrawn => OrderStateDto::Withdrawn,
         },
+        old_files,
     }))
 }

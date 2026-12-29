@@ -17,7 +17,7 @@ use sqlx::SqliteConnection;
 use starr_core::service_report::{ReportStatus, ServiceReport};
 use starr_core::sorting::{
     DecidedEdition, DecisionKind, Delivered, Findings, Holds, Replacement, SortedAlbum,
-    SorterDecision,
+    SorterDecision, kept_old,
 };
 use uuid::Uuid;
 
@@ -702,8 +702,9 @@ pub(crate) async fn is_current(
     };
     Ok(about == delivery
         // Done is done, whatever the admin said meanwhile; and nothing that
-        // comes late undoes it.
-        && (status == ReportStatus::Sorted || !sorted && word.decision == decision))
+        // comes late undoes it. Where nothing was done, their word counts.
+        && (status == ReportStatus::Sorted && !kept_old(&word.decisions)
+            || !sorted && word.decision == decision))
 }
 
 /// Keep what a report on order `id` asks. One that asks nothing ends the

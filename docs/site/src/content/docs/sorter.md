@@ -21,7 +21,7 @@ You need the wishlist and three folders:
 | --- | --- | --- |
 | Incoming | `/incoming` | Your services put albums here, and you do in its folder `own`. Services need the same folder. |
 | Music | `/music` | What your music server reads. |
-| Bin | `/music-bin` | For files that others replace [on your word](#replace-old-files), or that [aren't right](#the-files-arent-right), kept for 30 days. **Not inside the music folder**, or your music server shows it. |
+| Bin | `/music-bin` | For files that [others replace](#old-music-in-the-way), or that [aren't right](#the-files-arent-right), kept for 30 days. **Not inside the music folder**, or your music server shows it. |
 
 None of them may lie inside another.
 
@@ -99,6 +99,33 @@ If the files leave a choice, the sorter makes it by fixed rules. The same files 
 
 Starr remembers each of these decisions with its reasons, and what the files were before they got their tags, also when the request has long ended. **The page doesn't show it yet**; a signed-in admin finds it under `deliveries` in [Starr's API](/music-without-lidarr/#call-starrs-api): `GET /api/v1/admin/requests/<id>`. Members don't see any of it.
 
+### Old music in the way
+
+Sometimes a service delivers an album of which your music folder has another edition, or the same one already. The sorter then replaces the old files without asking, but only where nothing is lost:
+
+- The new album is complete and has every recording the old files have, by the MusicBrainz IDs in the old files, at the same length and with as many channels. If the new files name other recordings, or name none and could be others, that is not certain enough.
+- No track gets clearly worse, and lossless files never go for lossy ones. For the same edition, at least one track has to get better.
+- Members keep their stars, play counts and playlist entries on **every** music server you use for music in Starr. The table shows when that is so.
+- You had no word on this album: you didn't put files back, choose its edition, call the files wrong or not good enough, or start the album over.
+
+| Your music server | The old files go without a question if |
+| --- | --- |
+| Navidrome | the new files have the same names, or are the same edition |
+| Jellyfin | the new files have the same names |
+| Emby | the new files have the same names, and the same artist, album, title, disc and number in their tags |
+
+The folder and the ending are part of the name. So MP3 files only go for FLAC files by themselves if Navidrome is your only music server and both are the same edition. Emby keeps to what the tags said when it first saw a file, so for files Starr has sorted, those from before count too.
+
+Only FLAC and MP3 albums on one disc, no compilations, were tested. With everything else, the old files don't go by themselves. Starr can't see music servers you didn't connect for music, nor settings that make Navidrome forget files or tell them apart in another way.
+
+The old files go into the bin for 30 days, and you can [put them back](#take-it-back).
+
+If the old files can't go, but are a complete edition themselves, they stay, unless you had a word on the album that calls for others. The request is settled with them, and your services stop looking for the album. The new files go to `incoming/.starr-returned` for 30 days. If you want them after all, [take them](#take-it-back).
+
+In all other cases, [the sorter asks you](#it-asks-you) about another edition. It also asks if the old files have no MusicBrainz IDs, if you changed the new ones, and after a restart in the middle of an album. If it is the same edition then, the old files stay without a question, and the new ones lie in `incoming` until you delete them.
+
+Starr remembers which of these it was, and why, like [its other decisions](#how-it-decides).
+
 ### How many tracks Starr expects
 
 After that Starr expects as many tracks as **this edition** has, not as many as the usual one: 10 of 10 are the whole album even if most releases have 11, and 13 of 18 are not. While the sorter says that tracks are missing, the album stays on the list, whatever else your music server shows. So bring the rest through the sorter too, or select **Mark arrived**.
@@ -148,7 +175,7 @@ The first kind isn't named after the number of an album. The second is finished,
 ## What it never does
 
 - **It never takes files that don't fit.** What it decides follows [fixed rules](#how-it-decides). Where they aren't enough, the files go back to your service, or stay and you hear about it.
-- It never overwrites or deletes music you have, and replaces it only on your word: when you [agree to it](#replace-old-files), or said that the files [aren't right](#the-files-arent-right). To an album that is there already it only adds missing tracks, and a cover if there is none. If you have all of it, the new files stay in `incoming`.
+- It never overwrites or deletes music you have. It replaces it only [where nothing is lost](#old-music-in-the-way), when you [agree to it](#replace-old-files), or when you said that the files [aren't right](#the-files-arent-right). The old files are in the bin for 30 days then. To an album that is there already it only adds missing tracks, and a cover if there is none. If you have all of it, new files that you brought yourself stay in `incoming`.
 - It never renames or tags the rest of your collection.
 - It never talks to the internet, only to Starr.
 - It leaves folders in `incoming` alone that are not named after an order it may take, except [what your services leave behind](#what-your-services-leave-behind). The log [names them](#sort-files-of-your-own).
@@ -168,7 +195,7 @@ To do it by hand, tag the files yourself, put them into your music folder and de
 This happens in three cases:
 
 - with files you put there or changed yourself. After a restart in the middle of an album, the sorter also takes those of a service for changed ones;
-- with old music in the way;
+- with old music in the way that [may not go by itself](#old-music-in-the-way) and is no complete edition;
 - when all your services had their turn and nothing they brought could be used. Then the sorter gets out the best of what it had sent back, and asks whether you want it as it is.
 
 | Code | What it means | What you can do |
@@ -225,13 +252,13 @@ If wrong files are still in your music folder, for example because you said it w
 
 | Code | What it means | What you can do |
 | --- | --- | --- |
-| `already_there` | Another album was brought before, and the music folder has all of the new tracks already. | If those are the wrong ones, [replace them](#replace-old-files), or remove the album there and make `.done` again. If they are right, select **Mark arrived**. |
+| `already_there` | Another album was brought before, or you took a delivery that was set aside, and the music folder has all of the new tracks already. | If those are the wrong ones, [replace them](#replace-old-files), or remove the album there and make `.done` again. If they are right, select **Mark arrived**. |
 
 ### Take it back
 
 What the sorter did last with an album can be undone for 29 days, as long as the bin has the old files. With `{ "run": "…" }`, the files in the bin return, and those the sorter put there go into the bin. From then on the returned files are right for Starr: it stops looking for the album, unless you only undo [the choice of another edition](#it-is-another-edition). The same call undoes that again.
 
-The sorter can also take a delivery it sent back, as it is: `POST …/put-back` with `{ "delivery": 3 }`. The number is under `deliveries` at the request. That works for four weeks, if some of the files fit an edition. If they are gone or others by now, or can't be sorted, they stay where they are. If the album's folder has files the sorter put there, add their `run`: they go to the bin for it.
+The sorter can also take a delivery it sent back, or set aside because [your old files stay](#old-music-in-the-way), as it is: `POST …/put-back` with `{ "delivery": 3 }`. The number is under `deliveries` at the request. That works for four weeks, if some of the files fit an edition. In the place of old files that are complete, only another complete album can go, of at most 100 files. If they are gone or others by now, or can't be sorted, they stay where they are. If the album's folder has files the sorter put there, add their `run`: they go to the bin for it. If the old files are from before Starr, the sorter shows you [the list](#replace-old-files) first.
 
 - **The answer comes before the files move.** The sorter does it after what it is doing right now. What came of it is under `corrections` at the request, with who said it and when: `done`, or `refused` with a `code`. If it is refused, no file has moved.
 - **Some things are lost.** The answer lists them under `lost` for each music server: stars, play counts and playlist entries that members gave the files that go. Starr can't bring them back.
@@ -244,7 +271,7 @@ The sorter can also take a delivery it sent back, as it is: `POST …/put-back` 
 | `acquisitions.files_in_use` | The sorter has a delivery of this album or asks you about one, or a service is loading it. Try again when that is done. |
 | `acquisitions.correction_open` | It hasn't done yet what you said before. |
 | `acquisitions.nothing_to_put_back` | Nothing is in the bin for it, or not for much longer. |
-| `acquisitions.cannot_take` | The delivery is too old, or nothing of it fits. |
+| `acquisitions.cannot_take` | The delivery is too old, or nothing of it fits, or it isn't complete and your old files are. |
 | `changed` | Somebody changed or moved one of the files since the sorter put it there. |
 | `gone` | The files are no longer where they were. |
 | `name_taken` | Another file in the album's folder has the name of one that would return. |
@@ -309,7 +336,7 @@ As long as the page doesn't offer it, a signed-in admin can do it [with the API]
 
 ### Replace old files
 
-With `other_edition`, `unknown_files` and, after you reported a wrong album, `already_there`, old files are in the way. If the new files have every track of their edition, the sorter offers to replace the old ones and names each file that would go. If you agree, it puts them into the bin and the new ones in their place.
+With `other_edition`, `unknown_files` and `already_there`, old files are in the way. If the new files have every track of their edition, the sorter offers to replace the old ones and names each file that would go. If you agree, it puts them into the bin and the new ones in their place.
 
 - **Look at the list.** It has the music in the album's folder, but for files of other albums, and the cover. Everything else in the folder stays.
 - **Stars and play counts can get lost.** Navidrome can take the new files for another album if the old ones have no MusicBrainz IDs, or if the format changes, for example from MP3 to FLAC. The new album then has no stars and no play counts. Emby can lose the album's favorite when the format changes. Your music server does that, and Starr can't bring them back.

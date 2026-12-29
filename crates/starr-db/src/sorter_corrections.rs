@@ -15,7 +15,7 @@ use sqlx::SqliteConnection;
 use starr_core::service_report::{Again, ReportStatus, ServiceReport};
 use starr_core::sorting::{
     Corrected, CorrectionOutcome, DecidedEdition, DecisionKind, Delivered, HeldBin, Holds, Looked,
-    Names, OtherEdition, OtherEditions, SortedAlbum, SorterDecision,
+    Names, OtherEdition, OtherEditions, SortedAlbum, SorterDecision, kept_old,
 };
 use starr_core::turns::ServiceRole;
 use uuid::Uuid;
@@ -184,6 +184,8 @@ pub struct Brief {
     /// The files of this state of the folder may go for the new ones; `true`:
     /// also for files that are no better.
     pub may_replace: Option<(Uuid, bool)>,
+    /// As in [`Database::old_files`].
+    pub old_files: Option<Vec<String>>,
 }
 
 /// A word of an admin, for the history.
@@ -656,6 +658,7 @@ impl Database {
         });
         let mut brief = Brief {
             refused: refused.collect(),
+            old_files: old_files(&mut tx, id).await?,
             ..Brief::default()
         };
         let open: Vec<(String, Option<i64>, Option<String>)> = sqlx::query_as(
@@ -677,6 +680,14 @@ impl Database {
             }
         }
         Ok(brief)
+    }
+
+    /// Whether the sorter may decide about old files of order `id` without a
+    /// question: `None` if an admin has, or had, a word on them. Else the
+    /// kinds of all music servers that must not lose anything if old files
+    /// go; without any, they may only stay.
+    pub async fn old_files(&self, id: i64) -> Result<Option<Vec<String>>, DbError> {
+        old_files(&mut *self.pool().acquire().await?, id).await
     }
 
     /// What came of correction `id`, says the sorter `caller`. `None` for one
@@ -995,6 +1006,63 @@ async fn stands_in_the_way(
     Ok(at_work.then_some(Said::InUse))
 }
 
+/// See [`Database::old_files`]. Other orders for the same album count too:
+/// there is one folder.
+pub(crate) async fn old_files(
+    conn: &mut SqliteConnection,
+    id: i64,
+) -> Result<Option<Vec<String>>, DbError> {
+    let (theirs, kept): (bool, bool) = sqlx::query_as(
+        "SELECT coalesce(max(q.wrong_since IS NOT NULL OR q.refused_at >= coalesce(b.submitted_at, '')
+                             OR q.revived IS NOT NULL
+                             OR EXISTS (SELECT 1 FROM sorter_correction k
+                                        WHERE k.acquisition_id = b.id AND k.state = 'open')), 0),
+                coalesce(max(q.kept_since IS NOT NULL), 0)
+         FROM acquisition a JOIN acquisition b ON b.catalog_item_id = a.catalog_item_id
+         LEFT JOIN acquisition_sorting q ON q.acquisition_id = b.id
+         WHERE a.id = ?",
+    )
+    .bind(id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if theirs {
+        return Ok(None);
+    }
+    if kept {
+        return Ok(Some(Vec::new()));
+    }
+    let servers = sqlx::query_scalar(
+        "SELECT DISTINCT v.adapter_type FROM service_role r
+         JOIN service_instance v ON v.id = r.service_instance_id
+         WHERE r.kind = 'consume' AND r.category = 'music' ORDER BY v.adapter_type",
+    );
+    Ok(Some(servers.fetch_all(conn).await?))
+}
+
+/// Whether the delivery an admin wants to take for order `id` was set aside
+/// because the old files are the whole album. They still settle the order if
+/// it cannot be taken, unless an admin did not want them since.
+pub(crate) async fn old_ones_settle(conn: &mut SqliteConnection, id: i64) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM sorter_correction k
+                        JOIN sorter_decision d ON d.acquisition_id = k.acquisition_id
+                             AND d.delivery = k.delivery AND d.kind = 'kept_old'
+                        LEFT JOIN acquisition_sorting q ON q.acquisition_id = k.acquisition_id
+                        WHERE k.acquisition_id = ?1 AND k.state = 'open' AND k.kind = 'take'
+                          AND q.wrong_since IS NULL AND coalesce(q.refused_at, '') < d.at)
+                AND NOT EXISTS (SELECT 1 FROM sorter_correction p
+                                JOIN sorter_correction k ON k.acquisition_id = p.acquisition_id
+                                     AND k.state = 'open' AND k.kind = 'take'
+                                JOIN sorter_decision d ON d.acquisition_id = k.acquisition_id
+                                     AND d.delivery = k.delivery AND d.kind = 'kept_old'
+                                WHERE p.acquisition_id = ?1 AND p.kind IN ('poor', 'wrong')
+                                  AND p.at >= d.at)",
+    )
+    .bind(id)
+    .fetch_one(conn)
+    .await?)
+}
+
 async fn stored_run(conn: &mut SqliteConnection, id: i64) -> Result<Option<Uuid>, DbError> {
     let run: Option<Option<String>> =
         sqlx::query_scalar("SELECT run FROM acquisition_sorting WHERE acquisition_id = ?")
@@ -1129,8 +1197,9 @@ pub(crate) async fn give_up(conn: &mut SqliteConnection, id: i64) -> Result<(), 
 }
 
 /// The edition delivery `delivery` of order `id` fits best and the checksums
-/// of its files; `None` if it was not sent back, is not whole on record, or
-/// the sorter may have deleted it.
+/// of its files; `None` if it was not set aside, is not whole on record, or
+/// the sorter may have deleted it. In the place of old files that are the
+/// whole album goes only another whole one.
 async fn to_take(
     conn: &mut SqliteConnection,
     id: i64,
@@ -1142,8 +1211,9 @@ async fn to_take(
          JOIN sorter_delivery v ON v.acquisition_id = d.acquisition_id
               AND v.delivery = d.delivery AND v.service IS NOT NULL AND v.place IS NULL
          WHERE d.acquisition_id = ?1 AND d.delivery = ?2 AND d.delivery > 0
-           AND d.kind IN ('other_length', 'other_names', 'too_little', 'not_all_fit',
-                          'wrong_album', 'not_better')
+           AND (d.kind IN ('other_length', 'other_names', 'too_little', 'not_all_fit',
+                           'wrong_album', 'not_better')
+                OR d.kind = 'kept_old' AND d.detail ->> '$.edition.fit' = d.detail ->> '$.edition.tracks')
            AND d.detail ->> '$.edition.fit' > 0 AND d.at > ?3
          ORDER BY d.id DESC LIMIT 1",
     )
@@ -1253,7 +1323,7 @@ pub(crate) async fn outcome(
             .bind(id)
             .execute(&mut *conn)
             .await?;
-            if moved {
+            if moved && !kept_old(&word.decisions) {
                 sqlx::query(
                     "UPDATE sorter_delivery SET place = 'music' WHERE id =
                          (SELECT max(v.id) FROM sorter_delivery v

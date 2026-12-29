@@ -62,6 +62,11 @@ pub struct Names {
 }
 
 impl Names {
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+
     fn check(&self) -> bool {
         self.first.len() <= MAX_FIRST_NAMES
             && usize::try_from(self.count).is_ok_and(|count| count >= self.first.len())
@@ -273,6 +278,11 @@ pub enum DecisionKind {
     LengthsBelieved,
     /// Without titles, the tracks were told by number, order and length.
     ByNumber,
+    /// Old files went to the bin for these: no track, no quality and nothing
+    /// a member gave them on a music server was lost.
+    ReplacedOld,
+    /// The old files are the whole album and stayed; these were set aside.
+    KeptOld,
     /// Sent back: a file is much shorter or longer than its track.
     OtherLength,
     /// Sent back: files name another artist or album.
@@ -305,7 +315,9 @@ impl DecisionKind {
             | Self::FilesLeft
             | Self::SameTrack
             | Self::LengthsBelieved
-            | Self::ByNumber => Some(ReportStatus::Sorted),
+            | Self::ByNumber
+            | Self::ReplacedOld
+            | Self::KeptOld => Some(ReportStatus::Sorted),
             Self::OtherLength
             | Self::OtherNames
             | Self::TooLittle
@@ -348,6 +360,13 @@ pub struct SorterDecision {
     /// What the files say they are.
     pub named_artist: Option<String>,
     pub named_album: Option<String>,
+    /// Audio files that were there before. A Starr from before it knows no
+    /// such field, so it is only said where it says something.
+    #[serde(default, skip_serializing_if = "Names::is_empty")]
+    pub old: Names,
+    /// Why the old files stayed, as a word.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -396,6 +415,8 @@ impl SorterDecision {
             doubles: Vec::new(),
             named_artist: None,
             named_album: None,
+            old: Names::default(),
+            reason: None,
         }
     }
 
@@ -409,6 +430,8 @@ impl SorterDecision {
             && self.others.iter().all(edition)
             && self.left.check()
             && self.damaged.check()
+            && self.old.check()
+            && self.reason.as_deref().is_none_or(is_word)
             && self.lengths.len() <= MAX_DELIVERED_FILES
             && self
                 .lengths
@@ -421,6 +444,13 @@ impl SorterDecision {
                 .all(|double| is_plain(&double.taken) && double.left.check())
             && named.into_iter().flatten().all(|name| is_plain(name))
     }
+}
+
+/// Whether a delivery was set aside because the old files are the whole album.
+#[must_use]
+pub fn kept_old(decisions: &[SorterDecision]) -> bool {
+    let mut kinds = decisions.iter().map(|decision| decision.kind);
+    kinds.any(|kind| kind == DecisionKind::KeptOld)
 }
 
 /// Refuses decisions that do not belong to a report of this status, or
@@ -501,11 +531,11 @@ impl Delivered {
     }
 }
 
-/// `1997`, `1997-06` or `1997-06-16`.
 fn is_day(text: &str) -> bool {
     text.len() == 10 && is_date(text)
 }
 
+/// `1997`, `1997-06` or `1997-06-16`.
 fn is_date(text: &str) -> bool {
     [4, 7, 10].contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit() || b == b'-')
 }

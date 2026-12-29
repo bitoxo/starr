@@ -16,6 +16,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::SqliteConnection;
 use starr_core::catalog::{DatePrecision, ReleaseType, SecondaryType};
 use starr_core::service_report::{Again, REPORT_LIFETIME, ReportStatus, ServiceReport};
+use starr_core::sorting::kept_old;
 use starr_core::turns::{Pass, ServiceRole, Turn, next_turn, rest_until};
 use uuid::Uuid;
 
@@ -26,7 +27,7 @@ use crate::acquisition_sorting::{
 };
 use crate::requests::mbid;
 use crate::sorter_corrections::{
-    came_unsorted, end_take, give_up, keep_holds, outcome, poor_is_open,
+    came_unsorted, end_take, give_up, keep_holds, old_files, old_ones_settle, outcome, poor_is_open,
 };
 use crate::{Database, DbError, ts};
 
@@ -331,6 +332,10 @@ impl Database {
             has_it = true;
         } else if has_it && caller.role == ServiceRole::Sorter {
             has_it = is_current(&mut tx, id, report.status, word).await?;
+            if kept_old(&word.decisions) {
+                // Not once an admin had a word meanwhile.
+                has_it = has_it && old_files(&mut tx, id).await?.is_some();
+            }
             if has_it && begins && is_sorted(&mut tx, id).await? {
                 begin_delivery(&mut tx, id).await?;
                 // So that the sorter reads the number.
@@ -357,10 +362,23 @@ impl Database {
         };
         if has_it {
             remember(&mut tx, id, report, word).await?;
+            let mut settled = false;
             if caller.role == ServiceRole::Sorter {
+                settled =
+                    report.status == ReportStatus::Returned && old_ones_settle(&mut tx, id).await?;
                 outcome(&mut tx, id, report, word, news).await?;
             }
-            take_report(&mut tx, caller.id, id, report).await?;
+            if settled {
+                // Nothing changed in the folder, and nobody fetches it again.
+                let sorted = ServiceReport {
+                    status: ReportStatus::Sorted,
+                    code: None,
+                    ..report.clone()
+                };
+                take_report(&mut tx, caller.id, id, &sorted).await?;
+            } else {
+                take_report(&mut tx, caller.id, id, report).await?;
+            }
             if caller.role == ServiceRole::Sorter {
                 note(&mut tx, id, report, word.findings.as_ref()).await?;
                 if report.status == ReportStatus::Sorted {

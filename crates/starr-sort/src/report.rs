@@ -10,6 +10,7 @@ use crate::album::{Edition, Track};
 use crate::choose::{Candidate, Decision, OtherLength, Sure, Unclear};
 use crate::clues::AudioFile;
 use crate::names::shown;
+use crate::old::Kept;
 use crate::tags::Format;
 
 /// The album as it now lies in the music folder. Names of files are made
@@ -239,6 +240,14 @@ pub enum Problem {
         tracks: usize,
         fit: usize,
     },
+    /// The old files are the whole album, and may not go for these without a
+    /// question: they stay, and are what was wanted.
+    #[error("the old files stay")]
+    OldKept {
+        /// What is there.
+        album: Box<Sorted>,
+        kept: Box<Kept>,
+    },
     /// Not the files the admin meant.
     #[error("other files than those that were meant")]
     OtherFiles,
@@ -328,6 +337,7 @@ fn show_decision(decision: &mut Decision) {
             }
         }
         Decision::LengthsBelieved { lengths } => show_lengths(lengths),
+        Decision::ReplacedOld { old, .. } => show(old),
         Decision::Edition { .. } | Decision::AsChosen | Decision::ByNumber => {}
     }
 }
@@ -410,6 +420,10 @@ impl Problem {
                 show(artist.as_mut_slice());
             }
             Self::AlreadyThere { album, .. } => **album = album.clone().shown(),
+            Self::OldKept { album, kept } => {
+                **album = album.clone().shown();
+                show(&mut kept.old);
+            }
             Self::StillWriting { path } | Self::NameTaken { path } => *path = shown(path),
             Self::Tagging { path, detail } => {
                 (*path, *detail) = (shown(path), shown(detail));

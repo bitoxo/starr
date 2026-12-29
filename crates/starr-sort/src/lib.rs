@@ -23,6 +23,7 @@ mod disk;
 mod library;
 mod names;
 mod note;
+mod old;
 mod plan;
 mod relabel;
 pub mod report;
@@ -36,6 +37,7 @@ mod whole;
 pub use child::Tagger;
 pub use disk::{Entry, ListError, Listing, list_below};
 pub use note::{Corrected, HeldBin, Holds, There, holds};
+pub use old::{Kept, WhyKept};
 pub use relabel::{Chosen, Offer, Offers, Shelved, offers, relabel};
 pub use report::{Problem, Seen, Sorted};
 pub use run::{

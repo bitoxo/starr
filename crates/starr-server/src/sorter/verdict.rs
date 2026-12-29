@@ -26,6 +26,9 @@ pub enum Verdict {
         /// What to ask instead where nobody gets the files back.
         question: Option<Box<Report>>,
     },
+    /// The old files are what was wanted. Those that came are set aside
+    /// first, for as long as others that go back.
+    Kept(Report),
     /// The files changed meanwhile: look again later.
     Wait,
     /// The order is not at fault. `all`: nor would any other fare better.
@@ -40,7 +43,7 @@ pub struct Asked<'a> {
     /// All of its editions were known.
     pub complete: bool,
     /// What is there is not what is wanted: another album was delivered
-    /// before, or an admin wants better files, or these.
+    /// before, or an admin wants better files, or these that went back once.
     pub was_wrong: bool,
     /// The files went back once already, and nothing better came.
     pub revived: bool,
@@ -64,6 +67,16 @@ pub fn verdict(result: &Result<Sorted, Problem>, asked: Asked<'_>) -> Verdict {
                 old.there, old.expected
             );
             Verdict::Done(Report {
+                album: album(old),
+                ..Report::new("sorted", None, Some(&text))
+            })
+        }
+        Problem::OldKept { album: old, .. } => {
+            let text = format!(
+                "The music folder has the whole album already ({} tracks), and its files stay. The new ones are kept for 30 days",
+                old.expected
+            );
+            Verdict::Kept(Report {
                 album: album(old),
                 ..Report::new("sorted", None, Some(&text))
             })
@@ -362,9 +375,10 @@ mod tests {
             ..Asked::default()
         };
         match verdict(&Err(problem), asked) {
-            Verdict::Done(report) | Verdict::Stays(report) | Verdict::Back { report, .. } => {
-                (report.status, report.code)
-            }
+            Verdict::Done(report)
+            | Verdict::Kept(report)
+            | Verdict::Stays(report)
+            | Verdict::Back { report, .. } => (report.status, report.code),
             Verdict::Wait => ("wait", None),
             Verdict::Trouble { .. } => ("trouble", None),
         }

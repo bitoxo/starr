@@ -39,6 +39,7 @@ impl Bench {
             rejected: Vec::new(),
             only: None,
             instead: None,
+            decide: None,
         };
         let bench = Self {
             dir: TempDir::new(),
@@ -2529,3 +2530,6 @@ fn better_files_have_every_track_of_the_old_ones() {
     assert!(matches!(bench.sort(), Err(Problem::NotBetter { .. })));
     assert_eq!(bench.files("music"), before);
 }
+
+#[path = "old_tests.rs"]
+mod old;

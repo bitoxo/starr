@@ -4823,6 +4823,7 @@ export interface components {
     /** @description What an admin said about files for this album, for the sorter only. */
     AcquisitionBrief: {
       mayReplace?: components['schemas']['AcquisitionMayReplace'] | null
+      oldFiles?: components['schemas']['AcquisitionOldFiles'] | null
       /**
        * @description Files that were refused for it before. If a service brings the same
        *     ones, they go back at once.
@@ -5136,6 +5137,18 @@ export interface components {
        */
       position: number
       tracks: components['schemas']['AcquisitionTrack'][]
+    }
+    /**
+     * @description The sorter may decide by itself about old files that are in the way of a
+     *     delivery. Absent: an admin has a word on this album, and is asked.
+     */
+    AcquisitionOldFiles: {
+      /**
+       * @description The kinds of all music servers (`navidrome`, `jellyfin`, `emby`): old
+       *     files go only if members lose nothing on any of them. Empty: they may
+       *     stay, but not go.
+       */
+      servers: string[]
     }
     /** @description An album that may be another edition than it was sorted as. */
     AcquisitionOtherEdition: {
@@ -9864,6 +9877,7 @@ export interface components {
       | 'rejected'
       | 'returned'
     ReportTaken: {
+      oldFiles?: components['schemas']['AcquisitionOldFiles'] | null
       order: components['schemas']['OrderState']
     }
     /** @description What a service the admin runs reported about an album, and when. */
@@ -10577,8 +10591,22 @@ export interface components {
       namedAlbum?: string | null
       /** @description What the files say they are. */
       namedArtist?: string | null
-      /** @description Editions that were in question too, the likeliest first; at most 10. */
+      /** @description The old audio files. */
+      old?: components['schemas']['SortingNames']
+      /**
+       * @description Editions that were in question too, the likeliest first; at most 10.
+       *     With `replaced_old` and `kept_old`, that of the old files.
+       */
       others?: components['schemas']['DecidedEdition'][]
+      /**
+       * @description With `kept_old`, why the new files did not take their place:
+       *     `incomplete` (they lack tracks), `other_tracks` (they lack one the old
+       *     files have), `worse` (a lower quality), `no_better` (the same edition
+       *     and quality), `unsure` (which file is which), `members_lose` (stars,
+       *     play counts or playlist entries on a music server), `not_allowed` (an
+       *     admin had a word on this album, or there is no music server).
+       */
+      reason?: string | null
     }
     /**
      * @description What was decided. With `sorted`: `several_editions` (they fit, or not all
@@ -10586,7 +10614,10 @@ export interface components {
      *     chose earlier), `files_left` (files that are no track of it were set
      *     aside), `same_track` (the best of several files of a track was taken),
      *     `lengths_believed` (another service brought the same length),
-     *     `by_number` (no titles; number, order and length fit one edition only).
+     *     `by_number` (no titles; number, order and length fit one edition only),
+     *     `replaced_old` (old files went to the bin for these, as nothing was lost),
+     *     `kept_old` (the old files are the whole album and stay; what came was set
+     *     aside).
      *     With `returned`, why the files went back: `other_length`, `other_names`,
      *     `too_little`, `not_all_fit`, `wrong_album`, `damaged`, `no_audio`,
      *     `rejected_before` (the same files were not wanted for this album),
@@ -10601,6 +10632,8 @@ export interface components {
       | 'same_track'
       | 'lengths_believed'
       | 'by_number'
+      | 'replaced_old'
+      | 'kept_old'
       | 'other_length'
       | 'other_names'
       | 'too_little'

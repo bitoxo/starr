@@ -96,9 +96,15 @@ impl Setup {
 
     /// Reports and expects the order to stand at `order`.
     pub async fn reported(&self, key: &str, id: i64, body: Value, order: &str) {
+        let is_sorting = body["status"] == "sorting";
         let res = self.report(key, id, body).await;
         assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
-        assert_eq!(res.body, json!({ "order": order }));
+        let mut told = res.body;
+        if is_sorting {
+            // Whether old files may go is for the tests about them.
+            told.as_object_mut().unwrap().remove("oldFiles");
+        }
+        assert_eq!(told, json!({ "order": order }));
     }
 
     /// Everything stored about requests and acquisitions.
