@@ -187,6 +187,15 @@ pub fn returned(problem: &Problem, seen: &[Seen], wanted: &Wanted) -> Option<Sor
                 }
             }
         },
+        Problem::RejectedBefore { .. } => of(DecisionKind::RejectedBefore),
+        Problem::NotBetter {
+            release,
+            tracks,
+            fit,
+        } => SorterDecision {
+            edition: Some(wanted.edition(*release, *tracks, *fit)),
+            ..of(DecisionKind::NotBetter)
+        },
         _ => return None,
     })
 }

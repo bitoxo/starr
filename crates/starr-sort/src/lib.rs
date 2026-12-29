@@ -22,9 +22,11 @@ mod clues;
 mod disk;
 mod library;
 mod names;
+mod note;
 mod plan;
 pub mod report;
 mod run;
+mod swap;
 mod tags;
 #[cfg(test)]
 mod testing;
@@ -32,5 +34,9 @@ mod whole;
 
 pub use child::Tagger;
 pub use disk::{Entry, ListError, Listing, list_below};
+pub use note::{Corrected, HeldBin, Holds, There, holds};
 pub use report::{Problem, Seen, Sorted};
-pub use run::{Folders, OWN, Order, check, confirm, empty_bin, resume, set_up, sort};
+pub use run::{
+    Folders, Instead, OWN, Order, Rejected, check, confirm, empty_bin, resume, set_up, sort,
+};
+pub use swap::{Correction, Refused, Uncorrected, Word, correct};

@@ -31,6 +31,7 @@ use uuid::Uuid;
 
 use super::acquisition_services::{QualityDto, RoleDto};
 use super::catalog::{ReleaseTypeDto, SecondaryTypeDto, adapter_error, open_error};
+use super::corrections::{self, BriefDto, CorrectionDto, HoldsDto};
 use super::decisions::{DeliveredDto, SorterDecisionDto};
 use super::discover::DatePrecisionDto;
 use super::error::{ApiError, ErrorBody};
@@ -189,6 +190,10 @@ pub struct WantedPage {
     next: String,
     /// There are more right now: ask again at once.
     more: bool,
+    /// For the sorter only: what to do in the music folder, on every page.
+    /// It stays here until the sorter says what came of it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    corrections: Vec<CorrectionDto>,
 }
 
 /// An album that is wanted. It says what the album is, and never who wants
@@ -388,6 +393,7 @@ pub async fn list_wanted(
     let quality = state.db.music_quality().await?.into();
     Ok(Json(WantedPage {
         version: VERSION,
+        corrections: corrections::open(&state, caller).await?,
         orders: page
             .albums
             .into_iter()
@@ -517,6 +523,8 @@ pub struct WantedDetails {
     /// `false` when there are more editions than listed here: Starr reads
     /// about 100 of a usual album, and about 500 for the sorter.
     editions_complete: bool,
+    #[serde(flatten)]
+    brief: BriefDto,
 }
 
 fn credits(credits: Vec<Credit>) -> Vec<CreditDto> {
@@ -597,6 +605,11 @@ pub async fn get_wanted(
         None => NO_EDITIONS,
     };
     found.sort(album.tracks);
+    let brief = if caller.role == ServiceRole::Sorter {
+        state.db.sorter_brief(album.id, now).await?.into()
+    } else {
+        BriefDto::default()
+    };
     let quality = state.db.music_quality().await?.into();
     Ok(Json(WantedDetails {
         version: VERSION,
@@ -604,6 +617,7 @@ pub async fn get_wanted(
         artists: credits(found.artists),
         editions: found.editions.into_iter().map(Into::into).collect(),
         editions_complete: found.complete,
+        brief,
     }))
 }
 
@@ -794,6 +808,9 @@ pub struct StatusReport {
     decisions: Vec<SorterDecisionDto>,
     /// Sorter only: the audio files as they came, before any was tagged.
     delivered: Option<DeliveredDto>,
+    /// Sorter only, with `sorted`: what it can take back now. Also counts if
+    /// the order is no longer the sorter's.
+    holds: Option<HoldsDto>,
 }
 
 /// The album as it lies in the music folder now.
@@ -809,6 +826,16 @@ pub struct SortedAlbumDto {
     tracks: u32,
     /// Those without a file; fewer than `tracks`.
     missing: NamesDto,
+}
+
+impl From<SortedAlbumDto> for SortedAlbum {
+    fn from(album: SortedAlbumDto) -> Self {
+        Self {
+            edition: album.edition,
+            tracks: album.tracks,
+            missing: album.missing.into(),
+        }
+    }
 }
 
 /// What the sorter asks the admin. Names are plain text without control
@@ -900,11 +927,8 @@ fn sorter_word(
         delivery: body.delivery,
         decision: body.decision,
         findings: body.findings.map(Into::into),
-        album: body.album.map(|album| SortedAlbum {
-            edition: album.edition,
-            tracks: album.tracks,
-            missing: album.missing.into(),
-        }),
+        album: body.album.map(Into::into),
+        holds: body.holds.map(Into::into),
         decisions: body.decisions.into_iter().map(Into::into).collect(),
         delivered: body.delivered.map(Into::into),
     };
@@ -914,6 +938,7 @@ fn sorter_word(
             (word.delivery.is_some() || status == ReportStatus::Sorting)
                 && (word.findings.is_none() || status == ReportStatus::Unclear)
                 && (word.album.is_none() || status == ReportStatus::Sorted)
+                && (word.holds.is_none() || status == ReportStatus::Sorted)
                 && (word.delivered.is_none() || status != ReportStatus::Sorting)
         }
     };
@@ -925,6 +950,9 @@ fn sorter_word(
     }
     if let Some(album) = &word.album {
         album.check().map_err(invalid)?;
+    }
+    if let Some(holds) = &word.holds {
+        holds.check().map_err(invalid)?;
     }
     check_decisions(&word.decisions, status).map_err(invalid)?;
     if let Some(delivered) = &word.delivered {

@@ -8,7 +8,7 @@ use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::Serialize;
 use starr_core::service_report::LibraryLook;
-use starr_db::requests::by_hand::Unmarked;
+use starr_db::requests::by_hand::{Marked, Unmarked};
 use starr_db::wishlist::WishlistEntry;
 use utoipa::ToSchema;
 
@@ -228,12 +228,14 @@ pub async fn list_wishlist(
 /// Mark an album as arrived by hand: the music server has it, but Starr does
 /// not recognise it there (no `MusicBrainz` tags, or an edition with fewer
 /// tracks). It counts as available from then on, whatever Starr reads from
-/// the music server, and its members are told once.
+/// the music server, and its members are told once. If it has arrived, but a
+/// service looks for better files, that ends.
 #[utoipa::path(post, path = "/api/v1/admin/wishlist/{id}/arrived", tag = "requests",
     params(("id" = i64, Path, description = "Id of an album on the wishlist")),
     responses(
         (status = 204, description = "Available"),
         (status = 404, description = "`wishlist.not_listed` (not on the wishlist, or arrived already)", body = ErrorBody),
+        (status = 409, description = "`acquisitions.correction_open` (the sorter is about to move its files)", body = ErrorBody),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
         (status = 500, body = ErrorBody),
@@ -243,11 +245,13 @@ pub async fn mark_arrived(
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<StatusCode, ApiError> {
-    let title = state
-        .db
-        .mark_arrived(id, admin_actor(&admin.0), state.clock.now())
-        .await?
-        .ok_or(ApiError::NotFound("wishlist.not_listed"))?;
+    let actor = admin_actor(&admin.0);
+    let marked = state.db.mark_arrived(id, actor, state.clock.now()).await?;
+    let title = match marked {
+        Marked::Done { title } => title,
+        Marked::NotListed => return Err(ApiError::NotFound("wishlist.not_listed")),
+        Marked::FilesMove => return Err(ApiError::Conflict("acquisitions.correction_open")),
+    };
     let action = "wishlist.mark_arrived";
     audit(&state, &admin.0.subject, action, Some(&title), None).await?;
     Ok(StatusCode::NO_CONTENT)

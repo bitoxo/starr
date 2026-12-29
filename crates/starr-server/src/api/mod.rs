@@ -19,6 +19,7 @@ mod categories;
 mod chart_filter;
 pub(crate) use chart_filter::ChartKinds;
 pub(crate) mod common;
+mod corrections;
 mod decisions;
 mod discover;
 pub mod error;
@@ -198,7 +199,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .merge(waiting_album_routes())
         .merge(own_service_routes())
         .routes(routes!(requests::retry_acquisition))
-        .routes(routes!(requests::report_wrong_album))
+        .merge(corrections::routes())
         .merge(album_note_routes())
         .routes(routes!(follows::list_follows, follows::create_follow))
         .routes(routes!(follows::delete_follow))

@@ -7,10 +7,26 @@
 //! an acquisition back, and the check for removed titles leaves it out, so
 //! it lasts until an admin takes it back.
 
-use super::{AcquisitionState, Actor, album_matches, moves, note, requests_wanting, wanted};
+use super::{
+    AcquisitionState, Actor, EventTrigger, album_matches, moves, note, requests_wanting, wanted,
+};
+use crate::acquisition_interface::give_out;
+use crate::sorter_corrections::{end_search, is_to_move};
 use crate::{Database, DbError, ts};
 use chrono::{DateTime, Utc};
 use sqlx::SqliteConnection;
+
+/// Result of [`Database::mark_arrived`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Marked {
+    Done {
+        title: String,
+    },
+    /// It does not stand on the list.
+    NotListed,
+    /// The sorter is about to move its files: what would have arrived?
+    FilesMove,
+}
 
 /// Result of [`Database::unmark_arrived`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -206,6 +222,39 @@ pub(crate) async fn reopen(
     Ok(true)
 }
 
+/// Whether album `id` of the wishlist has arrived, and somebody wants it.
+pub(crate) async fn is_there(conn: &mut SqliteConnection, id: i64) -> Result<bool, DbError> {
+    let arrived: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM acquisition a
+                        JOIN service_instance s ON s.id = a.service_instance_id
+                        WHERE a.id = ? AND s.adapter_type = 'wishlist' AND a.category = 'music'
+                          AND a.state = 'available')",
+    )
+    .bind(id)
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(arrived && wanted(conn, id).await?)
+}
+
+/// The admin `by` put back the files album `id` had: with them it has
+/// arrived, if it stands on the list.
+pub(crate) async fn arrive_put_back(
+    conn: &mut SqliteConnection,
+    id: i64,
+    by: &str,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    let actor = Actor {
+        trigger: EventTrigger::Admin,
+        name: by,
+    };
+    let how = "is there with the files an admin put back";
+    if let Some((album, _)) = arrive(conn, id, by, how, actor, now).await? {
+        album_matches::forget(conn, album).await?;
+    }
+    Ok(())
+}
+
 async fn back_on_the_list(
     conn: &mut SqliteConnection,
     id: i64,
@@ -227,23 +276,39 @@ async fn back_on_the_list(
 impl Database {
     /// The admin `actor` says that album `id` of the wishlist has arrived:
     /// available from now on, as if a music server had it, and everyone who
-    /// asked for it is told once. Returns its title, or `None` if it does
-    /// not stand on the list.
+    /// asked for it is told once. If it has, but others were looked for,
+    /// that ends.
     pub async fn mark_arrived(
         &self,
         id: i64,
         actor: Actor<'_>,
         now: DateTime<Utc>,
-    ) -> Result<Option<String>, DbError> {
+    ) -> Result<Marked, DbError> {
         let mut tx = self.begin_write().await?;
+        if is_to_move(&mut tx, id).await? {
+            return Ok(Marked::FilesMove);
+        }
         let how = "marked as arrived by hand";
+        let ended = end_search(&mut tx, id).await?;
         let Some((album, title)) = arrive(&mut tx, id, actor.name, how, actor, now).await? else {
-            return Ok(None);
+            if !ended {
+                return Ok(Marked::NotListed);
+            }
+            let title: String = sqlx::query_scalar(
+                "SELECT c.title FROM acquisition a JOIN catalog_item c ON c.id = a.catalog_item_id
+                 WHERE a.id = ?",
+            )
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+            give_out(&mut tx, now).await?;
+            tx.commit().await?;
+            return Ok(Marked::Done { title });
         };
         // The word of the admin stands without any match.
         album_matches::forget(&mut tx, album).await?;
         tx.commit().await?;
-        Ok(Some(title))
+        Ok(Marked::Done { title })
     }
 
     /// Take the mark of album `id` back: it stands on the list again. Nobody

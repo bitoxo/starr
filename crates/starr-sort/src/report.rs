@@ -226,6 +226,22 @@ pub enum Problem {
     /// The delivery was changed while it was read.
     #[error("the delivery is still being written")]
     StillWriting { path: String },
+    /// The same files were not wanted before: those of the order's
+    /// [`rejected`](crate::Order::rejected) at this place.
+    #[error("the same files were rejected before")]
+    RejectedBefore { at: usize },
+    /// Better files are wanted, and these are not, or lack tracks. The old
+    /// ones stay.
+    #[error("no better than what is there")]
+    NotBetter {
+        /// The edition they are.
+        release: Uuid,
+        tracks: usize,
+        fit: usize,
+    },
+    /// Not the files the admin meant.
+    #[error("other files than those that were meant")]
+    OtherFiles,
     /// The permission to replace files was taken back; none was.
     #[error("the old files may no longer be replaced")]
     Withdrawn,

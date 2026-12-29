@@ -5,7 +5,7 @@
 //! how two tracks get swapped. A clearly different length always leaves a
 //! doubt, whatever else agrees.
 
-use std::cmp::Reverse;
+use std::cmp::{Ordering, Reverse};
 use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
@@ -818,6 +818,23 @@ fn worth(file: &AudioFile, quality: Quality) -> (bool, i64, i64, i64) {
         (Quality::Compact, false) => (true, 0, 0, bitrate),
         (_, true) => (true, depth, rate, bitrate),
         (_, false) => (false, 0, 0, bitrate),
+    }
+}
+
+/// Whether the worst of the `new` files is worse than the worst of the `old`
+/// ones. How well something is packed says nothing, nor does a small
+/// difference in the bitrate.
+pub(crate) fn is_worse(new: &[&AudioFile], old: &[AudioFile], quality: Quality) -> bool {
+    let worst =
+        |files: &mut dyn Iterator<Item = &AudioFile>| files.map(|file| worth(file, quality)).min();
+    let (Some(new), Some(old)) = (worst(&mut new.iter().copied()), worst(&mut old.iter())) else {
+        return false;
+    };
+    // Depth and rate are only told of lossless files.
+    let (sound, packed) = ((new.0, new.1, new.2), (new.1, new.2) != (0, 0));
+    match sound.cmp(&(old.0, old.1, old.2)) {
+        Ordering::Equal => !packed && new.3 * 10 < old.3 * 9,
+        order => order == Ordering::Less,
     }
 }
 

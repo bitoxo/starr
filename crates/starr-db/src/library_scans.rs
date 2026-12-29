@@ -122,7 +122,8 @@ macro_rules! new_files {
             " AS at FROM acquisition a JOIN service_instance s ON s.id = a.service_instance_id
                WHERE ",
             on_the_list!(),
-            ") p WHERE p.at >= ?1 AND p.at > coalesce(l.settled_at, ''))"
+            " UNION ALL SELECT k.moved_at FROM sorter_correction k WHERE k.moved_at IS NOT NULL
+             ) p WHERE p.at >= ?1 AND p.at > coalesce(l.settled_at, ''))"
         )
     };
 }

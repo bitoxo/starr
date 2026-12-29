@@ -21,7 +21,7 @@ You need the wishlist and three folders:
 | --- | --- | --- |
 | Incoming | `/incoming` | Your services put albums here, and you do in its folder `own`. Services need the same folder. |
 | Music | `/music` | What your music server reads. |
-| Bin | `/music-bin` | For old files that new ones replace [on your word](#replace-old-files), kept for 30 days. **Not inside the music folder**, or your music server shows it. |
+| Bin | `/music-bin` | For files that others replace [on your word](#replace-old-files), or that [aren't right](#the-files-arent-right), kept for 30 days. **Not inside the music folder**, or your music server shows it. |
 
 None of them may lie inside another.
 
@@ -148,7 +148,7 @@ The first kind isn't named after the number of an album. The second is finished,
 ## What it never does
 
 - **It never takes files that don't fit.** What it decides follows [fixed rules](#how-it-decides). Where they aren't enough, the files go back to your service, or stay and you hear about it.
-- It never overwrites or deletes music you have, and replaces it only [on your word](#replace-old-files). To an album that is there already it only adds missing tracks, and a cover if there is none. If you have all of it, the new files stay in `incoming`.
+- It never overwrites or deletes music you have, and replaces it only on your word: when you [agree to it](#replace-old-files), or said that the files [aren't right](#the-files-arent-right). To an album that is there already it only adds missing tracks, and a cover if there is none. If you have all of it, the new files stay in `incoming`.
 - It never renames or tags the rest of your collection.
 - It never talks to the internet, only to Starr.
 - It leaves folders in `incoming` alone that are not named after an order it may take, except [what your services leave behind](#what-your-services-leave-behind). The log [names them](#sort-files-of-your-own).
@@ -195,20 +195,59 @@ If you don't want what your services brought, start the album over [with the API
 | `tagging_failed` | The tags could not be written, or not read back. | Try another file, or tag it yourself. |
 | `wrong_album`, `incomplete` | Files you put there or changed yourself are another album, are damaged, or hold no music Starr can sort. | Replace them, or delete the folder. |
 
-### You reported the wrong album
+### The files aren't right
 
-You can say so while the album is on the wishlist and also once it is there, which is when you hear it. **The page doesn't offer it yet**; a signed-in admin can use the API: `POST /api/v1/admin/acquisitions/<id>/wrong-album`.
+You can say so while the album is on the wishlist and also once it is there. **The page doesn't offer it yet**; a signed-in admin can do it [with the API](/music-without-lidarr/#call-starrs-api). Begin with `GET /api/v1/admin/requests/<request>`: under `files` it has the `run` of the album's files. That word stands for the files as they are now, so nothing you say is ever done to others. For an album that was sorted before this version, there is no `run`: leave it out.
+
+| Call | What it does |
+| --- | --- |
+| `POST /api/v1/admin/acquisitions/<id>/wrong-album` with `{ "run": "…" }` | It is another album. The files go to the bin at once, and those they replaced return. |
+| The same with `{ "reason": "poor", "run": "…" }` | It is the right album, but you want better files. The ones you have stay until those are there. |
+| `POST /api/v1/admin/acquisitions/<id>/put-back` with `{ "run": "…" }` | [Takes the last change back](#take-it-back). |
+
+**Wrong files:**
 
 - The request is open again, and the service that brought the album gets it once more and hears why. Members see that it is wanted again, but get no message, now or when the right one arrives.
-- Starr touches no file. What your music server still shows of the wrong album doesn't count until other files were delivered, and sorted if you have a sorter, and the server shows other files than before, even if nobody wants the album in the meantime. If Starr has the [server scan](/music-without-lidarr/#scans-on-your-music-server) after the new files are in place, what it shows from then on counts.
+- Only files the sorter put there move. Yours stay, also if they are in the same folder.
+- If the sorter [asks you](#it-asks-you) about a delivery, leave `run` out to say that this delivery is another album. It goes back, and the files you have stay.
+- Without `run` no file in your music folder moves. Then what your music server still shows of the wrong album doesn't count until other files were delivered and sorted, and the server shows other files than before. If Starr has the [server scan](/music-without-lidarr/#scans-on-your-music-server) after the new files are in place, what it shows from then on counts.
 - Where Starr doesn't know of such a scan, it tells other files by how long the tracks last together. If the new ones last as long as the wrong ones, Starr can't tell them apart. It also misses them if the report that they are in place comes more than ten minutes after your music server showed them. In both cases, an hour after that report, the Inbox says that the album isn't recognised. Then look at the music server, and select **Mark arrived** if the right album is there.
-- Do the same if the album was right after all, or if you replaced it in the music folder yourself. If that was a mistake, report the wrong album again.
 
-An album you or the sorter found wrong comes again. If the wrong files are in your music folder, they carry the tags of the right album by now, so the sorter takes them for it. **Remove the wrong album from the music folder first.** If you didn't, you see:
+**Files that aren't good enough:**
+
+- The album stays available, and a service looks for it again.
+- New files take the place of the old ones only if they have every track of their edition and every track you have now, and aren't clearly of lower quality. Otherwise they go back to the service. If other files than the sorter's are in the album's folder, it asks you first.
+- If you change your mind, call `POST /api/v1/admin/wishlist/<id>/arrived`. The search then ends.
+
+Either way, **the same files are not taken for this album again**, whichever service brings them and whatever their names and tags are. They go back at once. What the sorter itself sent back as another album, or because too little of it fitted, is refused like that for 30 days. This is never applied to files you put there yourself.
+
+If wrong files are still in your music folder, for example because you said it without `run`, they carry the tags of the right album by now, and the sorter takes them for it. Then you see:
 
 | Code | What it means | What you can do |
 | --- | --- | --- |
 | `already_there` | Another album was brought before, and the music folder has all of the new tracks already. | If those are the wrong ones, [replace them](#replace-old-files), or remove the album there and make `.done` again. If they are right, select **Mark arrived**. |
+
+### Take it back
+
+What the sorter did last with an album can be undone for 29 days, as long as the bin has the old files. With `{ "run": "…" }`, the files in the bin return, and those the sorter put there go into the bin. From then on the returned files are right for Starr: it stops looking for the album. The same call undoes that again.
+
+The sorter can also take a delivery it sent back, as it is: `POST …/put-back` with `{ "delivery": 3 }`. The number is under `deliveries` at the request. That works for four weeks, if some of the files fit an edition. If they are gone or others by now, or can't be sorted, they stay where they are. If the album's folder has files the sorter put there, add their `run`: they go to the bin for it.
+
+- **The answer comes before the files move.** The sorter does it after what it is doing right now. What came of it is under `corrections` at the request, with who said it and when: `done`, or `refused` with a `code`. If it is refused, no file has moved.
+- **Some things are lost.** The answer lists them under `lost` for each music server: stars, play counts and playlist entries that members gave the files that go. Starr can't bring them back.
+- A normal scan is enough for your music server to see returned files. Starr asks for it.
+- The bin keeps its copy of what returned until its 30 days are over, so the files take their room twice for a while.
+
+| Code | What it means |
+| --- | --- |
+| `acquisitions.outdated` | The files have changed since you looked. Look again. |
+| `acquisitions.files_in_use` | The sorter has a delivery of this album or asks you about one, or a service is loading it. Try again when that is done. |
+| `acquisitions.correction_open` | It hasn't done yet what you said before. |
+| `acquisitions.nothing_to_put_back` | Nothing is in the bin for it, or not for much longer. |
+| `acquisitions.cannot_take` | The delivery is too old, or nothing of it fits. |
+| `changed` | Somebody changed or moved one of the files since the sorter put it there. |
+| `gone` | The files are no longer where they were. |
+| `name_taken` | Another file in the album's folder has the name of one that would return. |
 
 ### Choose the edition
 
@@ -236,10 +275,10 @@ With `other_edition`, `unknown_files` and, after you reported a wrong album, `al
 - **Stars and play counts can get lost.** Navidrome can take the new files for another album if the old ones have no MusicBrainz IDs, or if the format changes, for example from MP3 to FLAC. The new album then has no stars and no play counts. Emby can lose the album's favorite when the format changes. Your music server does that, and Starr can't bring them back.
 - Your word counts once, and for exactly the files on the list. If one of them has changed, is gone, or there is another one, the sorter replaces nothing and shows you the new list. It is the same if the new files change or are delivered again. If somebody saves an old file while the sorter is moving them, that file stays, and so does a new one of the same name, in `incoming`. The sorter's report names it. A file you add to the folder while the old ones are being moved stays there too, next to the new album.
 - You can still change your mind and start the album over while the sorter prepares the new files. It asks Starr one last time when they are ready, right before it begins to move the old ones; after that it is too late. If it is interrupted, it finishes what it has begun after the restart. If it had not moved a file yet, it moves none and asks Starr anew.
-- The old files lie in the bin under `starr-bin`, in a folder with the date, for 30 days. To get them back, move them from there. Then let Navidrome do a full scan: after a normal one it can show the album split in two.
+- The old files lie in the bin under `starr-bin`, in a folder with the date, for 30 days. To get them back, [take it back](#take-it-back).
 - If the new files lack a track, or more than 1,000 old files are in the way, there is no offer. Then only moving them by hand helps.
 
-This isn't for getting a better version of an album you have. The sorter offers it only for an album on the wishlist.
+This isn't for getting a better version of an album you have. For that, say that the files [aren't good enough](#the-files-arent-right).
 
 ### It goes back to your service
 
@@ -249,6 +288,8 @@ The service then hears why, and brings something else. You have nothing to do.
 | --- | --- |
 | `wrong_album` | The files say that they are another album or name another artist, fit no edition well enough, or don't say what they are. |
 | `incomplete` | A track is much too short or too long, files are damaged, or there is no music in the folder that Starr can sort. |
+
+It can also be that you [didn't want](#the-files-arent-right) these files before, or that they are no better than those you have.
 
 The service gets a second try, then the next one has its turn. If the last one fails too, [the sorter asks you](#it-asks-you) about the best of what had come, once. It doesn't ask about damaged files, files of which not one belongs to the album, or what is older than four weeks. It also doesn't if you have a part of the album already, or while a service is silent and may still bring it.
 

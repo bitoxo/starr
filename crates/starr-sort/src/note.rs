@@ -1,0 +1,305 @@
+//! What Starr put into an album's folder, and what went to the bin last: one
+//! small file per album in the workshop. By it an admin can take back what
+//! was decided ([`crate::swap`]).
+//!
+//! It only ever says what was seen to happen: a file that was changed
+//! meanwhile, or never got to its place, is not in it. The disk counts more:
+//! whoever acts on a note looks at every file first.
+
+use std::fs::{self, File};
+use std::io::{self, ErrorKind, Write};
+use std::path::{Path, PathBuf};
+
+use chrono::NaiveDate;
+use rustix::io::Errno;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+
+use crate::disk::{self, Disk};
+use crate::report::{MissingTrack, Sorted};
+use crate::run::{BIN, Folders, WORKSHOP};
+
+/// In the workshop.
+const NOTES: &str = "albums";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Note {
+    /// Another one after every change of the folder.
+    pub run: Uuid,
+    /// Below the music folder.
+    pub folder: String,
+    pub placed: Vec<Placed>,
+    /// Which edition they are; unknown for files from before Starr.
+    pub edition: Option<There>,
+    pub binned: Option<Binned>,
+    /// The last correction that was carried out, until there is another.
+    #[serde(default)]
+    pub last: Option<Last>,
+}
+
+/// A file in its place.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Placed {
+    /// Below the album's folder.
+    pub name: String,
+    pub stamp: String,
+    /// A checksum without the tags; of a cover, of all of it.
+    pub audio: Option<String>,
+    /// It was there before Starr put something in its place: only an admin's
+    /// word on this very file moves it.
+    #[serde(default)]
+    pub own: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct There {
+    pub release: Uuid,
+    pub expected: usize,
+    pub missing: Vec<MissingTrack>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Binned {
+    pub files: Vec<InBin>,
+    pub edition: Option<There>,
+    /// An admin did not want them there: they come back only on another word.
+    pub refused: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct InBin {
+    /// Below Starr's folder in the bin.
+    pub path: String,
+    /// What it was; the stamp is the one it has in the bin.
+    pub was: Placed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Last {
+    pub task: Uuid,
+    pub corrected: Corrected,
+}
+
+/// What came of a correction.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Corrected {
+    /// Below the music folder.
+    pub folder: String,
+    /// Files that went to the bin, and those that came back.
+    pub binned: usize,
+    pub returned: usize,
+    /// Files that changed at the last moment and stay, and files whose place
+    /// was taken: those are still in the bin.
+    pub kept: Vec<String>,
+    /// What is there now, if it is known.
+    pub edition: Option<There>,
+}
+
+/// What an admin can take back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Holds {
+    pub run: Uuid,
+    /// Below the music folder.
+    pub folder: String,
+    /// Files Starr put there.
+    pub placed: usize,
+    pub bin: Option<HeldBin>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldBin {
+    /// Since when; of the first of them.
+    pub day: Option<NaiveDate>,
+    pub files: Vec<String>,
+}
+
+/// What is noted of this album; `None` without a note, or with one nobody
+/// can read.
+#[must_use]
+pub fn holds(folders: &Folders, album: Uuid) -> Option<Holds> {
+    let note = read(&folders.music, album).ok()??;
+    let bin = note.binned.map(|bin| HeldBin {
+        day: bin.day(),
+        files: bin.files.into_iter().map(|file| file.was.name).collect(),
+    });
+    Some(Holds {
+        run: note.run,
+        folder: note.folder,
+        placed: note.placed.iter().filter(|file| !file.own).count(),
+        bin,
+    })
+}
+
+fn path(music: &Path, album: Uuid) -> PathBuf {
+    music
+        .join(WORKSHOP)
+        .join(NOTES)
+        .join(format!("{album}.json"))
+}
+
+/// `None` as well for one that leads out of the folders: others can write
+/// there.
+pub(crate) fn read(music: &Path, album: Uuid) -> io::Result<Option<Note>> {
+    let text = match fs::read(path(music, album)) {
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(None),
+        text => text?,
+    };
+    Ok(serde_json::from_slice(&text).ok().filter(Note::is_sane))
+}
+
+pub(crate) fn write(disk: &Disk, music: &Path, album: Uuid, note: &Note) -> io::Result<()> {
+    let workshop = music.join(WORKSHOP);
+    disk.create_folder(&workshop, NOTES)?;
+    let path = path(music, album);
+    let part = path.with_extension("part");
+    disk.step()?;
+    let mut file = File::create(&part)?;
+    file.write_all(&serde_json::to_vec(note)?)?;
+    file.sync_all()?;
+    disk.step()?;
+    fs::rename(&part, &path)?;
+    disk.sync_folder(&workshop.join(NOTES))
+}
+
+impl Note {
+    fn is_sane(&self) -> bool {
+        let binned = self.binned.iter().flat_map(|bin| &bin.files);
+        disk::is_below(&self.folder)
+            && self.placed.iter().all(|file| disk::is_below(&file.name))
+            && binned
+                .into_iter()
+                .all(|file| disk::is_below(&file.path) && disk::is_below(&file.was.name))
+    }
+
+    /// After a sort: `new` came, and `gone` went to the bin for them.
+    pub fn after(
+        before: Option<Self>,
+        run: Uuid,
+        sorted: &Sorted,
+        new: Vec<Placed>,
+        gone: Vec<InBin>,
+    ) -> Self {
+        // One about another folder says nothing of this one.
+        let (mut placed, edition, binned, last) = match before {
+            Some(note) if note.folder == sorted.folder => {
+                (note.placed, note.edition, note.binned, note.last)
+            }
+            Some(note) => (Vec::new(), None, None, note.last),
+            None => (Vec::new(), None, None, None),
+        };
+        let is_new = |file: &Placed| new.iter().any(|new| new.name == file.name);
+        placed.retain(|file| !is_new(file) && !gone.iter().any(|old| old.was.name == file.name));
+        placed.extend(new);
+        Self {
+            run,
+            folder: sorted.folder.clone(),
+            placed,
+            edition: Some(There {
+                release: sorted.release,
+                expected: sorted.expected,
+                missing: sorted.missing.clone(),
+            }),
+            binned: Binned::new(gone, edition, false).or(binned),
+            last,
+        }
+    }
+
+    /// The file it put there under this name, if it still is that one.
+    pub fn placed(&self, name: &str, stamp: &str) -> Option<&Placed> {
+        self.placed
+            .iter()
+            .find(|file| file.name == name && disk::is_moved(stamp, &file.stamp))
+    }
+}
+
+impl Binned {
+    pub fn new(files: Vec<InBin>, edition: Option<There>, refused: bool) -> Option<Self> {
+        (!files.is_empty()).then_some(Self {
+            files,
+            edition,
+            refused,
+        })
+    }
+
+    fn day(&self) -> Option<NaiveDate> {
+        self.files
+            .iter()
+            .filter_map(|file| day_of(&file.path))
+            .min()
+    }
+}
+
+fn day_of(path: &str) -> Option<NaiveDate> {
+    path.split('/').next()?.parse().ok()
+}
+
+/// Whether there is no such file: also if there is a folder or a link of that
+/// name, and none follows a link here.
+pub(crate) fn is_absent(err: &io::Error) -> bool {
+    matches!(
+        err.kind(),
+        ErrorKind::NotFound | ErrorKind::NotADirectory | ErrorKind::InvalidInput
+    ) || err.raw_os_error() == Some(Errno::LOOP.raw_os_error())
+}
+
+/// The checksum of a cover.
+pub(crate) fn sum(bytes: &[u8]) -> String {
+    let sum = Sha256::digest(bytes);
+    sum.iter()
+        .fold(String::new(), |text, byte| format!("{text}{byte:02x}"))
+}
+
+/// Those of `files` that are in the album's folder and still the same: a
+/// place can have been taken, or somebody was faster.
+pub(crate) fn in_place(
+    folders: &Folders,
+    folder: &str,
+    files: &[Placed],
+) -> io::Result<Vec<Placed>> {
+    let mut there = Vec::new();
+    for file in files {
+        let path = format!("{folder}/{}", file.name);
+        match disk::open_below(&folders.music, &path) {
+            Ok((_, stamp)) if disk::is_moved(&stamp, &file.stamp) => there.push(file.clone()),
+            Err(err) if !is_absent(&err) => return Err(err),
+            _ => {}
+        }
+    }
+    Ok(there)
+}
+
+/// Where a run put this file in the bin: it can have taken several days.
+/// `None` if it is not there.
+pub(crate) fn in_bin(
+    folders: &Folders,
+    run: &str,
+    folder: &str,
+    file: &str,
+) -> io::Result<Option<InBin>> {
+    let root = folders.bin.join(BIN);
+    for day in fs::read_dir(&root)? {
+        let day = day?;
+        let Some(name) = day.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if day_of(&name).is_none() {
+            continue;
+        }
+        let path = format!("{name}/{run}/{folder}/{file}");
+        match disk::open_below(&root, &path) {
+            Ok((_, stamp)) => {
+                let was = Placed {
+                    name: file.to_owned(),
+                    stamp,
+                    audio: None,
+                    own: true,
+                };
+                return Ok(Some(InBin { path, was }));
+            }
+            Err(err) if is_absent(&err) => {}
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(None)
+}

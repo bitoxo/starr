@@ -321,7 +321,7 @@ async fn a_wrong_album_goes_back_once_and_then_on() {
     let res = s.wrong_album(order).await;
     assert_eq!(res.code(), "acquisitions.nothing_delivered");
     s.says(&first, order, "delivered").await;
-    assert_eq!(s.wrong_album(order).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(s.wrong_album(order).await.status, StatusCode::OK);
     let page = s.wanted(&first.key, None).await;
     assert_eq!(
         (&page["orders"][0]["id"], &page["orders"][0]["again"]),
@@ -334,7 +334,7 @@ async fn a_wrong_album_goes_back_once_and_then_on() {
     assert_eq!(s.entry("OK Computer").await["deliveredAt"], Value::Null);
 
     s.says(&first, order, "delivered").await;
-    assert_eq!(s.wrong_album(order).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(s.wrong_album(order).await.status, StatusCode::OK);
     let page = s.wanted(&second.key, None).await;
     assert_eq!(ids(&page), [order]);
     assert_eq!(page["orders"][0]["again"], Value::Null, "not its mistake");
@@ -464,7 +464,7 @@ async fn saying_wrong_album_twice_changes_nothing_more() {
     s.says(&first, order, "delivered").await;
     s.pass(day());
     assert_eq!(s.has(&second).await, [order]);
-    assert_eq!(s.wrong_album(order).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(s.wrong_album(order).await.status, StatusCode::OK);
     assert_eq!(s.has(&first).await, [order]);
     let again = s.wrong_album(order).await;
     assert_eq!(again.code(), "acquisitions.nothing_delivered");
@@ -480,10 +480,10 @@ async fn a_wrong_part_takes_nothing_from_who_loads_the_rest() {
     s.says(&first, order, "delivered").await;
     s.pass(day());
     s.says(&second, order, "downloading").await;
-    assert_eq!(s.wrong_album(order).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(s.wrong_album(order).await.status, StatusCode::OK);
     s.says(&second, order, "downloading").await;
     s.change(first.id, json!({ "paused": true })).await;
-    assert_eq!(s.wrong_album(order).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(s.wrong_album(order).await.status, StatusCode::OK);
     s.says(&second, order, "downloading").await;
     s.change(first.id, json!({ "paused": false })).await;
     s.says(&second, order, "not_found").await;
@@ -618,7 +618,7 @@ async fn files_come_back_although_their_service_was_removed() {
     let third = s.adapter("Third").await;
     s.says(&second, order, "delivered").await;
     s.remove(&second).await;
-    assert_eq!(s.wrong_album(order).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(s.wrong_album(order).await.status, StatusCode::OK);
     assert_eq!(
         (s.has(&third).await, s.has(&sorter).await),
         (vec![order], vec![])
@@ -627,7 +627,7 @@ async fn files_come_back_although_their_service_was_removed() {
     let fourth = s.adapter("Fourth").await;
     s.says(&third, order, "delivered").await;
     s.remove(&third).await;
-    assert_eq!(s.wrong_album(order).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(s.wrong_album(order).await.status, StatusCode::OK);
     assert_eq!(s.has(&fourth).await, [order]);
 }
 
@@ -644,7 +644,7 @@ async fn nobody_is_blamed_for_the_files_of_another() {
     s.pass(day());
     s.says(&second, order, "delivered").await;
     s.remove(&second).await;
-    assert_eq!(s.wrong_album(order).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(s.wrong_album(order).await.status, StatusCode::OK);
     assert_eq!(
         (s.has(&first).await, s.has(&third).await),
         (vec![], vec![order])

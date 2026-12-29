@@ -28,6 +28,12 @@ pub struct SorterDelivery {
     brought_at: Option<DateTime<Utc>>,
     /// Absent for old deliveries of an album with many.
     delivered: Option<DeliveredDto>,
+    /// Files like these are not taken for this album again: by the word of
+    /// an admin (`wrong`, `poor`, `put_back`), or for 30 days by the rules of
+    /// the sorter (`wrong_album`, `incomplete`).
+    refused: Option<String>,
+    /// Where the files are: `music`, `bin`, or not known.
+    place: Option<String>,
     /// In the order they were made.
     decisions: Vec<DatedDecision>,
 }
@@ -48,6 +54,8 @@ impl From<PastDelivery> for SorterDelivery {
             service: past.service,
             brought_at: past.brought_at,
             delivered: past.delivered.map(Into::into),
+            refused: past.refused,
+            place: past.place,
             decisions: decisions
                 .map(|(decision, at)| DatedDecision {
                     at,
@@ -65,7 +73,9 @@ impl From<PastDelivery> for SorterDelivery {
 /// `lengths_believed` (another service brought the same length),
 /// `by_number` (no titles; number, order and length fit one edition only).
 /// With `returned`, why the files went back: `other_length`, `other_names`,
-/// `too_little`, `not_all_fit`, `wrong_album`, `damaged`, `no_audio`.
+/// `too_little`, `not_all_fit`, `wrong_album`, `damaged`, `no_audio`,
+/// `rejected_before` (the same files were not wanted for this album),
+/// `not_better` (better files than those there are wanted).
 /// `admin_chose` is an admin's word and never the sorter's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -84,6 +94,8 @@ pub enum DecisionKindDto {
     WrongAlbum,
     Damaged,
     NoAudio,
+    RejectedBefore,
+    NotBetter,
     AdminChose,
 }
 
@@ -232,6 +244,8 @@ impl From<DecisionKindDto> for DecisionKind {
             DecisionKindDto::WrongAlbum => Self::WrongAlbum,
             DecisionKindDto::Damaged => Self::Damaged,
             DecisionKindDto::NoAudio => Self::NoAudio,
+            DecisionKindDto::RejectedBefore => Self::RejectedBefore,
+            DecisionKindDto::NotBetter => Self::NotBetter,
             DecisionKindDto::AdminChose => Self::AdminChose,
         }
     }
@@ -253,6 +267,8 @@ impl From<DecisionKind> for DecisionKindDto {
             DecisionKind::WrongAlbum => Self::WrongAlbum,
             DecisionKind::Damaged => Self::Damaged,
             DecisionKind::NoAudio => Self::NoAudio,
+            DecisionKind::RejectedBefore => Self::RejectedBefore,
+            DecisionKind::NotBetter => Self::NotBetter,
             DecisionKind::AdminChose => Self::AdminChose,
         }
     }

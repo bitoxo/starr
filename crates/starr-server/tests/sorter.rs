@@ -68,6 +68,14 @@ struct Fake {
     no_album: bool,
     /// One from before they said what was decided and what had come.
     no_decisions: bool,
+    /// `paused`: the sorter is. `no_holds`: a Starr from before a report said
+    /// what can be taken back.
+    special: Vec<&'static str>,
+    /// What admins took back, and what was said to come of it.
+    corrections: Vec<Value>,
+    corrected: Vec<(String, Value)>,
+    /// What the details of an order say besides.
+    brief: BTreeMap<&'static str, Value>,
     /// What else an order says.
     extra: BTreeMap<&'static str, Value>,
     /// How long the catalog says the last track is.
@@ -190,6 +198,31 @@ impl Fake {
         self.cover.clone().unwrap_or(ResponseTemplate::new(404))
     }
 
+    fn page(&mut self, version: u32, since: bool) -> ResponseTemplate {
+        let fresh = std::mem::take(&mut self.fresh);
+        let orders = self.orders.iter();
+        let orders = orders.filter(|(id, _)| !since || fresh.contains(id));
+        let orders: Vec<_> = orders
+            .map(|(id, status)| order_json(*id, *status, self))
+            .collect();
+        let mut page = json!({ "version": version, "orders": orders, "next": "1", "more": false });
+        if !self.corrections.is_empty() {
+            page["corrections"] = json!(self.corrections);
+        }
+        ResponseTemplate::new(200).set_body_json(page)
+    }
+
+    /// The sorter says what came of correction `id`.
+    fn closed(&mut self, id: &str, body: Value) -> ResponseTemplate {
+        self.corrections.retain(|open| open["id"] != id);
+        self.corrected.push((id.to_owned(), body));
+        if let Some(at) = self.deaf.iter().position(|lost| *lost == "corrected") {
+            self.deaf.remove(at);
+            return ResponseTemplate::new(502);
+        }
+        ResponseTemplate::new(200).set_body_json(json!({ "taken": true }))
+    }
+
     /// Whether a report comes too late, or a test wants it to.
     fn withdraws(&mut self, id: i64, reported: &str, body: &Value) -> bool {
         if self.withdraw.contains(&reported) {
@@ -243,21 +276,17 @@ impl Respond for Shared {
             fake.hellos.push(body);
             let role = fake.role.unwrap_or("sorter");
             return ok(
-                json!({ "version": version, "name": "Mine", "role": role, "paused": false }),
+                json!({ "version": version, "name": "Mine", "role": role, "paused": fake.special.contains(&"paused") }),
             );
         }
         if path == "wanted" {
-            let since = request.url.query().is_some();
-            let fresh = std::mem::take(&mut fake.fresh);
-            let orders = fake.orders.iter();
-            let orders = orders.filter(|(id, _)| !since || fresh.contains(id));
-            let orders: Vec<_> = orders
-                .map(|(id, status)| order_json(*id, *status, &fake))
-                .collect();
-            return ok(json!({ "version": version, "orders": orders, "next": "1", "more": false }));
+            return fake.page(version, request.url.query().is_some());
         }
         if path == "open" {
             return fake.folders(version);
+        }
+        if let Some(id) = path.strip_prefix("corrections/") {
+            return fake.closed(id, body);
         }
         let mut parts = path.split('/').skip(1);
         let id: i64 = parts.next().unwrap().parse().unwrap();
@@ -277,7 +306,11 @@ impl Respond for Shared {
             if fake.unknown.contains(&id) {
                 return ResponseTemplate::new(503);
             }
-            return ok(details_json(id, status, version, &fake));
+            let mut details = details_json(id, status, version, &fake);
+            for (name, value) in &fake.brief {
+                details[*name] = value.clone();
+            }
+            return ok(details);
         }
         let reported = body["status"].as_str().unwrap().to_owned();
         if reported == "sorting"
@@ -290,6 +323,8 @@ impl Respond for Shared {
             return ResponseTemplate::new(502);
         }
         if fake.refuse.contains(&reported.as_str())
+            || (fake.no_album || fake.no_decisions || fake.special.contains(&"no_holds"))
+                && body.get("holds").is_some()
             || fake.no_album && body.get("album").is_some()
             || (fake.no_album || fake.no_decisions)
                 && (body.get("decisions").is_some() || body.get("delivered").is_some())
@@ -501,11 +536,15 @@ async fn sorts_what_was_delivered_and_clears_up() {
     assert_eq!(bench.album(42), ALL);
     assert_eq!(bench.statuses(42), ["sorting", "sorted"]);
     assert!(!bench.is_there("incoming/42"));
-    // No note of it stays behind.
-    assert_eq!(names(&bench.dir.join("music/.starr-sort")), ["lock"]);
+    // Nothing stays behind but what can be taken back.
+    assert_eq!(
+        names(&bench.dir.join("music/.starr-sort")),
+        ["albums", "lock"]
+    );
     let hellos = bench.fake(|fake| fake.hellos.clone());
     let version = starr_core::VERSION;
-    assert_eq!(hellos, [json!({ "version": version, "state": "ready" })]);
+    let ready = json!({ "version": version, "state": "ready" });
+    assert!(!hellos.is_empty() && hellos.iter().all(|hello| *hello == ready));
 }
 
 /// Starr says after minutes without a call that the sorter is off; a large
@@ -761,7 +800,7 @@ async fn an_old_success_is_no_answer_to_a_new_delivery() {
     bench.fake(|fake| fake.deaf.push("sorted"));
     let mut sorter = bench.sorter();
     rounds(&mut sorter).await;
-    assert_eq!(names(&bench.dir.join("music/.starr-sort")).len(), 2);
+    assert_eq!(names(&bench.dir.join("music/.starr-sort")).len(), 3);
     bench.deliver(42, [4]);
     let mut sorter = bench.sorter();
     rounds(&mut sorter).await;
@@ -2139,4 +2178,162 @@ async fn nothing_is_brought_back_that_starr_does_not_confirm() {
     rounds(&mut bench.sorter()).await;
     assert_eq!(bench.lie("42"), ["01 - Tone 1x.flac"]);
     assert_eq!(bench.lie(".starr-returned"), ["2026-12-01-42-7-0a1b2c3d"]);
+}
+
+impl Bench {
+    /// What the last `sorted` said can be taken back.
+    fn run(&self) -> Value {
+        let reports = self.fake(|fake| fake.reports.clone());
+        let sorted = reports
+            .iter()
+            .rfind(|(_, body)| body["status"] == "sorted")
+            .unwrap();
+        sorted.1["holds"]["run"].clone()
+    }
+
+    fn takes_back(&self, kind: &str, run: &Value) {
+        self.fake(|fake| {
+            fake.corrections.push(json!({
+                "id": Uuid::new_v4(), "order": 42, "releaseGroup": album_id(42),
+                "kind": kind, "run": run,
+            }));
+        });
+    }
+
+    /// State, code and returned files of what came of it.
+    fn corrected(&self) -> Vec<Value> {
+        let all = self.fake(|fake| fake.corrected.clone());
+        all.iter()
+            .map(|(_, body)| json!([body["state"], body["code"], body["returned"]]))
+            .collect()
+    }
+}
+
+/// Also when the answer is lost, or another process takes over: it is done
+/// once, and Starr hears the same.
+#[tokio::test]
+async fn what_an_admin_takes_back_moves_once() {
+    for lost in [false, true] {
+        let bench = Bench::new().await;
+        bench.deliver(42, 1..=4);
+        let mut sorter = bench.sorter();
+        rounds(&mut sorter).await;
+        let run = bench.run();
+        bench.takes_back("wrong", &run);
+        if lost {
+            let open = bench.fake(|fake| fake.corrections.clone());
+            bench.fake(|fake| fake.deaf.push("corrected"));
+            round(&mut sorter).await;
+            assert_eq!(bench.album(42), [""; 0]);
+            bench.fake(|fake| fake.corrections = open);
+            sorter = bench.sorter();
+        }
+        rounds(&mut sorter).await;
+        assert_eq!(bench.album(42), [""; 0]);
+        let done = json!(["done", null, 0]);
+        assert_eq!(bench.corrected(), vec![done; 1 + usize::from(lost)]);
+        let told = bench.fake(|fake| fake.corrected.last().unwrap().1.clone());
+        assert_eq!(told["holds"]["bin"]["files"]["count"], 4, "{told}");
+        assert_ne!(told["holds"]["run"], run);
+
+        // The state before is gone; the one now returns.
+        bench.takes_back("put_back", &run);
+        rounds(&mut sorter).await;
+        assert_eq!(bench.album(42), [""; 0]);
+        let last = bench.corrected().last().unwrap().clone();
+        assert_eq!(last, json!(["refused", "changed", 0]));
+        bench.takes_back("put_back", &told["holds"]["run"]);
+        rounds(&mut sorter).await;
+        assert_eq!(bench.album(42), ALL);
+        let last = bench.corrected().last().unwrap().clone();
+        assert_eq!(last, json!(["done", null, 4]));
+    }
+}
+
+/// A delivery of the album waits until the files are as the admin wants them,
+/// and so does one whose word this sorter does not know.
+#[tokio::test]
+async fn an_album_is_not_sorted_while_its_files_are_to_move() {
+    let bench = Bench::new().await;
+    bench.takes_back("something_later", &json!(Uuid::new_v4()));
+    bench.deliver(42, 1..=4);
+    bench.deliver(43, 1..=4);
+    let mut sorter = bench.sorter();
+    rounds(&mut sorter).await;
+    assert_eq!(bench.statuses(42), [""; 0]);
+    assert_eq!(bench.statuses(43).last().unwrap(), "sorted");
+    assert_eq!(bench.corrected(), [Value::Null; 0]);
+    bench.fake(|fake| fake.corrections.clear());
+    rounds(&mut sorter).await;
+    assert_eq!(bench.statuses(42).last().unwrap(), "sorted");
+}
+
+/// A Starr from before takes the outcome without, and keeps all the rest.
+#[tokio::test]
+async fn an_earlier_starr_does_not_hear_what_can_be_taken_back() {
+    for old in [false, true] {
+        let bench = Bench::new().await;
+        if old {
+            bench.fake(|fake| fake.special.push("no_holds"));
+        }
+        bench.deliver(42, 1..=4);
+        rounds(&mut bench.sorter()).await;
+        assert_eq!(bench.last(42), is("sorted", ""));
+        let told = bench.fake(|fake| fake.reports.last().unwrap().1.clone());
+        assert_eq!(told.get("holds").is_some(), !old);
+        assert!(told.get("delivered").is_some() && told.get("album").is_some());
+    }
+}
+
+/// The same files as before go back with the code of the first time; those
+/// of the admin, and other files, are not measured by it.
+#[tokio::test]
+async fn files_that_were_refused_before_go_back_at_once() {
+    let audio = {
+        let bench = Bench::new().await;
+        bench.deliver(42, 1..=4);
+        rounds(&mut bench.sorter()).await;
+        let told = bench.fake(|fake| fake.reports.last().unwrap().1.clone());
+        let files = told["delivered"]["files"].as_array().unwrap().clone();
+        files
+            .iter()
+            .map(|file| file["audio"].clone())
+            .collect::<Vec<_>>()
+    };
+    for (reason, code) in [("wrong", "wrong_album"), ("poor", "incomplete")] {
+        let bench = Bench::new().await;
+        let refused = json!([{ "reason": reason, "audio": audio }]);
+        bench.fake(|fake| fake.brief.insert("refused", refused));
+        bench.deliver(42, 1..=4);
+        rounds(&mut bench.sorter()).await;
+        assert_eq!(bench.last(42), is("returned", code));
+        assert_eq!(decided(&bench), ["rejected_before"]);
+        assert_eq!(bench.album(42), [""; 0]);
+        assert_eq!(bench.lie(".starr-returned").len(), 1);
+    }
+    let bench = Bench::new().await;
+    let refused = json!([{ "reason": "wrong", "audio": audio }]);
+    bench.fake(|fake| fake.brief.insert("refused", refused));
+    for at in 1..=4 {
+        bench.put(&format!("own/42/0{at} - Tone {at}x.flac"), &tone());
+    }
+    bench.mark("own/42");
+    bench.fake(|fake| fake.orders.insert(42, None));
+    rounds(&mut bench.sorter()).await;
+    assert_eq!(bench.album(42), ALL);
+}
+
+/// While it is paused, Starr does not say what admins took back: the files
+/// for it may be the ones that would go.
+#[tokio::test]
+async fn a_paused_sorter_keeps_what_is_in_the_bin() {
+    let bench = Bench::new().await;
+    bench.fake(|fake| fake.special.push("paused"));
+    let old = bench.dir.join("bin/starr-bin/2026-01-01/a");
+    fs::create_dir_all(&old).unwrap();
+    rounds(&mut bench.sorter()).await;
+    assert!(old.exists());
+    bench.fake(|fake| fake.special.clear());
+    rounds(&mut bench.sorter()).await;
+    assert!(!old.exists());
 }

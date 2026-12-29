@@ -3,10 +3,11 @@
 
 use sha2::{Digest, Sha256};
 use starr_core::sorting::{
-    Candidate, Findings, MAX_CANDIDATES, MAX_FIRST_NAMES, MAX_OLD_BYTES, MAX_OLD_FILES, Names,
-    Replacement, SortedAlbum, plain,
+    Candidate, Findings, HeldBin, Holds, MAX_CANDIDATES, MAX_FIRST_NAMES, MAX_OLD_BYTES,
+    MAX_OLD_FILES, Names, Replacement, SortedAlbum, plain,
 };
 use starr_sort::Problem;
+use starr_sort::There;
 use starr_sort::choose;
 use starr_sort::report;
 
@@ -73,6 +74,30 @@ pub fn album(sorted: &report::Sorted) -> Option<SortedAlbum> {
         missing: names(&sorted.missing.iter().map(title).collect::<Vec<_>>()),
     };
     album.check().is_ok().then_some(album)
+}
+
+/// The edition of files that returned, if it was known of them.
+pub fn album_there(there: &There) -> Option<SortedAlbum> {
+    let album = SortedAlbum {
+        edition: there.release,
+        tracks: count(there.expected),
+        missing: names(&there.missing.iter().map(title).collect::<Vec<_>>()),
+    };
+    album.check().is_ok().then_some(album)
+}
+
+/// What can be taken back, as Starr keeps it.
+pub fn held(holds: &starr_sort::Holds, replaced: bool) -> Holds {
+    Holds {
+        run: holds.run,
+        replaced,
+        bin: holds.bin.as_ref().and_then(|bin| {
+            Some(HeldBin {
+                day: bin.day?.to_string(),
+                files: names(&bin.files),
+            })
+        }),
+    }
 }
 
 fn candidate(found: &choose::Candidate) -> Candidate {

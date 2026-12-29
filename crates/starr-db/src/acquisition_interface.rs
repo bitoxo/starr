@@ -24,7 +24,10 @@ use crate::acquisition_sorting::{
     Decision, SorterWord, begin_delivery, best_returned, forget_album, forget_answers, is_current,
     keep_album, note, remember, revive,
 };
-use crate::requests::{Actor, by_hand, mbid};
+use crate::requests::mbid;
+use crate::sorter_corrections::{
+    came_unsorted, end_take, give_up, keep_holds, outcome, poor_is_open,
+};
 use crate::{Database, DbError, ts};
 
 /// Albums in one answer.
@@ -105,16 +108,6 @@ pub enum OrderState {
     Withdrawn,
 }
 
-/// Result of [`Database::wrong_album`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WrongAlbum {
-    SentBack,
-    /// It is no album of the wishlist, or nobody wants it.
-    NotWanted,
-    /// No service brought anything for it.
-    NothingDelivered,
-}
-
 #[derive(sqlx::FromRow)]
 struct WantedRow {
     seq: i64,
@@ -142,15 +135,18 @@ struct WantedRow {
 }
 
 /// SQL: the acquisitions that stand on the wishlist: from when they were put
-/// there, not from the approval before that.
+/// there, not from the approval before that. And those that are there and
+/// looked for again.
 macro_rules! wanted_ids {
     () => {
         concat!(
             "(SELECT a.id FROM acquisition a
               JOIN service_instance s ON s.id = a.service_instance_id
-              WHERE a.category = 'music' AND a.state <> 'pending' AND ",
+              WHERE a.category = 'music' AND a.state <> 'pending' AND (",
             on_the_list!(),
-            ")"
+            " OR ",
+            looked_for_again!(),
+            "))"
         )
     };
 }
@@ -310,8 +306,18 @@ impl Database {
         .bind(caller.id)
         .fetch_optional(&mut *tx)
         .await?;
+        // What is in the folder is so whoever has the order by now.
+        let news = match &word.holds {
+            Some(holds) if row.is_some_and(|(_, had)| had) => {
+                keep_holds(&mut tx, id, holds).await?
+            }
+            _ => false,
+        };
         if has_it {
-            remember(&mut tx, id, word, report.at).await?;
+            remember(&mut tx, id, report, word).await?;
+            if caller.role == ServiceRole::Sorter {
+                outcome(&mut tx, id, report, word, news).await?;
+            }
             take_report(&mut tx, caller.id, id, report).await?;
             if caller.role == ServiceRole::Sorter {
                 note(&mut tx, id, report, word.findings.as_ref()).await?;
@@ -319,6 +325,8 @@ impl Database {
                     keep_album(&mut tx, id, word.album.as_ref()).await?;
                 }
             }
+        }
+        if has_it || news {
             give_out(&mut tx, report.at).await?;
         }
         tx.commit().await?;
@@ -385,42 +393,8 @@ impl Database {
         Ok(true)
     }
 
-    /// What was delivered for order `id` is another album, says the admin
-    /// `actor`: back to the adapter that brought it, as if the sorter had
-    /// said so. One that counts as there is wanted again, and the files the
-    /// music server has of it say nothing any more (`is_wrong_there!`).
-    pub async fn wrong_album(
-        &self,
-        id: i64,
-        actor: Actor<'_>,
-        now: DateTime<Utc>,
-    ) -> Result<WrongAlbum, DbError> {
-        let mut tx = self.begin_write().await?;
-        let arrived = by_hand::reopen(&mut tx, id, actor, now).await?;
-        if !arrived {
-            if !is_wanted(&mut tx, id).await? {
-                return Ok(WrongAlbum::NotWanted);
-            }
-            if !was_delivered(&mut tx, id).await? {
-                return Ok(WrongAlbum::NothingDelivered);
-            }
-        }
-        send_back(&mut tx, id, Again::WrongAlbum, None, arrived, now).await?;
-        refuse_files(&mut tx, id, now).await?;
-        sqlx::query(
-            "UPDATE acquisition_sorting SET wrong_since = refused_at, replaced_at = NULL
-             WHERE acquisition_id = ?",
-        )
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
-        give_out(&mut tx, now).await?;
-        tx.commit().await?;
-        Ok(WrongAlbum::SentBack)
-    }
-
     /// Whether an album was put in place after `since` that still stands on
-    /// the wishlist.
+    /// the wishlist, or files were for a word of an admin.
     pub async fn delivered_since(&self, since: DateTime<Utc>) -> Result<bool, DbError> {
         let (any,): (bool,) = sqlx::query_as(concat!(
             "SELECT EXISTS (SELECT 1 FROM acquisition a
@@ -429,7 +403,7 @@ impl Database {
             on_the_list!(),
             " AND ",
             delivered_at!(),
-            " > ?)"
+            " > ?1) OR EXISTS (SELECT 1 FROM sorter_correction WHERE moved_at > ?1)"
         ))
         .bind(ts(since))
         .fetch_one(self.pool())
@@ -665,6 +639,7 @@ async fn take_report(
     .execute(&mut *conn)
     .await?;
     if report.status == ReportStatus::Delivered && !has_sorter(conn).await? {
+        came_unsorted(conn, id, report.at).await?;
         // Files nobody sorted: which edition is there now, nobody knows.
         forget_album(conn, id).await?;
     }
@@ -702,11 +677,15 @@ async fn take_report(
 }
 
 async fn has_sorter(conn: &mut SqliteConnection) -> Result<bool, DbError> {
-    Ok(sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM acquisition_service WHERE role = 'sorter')",
+    Ok(sorter(conn).await?.is_some())
+}
+
+pub(crate) async fn sorter(conn: &mut SqliteConnection) -> Result<Option<i64>, DbError> {
+    Ok(
+        sqlx::query_scalar("SELECT id FROM acquisition_service WHERE role = 'sorter'")
+            .fetch_optional(conn)
+            .await?,
     )
-    .fetch_one(conn)
-    .await?)
 }
 
 /// Adapter `service` no longer has order `id`.
@@ -736,7 +715,7 @@ async fn pass_on(
 }
 
 /// Nobody has order `id` any more.
-async fn take_away(conn: &mut SqliteConnection, id: i64) -> Result<(), DbError> {
+pub(crate) async fn take_away(conn: &mut SqliteConnection, id: i64) -> Result<(), DbError> {
     sqlx::query("DELETE FROM acquisition_offer WHERE acquisition_id = ?")
         .bind(id)
         .execute(conn)
@@ -748,7 +727,7 @@ async fn take_away(conn: &mut SqliteConnection, id: i64) -> Result<(), DbError> 
 /// brought them has another try and is told why; the second time it passes
 /// the album on, so that this does not go on for ever. `arrived`: the turns
 /// may have ended since.
-async fn send_back(
+pub(crate) async fn send_back(
     conn: &mut SqliteConnection,
     id: i64,
     why: Again,
@@ -839,7 +818,7 @@ async fn send_back(
 }
 
 /// Service `to` gets order `id`, which nobody has.
-async fn offer(
+pub(crate) async fn offer(
     conn: &mut SqliteConnection,
     id: i64,
     to: i64,
@@ -898,7 +877,7 @@ async fn not_in_place(conn: &mut SqliteConnection, id: i64) -> Result<(), DbErro
 
 /// Whether files were brought for order `id`. A part of the album may have
 /// been passed on already.
-async fn was_delivered(conn: &mut SqliteConnection, id: i64) -> Result<bool, DbError> {
+pub(crate) async fn was_delivered(conn: &mut SqliteConnection, id: i64) -> Result<bool, DbError> {
     Ok(sqlx::query_scalar(concat!(
         "SELECT EXISTS (SELECT 1 FROM acquisition_offer o WHERE o.acquisition_id = ?1 AND ",
         has_files!(),
@@ -959,7 +938,7 @@ pub(crate) async fn forget_turns(conn: &mut SqliteConnection, id: i64) -> Result
     ] {
         sqlx::query(forgotten).bind(id).execute(&mut *conn).await?;
     }
-    Ok(())
+    end_take(conn, id).await
 }
 
 /// Service `id` is about to be removed: if it is the sorter, what it had
@@ -969,6 +948,7 @@ pub(crate) async fn sorter_removed(
     id: i64,
     now: DateTime<Utc>,
 ) -> Result<(), DbError> {
+    give_up(conn, id).await?;
     // What it sorted is with nobody: another sorter has no use for it.
     sqlx::query(
         "UPDATE acquisition_offer SET service_id = NULL
@@ -1044,6 +1024,11 @@ async fn tidy(conn: &mut SqliteConnection) -> Result<(), DbError> {
             "DELETE FROM acquisition_again WHERE acquisition_id NOT IN ",
             wanted_ids!()
         ),
+        // Nobody wants it any more: better files neither.
+        "UPDATE sorter_correction SET state = 'ended' WHERE state = 'open'
+             AND kind IN ('poor', 'take') AND acquisition_id NOT IN
+                 (SELECT a.id FROM acquisition a JOIN request_item i ON i.acquisition_id = a.id
+                  WHERE a.state <> 'cancelled' AND i.decision = 'approved')",
         // From before it was withdrawn and requested again.
         "DELETE FROM acquisition_offer WHERE offered_at <
              (SELECT submitted_at FROM acquisition a WHERE a.id = acquisition_id)",
@@ -1313,24 +1298,37 @@ async fn hand_to_adapters(conn: &mut SqliteConnection, now: DateTime<Utc>) -> Re
 
 /// All services had their turn with order `id`. If they brought something and
 /// none of it could be used, the sorter gets the best of it again, to ask
-/// the admin. Returns whether that is so.
+/// the admin. Not if they want better files than those that are there: what
+/// came was none, and an open question would end the search. Returns whether
+/// it is asked.
 async fn ask_about_the_best(
     conn: &mut SqliteConnection,
     id: i64,
     now: DateTime<Utc>,
 ) -> Result<bool, DbError> {
-    let sorter: Option<i64> =
-        sqlx::query_scalar("SELECT id FROM acquisition_service WHERE role = 'sorter'")
-            .fetch_optional(&mut *conn)
-            .await?;
-    let Some(sorter) = sorter else {
+    let Some(sorter) = sorter(conn).await? else {
         return Ok(false);
     };
+    if poor_is_open(conn, id).await? {
+        return Ok(false);
+    }
     let Some(best) = best_returned(conn, id, now).await? else {
         return Ok(false);
     };
+    bring_again(conn, id, sorter, best, now).await?;
+    Ok(true)
+}
+
+/// The sorter gets delivery `old` of order `id`, which nobody has, once more.
+/// With nobody who brought it: nobody gets it back.
+pub(crate) async fn bring_again(
+    conn: &mut SqliteConnection,
+    id: i64,
+    sorter: i64,
+    old: i64,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
     offer(conn, id, sorter, now).await?;
-    // With nobody who brought it: nobody gets it back.
     sqlx::query(
         "UPDATE acquisition_offer SET status = 'delivered', reported_at = ?
          WHERE acquisition_id = ?",
@@ -1339,8 +1337,7 @@ async fn ask_about_the_best(
     .bind(id)
     .execute(&mut *conn)
     .await?;
-    revive(conn, id, best).await?;
-    Ok(true)
+    revive(conn, id, old).await
 }
 
 fn wanted_album(row: WantedRow, reader: ServiceRole) -> WantedAlbum {

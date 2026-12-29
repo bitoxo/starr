@@ -34,7 +34,6 @@ use starr_core::members::Category;
 use starr_core::requests::{
     self as rules, AcquisitionState, Availability, Decision, DownloadStage, RequestState,
 };
-use starr_db::acquisition_interface::WrongAlbum;
 use starr_db::catalog::{CatalogItem, ItemKind, Provenance};
 use starr_db::follows::Cutoff;
 use starr_db::jobs::NewJob;
@@ -50,6 +49,7 @@ use super::catalog::{MediaKindDto, adapter_error, file_name, open_catalog};
 use super::common::{
     CategoryDto, OpenInLink, OverQuotaDto, OwnUserIds, audit, audit_session, open_in_links,
 };
+use super::corrections::{AlbumCorrection, AlbumFiles};
 use super::decisions::SorterDelivery;
 use super::error::{ApiError, ErrorBody};
 use super::follows::follow_series;
@@ -1838,6 +1838,10 @@ pub struct AdminRequestDetail {
     /// albums and what was decided about it without asking. Also after the
     /// request has ended.
     deliveries: Vec<SorterDelivery>,
+    /// EXPERIMENTAL. The files of these albums as the sorter left them.
+    files: Vec<AlbumFiles>,
+    /// EXPERIMENTAL. What admins said about those files, from the first on.
+    corrections: Vec<AlbumCorrection>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -2250,18 +2254,21 @@ pub async fn get_request(
     if redacted {
         privacy::redact_events(&mut events);
     }
-    let deliveries = if request.category == Category::Music {
-        let albums: Vec<i64> = request
-            .items
-            .iter()
+    let albums: Vec<i64> = if request.category == Category::Music {
+        let items = request.items.iter();
+        items
             .filter_map(|item| Some(item.acquisition.as_ref()?.id))
-            .collect();
-        state.db.past_deliveries(&albums).await?
+            .collect()
     } else {
         Vec::new()
     };
+    let deliveries = state.db.past_deliveries(&albums).await?;
+    let files = state.db.files_in_place(&albums).await?;
+    let corrections = state.db.past_corrections(&albums).await?;
     Ok(Json(AdminRequestDetail {
         deliveries: deliveries.into_iter().map(Into::into).collect(),
+        files: files.into_iter().map(Into::into).collect(),
+        corrections: corrections.into_iter().map(Into::into).collect(),
         request: AdminRequest::new(request, &events, &stations, redacted)
             .ok_or(ApiError::NotFound("requests.not_found"))?,
         events: events.into_iter().map(Into::into).collect(),
@@ -2546,50 +2553,6 @@ pub async fn retry_acquisition(
     .await?;
     enqueue_submit(&state).await?;
     Ok(Json(AcquisitionDto::new(find(target).await?, adult)))
-}
-
-/// Say that what a service you run delivered is another album: it gets the
-/// album again and is told so. The second time the next service gets it. An
-/// album that counts as arrived, however that came, is wanted again: the
-/// files your music server has of it don't count until others were delivered.
-/// Nobody is notified, and no file is touched.
-#[utoipa::path(post, path = "/api/v1/admin/acquisitions/{id}/wrong-album", tag = "requests",
-    params(("id" = i64, Path, description = "Acquisition id")),
-    responses(
-        (status = 204, description = "Wanted again"),
-        (status = 404, body = ErrorBody, description = "`acquisitions.not_found` (also when a download service gets it)"),
-        (status = 409, body = ErrorBody, description = "`acquisitions.nothing_delivered`"),
-        (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
-        (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
-        (status = 500, body = ErrorBody),
-    ))]
-pub async fn report_wrong_album(
-    AdminSession(session): AdminSession,
-    State(state): State<AppState>,
-    Path(id): Path<i64>,
-) -> Result<StatusCode, ApiError> {
-    const NOT_FOUND: ApiError = ApiError::NotFound("acquisitions.not_found");
-    let done = state
-        .db
-        .wrong_album(id, admin_actor(&session), state.clock.now());
-    match done.await? {
-        WrongAlbum::SentBack => {}
-        WrongAlbum::NotWanted => return Err(NOT_FOUND),
-        WrongAlbum::NothingDelivered => {
-            return Err(ApiError::Conflict("acquisitions.nothing_delivered"));
-        }
-    }
-    let found = state.db.list_acquisitions(Some(id), None).await?.pop();
-    let title = found.ok_or(NOT_FOUND)?.title;
-    audit(
-        &state,
-        &session.subject,
-        "acquisition.wrong_album",
-        Some(&title),
-        Some(json!({ "acquisitionId": id })),
-    )
-    .await?;
-    Ok(StatusCode::NO_CONTENT)
 }
 
 #[cfg(test)]
