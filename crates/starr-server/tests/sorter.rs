@@ -248,6 +248,14 @@ impl Fake {
         ResponseTemplate::new(200).set_body_json(json!({ "taken": true }))
     }
 
+    fn taken(&self, reported: &str) -> Value {
+        let mut taken = json!({ "order": "open" });
+        if let Some(old) = self.brief.get("oldFiles").filter(|_| reported == "sorting") {
+            taken["oldFiles"] = old.clone();
+        }
+        taken
+    }
+
     /// Whether a report comes too late, or a test wants it to.
     fn withdraws(&mut self, id: i64, reported: &str, body: &Value) -> bool {
         if self.withdraw.contains(&reported) {
@@ -378,7 +386,7 @@ impl Respond for Shared {
             fake.deaf.remove(at);
             return ResponseTemplate::new(502);
         }
-        ok(json!({ "order": "open" }))
+        ok(fake.taken(&reported))
     }
 }
 
@@ -2473,6 +2481,331 @@ async fn an_earlier_starr_does_not_hear_what_can_be_taken_back() {
         assert_eq!(told.get("holds").is_some(), !old);
         assert!(told.get("delivered").is_some() && told.get("album").is_some());
     }
+}
+
+impl Bench {
+    /// The album is there with its four tracks, and comes as an edition with
+    /// one more. `servers`: Starr leaves it to the sorter; `None`: it does
+    /// not, or is an earlier one.
+    async fn longer_edition(&self, servers: Option<Value>) -> Sorter {
+        self.deliver(42, 1..=4);
+        let mut sorter = self.sorter();
+        rounds(&mut sorter).await;
+        assert_eq!(self.album(42), ALL);
+        self.fake(|fake| {
+            let mut editions = details_json(42, None, 2, fake)["editions"].take();
+            let mut longer = editions[0].clone();
+            longer["id"] = json!(LONGER);
+            longer["tracks"] = json!(5);
+            let tracks = longer["media"][0]["tracks"].as_array_mut().unwrap();
+            tracks.push(tracks[3].clone());
+            (tracks[4]["position"], tracks[4]["title"]) = (json!(5), json!("Tone 5x"));
+            for (track, id) in tracks.iter_mut().zip(9_000_u128..) {
+                track["id"] = json!(Uuid::from_u128(id));
+            }
+            tracks[4]["recording"] = json!(Uuid::from_u128(9_100));
+            editions.as_array_mut().unwrap().push(longer);
+            fake.brief.insert("editions", editions);
+            fake.delivery = 1;
+            fake.fresh.push(42);
+            fake.reports.clear();
+        });
+        self.leave(servers);
+        self.deliver(42, 1..=5);
+        sorter
+    }
+
+    fn leave(&self, servers: Option<Value>) {
+        self.fake(|fake| {
+            fake.brief.remove("oldFiles");
+            if let Some(servers) = servers {
+                let leave = json!({ "servers": servers });
+                fake.brief.insert("oldFiles", leave);
+            }
+        });
+    }
+
+    fn in_bin(&self) -> usize {
+        let files = Command::new("find")
+            .arg(self.dir.join("bin"))
+            .args(["-name", "*.flac"])
+            .output()
+            .unwrap();
+        String::from_utf8(files.stdout).unwrap().lines().count()
+    }
+
+    fn last_told(&self) -> Value {
+        self.fake(|fake| fake.reports.last().unwrap().1.clone())
+    }
+
+    /// The admin is asked, and nothing was moved.
+    fn assert_asked(&self) {
+        assert_eq!(self.last(42), is("unclear", "other_edition"));
+        assert!(self.last_told()["findings"]["replacement"].is_object());
+        assert_eq!((self.album(42).len(), self.in_bin()), (4, 0));
+        assert!(self.is_there("incoming/42/.done"));
+        assert_eq!(self.lie(".starr-returned"), [""; 0]);
+    }
+
+    fn assert_replaced(&self) {
+        assert_eq!(self.last(42), is("sorted", ""));
+        assert_eq!(
+            (self.album(42).len(), self.in_bin()),
+            (5, 4),
+            "{}",
+            self.last_told()
+        );
+    }
+
+    fn assert_kept(&self) {
+        assert_eq!(self.last(42), is("sorted", ""));
+        assert_eq!(decided(self), ["kept_old"]);
+        assert_eq!((self.album(42).len(), self.in_bin()), (4, 0));
+        assert!(!self.is_there("incoming/42"));
+        assert_eq!(aside(self), [format!("{}-42-1", today())]);
+    }
+}
+
+const LONGER: Uuid = Uuid::from_u128(4_299);
+
+/// Old files go without a question where Starr leaves it to the sorter; an
+/// earlier Starr does not know how, and an admin is asked.
+#[tokio::test]
+async fn old_files_go_by_themselves_only_on_starrs_leave() {
+    let bench = Bench::new().await;
+    let servers = json!(["jellyfin", "navidrome"]);
+    let mut sorter = bench.longer_edition(Some(servers)).await;
+    rounds(&mut sorter).await;
+    bench.assert_replaced();
+    assert_eq!(decided(&bench), ["replaced_old"]);
+    let told = bench.last_told();
+    let decision = &told["decisions"][0];
+    assert_eq!(decision["edition"]["id"], json!(LONGER));
+    assert_eq!(decision["others"][0]["fit"], 4);
+    assert_eq!(decision["old"], json!({ "count": 4, "first": ALL }));
+    assert_eq!(told["holds"]["replaced"], true);
+
+    let bench = Bench::new().await;
+    let mut sorter = bench.longer_edition(None).await;
+    rounds(&mut sorter).await;
+    bench.assert_asked();
+}
+
+/// What Starr says right before the move counts, not what it said before.
+#[tokio::test]
+async fn a_music_server_that_comes_before_the_move_is_asked_about() {
+    for (now, stays) in [
+        (Some(json!(["another", "navidrome"])), true),
+        // Nobody can tell what Emby read in files that came without tags.
+        (Some(json!(["emby", "navidrome"])), true),
+        (Some(json!(["jellyfin", "navidrome"])), false),
+        (None, false),
+    ] {
+        let bench = Bench::new().await;
+        let mut sorter = bench.longer_edition(Some(json!(["navidrome"]))).await;
+        let binned = bench.dir.join("bin/starr-bin");
+        let is_asked = now.is_none();
+        let answer = now.clone();
+        bench.fake(|fake| {
+            let comes = move |fake: &mut Fake| {
+                assert_eq!(names(&binned), [""; 0]);
+                fake.brief.remove("oldFiles");
+                if let Some(servers) = answer {
+                    fake.brief.insert("oldFiles", json!({ "servers": servers }));
+                }
+                None
+            };
+            fake.at_sorting = Some((1, Box::new(comes)));
+        });
+        // Up to the answer: with other servers than those of the plan,
+        // nothing moves.
+        for _ in 0..8 {
+            round(&mut sorter).await;
+            if bench.fake(|fake| fake.at_sorting.is_none()) {
+                break;
+            }
+        }
+        assert_eq!((bench.album(42).len(), bench.in_bin()), (4, 0), "{now:?}");
+        rounds(&mut sorter).await;
+        if is_asked {
+            bench.assert_asked();
+        } else if stays {
+            bench.assert_kept();
+        } else {
+            bench.assert_replaced();
+        }
+    }
+}
+
+/// The old files are the whole album: they settle the order, and what came is
+/// set aside.
+#[tokio::test]
+async fn a_whole_album_stays_where_something_would_be_lost() {
+    let bench = Bench::new().await;
+    let mut sorter = bench.longer_edition(Some(json!([]))).await;
+    rounds(&mut sorter).await;
+    bench.assert_kept();
+    assert_eq!(bench.statuses(42), ["sorting", "sorted"]);
+    let told = bench.last_told();
+    let decision = &told["decisions"][0];
+    assert_eq!(decision["reason"], "not_allowed");
+    assert_eq!(decision["old"]["count"], 4);
+    assert_eq!(decision["edition"]["fit"], 5);
+    assert_eq!(told["album"]["tracks"], 4);
+    let files = told["delivered"]["files"].as_array().unwrap();
+    assert!(files.len() == 5 && files.iter().all(|file| file["audio"].is_string()));
+}
+
+/// A report that is lost goes again. After a restart nobody can tell what it
+/// was decided on: the files return, and an admin is asked. If only the answer
+/// was lost, Starr knows.
+#[tokio::test]
+async fn a_lost_word_on_old_files_that_stay_is_made_up_for() {
+    for restart in [false, true] {
+        for deaf in [false, true] {
+            let bench = Bench::new().await;
+            let mut sorter = bench.longer_edition(Some(json!([]))).await;
+            bench.fake(|fake| {
+                let list = if deaf { &mut fake.deaf } else { &mut fake.lose };
+                list.push("sorted");
+            });
+            for _ in 0..8 {
+                round(&mut sorter).await;
+                if bench.fake(|fake| fake.deaf.is_empty() && fake.lose.is_empty()) {
+                    break;
+                }
+            }
+            let pending = names(&bench.dir.join("incoming/.starr-returned"));
+            assert_eq!(pending, ["pending-42-1-kept_old"]);
+            if restart {
+                sorter = bench.sorter();
+            }
+            rounds(&mut sorter).await;
+            if restart && !deaf {
+                bench.assert_asked();
+            } else {
+                bench.assert_kept();
+            }
+        }
+    }
+}
+
+/// Starr does not take it: another one would not know where the files are.
+#[tokio::test]
+async fn a_whole_album_that_starr_does_not_let_stay_is_told() {
+    for old in [false, true] {
+        let bench = Bench::new().await;
+        let mut sorter = bench.longer_edition(Some(json!([]))).await;
+        bench.fake(|fake| {
+            fake.no_decisions = old;
+            if !old {
+                fake.at_sorting = Some((
+                    0,
+                    Box::new(|fake| {
+                        // An admin says something now.
+                        fake.withdraw.push("sorted");
+                        None
+                    }),
+                ));
+            }
+        });
+        rounds(&mut sorter).await;
+        assert_eq!(bench.statuses(42), ["sorting"]);
+        assert_eq!((bench.album(42).len(), bench.in_bin()), (4, 0));
+        assert_eq!(bench.lie("42").len(), 6);
+        assert_eq!(bench.lie(".starr-returned"), [""; 0]);
+        let state = if old { "attention" } else { "ready" };
+        assert_eq!(bench.last_hello()["state"], state);
+    }
+}
+
+/// Files somebody touched, or that an admin had a word on, are no longer for
+/// the sorter alone; nor is anything after a restart in the middle.
+#[tokio::test]
+async fn nothing_is_decided_about_old_files_once_an_admin_was_there() {
+    let all = || Some(json!(["navidrome"]));
+    // Changed since the service brought them.
+    let bench = Bench::new().await;
+    let mut sorter = bench.longer_edition(all()).await;
+    round(&mut sorter).await;
+    bench.put("42/notes.txt", b"x");
+    let at_cover = bench.dir.join("incoming/42/more.txt");
+    bench.fake(|fake| fake.add_at_cover = Some(at_cover));
+    rounds(&mut sorter).await;
+    rounds(&mut sorter).await;
+    bench.assert_asked();
+
+    // Brought by an admin.
+    let bench = Bench::new().await;
+    let mut sorter = bench.longer_edition(all()).await;
+    fs::create_dir_all(bench.dir.join("incoming/own")).unwrap();
+    let incoming = bench.dir.join("incoming");
+    fs::rename(incoming.join("42"), incoming.join("own/42")).unwrap();
+    rounds(&mut sorter).await;
+    assert_eq!(bench.last(42), is("unclear", "other_edition"));
+    assert_eq!(bench.in_bin(), 0);
+
+    // Answered before, another album before, or files that went back.
+    let words: [fn(&mut Fake); 3] = [
+        |fake| {
+            fake.decision =
+                Some(json!({ "id": "one", "basis": "", "edition": null, "replace": null }));
+        },
+        |fake| fake.again = Some("wrong_album"),
+        |fake| {
+            fake.extra.insert("revived", json!(7));
+        },
+    ];
+    for word in words {
+        let bench = Bench::new().await;
+        let mut sorter = bench.longer_edition(all()).await;
+        bench.fake(word);
+        rounds(&mut sorter).await;
+        bench.assert_asked();
+    }
+
+    // The admin was asked before Starr left it to the sorter: the question
+    // stands.
+    let bench = Bench::new().await;
+    drop(bench.longer_edition(None).await);
+    let mut sorter = bench.sorter_with(Timing {
+        whole_list: Duration::ZERO,
+        ..NOW
+    });
+    rounds(&mut sorter).await;
+    bench.assert_asked();
+    bench.leave(all());
+    rounds(&mut sorter).await;
+    bench.assert_asked();
+
+    // Another process begins in the middle.
+    let bench = Bench::new().await;
+    drop(bench.longer_edition(all()).await);
+    bench.fake(|fake| fake.orders.insert(42, Some("sorting")));
+    rounds(&mut bench.sorter()).await;
+    bench.assert_asked();
+}
+
+/// An admin takes a delivery that was set aside, but the folder has all of
+/// its tracks, and Starr has no record of them: it is asked, not done.
+#[tokio::test]
+async fn what_an_admin_takes_is_not_called_done_before_it_is() {
+    let bench = Bench::new().await;
+    bench.deliver(42, 1..=4);
+    rounds(&mut bench.sorter()).await;
+    let audio: Vec<Value> = bench.fake(|fake| {
+        let files = &fake.reports.last().unwrap().1["delivered"]["files"];
+        let files = files.as_array().unwrap().iter();
+        files.map(|file| file["audio"].clone()).collect()
+    });
+    bench.fake(|fake| {
+        let take = json!({ "edition": Uuid::from_u128(4_200), "audio": audio });
+        fake.brief.insert("take", take);
+        fake.delivery = 1;
+    });
+    bench.deliver(42, 1..=4);
+    rounds(&mut bench.sorter()).await;
+    assert_eq!(bench.last(42), is("unclear", "already_there"));
 }
 
 /// The same files as before go back with the code of the first time; those

@@ -118,6 +118,12 @@ pub enum Decision {
     LengthsBelieved { lengths: Vec<OtherLength> },
     /// Without titles, by number, order and length.
     ByNumber,
+    /// Old files went to the bin for these without a question. `there`: the
+    /// edition they were, if they agreed on one.
+    ReplacedOld {
+        there: Option<Rival>,
+        old: Vec<String>,
+    },
 }
 
 /// Another edition that was in question.

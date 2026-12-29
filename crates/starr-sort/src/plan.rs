@@ -221,7 +221,7 @@ fn missing(
         .collect()
 }
 
-fn track_of(file: &AudioFile, tracks: &[(u32, &Track)]) -> Option<usize> {
+pub(crate) fn track_of(file: &AudioFile, tracks: &[(u32, &Track)]) -> Option<usize> {
     let clues = Clues::new(file);
     tracks
         .iter()

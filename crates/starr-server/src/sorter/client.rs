@@ -11,7 +11,7 @@ use serde_json::Value;
 use starr_adapter_kit::ServiceClient;
 use starr_core::adapters::{AdapterError, RateLimit};
 use starr_core::sorting::{
-    Delivered, Findings, Holds, Names, OtherEditions, SortedAlbum, SorterDecision,
+    Delivered, Findings, Holds, Names, OtherEditions, SortedAlbum, SorterDecision, kept_old,
 };
 use url::Url;
 use uuid::Uuid;
@@ -242,6 +242,17 @@ pub struct Details {
     pub refused: Vec<RefusedFiles>,
     pub take: Option<Take>,
     pub may_replace: Option<MayReplace>,
+    /// Leave to decide about old files without a question. An earlier Starr
+    /// gives none.
+    pub old_files: Option<OldFiles>,
+}
+
+/// What must not lose anything if old files go.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct OldFiles {
+    /// The kinds of all music servers that have the album. Without any, old
+    /// files may only stay.
+    pub servers: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -377,9 +388,13 @@ pub enum Standing {
     Withdrawn,
 }
 
-#[derive(Deserialize)]
-struct Taken {
-    order: Standing,
+/// What Starr answers to a report.
+#[derive(Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Taken {
+    pub order: Standing,
+    /// As in [`Details`], but as it is by now; with `sorting`.
+    pub old_files: Option<OldFiles>,
 }
 
 #[derive(Debug, Clone)]
@@ -450,10 +465,15 @@ impl Starr {
 
     /// A Starr from before it took a field refuses all of the report: then
     /// it goes without what that Starr may not know, the newest first. Such
-    /// a one remembers less, but takes the outcome.
+    /// a one remembers less, but takes the outcome. That old files stayed is
+    /// said with all there is or not at all: Starr could never find the files
+    /// again that were set aside.
     pub async fn report(&self, id: i64, report: &Report, about: &About) -> Result<Standing, Trip> {
         let mut known = report.clone();
         let mut answer = self.send(id, &known, about).await;
+        if kept_old(&known.decisions) {
+            return answer.map(|taken| taken.order);
+        }
         if matches!(answer, Err(Trip::Refused(_))) && known.holds.take().is_some() {
             answer = self.send(id, &known, about).await;
         }
@@ -470,7 +490,13 @@ impl Starr {
         if matches!(answer, Err(Trip::Refused(_))) && known.album.take().is_some() {
             answer = self.send(id, &known, about).await;
         }
-        answer
+        answer.map(|taken| taken.order)
+    }
+
+    /// Reports `sorting` once more, right before old files go.
+    pub async fn sorting(&self, id: i64, about: &About) -> Result<Taken, Trip> {
+        self.send(id, &Report::new("sorting", None, None), about)
+            .await
     }
 
     /// Says what came of an admin's word. One Starr no longer knows needs no
@@ -497,7 +523,7 @@ impl Starr {
         }
     }
 
-    async fn send(&self, id: i64, report: &Report, about: &About) -> Result<Standing, Trip> {
+    async fn send(&self, id: i64, report: &Report, about: &About) -> Result<Taken, Trip> {
         #[derive(Serialize)]
         struct Body<'a> {
             #[serde(flatten)]
@@ -510,9 +536,12 @@ impl Starr {
             .post_json(&format!("{WANTED}/{id}/status"), &Body { report, about })
             .await;
         match taken.map_err(Trip::from) {
-            Ok(taken) => Ok(taken.order),
+            Ok(taken) => Ok(taken),
             // Of an order the sorter never had.
-            Err(Trip::NotFound) if report.status == "sorting" => Ok(Standing::Withdrawn),
+            Err(Trip::NotFound) if report.status == "sorting" => Ok(Taken {
+                order: Standing::Withdrawn,
+                old_files: None,
+            }),
             // Starr knows every order it once listed: this was somebody
             // else, for example a proxy while Starr restarts.
             Err(Trip::NotFound) => Err(Trip::Away("a report was answered 404".to_owned())),

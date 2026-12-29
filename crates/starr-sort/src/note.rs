@@ -184,6 +184,14 @@ pub(crate) fn read(music: &Path, album: Uuid) -> io::Result<Option<Note>> {
     Ok(serde_json::from_slice(&text).ok().filter(Note::is_sane))
 }
 
+/// Whether there is a note, also one that [`read`] cannot read.
+pub(crate) fn is_there(music: &Path, album: Uuid) -> io::Result<bool> {
+    match fs::symlink_metadata(path(music, album)) {
+        Err(err) if err.kind() == ErrorKind::NotFound => Ok(false),
+        found => found.map(|_| true),
+    }
+}
+
 pub(crate) fn write(disk: &Disk, music: &Path, album: Uuid, note: &Note) -> io::Result<()> {
     let workshop = music.join(WORKSHOP);
     disk.create_folder(&workshop, NOTES)?;

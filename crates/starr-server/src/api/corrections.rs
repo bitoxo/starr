@@ -386,6 +386,25 @@ pub struct BriefDto {
     /// Which files in the music folder may go for the new ones.
     #[serde(skip_serializing_if = "Option::is_none")]
     may_replace: Option<MayReplaceDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    old_files: Option<OldFilesDto>,
+}
+
+/// The sorter may decide by itself about old files that are in the way of a
+/// delivery. Absent: an admin has a word on this album, and is asked.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = AcquisitionOldFiles)]
+pub struct OldFilesDto {
+    /// The kinds of all music servers (`navidrome`, `jellyfin`, `emby`): old
+    /// files go only if members lose nothing on any of them. Empty: they may
+    /// stay, but not go.
+    servers: Vec<String>,
+}
+
+impl From<Vec<String>> for OldFilesDto {
+    fn from(servers: Vec<String>) -> Self {
+        Self { servers }
+    }
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -434,6 +453,7 @@ impl From<Brief> for BriefDto {
                 run: run.to_string(),
                 worse,
             }),
+            old_files: brief.old_files.map(Into::into),
         }
     }
 }

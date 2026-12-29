@@ -62,13 +62,16 @@ impl fmt::Display for Place {
     }
 }
 
+/// It did not go back: the old files are the whole album and stay.
+pub const KEPT_OLD: &str = "kept_old";
+
 /// A delivery that was set aside while Starr was not told yet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pending {
     pub order: i64,
     /// Its number at Starr.
     pub delivery: Option<i64>,
-    /// `wrong_album` or `incomplete`.
+    /// `wrong_album` or `incomplete`, or [`KEPT_OLD`].
     pub code: &'static str,
 }
 
@@ -81,7 +84,7 @@ impl Pending {
     fn parse(name: &str) -> Option<Self> {
         let (place, code) = name.strip_prefix(PENDING)?.rsplit_once('-')?;
         let (order, delivery) = numbers(place)?;
-        let code = ["wrong_album", "incomplete"]
+        let code = ["wrong_album", "incomplete", KEPT_OLD]
             .into_iter()
             .find(|known| *known == code)?;
         Some(Self {

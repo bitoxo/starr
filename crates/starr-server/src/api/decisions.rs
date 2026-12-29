@@ -71,7 +71,10 @@ impl From<PastDelivery> for SorterDelivery {
 /// chose earlier), `files_left` (files that are no track of it were set
 /// aside), `same_track` (the best of several files of a track was taken),
 /// `lengths_believed` (another service brought the same length),
-/// `by_number` (no titles; number, order and length fit one edition only).
+/// `by_number` (no titles; number, order and length fit one edition only),
+/// `replaced_old` (old files went to the bin for these, as nothing was lost),
+/// `kept_old` (the old files are the whole album and stay; what came was set
+/// aside).
 /// With `returned`, why the files went back: `other_length`, `other_names`,
 /// `too_little`, `not_all_fit`, `wrong_album`, `damaged`, `no_audio`,
 /// `rejected_before` (the same files were not wanted for this album),
@@ -87,6 +90,8 @@ pub enum DecisionKindDto {
     SameTrack,
     LengthsBelieved,
     ByNumber,
+    ReplacedOld,
+    KeptOld,
     OtherLength,
     OtherNames,
     TooLittle,
@@ -111,6 +116,7 @@ pub struct SorterDecisionDto {
     /// The edition taken; of files sent back, the one they fit best.
     edition: Option<DecidedEditionDto>,
     /// Editions that were in question too, the likeliest first; at most 10.
+    /// With `replaced_old` and `kept_old`, that of the old files.
     #[serde(default)]
     others: Vec<DecidedEditionDto>,
     /// `false`: there may be editions that nobody compared.
@@ -131,6 +137,16 @@ pub struct SorterDecisionDto {
     /// What the files say they are.
     named_artist: Option<String>,
     named_album: Option<String>,
+    /// The old audio files.
+    #[serde(default)]
+    old: NamesDto,
+    /// With `kept_old`, why the new files did not take their place:
+    /// `incomplete` (they lack tracks), `other_tracks` (they lack one the old
+    /// files have), `worse` (a lower quality), `no_better` (the same edition
+    /// and quality), `unsure` (which file is which), `members_lose` (stars,
+    /// play counts or playlist entries on a music server), `not_allowed` (an
+    /// admin had a word on this album, or there is no music server).
+    reason: Option<String>,
 }
 
 const fn yes() -> bool {
@@ -237,6 +253,8 @@ impl From<DecisionKindDto> for DecisionKind {
             DecisionKindDto::SameTrack => Self::SameTrack,
             DecisionKindDto::LengthsBelieved => Self::LengthsBelieved,
             DecisionKindDto::ByNumber => Self::ByNumber,
+            DecisionKindDto::ReplacedOld => Self::ReplacedOld,
+            DecisionKindDto::KeptOld => Self::KeptOld,
             DecisionKindDto::OtherLength => Self::OtherLength,
             DecisionKindDto::OtherNames => Self::OtherNames,
             DecisionKindDto::TooLittle => Self::TooLittle,
@@ -260,6 +278,8 @@ impl From<DecisionKind> for DecisionKindDto {
             DecisionKind::SameTrack => Self::SameTrack,
             DecisionKind::LengthsBelieved => Self::LengthsBelieved,
             DecisionKind::ByNumber => Self::ByNumber,
+            DecisionKind::ReplacedOld => Self::ReplacedOld,
+            DecisionKind::KeptOld => Self::KeptOld,
             DecisionKind::OtherLength => Self::OtherLength,
             DecisionKind::OtherNames => Self::OtherNames,
             DecisionKind::TooLittle => Self::TooLittle,
@@ -440,6 +460,8 @@ impl From<SorterDecisionDto> for SorterDecision {
             doubles: decision.doubles.into_iter().map(Into::into).collect(),
             named_artist: decision.named_artist,
             named_album: decision.named_album,
+            old: decision.old.into(),
+            reason: decision.reason,
         }
     }
 }
@@ -458,6 +480,8 @@ impl From<SorterDecision> for SorterDecisionDto {
             doubles: decision.doubles.into_iter().map(Into::into).collect(),
             named_artist: decision.named_artist,
             named_album: decision.named_album,
+            old: decision.old.into(),
+            reason: decision.reason,
         }
     }
 }

@@ -563,6 +563,7 @@ async fn an_admin_reads_what_was_decided_and_what_had_come() {
             "allKnown": true, "left": { "count": 0, "first": [] },
             "damaged": { "count": 0, "first": [] }, "lengths": [], "doubles": [],
             "namedArtist": null, "namedAlbum": null,
+            "old": { "count": 0, "first": [] }, "reason": null,
         })
     );
     // As it came: the files have the tags of the album by now.

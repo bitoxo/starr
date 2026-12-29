@@ -1,1 +1,1 @@
-- **Undecided albums**: an admin can choose the edition of an album the sorter is unsure about, or let new files replace old ones. For now [only through the API](https://bitoxo.github.io/starr/sorter/#choose-the-edition).
+- **Undecided albums**: new files replace old ones where nothing is lost. Otherwise an admin can let them, or choose the edition, for now [only through the API](https://bitoxo.github.io/starr/sorter/#choose-the-edition).
