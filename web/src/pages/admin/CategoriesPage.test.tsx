@@ -1286,8 +1286,46 @@ describe('how music gets its albums', () => {
       expect((await step('Move open albums')).getByText(/^1 open album isn't/)).toBeTruthy()
       expect(await href('Move open albums')).toBe('#open-albums')
       expect((await step('Take over the artists')).getByText(/^3 artists/)).toBeTruthy()
-      expect(await href('Take over the artists')).toMatch(/leaving-lidarr\/#6-take-over/)
+      const artists = await step('Take over the artists')
+      expect(artists.getByRole('button', { name: 'Choose artists' })).toBeTruthy()
       expect(await href('Remove Lidarr')).toBe('/admin/media/services')
+    })
+
+    it('moves on once the artists are dealt with', async () => {
+      const at = '2026-12-01T10:00:00Z'
+      const all = (...last: Steps[number]['status'][]) =>
+        steps('done', 'not_needed', 'not_needed', 'done', 'done', 'done', ...last)
+      let leaving = state({ steps: all('open', 'blocked') })
+      let list: object = {
+        artists: [{ name: 'Ada', mbid: 'ada', followers: 0 }],
+        fetchedAt: at,
+        attemptedAt: at,
+      }
+      serve(WISHLIST_SOURCE, leaving)
+      const others = api.GET.getMockImplementation()!
+      api.GET.mockImplementation((path: string) =>
+        path === '/api/v1/admin/leaving-lidarr'
+          ? Promise.resolve(ok(leaving))
+          : path === '/api/v1/services/{id}/watched-artists'
+            ? Promise.resolve(ok(list))
+            : others(path),
+      )
+      api.PUT.mockImplementation(() => {
+        list = { ...list, settledAt: at, settledBy: 'admin' }
+        leaving = state({ steps: all('done', 'open') })
+        return Promise.resolve(ok(list))
+      })
+      renderCategories('music')
+      const artists = await step('Take over the artists')
+      fireEvent.click(artists.getByRole('button', { name: 'Choose artists' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Leave the rest' }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Leave them' }))
+      await screen.findByRole('button', { name: 'Take back' })
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+      expect((await step('Take over the artists')).getByText('Done')).toBeTruthy()
+      expect(
+        (await step('Remove Lidarr')).getByRole('link', { name: 'Open services' }),
+      ).toBeTruthy()
     })
 
     it('does not call open what nobody has looked at', async () => {
@@ -1310,7 +1348,9 @@ describe('how music gets its albums', () => {
       )
       renderCategories('music')
       expect((await step('Music server')).getByText('Not known')).toBeTruthy()
-      expect((await step('Take over the artists')).getByText('Not known')).toBeTruthy()
+      const artists = await step('Take over the artists')
+      expect(artists.getByText('Not known')).toBeTruthy()
+      expect(artists.getByRole('button', { name: 'Choose artists' })).toBeTruthy()
       expect((await step('Try it with one album')).getByText('Open')).toBeTruthy()
     })
 

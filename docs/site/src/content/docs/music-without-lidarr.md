@@ -109,7 +109,7 @@ Both are experimental.
 
 ## Call Starr's API
 
-**From 0.17.0.** What [the sorter](/sorter/) asks, starting an album over, and taking over the artists when you [leave Lidarr](/leaving-lidarr/) have no page yet. Until they do, an admin can take them in a terminal with `curl`.
+**From 0.17.0.** What [the sorter](/sorter/) asks and starting an album over have no page yet. Until they do, an admin can take them in a terminal with `curl`.
 
 ### Sign in
 
@@ -146,7 +146,7 @@ printf '{"pendingToken":"%s","code":"%s"}' "$(ask pendingToken)" "$(ask Code)" |
 
 ### The calls
 
-Put your own numbers in place of `42`, the album, and `3`, Lidarr. The number of an album is the last column of the [export](#work-through-the-list), that of Lidarr its `id` in `starr /api/v1/services`. `200`, `201` and `204` mean that it worked, `202` that Starr does it in the background.
+Put your own number in place of `42`, the album: the last column of the [export](#work-through-the-list). `200`, `201` and `204` mean that it worked, `202` that Starr does it in the background.
 
 **What the sorter asks,** as described in [Choose the edition](/sorter/#choose-the-edition) and [Replace old files](/sorter/#replace-old-files). Read the question, then give one of the two answers. `question` is the `id` of the question, `edition` the `id` of the edition you choose:
 
@@ -166,14 +166,6 @@ starr /api/v1/admin/requests/7
 
 ```sh
 starr /api/v1/admin/acquisitions/42/retry -X POST
-```
-
-**Leaving Lidarr:** [the artists](/leaving-lidarr/#6-take-over-the-artists). Let Starr read them first, then list them. The last call says that you are done with them:
-
-```sh
-starr /api/v1/services/3/watched-artists/refresh -X POST
-starr /api/v1/services/3/watched-artists
-starr /api/v1/services/3/watched-artists/settled -X PUT -d '{"settled":true}'
 ```
 
 When you are done, sign out:

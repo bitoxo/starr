@@ -7,6 +7,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { UnsavedChangesGuard } from '@/components/UnsavedChanges'
+import { FULL_ON_TOUCH } from '@/lib/dialogView'
 import { cn } from '@/lib/utils'
 
 /*
@@ -94,10 +95,7 @@ export function Wizard({
           onCloseAutoFocus={onClosed}
           className={cn(
             'lg:min-h-[min(36rem,calc(var(--safe-height)-48px))] lg:max-w-[42rem] lg:p-8',
-            // The whole screen on touch layouts, so the buttons are always at the bottom edge.
-            'max-lg:top-0 max-lg:left-0 max-lg:h-dvh max-lg:max-h-none max-lg:w-full max-lg:max-w-none max-lg:translate-x-0 max-lg:translate-y-0 max-lg:rounded-none max-lg:border-0',
-            // Then it has to keep clear of the screen's edges itself.
-            'max-lg:gutter-6 max-lg:px-gutter max-lg:pt-safe-6 max-lg:pb-[max(--spacing(6),var(--safe-bottom))] max-lg:*:safe-inherit',
+            FULL_ON_TOUCH,
           )}
         >
           <form

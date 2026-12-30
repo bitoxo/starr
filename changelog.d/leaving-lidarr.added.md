@@ -1,1 +1,1 @@
-- **Leaving Lidarr**: a [guide](https://bitoxo.github.io/starr/leaving-lidarr/) takes you off Lidarr step by step. The music page shows how far you are.
+- **Leaving Lidarr**: a [guide](https://bitoxo.github.io/starr/leaving-lidarr/) takes you off Lidarr step by step. The music page shows how far you are and lets you have members follow Lidarr's artists.
