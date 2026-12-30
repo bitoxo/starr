@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CategorySettings } from '@/api/categories'
 import type { Service } from '@/api/services'
-import { ok, renderWithProviders } from '@/test/render'
+import { nothingAt, ok, renderWithProviders } from '@/test/render'
 
 import CategoriesPage from './CategoriesPage'
 
@@ -62,7 +62,9 @@ function show(
     '/api/v1/service-types': TYPES,
     '/api/v1/audio-analysis': OFF,
   }
-  api.GET.mockImplementation((path: string) => Promise.resolve(ok(answers[path] ?? [])))
+  api.GET.mockImplementation((path: string) =>
+    Promise.resolve(ok(answers[path] ?? nothingAt(path))),
+  )
   renderWithProviders(
     <Routes>
       <Route path="/admin/media/categories/:category" element={<CategoriesPage />} />

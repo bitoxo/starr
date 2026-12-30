@@ -1139,6 +1139,116 @@
       "done_other": "{{count}} albums go to {{service}}."
     }
   },
+  "sorter": {
+    "title": "Sorter",
+    "subject": "The sorter",
+    "text": "Starr's own part for your files: it tags delivered albums, names the files and puts them into your music folder.",
+    "textLeft": "The sorter still finishes the albums that are left on the wishlist.",
+    "state": {
+      "none": "Not set up",
+      "new": "Waiting for its first call",
+      "connected": "Running",
+      "silent": "Silent",
+      "paused": "Paused",
+      "attention": "Needs attention",
+      "unknown": "Not known"
+    },
+    "now": {
+      "none": "Optional. Without it, you or your services tag the files and put them into the music folder.",
+      "new": "Now start its container. Delivered albums wait until it runs. If it doesn't call, the last line of its log says why.",
+      "silent": "Check that its container is running. Delivered albums wait for it. If you don't use it any more, remove it.",
+      "paused": "Delivered albums wait until you resume it.",
+      "attention": "Once this is fixed, it goes on by itself."
+    },
+    "orders_one": "{{count}} album not finished yet",
+    "orders_other": "{{count}} albums not finished yet",
+    "setUp": "Set up the sorter",
+    "setUpTitle": "Set up the sorter?",
+    "setUpText": "You get a key for its container. From then on, delivered albums wait for the sorter until it runs.",
+    "create": "Create key",
+    "replaceTitle": "A new key for the sorter?",
+    "replaceText": "The current key stops working at once. Put the new one into the file sorter.key and start the container again.",
+    "removeTitle": "Remove the sorter?",
+    "removeText": "Its key stops working at once, and albums no longer wait for it. From then on, you or your services tag the files and put them in place. Your music stays as it is. Then stop its container too.",
+    "removed": "The sorter is removed.",
+    "dialog": {
+      "title": "The key for the sorter",
+      "text": "Its container needs both, as the guide shows.",
+      "once": "Save it as the file sorter.key beside your compose.yaml. Starr shows it only now. Lost it? Create a new one.",
+      "address": "Address of Starr (STARR_SORT_URL)",
+      "addressHint": "This is Starr's name in the guide's example. If your container has another name, use that."
+    }
+  },
+  "leaving": {
+    "title": "Leave Lidarr",
+    "progress": "{{done}} of {{total}} steps done",
+    "text": "The steps to music without Lidarr, and how far you are.",
+    "status": {
+      "done": "Done",
+      "open": "Open",
+      "unknown": "Not known",
+      "not_needed": "Not needed",
+      "blocked": "Later"
+    },
+    "first": "First: {{steps}}.",
+    "steps": {
+      "music_server": {
+        "title": "Music server",
+        "done": "Starr reads {{names}}, last {{when}}.",
+        "unknown": "Starr hasn't read {{names}} yet.",
+        "open": "Only there does Starr see that an album has arrived.",
+        "to": "Go to “Open in”"
+      },
+      "adapters": {
+        "title": "Service that brings albums",
+        "done": "Connected: {{names}}.",
+        "not_needed": "Optional. Without one, you bring the albums yourself.",
+        "open": "None of your services is running properly.",
+        "to": "Go to your services"
+      },
+      "sorter": {
+        "title": "Sorter",
+        "done": "It is running.",
+        "not_needed": "Optional. Without it, the files have to be tagged already.",
+        "open": "It is set up, but isn't running properly.",
+        "to": "Go to the sorter"
+      },
+      "wishlist": {
+        "title": "Switch to the wishlist",
+        "done": "Newly approved albums go on the wishlist.",
+        "open": "Music still uses {{source}}.",
+        "openNone": "Music has no source yet.",
+        "to": "Go to “Wishlist”"
+      },
+      "first_album": {
+        "title": "Try it with one album",
+        "done": "{{artist}} – {{title}} arrived {{when}}.",
+        "open": "Request an album, bring its files and see whether it arrives.",
+        "to": "Open wishlist"
+      },
+      "open_albums": {
+        "title": "Move open albums",
+        "done": "No album waits elsewhere any more.",
+        "open_one": "{{count}} open album isn't on the wishlist yet.",
+        "open_other": "{{count}} open albums aren't on the wishlist yet.",
+        "to": "Go to “Open albums”"
+      },
+      "watched_artists": {
+        "title": "Take over the artists",
+        "done": "The artists Lidarr watches are dealt with.",
+        "not_needed": "No Lidarr is connected any more.",
+        "unknown": "Starr hasn't read yet which artists Lidarr watches. So far that works only in a terminal.",
+        "open_one": "{{count}} artist Lidarr watches is followed by nobody in Starr. New albums would stop coming.",
+        "open_other": "{{count}} artists Lidarr watches are followed by nobody in Starr. Their new albums would stop coming."
+      },
+      "remove_lidarr": {
+        "title": "Remove Lidarr",
+        "done": "Lidarr is no longer connected.",
+        "open": "Nothing needs it any more. You can remove it from Starr.",
+        "to": "Open services"
+      }
+    }
+  },
   "ownService": {
     "title": "Services you run",
     "experimental": "Experimental",
@@ -1151,7 +1261,6 @@
     "orders_one": "{{count}} album",
     "orders_other": "{{count}} albums",
     "version": "Version {{version}}",
-    "sorter": "Tags and sorts what the others deliver",
     "state": {
       "connected": "Connected",
       "new": "Not used yet",
@@ -1896,7 +2005,7 @@
       "album_unlisted": "Album not listed",
       "albums_not_found": "Not found",
       "own_service_failed": "Problem reported",
-      "own_service_silent": "Service silent",
+      "own_service_silent": "Silent",
       "own_service_paused": "Sorter paused",
       "albums_not_recognised": "Not recognised",
       "writes_paused": "Writes paused",
@@ -2060,7 +2169,9 @@
       "waiting_one": "{{count}} album is waiting.",
       "waiting_other": "{{count}} albums are waiting.",
       "text": "Check that it is running and reaches Starr. If you don't use it any more, pause or remove it.",
-      "open": "Open the music category"
+      "text_sorter": "Check that its container is running and reaches Starr. If you don't use it any more, remove it.",
+      "open": "Open the music category",
+      "toSorter": "Go to the sorter"
     },
     "ownPaused": {
       "title": "{{service}} is paused",
@@ -2499,6 +2610,10 @@
     "goLive": "What happens when you go live",
     "planWaits": "Why a plan waits for you",
     "lookFirst": "How to look at the changes first",
-    "webhook": "What a webhook receives"
+    "webhook": "What a webhook receives",
+    "sorter": "How to set up the sorter",
+    "sorterTrouble": "When the sorter stands still",
+    "leaving": "Leaving Lidarr step by step",
+    "leavingArtists": "How to take over the artists"
   }
 }

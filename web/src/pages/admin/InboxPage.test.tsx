@@ -392,13 +392,57 @@ describe('Inbox', () => {
     expect(row(silent).getByText(/1 album is waiting\./)).toBeTruthy()
     const never = screen.getByText('Fourth has not called yet')
     expect(row(never).queryByText(/Its last call/)).toBeNull()
-    const paused = screen.getByText('Fifth is paused')
+    // Only the sorter is told of when it is paused.
+    const paused = screen.getByText('The sorter is paused')
     expect(row(paused).getByText(/2 albums are waiting\. .*until you resume it/)).toBeTruthy()
-    for (const title of [needs, silent, never, paused]) {
+    for (const title of [needs, silent, never]) {
       expect(
         row(title).getByRole('link', { name: 'Open the music category' }).getAttribute('href'),
       ).toBe('/admin/media/categories/music')
     }
+  })
+
+  it('calls the sorter by what it is and leads to its own place', async () => {
+    const own = (kind: AttentionItem['kind'], over: Partial<AttentionItem>): AttentionItem => ({
+      id: kind,
+      kind,
+      section: 'fix',
+      since: '2026-11-04T10:00:00Z',
+      redacted: false,
+      ownService: 'My tagger',
+      ...over,
+    })
+    serve([
+      own('own_service_silent', { count: 2 }),
+      own('own_service_paused', { count: 2, section: 'paused' }),
+      own('own_service_failed', { message: 'disk full' }),
+      own('own_service_silent', { id: 'other', count: 1, ownService: 'First' }),
+    ])
+    const base = api.GET.getMockImplementation()
+    api.GET.mockImplementation((path: string, init: unknown) =>
+      path === '/api/v1/admin/acquisition-services'
+        ? Promise.resolve(
+            ok([
+              { id: 1, name: 'First', role: 'adapter' },
+              { id: 2, name: 'My tagger', role: 'sorter' },
+            ]),
+          )
+        : base?.(path, init),
+    )
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    const row = (title: HTMLElement) => within(title.closest('li')!)
+    const silent = await screen.findByText('The sorter no longer calls')
+    expect(row(silent).getByText(/2 albums are waiting\. Check that its container/)).toBeTruthy()
+    const paused = screen.getByText('The sorter is paused')
+    const needs = screen.getByText('The sorter needs you')
+    for (const title of [silent, paused, needs]) {
+      expect(row(title).getByRole('link', { name: 'Go to the sorter' }).getAttribute('href')).toBe(
+        '/admin/media/categories/music#sorter',
+      )
+    }
+    expect(screen.queryByText(/My tagger/)).toBeNull()
+    const other = screen.getByText('First no longer calls')
+    expect(row(other).getByRole('link', { name: 'Open the music category' })).toBeTruthy()
   })
 
   it('asks whether an album MusicBrainz has is the one members miss', async () => {

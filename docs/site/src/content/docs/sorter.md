@@ -29,11 +29,11 @@ None of them may lie inside another.
 
 Starr has to run for this. If you begin with the example from step 2 and have no Starr yet, put your address into `STARR_PUBLIC_URL` and create the folders as its first lines say. Then start Starr alone with `docker compose up -d starr`, and set it up.
 
-The sorter is a service with the role `sorter`; there can be one. **The page doesn't offer this yet**: under **Services you run** you can only add services that bring albums. So far a key comes only from [Starr's API](/music-without-lidarr/#call-starrs-api), with `POST /api/v1/admin/acquisition-services`. The answer shows the `key` once. Afterwards the sorter stands in the list, where you can pause it, remove it or give it a new key.
+Open **Media stack → Categories → Music**, tab **Services**. Under **Source**, in the card **Wishlist**, find **Sorter** and select **Set up the sorter**. Confirm with **Create key**, and with your password if Starr asks for it. Starr shows the key once. You can pause or remove the sorter in the same place, or give it a new key.
 
 Save the key in a file `sorter.key` beside your `compose.yaml`. The user the sorter runs as must be able to read it, and nobody else should.
 
-**From the moment the sorter exists, everything delivered waits for it.** If you don't run it, pause or remove it.
+**From the moment the key exists, everything delivered waits for the sorter.** If you don't run it, remove it.
 
 ### 2. Add the container
 
@@ -64,7 +64,7 @@ docker compose up -d
 docker logs starr-sort
 ```
 
-**You see** "sorter started" and "connected to Starr" in the log, and the sorter as **Connected** under **Services you run**.
+**You see** "sorter started" and "connected to Starr" in the log, and the sorter as **Running** under **Sorter**.
 
 **If it goes wrong:** the last line of the log says what to change. See [when it doesn't start](#when-it-doesnt-start).
 
@@ -364,11 +364,11 @@ Only what a service delivered goes back. What was returned lies in `incoming/.st
 
 ## When the sorter needs you
 
-If the disk is full, a folder isn't mounted or can't be written to, no album is at fault. Then the sorter itself shows **Needs attention** under **Services you run**, with the reason, and the Inbox has an entry. The same happens if files keep changing although `.done` is there. It tries again by itself, after one minute at first and every 30 minutes later.
+If the disk is full, a folder isn't mounted or can't be written to, no album is at fault. Then the block **Sorter** of the music category shows **Needs attention**, with the reason, and the Inbox has an entry. The same happens if files keep changing although `.done` is there. It tries again by itself, after one minute at first and every 30 minutes later.
 
 ### When it is stopped
 
-A running sorter calls Starr at least once a minute. After 10 minutes without a call it is **Silent** under **Services you run**, with the time of its last call. While albums wait for it, the Inbox says **"… no longer calls"**. A restart or an update takes less time and isn't told.
+A running sorter calls Starr at least once a minute. After 10 minutes without a call the block **Sorter** shows **Silent**, with the time of its last call. While albums wait for it, the Inbox says **"The sorter no longer calls"**. A restart or an update takes less time and isn't told.
 
 Start the container again with `docker compose up -d`. The entry goes away with the next call, and the sorter goes on where it stopped. If it ends again by itself, see below.
 
@@ -387,4 +387,4 @@ If you start a second sorter on the same folders by mistake, it waits until the 
 
 ## Going back
 
-Remove the sorter under **Services you run** and stop its container. What waited for it is then with the service that delivered it, and files count as delivered in place again. The music stays as it is. Once the container is gone, you can delete `.starr-sort` in the music folder, and the bin.
+Select **Remove** in the block **Sorter** and stop its container. What waited for it is then with the service that delivered it, and files count as delivered in place again. The music stays as it is. Once the container is gone, you can delete `.starr-sort` in the music folder, and the bin.

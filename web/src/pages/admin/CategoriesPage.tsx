@@ -68,10 +68,12 @@ import {
   RelevanceEditor,
   SourceSettingsForm,
 } from './CategoryForms'
+import { LeavingLidarr } from './LeavingLidarr'
 import { RoleLibraries } from './LibraryPicker'
 import { MixesSection } from './MixesSection'
 import { MoveOpenAlbums } from './MoveOpenAlbums'
 import { OwnService } from './OwnService'
+import { Sorter } from './Sorter'
 import { WritesControl } from './WritesControl'
 
 const SECTIONS = ['services', 'discover', 'source', 'quota', 'follows', 'mixes'] as const
@@ -716,7 +718,11 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
           )}
         </RoleRow>
       )}
-      <RoleRow label={t('categories.roles.consume')} hint={t('categories.roles.consumeHint')}>
+      <RoleRow
+        id="open-in"
+        label={t('categories.roles.consume')}
+        hint={t('categories.roles.consumeHint')}
+      >
         {settings.consumers.map((c) => (
           <RoleItem
             key={c.id}
@@ -902,7 +908,7 @@ function MusicSource({
           <p className="text-sm text-text-3">{t('categories.lidarr.missing')}</p>
         )}
       </SourceOption>
-      <SourceOption name={name} text={t('categories.wishlist.text')} used={wishlist}>
+      <SourceOption id="wishlist" name={name} text={t('categories.wishlist.text')} used={wishlist}>
         <AdminDocsLink topic="wishlist" className="-mt-2" />
         {wishlist ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -939,10 +945,12 @@ function MusicSource({
             )}
           </>
         )}
+        <Sorter wishlist={wishlist} />
         <OwnService wishlist={wishlist} />
       </SourceOption>
       <p className="text-sm text-text-3">{t('categories.wishlist.switching')}</p>
       <MoveOpenAlbums />
+      <LeavingLidarr wishlist={wishlist} />
       <ConfirmDialog
         open={effects !== null}
         onOpenChange={(open) => !open && setEffects(null)}
@@ -960,11 +968,13 @@ function MusicSource({
 
 /** One way to get music: its name, what it means, and what to do about it. */
 function SourceOption({
+  id,
   name,
   text,
   used,
   children,
 }: {
+  id?: string
   name: string
   text: string
   used: boolean
@@ -973,6 +983,7 @@ function SourceOption({
   const { t } = useTranslation('admin')
   return (
     <section
+      id={id}
       aria-label={name}
       className={cn(
         'flex flex-col gap-3 rounded-card border px-4 py-3',
@@ -991,9 +1002,22 @@ function SourceOption({
   )
 }
 
-function RoleRow({ label, hint, children }: { label: string; hint: string; children: ReactNode }) {
+function RoleRow({
+  id,
+  label,
+  hint,
+  children,
+}: {
+  id?: string
+  label: string
+  hint: string
+  children: ReactNode
+}) {
   return (
-    <div className="grid gap-3 py-4 first:pt-0 last:pb-0 md:grid-cols-[12rem_minmax(0,1fr)]">
+    <div
+      id={id}
+      className="grid gap-3 py-4 first:pt-0 last:pb-0 md:grid-cols-[12rem_minmax(0,1fr)]"
+    >
       <div>
         <h3 className="text-base font-semibold text-text">{label}</h3>
         <p className="text-sm text-text-3">{hint}</p>

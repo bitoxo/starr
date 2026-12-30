@@ -38,7 +38,7 @@ import { ElevationCancelled, useElevation } from '@/lib/elevation'
 import { formatRelative } from '@/lib/format'
 import { PRIVATE_TOAST_PREFIX } from '@/lib/privateGate'
 import { overQuotaOf } from '@/lib/quota'
-import { ARTIST_OFF, serviceErrorKey } from '@/lib/services'
+import { ARTIST_OFF, SORTER, serviceErrorKey } from '@/lib/services'
 import { cn } from '@/lib/utils'
 import { heldLabel } from '@/lib/writes'
 
@@ -50,7 +50,7 @@ import { ResumeWritesDialog, WritesControl } from '../WritesControl'
 import { MemberLinkEffects } from '../AccountChanges'
 import { Actions } from './Actions'
 import { AlbumMatches } from './AlbumMatches'
-import { KIND, useCategoryLabel, useItemTitle } from './items'
+import { KIND, useAboutSorter, useCategoryLabel, useItemTitle } from './items'
 import { LibraryActions } from './LibraryActions'
 
 /*
@@ -93,7 +93,7 @@ export function KindChip({ kind }: { kind: AttentionKind }) {
 
 /** The small picture at the start of a row: the cover, a lock for a neutral row, or the kind. */
 export function ItemThumb({ item, large = false }: { item: AttentionItem; large?: boolean }) {
-  const title = useItemTitle()(item)
+  const title = useItemTitle(item)
   const request = item.request
   const acquisition = item.acquisition
   const category = request?.category ?? acquisition?.category
@@ -138,6 +138,7 @@ function Technical({ children }: { children: ReactNode }) {
 export function ItemBody({ item }: { item: AttentionItem }) {
   const { t } = useTranslation(['admin', 'common'])
   const category = useCategoryLabel()
+  const sorter = useAboutSorter(item)
   const { request, acquisition } = item
   switch (item.kind) {
     case 'approval': {
@@ -325,7 +326,8 @@ export function ItemBody({ item }: { item: AttentionItem }) {
       return (
         <p className="text-sm text-text-2">
           {item.since && t('inbox.ownSilent.last', { when: formatRelative(item.since) })}{' '}
-          {t('inbox.ownSilent.waiting', { count: item.count ?? 0 })} {t('inbox.ownSilent.text')}
+          {t('inbox.ownSilent.waiting', { count: item.count ?? 0 })}{' '}
+          {t('inbox.ownSilent.text', { context: sorter ? 'sorter' : undefined })}
         </p>
       )
     case 'own_service_paused':
@@ -490,6 +492,7 @@ export function ItemActions({
   openLink?: ReactNode
 }) {
   const main = primary ? 'primary' : 'ghost'
+  const sorter = useAboutSorter(item)
   switch (item.kind) {
     case 'approval':
       return item.request ? (
@@ -618,11 +621,7 @@ export function ItemActions({
       return (
         <Actions>
           {item.kind === 'own_service_failed' && !item.count ? (
-            <LinkButton
-              to="/admin/media/categories/music"
-              variant={main}
-              label="inbox.ownSilent.open"
-            />
+            <ServiceLink sorter={sorter} main={main} />
           ) : (
             <LinkButton
               to="/admin/wishlist?show=attention"
@@ -637,11 +636,7 @@ export function ItemActions({
     case 'own_service_paused':
       return (
         <Actions>
-          <LinkButton
-            to="/admin/media/categories/music"
-            variant={main}
-            label="inbox.ownSilent.open"
-          />
+          <ServiceLink sorter={sorter} main={main} />
           {openLink}
         </Actions>
       )
@@ -721,6 +716,7 @@ function LinkButton({
     | 'inbox.stale.remap'
     | 'inbox.notFound.open'
     | 'inbox.ownSilent.open'
+    | 'inbox.ownSilent.toSorter'
     | 'inbox.missing.open'
     | 'inbox.plan.review'
 }) {
@@ -729,6 +725,19 @@ function LinkButton({
     <Button asChild size="sm" variant={variant}>
       <Link to={to}>{t(label)}</Link>
     </Button>
+  )
+}
+
+/** To where a service the admin runs is set up, or Starr's own sorter. */
+function ServiceLink({ sorter, main }: { sorter: boolean; main: 'primary' | 'ghost' }) {
+  return sorter ? (
+    <LinkButton
+      to={SORTER.pathname + SORTER.hash}
+      variant={main}
+      label="inbox.ownSilent.toSorter"
+    />
+  ) : (
+    <LinkButton to="/admin/media/categories/music" variant={main} label="inbox.ownSilent.open" />
   )
 }
 
@@ -1003,7 +1012,7 @@ function RetryAction({
   openLink?: ReactNode
 }) {
   const { t } = useTranslation('admin')
-  const title = useItemTitle()(item)
+  const title = useItemTitle(item)
   const retry = useRetryAcquisition()
   const errorMessage = useApiErrorMessage()
   const [error, setError] = useState<string | null>(null)

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from './client'
 import { unwrap } from './errors'
+import { LEAVING_LIDARR } from './leavingLidarr'
 import type { components } from './schema'
 
 export type AcquisitionService = components['schemas']['AcquisitionService']
@@ -11,10 +12,11 @@ export type MusicQuality = components['schemas']['MusicQuality']
 const SERVICES = ['acquisition-services'] as const
 const QUALITY = ['music-quality'] as const
 
-/** The services the admin runs, in their order; never their keys. */
-export function useAcquisitionServices() {
+/** The services the admin runs, in their order, and Starr's sorter; never their keys. */
+export function useAcquisitionServices({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: SERVICES,
+    enabled,
     queryFn: () => unwrap(api.GET('/api/v1/admin/acquisition-services')),
     // One that stops calling is silent while the page is open.
     refetchInterval: 60_000,
@@ -28,7 +30,10 @@ function useServiceMutation<Input, Result>(mutationFn: (input: Input) => Promise
     gcTime: 0,
     mutationFn,
     // Also after a refusal: somebody else may have changed them.
-    onSettled: () => client.invalidateQueries({ queryKey: SERVICES }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: LEAVING_LIDARR })
+      return client.invalidateQueries({ queryKey: SERVICES })
+    },
   })
 }
 

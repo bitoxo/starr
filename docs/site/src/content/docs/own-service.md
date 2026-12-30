@@ -250,12 +250,12 @@ If Starr answers `withdrawn` while you load, leave the folder as it is: another 
 
 ## What Starr tells you
 
-In the list of services, each one is **Connected**, **Not used yet**, **Paused**, **Silent** (no call for 24 hours, or for 10 minutes if it is Starr's sorter) or **Needs attention** (it said so itself).
+In the list of services, each one is **Connected**, **Not used yet**, **Paused**, **Silent** (no call for 24 hours) or **Needs attention** (it said so itself).
 
 The Inbox has entries under **Fix**, however many albums they are about:
 
 - **A service needs you or has a problem:** it said hello with `attention`, or reported `failed`. One entry for each service, with its latest `message`. It goes away with the next hello or report, or 24 hours after `failed`.
-- **A service doesn't call:** albums wait, and it hasn't called for 24 hours, or never since it got its key. For Starr's sorter 10 minutes are enough. If you don't use it any more, pause or remove it.
+- **A service doesn't call:** albums wait, and it hasn't called for 24 hours, or never since it got its key. If you don't use it any more, pause or remove it. For Starr's sorter 10 minutes are enough. Remove it if you don't use it: while it is paused, delivered albums still wait for it.
 - **Delivered albums not recognized:** your music server has scanned since `delivered` and shows nothing of them, or an hour has passed and Starr doesn't know of a scan. Usually the files have no [MusicBrainz tags](/music-without-lidarr/#tag-your-files). The wishlist says whether the server has scanned.
 
 `not_found` and `unavailable` are no fault and don't stand there.

@@ -44,7 +44,7 @@ import { AdminDocsLink } from './AdminDocsLink'
 import { useApprovalFeedback } from './approvals'
 import { Actions } from './inbox/Actions'
 import { ItemActions, ItemBody, ItemThumb, ItemWho, KindChip } from './inbox/InboxItem'
-import { itemTopic, useCategoryLabel, useItemTitle } from './inbox/items'
+import { itemTopic, useAboutSorter, useCategoryLabel, useItemTitle } from './inbox/items'
 import { ReasonDialog } from './ReasonDialog'
 
 /*
@@ -520,7 +520,7 @@ function Row({
   onResolved: (id: string) => void
 }) {
   const { t } = useTranslation('admin')
-  const title = useItemTitle()(item)
+  const title = useItemTitle(item)
   const openLink = (
     <Button asChild size="sm" variant="ghost">
       <Link
@@ -598,12 +598,12 @@ function DetailPanel({
   onResolved: (id: string) => void
 }) {
   const { t } = useTranslation('admin')
-  const title = useItemTitle()(item)
+  const title = useItemTitle(item)
   const category = useCategoryLabel()
   const journeyTitle = useJourneyTitle()
   const ref = useRef<HTMLHeadingElement>(null)
   const request = item.request
-  const topic = itemTopic(item)
+  const topic = itemTopic(item, useAboutSorter(item))
   // Opening moves focus to the panel's heading; another item opened replaces it.
   useEffect(() => {
     if (ref.current) focusElement(ref.current)

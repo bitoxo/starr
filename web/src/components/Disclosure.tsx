@@ -61,20 +61,27 @@ export function Glide({
   )
 }
 
-/** The native disclosure. Where the browser cannot animate it, it opens in one step. */
+/**
+ * The native disclosure. Where the browser cannot animate it, it opens in one step. `open`: from
+ * the start; whoever folds it up is not overruled.
+ */
 export function Details({
+  label,
+  open,
   summary,
   className,
   summaryClassName,
   children,
 }: {
+  label?: string
+  open?: boolean
   summary: ReactNode
   className?: string
   summaryClassName?: string
   children: ReactNode
 }) {
   return (
-    <details className={cn('details-motion', className)}>
+    <details aria-label={label} open={open} className={cn('details-motion', className)}>
       <summary className={cn('cursor-pointer rounded-control transition-colors', summaryClassName)}>
         {summary}
       </summary>

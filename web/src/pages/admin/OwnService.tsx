@@ -54,12 +54,13 @@ import { ElevationCancelled, useElevation } from '@/lib/elevation'
 import { formatDateTime, formatRelative } from '@/lib/format'
 
 import { AdminDocsLink } from './AdminDocsLink'
+import { KeyDialog } from './KeyDialog'
 
 const ADDRESS = '/api/v1/acquisition/wanted'
 const NAME_MAX = 64
 const QUALITIES: MusicQuality[] = ['best', 'lossless', 'compact']
 
-const TONE: Record<AcquisitionService['state'], StatusTone> = {
+export const SERVICE_TONE: Record<AcquisitionService['state'], StatusTone> = {
   connected: 'ok',
   new: 'neutral',
   paused: 'neutral',
@@ -89,7 +90,7 @@ export function OwnService({ wishlist }: { wishlist: boolean }) {
   const [asking, setAsking] = useState<Asking | null>(null)
   /** Shown once, in the dialog; gone when it closes. */
   const [created, setCreated] = useState<string | null>(null)
-  if (list.isError) {
+  if (list.isError && !list.data) {
     return (
       <div role="alert" className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
         <p className="text-sm text-bad">{t('ownService.unavailable')}</p>
@@ -99,9 +100,9 @@ export function OwnService({ wishlist }: { wishlist: boolean }) {
       </div>
     )
   }
-  if (!list.data || (!wishlist && list.data.length === 0)) return null
-  const services = list.data
-  const adapters = services.filter((s) => s.role === 'adapter')
+  // Starr's own sorter has its own place (`Sorter`).
+  const services = list.data?.filter((s) => s.role === 'adapter')
+  if (!services || (!wishlist && services.length === 0)) return null
 
   const showError = (error: unknown) => {
     if (!(error instanceof ElevationCancelled)) toast.error(errorMessage(error))
@@ -117,13 +118,14 @@ export function OwnService({ wishlist }: { wishlist: boolean }) {
     }
   }
   const move = (from: number, to: number) => {
-    const ids = adapters.map((s) => s.id)
+    const ids = services.map((s) => s.id)
     ids.splice(to, 0, ...ids.splice(from, 1))
     order.mutate(ids, { onError: showError })
   }
 
   return (
     <section
+      id="own-services"
       aria-label={t('ownService.title')}
       className="flex flex-col gap-3 border-t border-line pt-3"
     >
@@ -139,33 +141,26 @@ export function OwnService({ wishlist }: { wishlist: boolean }) {
       </div>
       {services.length > 0 && (
         <ul className="divide-y divide-line rounded-card border border-line">
-          {services.map((service) => {
-            const place = adapters.indexOf(service)
-            return (
-              <Row
-                key={service.id}
-                service={service}
-                onUp={place > 0 ? () => move(place, place - 1) : undefined}
-                onDown={
-                  place >= 0 && place < adapters.length - 1
-                    ? () => move(place, place + 1)
-                    : undefined
-                }
-                moving={order.isPending}
-                sortable={adapters.length > 1}
-                onPause={() =>
-                  change.mutate(
-                    { id: service.id, paused: service.state !== 'paused' },
-                    { onError: showError },
-                  )
-                }
-                onAsk={(what) => setAsking({ what, service })}
-              />
-            )
-          })}
+          {services.map((service, place) => (
+            <Row
+              key={service.id}
+              service={service}
+              onUp={place > 0 ? () => move(place, place - 1) : undefined}
+              onDown={place < services.length - 1 ? () => move(place, place + 1) : undefined}
+              moving={order.isPending}
+              sortable={services.length > 1}
+              onPause={() =>
+                change.mutate(
+                  { id: service.id, paused: service.state !== 'paused' },
+                  { onError: showError },
+                )
+              }
+              onAsk={(what) => setAsking({ what, service })}
+            />
+          ))}
         </ul>
       )}
-      {adapters.length > 1 && (
+      {services.length > 1 && (
         <p className="max-w-prose text-sm text-text-3">{t('ownService.orderHint')}</p>
       )}
       <Button size="sm" className="self-start" onClick={() => setAdding(true)}>
@@ -234,7 +229,21 @@ export function OwnService({ wishlist }: { wishlist: boolean }) {
           })
         }
       />
-      <KeyDialog value={created} onClose={() => setCreated(null)} />
+      <KeyDialog
+        value={created}
+        title={t('ownService.dialog.title')}
+        text={t('ownService.dialog.text')}
+        hint={t('ownService.dialog.once')}
+        address={
+          <Secret
+            name={t('ownService.dialog.address')}
+            value={address()}
+            copy={t('ownService.dialog.copyAddress')}
+            hint={t('ownService.dialog.addressHint')}
+          />
+        }
+        onClose={() => setCreated(null)}
+      />
       {elevation.dialog}
     </section>
   )
@@ -266,7 +275,6 @@ function Row({
   const { t } = useTranslation('admin')
   const { name, state, message, version, lastUsedAt, orders } = service
   const facts = [
-    service.role === 'sorter' && t('ownService.sorter'),
     lastUsedAt
       ? t('ownService.lastUsed', { when: formatRelative(lastUsedAt) })
       : t('ownService.since', { when: formatDateTime(service.keyCreatedAt) }),
@@ -282,12 +290,12 @@ function Row({
       <div className="flex min-w-0 flex-1 flex-col gap-0.5 max-sm:basis-full">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="min-w-0 font-medium break-words text-text">{name}</span>
-          <StatusChip tone={TONE[state]}>{t(`ownService.state.${state}`)}</StatusChip>
+          <StatusChip tone={SERVICE_TONE[state]}>{t(`ownService.state.${state}`)}</StatusChip>
         </div>
         {message && <p className="text-sm break-words text-text">{message}</p>}
         <p className="text-sm break-words text-text-3">{facts.join(' · ')}</p>
       </div>
-      {sortable && service.role === 'adapter' && (
+      {sortable && (
         <div className="flex shrink-0">
           <ActionButton
             variant="ghost"
@@ -456,42 +464,6 @@ function NameDialog({
             </ActionButton>
           </DialogFooter>
         </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-/** The new key, shown once. */
-function KeyDialog({ value, onClose }: { value: string | null; onClose: () => void }) {
-  const { t } = useTranslation('admin')
-  return (
-    <Dialog open={value !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{t('ownService.dialog.title')}</DialogTitle>
-          <DialogDescription>{t('ownService.dialog.text')}</DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-          <dl className="flex flex-col gap-4 rounded-card bg-night-1 px-4 py-3.5">
-            <Secret
-              name={t('ownService.dialog.key')}
-              value={value ?? ''}
-              copy={t('ownService.dialog.copyKey')}
-              hint={t('ownService.dialog.once')}
-            />
-            <Secret
-              name={t('ownService.dialog.address')}
-              value={address()}
-              copy={t('ownService.dialog.copyAddress')}
-              hint={t('ownService.dialog.addressHint')}
-            />
-          </dl>
-        </DialogBody>
-        <DialogFooter>
-          <Button variant="primary" onClick={onClose}>
-            {t('ownService.dialog.done')}
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

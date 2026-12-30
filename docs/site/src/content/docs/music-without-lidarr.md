@@ -109,7 +109,7 @@ Both are experimental.
 
 ## Call Starr's API
 
-**From 0.17.0.** A few steps with [the sorter](/sorter/) and on [the way out of Lidarr](/leaving-lidarr/) have no page yet. Until they do, an admin can take them in a terminal with `curl`.
+**From 0.17.0.** What [the sorter](/sorter/) asks, starting an album over, and taking over the artists when you [leave Lidarr](/leaving-lidarr/) have no page yet. Until they do, an admin can take them in a terminal with `curl`.
 
 ### Sign in
 
@@ -168,25 +168,12 @@ starr /api/v1/admin/requests/7
 starr /api/v1/admin/acquisitions/42/retry -X POST
 ```
 
-**Leaving Lidarr:** [how far you are](/leaving-lidarr/#see-how-far-you-are), and [the artists](/leaving-lidarr/#6-take-over-the-artists). Let Starr read them first, then list them. The last call says that you are done with them:
+**Leaving Lidarr:** [the artists](/leaving-lidarr/#6-take-over-the-artists). Let Starr read them first, then list them. The last call says that you are done with them:
 
 ```sh
-starr /api/v1/admin/leaving-lidarr
 starr /api/v1/services/3/watched-artists/refresh -X POST
 starr /api/v1/services/3/watched-artists
 starr /api/v1/services/3/watched-artists/settled -X PUT -d '{"settled":true}'
-```
-
-**[The sorter's key](/sorter/#1-create-its-key)** needs your password once more, at most 5 minutes before you create it. Without two-step verification, leave the code empty; with it, wait for a new code, because each works only once:
-
-```sh
-printf '{"password":"%s","code":"%s"}' "$(ask Password)" "$(ask Code)" | starr /api/v1/auth/elevate -d @-
-```
-
-**You see** `200`. Then create the key:
-
-```sh
-starr /api/v1/admin/acquisition-services -d '{"name":"Sorter","role":"sorter"}'
 ```
 
 When you are done, sign out:

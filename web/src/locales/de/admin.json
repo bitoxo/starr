@@ -1139,6 +1139,116 @@
       "done_other": "{{count}} Alben gehen zu {{service}}."
     }
   },
+  "sorter": {
+    "title": "Sortierer",
+    "subject": "Der Sortierer",
+    "text": "Starrs eigener Teil für deine Dateien: Er taggt gelieferte Alben, benennt die Dateien und legt sie in deinen Musikordner.",
+    "textLeft": "Der Sortierer macht noch die Alben fertig, die auf der Wunschliste übrig sind.",
+    "state": {
+      "none": "Nicht eingerichtet",
+      "new": "Wartet auf den ersten Aufruf",
+      "connected": "Läuft",
+      "silent": "Meldet sich nicht",
+      "paused": "Pausiert",
+      "attention": "Braucht dich",
+      "unknown": "Nicht bekannt"
+    },
+    "now": {
+      "none": "Freiwillig. Ohne ihn taggst du die Dateien selbst und legst sie in den Musikordner, oder deine Dienste tun es.",
+      "new": "Starte jetzt seinen Container. Gelieferte Alben warten, bis er läuft. Meldet er sich nicht, steht der Grund in der letzten Zeile seines Logs.",
+      "silent": "Prüfe, ob sein Container läuft. Gelieferte Alben warten auf ihn. Wenn du ihn nicht mehr nutzt, entferne ihn.",
+      "paused": "Gelieferte Alben warten, bis du ihn fortsetzt.",
+      "attention": "Sobald das behoben ist, macht er von selbst weiter."
+    },
+    "orders_one": "{{count}} Album noch nicht fertig",
+    "orders_other": "{{count}} Alben noch nicht fertig",
+    "setUp": "Sortierer einrichten",
+    "setUpTitle": "Sortierer einrichten?",
+    "setUpText": "Du bekommst einen Schlüssel für seinen Container. Ab dann warten gelieferte Alben auf den Sortierer, bis er läuft.",
+    "create": "Schlüssel erstellen",
+    "replaceTitle": "Neuer Schlüssel für den Sortierer?",
+    "replaceText": "Der jetzige Schlüssel gilt sofort nicht mehr. Leg den neuen in die Datei sorter.key und starte den Container neu.",
+    "removeTitle": "Sortierer entfernen?",
+    "removeText": "Sein Schlüssel gilt sofort nicht mehr, und Alben warten nicht mehr auf ihn. Ab dann taggst du die Dateien selbst und legst sie ab, oder deine Dienste tun es. Deine Musik bleibt, wie sie ist. Stoppe danach auch seinen Container.",
+    "removed": "Der Sortierer ist entfernt.",
+    "dialog": {
+      "title": "Der Schlüssel für den Sortierer",
+      "text": "Sein Container braucht beides, wie in der Anleitung gezeigt.",
+      "once": "Speichere ihn als Datei sorter.key neben deiner compose.yaml. Starr zeigt ihn nur jetzt. Verloren? Erstell einen neuen.",
+      "address": "Adresse von Starr (STARR_SORT_URL)",
+      "addressHint": "So heisst Starr im Beispiel der Anleitung. Wenn dein Container anders heisst, nimm dessen Namen."
+    }
+  },
+  "leaving": {
+    "title": "Lidarr verlassen",
+    "progress": "{{done}} von {{total}} Schritten erledigt",
+    "text": "Die Schritte zu Musik ohne Lidarr, und wie weit du bist.",
+    "status": {
+      "done": "Erledigt",
+      "open": "Offen",
+      "unknown": "Nicht bekannt",
+      "not_needed": "Nicht nötig",
+      "blocked": "Später"
+    },
+    "first": "Zuerst: {{steps}}.",
+    "steps": {
+      "music_server": {
+        "title": "Musikserver",
+        "done": "Starr liest {{names}}, zuletzt {{when}}.",
+        "unknown": "Starr hat {{names}} noch nicht gelesen.",
+        "open": "Nur dort sieht Starr, dass ein Album angekommen ist.",
+        "to": "Zu „Öffnen in“"
+      },
+      "adapters": {
+        "title": "Dienst, der Alben bringt",
+        "done": "Verbunden: {{names}}.",
+        "not_needed": "Freiwillig. Ohne einen bringst du die Alben selbst.",
+        "open": "Keiner deiner Dienste läuft gerade richtig.",
+        "to": "Zu deinen Diensten"
+      },
+      "sorter": {
+        "title": "Sortierer",
+        "done": "Er läuft.",
+        "not_needed": "Freiwillig. Ohne ihn müssen die Dateien schon getaggt sein.",
+        "open": "Er ist eingerichtet, läuft aber gerade nicht richtig.",
+        "to": "Zum Sortierer"
+      },
+      "wishlist": {
+        "title": "Auf die Wunschliste umstellen",
+        "done": "Neu freigegebene Alben kommen auf die Wunschliste.",
+        "open": "Quelle für Musik ist noch {{source}}.",
+        "openNone": "Musik hat noch keine Quelle.",
+        "to": "Zu „Wunschliste“"
+      },
+      "first_album": {
+        "title": "Mit einem Album ausprobieren",
+        "done": "{{artist}} – {{title}} ist {{when}} angekommen.",
+        "open": "Frag ein Album an, bring die Dateien und sieh nach, ob es ankommt.",
+        "to": "Wunschliste öffnen"
+      },
+      "open_albums": {
+        "title": "Offene Alben umziehen",
+        "done": "Kein Album wartet mehr woanders.",
+        "open_one": "{{count}} offenes Album ist noch nicht auf der Wunschliste.",
+        "open_other": "{{count}} offene Alben sind noch nicht auf der Wunschliste.",
+        "to": "Zu „Offene Alben“"
+      },
+      "watched_artists": {
+        "title": "Künstler übernehmen",
+        "done": "Die Künstler, die Lidarr überwacht, sind geklärt.",
+        "not_needed": "Es ist kein Lidarr mehr verbunden.",
+        "unknown": "Starr hat noch nicht gelesen, welche Künstler Lidarr überwacht. Das geht bisher nur im Terminal.",
+        "open_one": "Lidarr überwacht {{count}} Künstler, dem in Starr niemand folgt. Neue Alben kämen nicht mehr.",
+        "open_other": "Lidarr überwacht {{count}} Künstler, denen in Starr niemand folgt. Ihre neuen Alben kämen nicht mehr."
+      },
+      "remove_lidarr": {
+        "title": "Lidarr entfernen",
+        "done": "Lidarr ist nicht mehr verbunden.",
+        "open": "Nichts braucht es mehr. Du kannst es aus Starr entfernen.",
+        "to": "Dienste öffnen"
+      }
+    }
+  },
   "ownService": {
     "title": "Dienste, die du betreibst",
     "experimental": "Experimentell",
@@ -1151,7 +1261,6 @@
     "orders_one": "{{count}} Album",
     "orders_other": "{{count}} Alben",
     "version": "Version {{version}}",
-    "sorter": "Taggt und sortiert, was die anderen liefern",
     "state": {
       "connected": "Verbunden",
       "new": "Noch nicht benutzt",
@@ -1896,7 +2005,7 @@
       "album_unlisted": "Album nicht aufgeführt",
       "albums_not_found": "Nicht gefunden",
       "own_service_failed": "Problem gemeldet",
-      "own_service_silent": "Dienst still",
+      "own_service_silent": "Meldet sich nicht",
       "own_service_paused": "Sortierer pausiert",
       "albums_not_recognised": "Nicht erkannt",
       "writes_paused": "Schreibzugriffe pausiert",
@@ -2060,7 +2169,9 @@
       "waiting_one": "{{count}} Album wartet.",
       "waiting_other": "{{count}} Alben warten.",
       "text": "Prüfe, ob der Dienst läuft und Starr erreicht. Wenn du ihn nicht mehr nutzt, pausiere oder entferne ihn.",
-      "open": "Kategorie Musik öffnen"
+      "text_sorter": "Prüfe, ob sein Container läuft und Starr erreicht. Wenn du ihn nicht mehr nutzt, entferne ihn.",
+      "open": "Kategorie Musik öffnen",
+      "toSorter": "Zum Sortierer"
     },
     "ownPaused": {
       "title": "{{service}} ist pausiert",
@@ -2499,6 +2610,10 @@
     "goLive": "Was passiert, wenn du live gehst",
     "planWaits": "Warum ein Plan auf dich wartet",
     "lookFirst": "So siehst du dir die Änderungen vorher an",
-    "webhook": "Was ein Webhook empfängt"
+    "webhook": "Was ein Webhook empfängt",
+    "sorter": "So richtest du den Sortierer ein",
+    "sorterTrouble": "Wenn der Sortierer stillsteht",
+    "leaving": "Lidarr Schritt für Schritt verlassen",
+    "leavingArtists": "So übernimmst du die Künstler"
   }
 }
