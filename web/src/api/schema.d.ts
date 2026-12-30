@@ -10672,6 +10672,12 @@ export interface components {
        *     admin put there, and when only decisions are left.
        */
       service?: string | null
+      /**
+       * Format: date-time
+       * @description When the sorter said last what became of it: for files it sorted, when
+       *     they were in place.
+       */
+      settledAt?: string | null
     }
     /** @description An edition, and what comes of choosing it. */
     SortingCandidate: {

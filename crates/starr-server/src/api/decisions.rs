@@ -26,6 +26,9 @@ pub struct SorterDelivery {
     /// admin put there, and when only decisions are left.
     service: Option<String>,
     brought_at: Option<DateTime<Utc>>,
+    /// When the sorter said last what became of it: for files it sorted, when
+    /// they were in place.
+    settled_at: Option<DateTime<Utc>>,
     /// Absent for old deliveries of an album with many.
     delivered: Option<DeliveredDto>,
     /// Files like these are not taken for this album again: by the word of
@@ -53,6 +56,7 @@ impl From<PastDelivery> for SorterDelivery {
             delivery: past.delivery,
             service: past.service,
             brought_at: past.brought_at,
+            settled_at: past.settled_at,
             delivered: past.delivered.map(Into::into),
             refused: past.refused,
             place: past.place,

@@ -97,7 +97,7 @@ If the files leave a choice, the sorter makes it by fixed rules. The same files 
 - **It isn't right:** a track is much too short or too long, the files name another artist or album, or say too little. Then they [go back to your service](#it-goes-back-to-your-service). If another service brings the same length for less than half of the tracks, the sorter believes the files and not MusicBrainz, unless they may be cut off. With M4A, Ogg Vorbis and Opus it can't tell that of a short file.
 - **You chose an edition for the album before:** that one counts more than any rule.
 
-Starr remembers each of these decisions with its reasons, and what the files were before they got their tags, also when the request has long ended. **The page doesn't show it yet**; a signed-in admin finds it under `deliveries` in [Starr's API](/music-without-lidarr/#call-starrs-api): `GET /api/v1/admin/requests/<id>`. Members don't see any of it.
+Starr remembers each of these decisions with its reasons, and what the files were before they got their tags, also when the request has long ended. Open a request under **Requests**: each album says in a sentence what was decided last, **Why?** shows what came from which service and what it was compared with, and **History** has every step. An album that left no choice says nothing. With [Starr's API](/music-without-lidarr/#call-starrs-api), it is under `deliveries` in `GET /api/v1/admin/requests/<id>`. Members don't see any of it.
 
 ### Old music in the way
 
@@ -186,7 +186,7 @@ Such albums show **Needs attention** under **Requests → Wishlist**, with a mes
 
 After you have changed something in `incoming/<id>/` or `incoming/own/<id>/`, delete the file `.done` there and make it again: `touch incoming/<id>/.done`. The sorter then tries once more, and these files stay where they are if they still aren't right. It also tries again after a restart, and twice a day.
 
-If you know which edition the files are, or that they shall replace old ones, a word from you is enough: [choose the edition](#choose-the-edition), or let the sorter [replace the old files](#replace-old-files). **The page doesn't offer either yet**, only Starr's API.
+If you know which edition the files are, or that they shall replace old ones, a word from you is enough: [choose the edition](#choose-the-edition), or let the sorter [replace the old files](#replace-old-files). **The page doesn't offer either for such an album yet**, only Starr's API.
 
 To do it by hand, tag the files yourself, put them into your music folder and delete the folder in `incoming`.
 
@@ -207,7 +207,7 @@ This happens in three cases:
 | `other_edition` | The music folder has another edition of this album. | Keep yours, or [replace it](#replace-old-files). |
 | `unknown_files` | There is music without MusicBrainz IDs where the album belongs. | Tag those files, move them away, or [replace them](#replace-old-files). |
 
-If you don't want what your services brought, start the album over [with the API](/music-without-lidarr/#call-starrs-api): they search again, and the sorter doesn't ask about the old files any more. While it asks, nobody searches for the album.
+If you don't want what your services brought, open the request and select **Something wrong?** → **Wrong album**, or start the album over [with the API](/music-without-lidarr/#call-starrs-api): they search again, and the sorter doesn't ask about the old files any more. While it asks, nobody searches for the album.
 
 ### It can't sort them
 
@@ -224,7 +224,9 @@ If you don't want what your services brought, start the album over [with the API
 
 ### The files aren't right
 
-You can say so while the album is on the wishlist and also once it is there. **The page doesn't offer it yet**; a signed-in admin can do it [with the API](/music-without-lidarr/#call-starrs-api). Begin with `GET /api/v1/admin/requests/<request>`: under `files` it has the `run` of the album's files. That word stands for the files as they are now, so nothing you say is ever done to others. For an album that was sorted before this version, there is no `run`: leave it out.
+You can say so while the album is on the wishlist and also once it is there: open the request, select **Something wrong?** and then **Wrong album** or **Poor quality**. Before you confirm, the page says what happens to the files and what can't be brought back. It offers only what works for the album right now.
+
+A signed-in admin can also do it [with the API](/music-without-lidarr/#call-starrs-api). Begin with `GET /api/v1/admin/requests/<request>`: under `files` it has the `run` of the album's files. That word stands for the files as they are now, so nothing you say is ever done to others. For an album that was sorted before this version, there is no `run`: leave it out.
 
 | Call | What it does |
 | --- | --- |
@@ -244,7 +246,7 @@ You can say so while the album is on the wishlist and also once it is there. **T
 
 - The album stays available, and a service looks for it again.
 - New files take the place of the old ones only if they have every track of their edition and every track you have now, and aren't clearly of lower quality. Otherwise they go back to the service. If other files than the sorter's are in the album's folder, it asks you first.
-- If you change your mind, call `POST /api/v1/admin/wishlist/<id>/arrived`. The search then ends.
+- If you change your mind, select **Stop looking** at the album (**Mark arrived** if it isn't available yet: that also tells the members), or call `POST /api/v1/admin/wishlist/<id>/arrived`. The search then ends.
 
 Either way, **the same files are not taken for this album again**, whichever service brings them and whatever their names and tags are. They go back at once. What the sorter itself sent back as another album, or because too little of it fitted, is refused like that for 30 days. This is never applied to files you put there yourself.
 
@@ -256,12 +258,12 @@ If wrong files are still in your music folder, for example because you said it w
 
 ### Take it back
 
-What the sorter did last with an album can be undone for 29 days, as long as the bin has the old files. With `{ "run": "…" }`, the files in the bin return, and those the sorter put there go into the bin. From then on the returned files are right for Starr: it stops looking for the album, unless you only undo [the choice of another edition](#it-is-another-edition). The same call undoes that again.
+What the sorter did last with an album can be undone for 29 days, as long as the bin has the old files. In the request, **Put back** stands at the album with the last day on which it works. With the API it is `put-back` with `{ "run": "…" }`. The files in the bin return, and those the sorter put there go into the bin. From then on the returned files are right for Starr: it stops looking for the album, unless you only undo [the choice of another edition](#it-is-another-edition). If the album wasn't available, it is now, and everyone who asked for it gets a message. The same call undoes that again.
 
-The sorter can also take a delivery it sent back, or set aside because [your old files stay](#old-music-in-the-way), as it is: `POST …/put-back` with `{ "delivery": 3 }`. The number is under `deliveries` at the request. That works for four weeks, if some of the files fit an edition. In the place of old files that are complete, only another complete album can go, of at most 100 files. If they are gone or others by now, or can't be sorted, they stay where they are. If the album's folder has files the sorter put there, add their `run`: they go to the bin for it. If the old files are from before Starr, the sorter shows you [the list](#replace-old-files) first.
+The sorter can also take a delivery it sent back, or set aside because [your old files stay](#old-music-in-the-way), as it is: under **Something wrong?**, each such delivery is a choice of its own, or `POST …/put-back` with `{ "delivery": 3 }`. The number is under `deliveries` at the request. That works for four weeks, if some of the files fit an edition. In the place of old files that are complete, only another complete album can go, of at most 100 files. If they are gone or others by now, or can't be sorted, they stay where they are. If the album's folder has files the sorter put there, add their `run`: they go to the bin for it. If the old files are from before Starr, the sorter shows you [the list](#replace-old-files) first.
 
-- **The answer comes before the files move.** The sorter does it after what it is doing right now. What came of it is under `corrections` at the request, with who said it and when: `done`, or `refused` with a `code`. If it is refused, no file has moved.
-- **Some things are lost.** The answer lists them under `lost` for each music server: stars, play counts and playlist entries that members gave the files that go. Starr can't bring them back.
+- **The answer comes before the files move.** The sorter does it after what it is doing right now. The album says so until then, and the history of the request keeps who said what and when. In the API it is under `corrections`: `done`, or `refused` with a `code`. If it is refused, no file has moved.
+- **Some things are lost.** The page says so before you confirm; only the API's answer says how much. It lists them under `lost` for each music server: stars, play counts and playlist entries that members gave the files that go. Starr can't bring them back.
 - A normal scan is enough for your music server to see returned files. Starr asks for it.
 - The bin keeps its copy of what returned until its 30 days are over, so the files take their room twice for a while.
 
@@ -280,7 +282,9 @@ The sorter can also take a delivery it sent back, or set aside because [your old
 
 The album is right, but the sorter took it for the wrong edition: a standard album instead of the anniversary one, for example. You can say which one it is. The same audio then gets the names and tags of that edition. Nothing is fetched, and the request stays as it is.
 
-Only the sorter has your files, so ask it first which editions they can be, then choose from its answer. It answers after what it is doing right now; with an album of many editions that can take minutes.
+Select **Something wrong?** at the album, then **Wrong edition**. Only the sorter has your files, so it is asked first which editions they can be, and you choose from its answer. For each one you see what would be missing, what would go to the bin and what members may lose. It answers after what it is doing right now; with an album of many editions that can take minutes, and you can close the page meanwhile.
+
+With the API:
 
 | Call | What it does |
 | --- | --- |

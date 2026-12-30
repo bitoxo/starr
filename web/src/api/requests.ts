@@ -74,6 +74,11 @@ export function useAdminRequest(id: number | null) {
     queryFn: () =>
       unwrap(api.GET('/api/v1/admin/requests/{id}', { params: { path: { id: id ?? 0 } } })),
     select: neutralDetail,
+    // An admin's word on an album's files is done by the sorter, within a minute or two.
+    refetchInterval: (query) =>
+      query.state.data?.corrections?.some((c) => c.state === 'open' && c.kind !== 'poor')
+        ? 5_000
+        : 15_000,
   })
 }
 

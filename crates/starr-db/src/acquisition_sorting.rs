@@ -71,6 +71,8 @@ pub struct PastDelivery {
     /// Who brought it; `None` for the admin.
     pub service: Option<String>,
     pub brought_at: Option<DateTime<Utc>>,
+    /// When the sorter said last what became of it.
+    pub settled_at: Option<DateTime<Utc>>,
     /// `None` when only decisions are left of it.
     pub delivered: Option<Delivered>,
     /// Files like these are not taken for this album again: by whose word
@@ -87,6 +89,7 @@ struct DeliveryRow {
     delivery: i64,
     service: Option<String>,
     brought_at: DateTime<Utc>,
+    at: DateTime<Utc>,
     delivered: String,
     refused: Option<String>,
     place: Option<String>,
@@ -276,7 +279,7 @@ impl Database {
         let ids = serde_json::to_string(ids)?;
         let mut tx = self.pool().begin().await?;
         let came: Vec<DeliveryRow> = sqlx::query_as(
-            "SELECT acquisition_id, delivery, service, brought_at, delivered, refused, place
+            "SELECT acquisition_id, delivery, service, brought_at, at, delivered, refused, place
              FROM sorter_delivery WHERE acquisition_id IN (SELECT value FROM json_each(?)) ORDER BY id",
         )
         .bind(&ids)
@@ -297,6 +300,7 @@ impl Database {
             delivery,
             service: None,
             brought_at: None,
+            settled_at: None,
             delivered: None,
             refused: None,
             place: None,
@@ -306,6 +310,7 @@ impl Database {
             let found = PastDelivery {
                 service: row.service,
                 brought_at: Some(row.brought_at),
+                settled_at: Some(row.at),
                 delivered: serde_json::from_str(&row.delivered).ok(),
                 refused: row.refused,
                 place: row.place,

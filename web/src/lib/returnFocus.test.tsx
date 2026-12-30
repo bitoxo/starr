@@ -41,6 +41,24 @@ describe('dialogs give focus back', () => {
     expect(document.activeElement).toBe(opener)
   })
 
+  it('to the title of the layer below if the opener in it is gone', async () => {
+    render(
+      <Dialog open>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>Below</DialogTitle>
+          <Page removeOpener />
+        </DialogContent>
+      </Dialog>,
+    )
+    const opener = screen.getByRole('button', { name: 'Open' })
+    act(() => opener.focus())
+    fireEvent.click(opener)
+    fireEvent.click(await screen.findByRole('button', { name: 'Done' }))
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Below' })),
+    )
+  })
+
   it('without moving the page', async () => {
     render(<Page />)
     const opener = screen.getByRole('button', { name: 'Open' })

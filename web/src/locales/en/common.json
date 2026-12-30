@@ -337,7 +337,17 @@
     },
     "acquisitions": {
       "not_found": "This acquisition no longer exists.",
-      "not_failed": "Only failed acquisitions can be retried."
+      "not_failed": "Only failed acquisitions can be retried.",
+      "nothing_delivered": "Nothing was delivered for this album yet.",
+      "nothing_to_put_back": "There is nothing left in the bin for this album.",
+      "outdated": "The files have changed in the meantime. Look at the album again, then decide.",
+      "files_in_use": "New files for this album are on their way or being sorted. Try again when that is done.",
+      "correction_open": "What was said about this album before isn't done yet. Try again after that.",
+      "correction_invalid": "That can't be done like this. Reload and try again.",
+      "cannot_take": "This delivery can't be taken any more: it is too old, or too little of it fits.",
+      "no_sorter": "There is no sorter that could do this.",
+      "edition_not_offered": "The files have changed since the editions were listed. Ask the sorter again.",
+      "edition_already_there": "The files are this edition already."
     },
     "follows": {
       "not_followable": "Only series and artists can be followed.",

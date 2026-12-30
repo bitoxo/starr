@@ -1,0 +1,1 @@
+- **Music requests**: an opened request says what the sorter decided about each album and why. Wrong album, wrong edition or poor quality: correct it there, or put old files back.

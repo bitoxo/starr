@@ -337,7 +337,17 @@
     },
     "acquisitions": {
       "not_found": "Diese Beschaffung gibt es nicht mehr.",
-      "not_failed": "Nur fehlgeschlagene Beschaffungen können wiederholt werden."
+      "not_failed": "Nur fehlgeschlagene Beschaffungen können wiederholt werden.",
+      "nothing_delivered": "Für dieses Album wurde noch nichts geliefert.",
+      "nothing_to_put_back": "Im Papierkorb ist nichts mehr für dieses Album.",
+      "outdated": "Die Dateien haben sich inzwischen geändert. Sieh dir das Album noch einmal an und entscheide dann.",
+      "files_in_use": "Für dieses Album sind gerade neue Dateien unterwegs oder werden sortiert. Versuch es danach noch einmal.",
+      "correction_open": "Was zu diesem Album vorher gesagt wurde, ist noch nicht ausgeführt. Versuch es danach noch einmal.",
+      "correction_invalid": "So geht das nicht. Lade neu und versuch es noch einmal.",
+      "cannot_take": "Diese Lieferung lässt sich nicht mehr nehmen: Sie ist zu alt, oder zu wenig davon passt.",
+      "no_sorter": "Es gibt keinen Sortierer, der das tun könnte.",
+      "edition_not_offered": "Die Dateien haben sich geändert, seit die Ausgaben aufgelistet wurden. Frag den Sortierer noch einmal.",
+      "edition_already_there": "Die Dateien sind schon diese Ausgabe."
     },
     "follows": {
       "not_followable": "Nur Serien und Künstlern kann man folgen.",

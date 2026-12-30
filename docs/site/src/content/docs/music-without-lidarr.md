@@ -54,7 +54,7 @@ If an album is on your music server and still on the list, it is usually one of 
 
 - **The files have no MusicBrainz tags**, and it isn't clear that they are this album (see below). Answer the question in the **Inbox**, or tag them and scan again.
 - **The music server hasn't scanned the files yet.** Select **Check now**. If you [turned the scans off](#scans-on-your-music-server), start one there first.
-- **It is an edition with fewer tracks** than most releases of the album have, and Starr's sorter didn't sort it. Select **Mark arrived** on the wishlist.
+- **It is an edition with fewer tracks** than most releases of the album have, and Starr's sorter didn't sort it. Select **Mark arrived** on the wishlist or in the request.
 
 After **Mark arrived** the album counts as available until you take that back, and whoever asked for it is told. The filter **By hand** shows these albums. **Put back on the list** takes it back, as long as Starr doesn't recognize the album.
 

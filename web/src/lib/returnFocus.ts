@@ -2,9 +2,9 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 
 /*
  * Focus return: whatever opens a layer (dialog, sheet, popover, overlay) gets focus back when it
- * closes; if the opener is gone (its row was removed, the menu closed) focus goes to the page's
- * first heading. After removing a row focus moves to the next row, else the previous one, else the
- * list heading. Focus never falls to `<body>`.
+ * closes; if the opener is gone (its row was removed, the menu closed) focus goes to the title of
+ * the layer below, else to the page's first heading. After removing a row focus moves to the next
+ * row, else the previous one, else the list heading. Focus never falls to `<body>`.
  */
 
 function focusable(el: HTMLElement | null): el is HTMLElement {
@@ -31,16 +31,23 @@ export function firstHeading(): HTMLElement | null {
   return document.querySelector<HTMLElement>('main h1') ?? document.querySelector<HTMLElement>('h1')
 }
 
+/** The title of the layer that is still open (a dialog closed on top of a sheet), if there is one. */
+function layerTitle(): HTMLElement | null {
+  const open = document.querySelectorAll<HTMLElement>('[role="dialog"][data-state="open"]')
+  return open[open.length - 1]?.querySelector<HTMLElement>('h2') ?? null
+}
+
 /**
- * Focus `opener` if it is still usable, else `fallback()`, else the first heading. The page stays
- * where it is: focusing would scroll it even for an opener that is only partly in view.
+ * Focus `opener` if it is still usable, else `fallback()`, else the title of the open layer, else
+ * the first heading. The page stays where it is: focusing would scroll it even for an opener that
+ * is only partly in view.
  */
 export function focusBack(opener: HTMLElement | null, fallback?: () => HTMLElement | null) {
   if (focusable(opener)) {
     opener.focus({ preventScroll: true })
     return
   }
-  const target = fallback?.() ?? firstHeading()
+  const target = fallback?.() ?? layerTitle() ?? firstHeading()
   if (target) focusElement(target, { quiet: true })
 }
 
