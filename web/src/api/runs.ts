@@ -1,12 +1,36 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 
 import { api } from './client'
-import { unwrap } from './errors'
+import { ApiError, unwrap } from './errors'
 import type { components, operations } from './schema'
 
 export type RunSummary = components['schemas']['RunSummary']
 export type RunDetail = components['schemas']['RunDetail']
 export type RunState = components['schemas']['RunState']
+
+async function newestRun(jobId: number | undefined): Promise<RunSummary | null> {
+  const data = await unwrap(api.GET('/api/v1/runs', { params: { query: { jobId, limit: 1 } } }))
+  return data.runs[0] ?? null
+}
+
+/** No single read takes longer; after it the worker is probably not running. */
+const GIVE_UP_AFTER = 3 * 60_000
+
+/** Waits for a queued job inside a mutation: its finished run, or `null` if none comes. */
+export async function jobFinished(jobId: number): Promise<RunSummary | null> {
+  const end = Date.now() + GIVE_UP_AFTER
+  while (Date.now() < end) {
+    try {
+      const run = await newestRun(jobId)
+      if (run && run.state !== 'running') return run
+    } catch (error) {
+      // The job goes on without this answer; signed out, no other will come.
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) throw error
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1_000))
+  }
+  return null
+}
 
 /**
  * The newest run of a queued job; polls every second until it finished.
@@ -16,14 +40,7 @@ export function useJobRun(jobId: number | null) {
   return useQuery({
     queryKey: ['runs', 'job', jobId],
     enabled: jobId !== null,
-    queryFn: async () => {
-      const data = await unwrap(
-        api.GET('/api/v1/runs', {
-          params: { query: { jobId: jobId ?? undefined, limit: 1 } },
-        }),
-      )
-      return data.runs[0] ?? null
-    },
+    queryFn: () => newestRun(jobId ?? undefined),
     refetchInterval: (query) => {
       const run = query.state.data
       return run && run.state !== 'running' ? false : 1_000

@@ -59,7 +59,9 @@ export function ConfirmDialog({
   confirmLabel,
   confirmPhrase,
   tone = 'bad',
+  ready = true,
   pending = false,
+  held = false,
   onConfirm,
 }: {
   open: boolean
@@ -75,7 +77,11 @@ export function ConfirmDialog({
   confirmPhrase?: string
   /** `primary` when confirming takes nothing away (a large request). */
   tone?: 'bad' | 'primary'
+  /** Whether what the children ask for is answered. */
+  ready?: boolean
   pending?: boolean
+  /** No way out while it runs: closing could not stop it, and what came of it would go unsaid. */
+  held?: boolean
   onConfirm: () => void
 }) {
   const { t } = useTranslation()
@@ -92,7 +98,7 @@ export function ConfirmDialog({
     setTyped('')
   }
   return (
-    <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
+    <AlertDialog.Root open={open} onOpenChange={(next) => !held && onOpenChange(next)}>
       <AlertDialog.Portal key={opening}>
         <AlertDialog.Overlay
           data-slot="confirm-veil"
@@ -141,7 +147,7 @@ export function ConfirmDialog({
             )}
             <div className="flex shrink-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <AlertDialog.Cancel asChild>
-                <Button variant="ghost" className="max-sm:h-11">
+                <Button variant="ghost" className="max-sm:h-11" disabled={held}>
                   {t('actions.cancel')}
                 </Button>
               </AlertDialog.Cancel>
@@ -152,7 +158,7 @@ export function ConfirmDialog({
                   tone === 'bad' && 'border-bad/60 text-bad hover:border-bad',
                 )}
                 busy={pending}
-                disabled={!confirmed}
+                disabled={!confirmed || !ready}
                 onClick={onConfirm}
               >
                 {confirmLabel}

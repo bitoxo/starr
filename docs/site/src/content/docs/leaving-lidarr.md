@@ -5,7 +5,7 @@ description: Switch music from Lidarr to Starr's wishlist step by step, without 
 
 **From 0.17.0.** This page takes you from music with Lidarr to [music without it](/music-without-lidarr/). Take the steps in this order. Up to step 7 you can go back at any time, and Lidarr can run beside it as long as you like.
 
-Starr [shows how far you are](#see-how-far-you-are). One step, taking over the artists, has no page in Starr yet, only its API. [Call Starr's API](/music-without-lidarr/#call-starrs-api) shows how.
+Starr [shows how far you are](#see-how-far-you-are).
 
 ## What will be different
 
@@ -55,14 +55,16 @@ If albums stay, the block says how many and why. **Requests → Downloads** show
 
 Lidarr looks for new albums of the artists it monitors, also of those nobody in Starr follows. With Lidarr gone, those would stop coming. Artists for whom Lidarr monitors no new albums (**Monitor New Albums** is set to **No New Albums**) are not among them: nothing would stop.
 
-**There is no page for this yet.** Members can follow artists themselves, on the page of each artist. For many at once there is Starr's API, called as a signed-in admin. `<id>` is the number of Lidarr in `GET /api/v1/services`:
+In [the checklist](#see-how-far-you-are), select **Choose artists** at **Take over the artists**:
 
-| Call | What it does |
-| --- | --- |
-| `POST /api/v1/services/<id>/watched-artists/refresh` | Reads the artists from Lidarr. |
-| `GET /api/v1/services/<id>/watched-artists` | Lists them, and how many members follow each. |
-| `POST /api/v1/services/<id>/watched-artists/follows` with `{ "memberId": 1, "mbids": ["…"] }` | Lets a member follow the ones you choose. Only albums released from that day on are requested. |
-| `PUT /api/v1/services/<id>/watched-artists/settled` with `{ "settled": true }` | Notes that you are done with the artists and leave the others on purpose. |
+1. Select **Read from Lidarr**. Starr only reads there and changes nothing.
+2. **Choose the artists that matter.** The list shows those nobody follows; **All** shows the others too, with how many members follow each.
+3. Select **Follow … artists** and the member who should follow them. What comes out from that day on is requested in that member's name, nothing older. Only active members who may request music are offered.
+4. Repeat this for other members. Then, with none ticked, select **Leave the rest**: you are done, and new albums of the others won't come any more. **Take back** undoes this.
+
+Artists without a MusicBrainz ID in Lidarr, and "Various Artists", can't be followed. They don't keep the step open. With several Lidarrs connected, choose one after the other at the top.
+
+If Lidarr no longer answers and Starr has no list yet, **Do without the list** appears after a failed read. Members can also follow artists themselves, on the page of each artist.
 
 ## 7. Remove Lidarr
 

@@ -10,6 +10,7 @@ import { formatRelative } from '@/lib/format'
 import { OPEN_ALBUMS, SORTER } from '@/lib/services'
 
 import { AdminDocsLink } from './AdminDocsLink'
+import { WatchedArtists } from './WatchedArtists'
 
 type Standing = LeavingStep['status'] | 'unknown'
 
@@ -178,6 +179,8 @@ function Where({
   wishlist: boolean
 }) {
   const { t } = useTranslation('admin')
+  // Also when it is done: there it can be taken back.
+  if (step === 'watched_artists') return <WatchedArtists lidarr={state.lidarr} />
   if (standing === 'done' || standing === 'blocked') return null
   // On this page a plain anchor: the browser goes there again, however often it is followed.
   const here = (hash: string, label: string) => <a href={hash}>{label}</a>
@@ -204,10 +207,6 @@ function Where({
     case 'open_albums':
       link = here(OPEN_ALBUMS.hash, t('leaving.steps.open_albums.to'))
       break
-    case 'watched_artists':
-      return standing === 'not_needed' ? null : (
-        <AdminDocsLink topic="leavingArtists" className="sm:self-center" />
-      )
     case 'remove_lidarr':
       link = <Link to="/admin/media/services">{t('leaving.steps.remove_lidarr.to')}</Link>
       break
