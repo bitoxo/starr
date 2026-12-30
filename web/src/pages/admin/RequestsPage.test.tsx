@@ -5,6 +5,7 @@ import { Route, Routes, useLocation } from 'react-router'
 import type { Acquisition, AdminRequest, AdminRequestItem } from '@/api/requests'
 import { PosterThumb } from '@/components/PosterThumb'
 import { NO_JOURNEY, ok, renderWithProviders } from '@/test/render'
+import { day, decision, delivery, detail } from '@/test/sorting'
 
 import RequestsPage from './RequestsPage'
 
@@ -88,7 +89,9 @@ function serve(list: AdminRequest[], me: unknown = null) {
     if (path === '/api/v1/admin/requests') return Promise.resolve(ok(list))
     if (path === '/api/v1/admin/requests/{id}') {
       const found = list.find((r) => r.id === init?.params?.path?.id)
-      return Promise.resolve(ok({ request: found, events: [] }))
+      return Promise.resolve(
+        ok({ request: found, events: [], deliveries: [], corrections: [], files: [] }),
+      )
     }
     if (path === '/api/v1/auth/me') return Promise.resolve(ok(me))
     return Promise.resolve(ok([]))
@@ -134,6 +137,87 @@ describe('admin Requests on the DataTable', () => {
     api.GET.mockReset()
     api.POST.mockReset()
     toast.mockReset()
+  })
+
+  it('says of each album of the wishlist what was decided, and whose step it was', async () => {
+    const journey = {
+      ...NO_JOURNEY,
+      wishlist: true,
+      steps: ['requested', 'approved', 'wanted', 'importing', 'ready'].map((step) => ({
+        step,
+        status: 'done',
+      })),
+    } as unknown as AdminRequestItem['journey']
+    const album = (id: number, title: string) =>
+      item(id, {
+        decision: 'approved',
+        state: 'available',
+        acquisitionId: id,
+        album: { id: `rg-${id}`, title },
+        journey,
+      })
+    const both = request(6, 'Some Artist', {
+      kind: 'artist',
+      category: 'music',
+      state: 'available',
+      items: [album(5, 'Night Bus'), album(6, 'Day Bus')],
+    })
+    serve([both])
+    const lists = api.GET.getMockImplementation() as (...a: unknown[]) => Promise<unknown>
+    api.GET.mockImplementation((path: string, init: unknown) =>
+      path === '/api/v1/admin/requests/{id}'
+        ? Promise.resolve(
+            ok({
+              ...detail([
+                delivery(1, day(1), { decisions: [decision('several_editions', day(1))] }),
+                delivery(1, day(2), { acquisitionId: 6 }),
+              ]),
+              request: both,
+            }),
+          )
+        : lists(path, init),
+    )
+    page('/admin/requests?open=6')
+    const sheet = within(await screen.findByRole('dialog'))
+    const night = (await sheet.findByRole('heading', { level: 4, name: 'Night Bus' })).closest('li')
+    const other = sheet.getByRole('heading', { level: 4, name: 'Day Bus' }).closest('li')
+    expect(night?.textContent).toContain('It took the likeliest it knows: 2017, 12 tracks.')
+    expect(other?.textContent).not.toContain('Why?')
+    expect(sheet.queryByRole('heading', { name: 'Items' })).toBeNull()
+    expect(sheet.queryByRole('link', { name: /wishlist/i })).toBeNull()
+    // Nov 2 belongs to the other album.
+    expect(sheet.getByText(/Nov 2, 2026.*Day Bus/)).toBeTruthy()
+    // Five steps are one below the other where there is no room.
+    expect(document.querySelectorAll('[data-layout="column"]').length).toBe(2)
+  })
+
+  it('says why an album of the wishlist failed', async () => {
+    const failed = request(7, 'Some Artist', {
+      kind: 'artist',
+      category: 'music',
+      state: 'failed',
+      items: [
+        item(5, {
+          decision: 'approved',
+          state: 'failed',
+          acquisitionId: 5,
+          album: { id: 'rg-5', title: 'Night Bus' },
+          journey: { ...NO_JOURNEY, wishlist: true },
+          lastError: 'HTTP 400',
+        }),
+      ],
+    })
+    serve([failed])
+    const lists = api.GET.getMockImplementation() as (...a: unknown[]) => Promise<unknown>
+    api.GET.mockImplementation((path: string, init: unknown) =>
+      path === '/api/v1/admin/requests/{id}'
+        ? Promise.resolve(ok({ ...detail([]), request: failed }))
+        : lists(path, init),
+    )
+    page('/admin/requests?open=7')
+    const sheet = within(await screen.findByRole('dialog'))
+    const album = (await sheet.findByRole('heading', { level: 4, name: 'Night Bus' })).closest('li')
+    expect(album?.textContent).toContain('HTTP 400')
   })
 
   it('says when a request that could not be handed over is tried again', async () => {

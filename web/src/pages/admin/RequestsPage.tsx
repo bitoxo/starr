@@ -28,6 +28,7 @@ import {
   useAdminRequests,
   useApproveRequests,
   useRetryAcquisition,
+  useWishlist,
   type Acquisition,
   type AcquisitionState,
   type AdminRequest,
@@ -44,10 +45,12 @@ import { AcquisitionStateChip, ProgressBar, RequestStateChip } from '@/component
 import { StateCell, ThumbSlot } from '@/components/RowCells'
 import { Segmented } from '@/components/Segmented'
 import { StateChip } from '@/components/StateChip'
+import { useMediaQuery } from '@/components/shell/useSidebar'
 import { JourneyCard } from '@/components/StatusJourney'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { albumStory, withoutSorterWords } from '@/lib/albumStory'
 import { inboxLink } from '@/lib/attention'
 import { formatDateTime, formatRelative } from '@/lib/format'
 import { albumTitles, onlyAlbum, useJourneyTitle } from '@/lib/journey'
@@ -58,6 +61,8 @@ import { useUrlSort, useUrlState } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
 
 import { requestLabel, useApprovalFeedback } from './approvals'
+import { AlbumDecisions } from './decisions/AlbumDecisions'
+import { RequestHistory } from './decisions/RequestHistory'
 import { useCategoryLabel } from './inbox/items'
 import { ReasonDialog } from './ReasonDialog'
 
@@ -609,6 +614,10 @@ function RequestDetailPanel({
   const journeyTitle = useJourneyTitle()
   const categoryLabel = useCategoryLabel()
   const detail = useAdminRequest(id)
+  const list = useWishlist({
+    enabled: detail.data?.request.items.some((i) => i.journey.wishlist) ?? false,
+  })
+  const phone = !useMediaQuery(MD)
   const approve = useApproveRequests()
   const retry = useRetryAcquisition()
   const feedback = useApprovalFeedback()
@@ -630,7 +639,17 @@ function RequestDetailPanel({
   const { request, events } = detail.data
   // The history names the server's states; an album on the wishlist was never searched for.
   const wishlist = request.items.length > 0 && request.items.every((i) => i.journey.wishlist)
-  const past = (state: RequestState) => requestState(state, null, null, { wishlist })
+  const albums = request.items.flatMap((item) => {
+    if (!item.journey.wishlist || !item.album || item.acquisitionId == null) return []
+    const listed = list.data?.find((a) => a.id === item.acquisitionId)
+    const story = albumStory(detail.data, item.acquisitionId, listed?.report)
+    return [{ item, album: item.album, id: item.acquisitionId, listed, story }]
+  })
+  // Whose step it was is only a question where there are several.
+  const titles =
+    request.items.length > 1 ? new Map(albums.map(({ id, album }) => [id, album.title])) : undefined
+  const others = request.items.filter((item) => !albums.some((a) => a.item === item))
+  const steps = Math.max(0, ...request.items.map((i) => i.journey.steps.length))
   const waiting = pending(request) && !request.redacted
   const failed = request.items.filter((i) => i.state === 'failed' && i.acquisitionId != null)
   const held = request.items.some((i) => i.journey.steps.some((s) => s.step === 'held'))
@@ -751,6 +770,30 @@ function RequestDetailPanel({
         )}
       </Section>
 
+      {albums.length > 0 && (
+        <Section title={t('requests.detail.albums')}>
+          <ul className="flex flex-col divide-y divide-line rounded-card border border-line">
+            {albums.map(({ item, album, id: acquisitionId, listed, story }) => (
+              <li key={item.id} className="px-4 py-3">
+                <AlbumDecisions
+                  acquisitionId={acquisitionId}
+                  album={album}
+                  item={item}
+                  listed={listed}
+                  story={story}
+                  failure={
+                    item.lastError &&
+                    item.state === 'failed' && (
+                      <Reason tone="bad">{failureText(item, item.journey.source)}</Reason>
+                    )
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
       <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
         <Fact label={t('requests.detail.member')}>
           {request.redacted ? (
@@ -796,65 +839,59 @@ function RequestDetailPanel({
         </p>
       )}
 
-      <Section title={t('requests.detail.items')}>
-        <ul className="flex flex-col divide-y divide-line rounded-card border border-line">
-          {request.items.map((item) => (
-            <li key={item.id} className="flex flex-col gap-1.5 px-3 py-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                {item.album ? (
-                  <span className="font-medium text-text">{item.album.title}</span>
-                ) : (
-                  <span className="type-data font-medium text-text">
-                    {item.season != null
-                      ? t('requests.detail.season', { n: item.season })
-                      : t('requests.detail.movie')}
+      {others.length > 0 && (
+        <Section title={t('requests.detail.items')}>
+          <ul className="flex flex-col divide-y divide-line rounded-card border border-line">
+            {others.map((item) => (
+              <li key={item.id} className="flex flex-col gap-1.5 px-3 py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  {item.album ? (
+                    <span className="font-medium text-text">{item.album.title}</span>
+                  ) : (
+                    <span className="type-data font-medium text-text">
+                      {item.season != null
+                        ? t('requests.detail.season', { n: item.season })
+                        : t('requests.detail.movie')}
+                    </span>
+                  )}
+                  <span className="flex items-center gap-2">
+                    {item.state === 'in_progress' && !item.stage && item.progress != null && (
+                      <ProgressBar value={item.progress} />
+                    )}
+                    <RequestStateChip
+                      units={[item]}
+                      state={item.state}
+                      stage={item.stage}
+                      arrivingIn={item.arrivingIn}
+                      admin
+                    />
                   </span>
+                </div>
+                {item.lastError && item.state === 'failed' && (
+                  <Reason tone="bad">{failureText(item, item.journey.source)}</Reason>
                 )}
-                <span className="flex items-center gap-2">
-                  {item.state === 'in_progress' && !item.stage && item.progress != null && (
-                    <ProgressBar value={item.progress} />
-                  )}
-                  <RequestStateChip
-                    units={[item]}
-                    state={item.state}
-                    stage={item.stage}
-                    arrivingIn={item.arrivingIn}
-                    admin
-                  />
-                </span>
-              </div>
-              {item.lastError && item.state === 'failed' && (
-                <Reason tone="bad">{failureText(item, item.journey.source)}</Reason>
-              )}
-              {item.decision === 'pending_approval' && item.overQuota && (
-                <Reason tone="warn">
-                  {t('common:overQuota', {
-                    used: item.overQuota.used,
-                    limit: item.overQuota.limit,
-                    count: item.overQuota.days,
-                  })}
-                </Reason>
-              )}
-              {item.acquisitionId != null && (
-                <Link
-                  to={
-                    item.journey.wishlist
-                      ? '/admin/wishlist'
-                      : `/admin/downloads?open=${item.acquisitionId}`
-                  }
-                  className="self-start text-sm text-text-2 underline-offset-4 hover:underline"
-                >
-                  {t(
-                    item.journey.wishlist
-                      ? 'requests.detail.openWishlist'
-                      : 'requests.detail.openDownload',
-                  )}
-                </Link>
-              )}
-            </li>
-          ))}
-        </ul>
-      </Section>
+                {item.decision === 'pending_approval' && item.overQuota && (
+                  <Reason tone="warn">
+                    {t('common:overQuota', {
+                      used: item.overQuota.used,
+                      limit: item.overQuota.limit,
+                      count: item.overQuota.days,
+                    })}
+                  </Reason>
+                )}
+                {item.acquisitionId != null && (
+                  <Link
+                    to={`/admin/downloads?open=${item.acquisitionId}`}
+                    className="self-start text-sm text-text-2 underline-offset-4 hover:underline"
+                  >
+                    {t('requests.detail.openDownload')}
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       {!request.redacted && (
         <Section title={t('requests.detail.journey')}>
@@ -866,9 +903,11 @@ function RequestDetailPanel({
                 null,
                 onlyAlbum(request.items)?.title,
               )}
-              units={request.items}
+              units={withoutSorterWords(request.items)}
               albums={albumTitles(request.items)}
               listen={request.kind === 'podcast'}
+              // Five names side by side do not fit a phone.
+              layout={phone && steps > 4 ? 'column' : 'row'}
               admin
             />
           </div>
@@ -876,38 +915,19 @@ function RequestDetailPanel({
       )}
 
       <Section title={t('requests.detail.history')}>
-        <ol className="flex flex-col gap-3 border-l border-line pl-4">
-          {events.map((event, index) => (
-            <li key={index} className="relative flex flex-col gap-0.5 text-sm">
-              <span
-                aria-hidden
-                className="absolute top-1.5 -left-[1.3rem] size-2 rounded-full bg-text-3"
-              />
-              <span className="text-text">
-                {event.fromState && event.fromState === event.toState
-                  ? // Nothing changed for the member; the detail says what happened.
-                    stateLabel(past(event.toState))
-                  : event.fromState
-                    ? t('requests.detail.transition', {
-                        from: stateLabel(past(event.fromState)),
-                        to: stateLabel(past(event.toState)),
-                      })
-                    : t('requests.detail.created', {
-                        state: stateLabel(past(event.toState)),
-                      })}
-              </span>
-              <span className="type-data text-xs text-text-3">
-                {formatDateTime(event.at)} · {t(`requests.trigger.${event.trigger}`)}
-                {event.actor ? ` · ${event.actor}` : ''}
-              </span>
-              {event.detail && <span className="text-text-2">{event.detail}</span>}
-            </li>
-          ))}
-        </ol>
+        <RequestHistory
+          events={events}
+          stories={albums.map((album) => album.story)}
+          titles={titles}
+          wishlist={wishlist}
+        />
       </Section>
     </div>
   )
 }
+
+/** Wide enough for the steps of a journey side by side. */
+const MD = '(min-width: 48rem)'
 
 /** Downloads that need someone: held at a paused source, failed, stuck, or not found for a week. */
 const SHOW = ['all', 'attention', 'held', 'failed', 'stuck', 'not_found'] as const

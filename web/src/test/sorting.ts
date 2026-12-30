@@ -1,0 +1,77 @@
+import type { AdminRequestDetail } from '@/api/requests'
+import type { AlbumCorrection, SorterDecision, SorterDelivery } from '@/api/sorting'
+
+/** Fixtures of what the sorter decided about album 5; days are of November 2026. */
+
+export const day = (n: number, hour = 12) =>
+  `2026-11-${String(n).padStart(2, '0')}T${String(hour).padStart(2, '0')}:00:00Z`
+
+export const EDITION = { id: 'e-2017', date: '2017-03-03', tracks: 12, fit: 12 }
+
+export function decision(
+  kind: SorterDecision['kind'],
+  at: string,
+  patch: Partial<SorterDecision> = {},
+): SorterDecision {
+  return { at, kind, files: 12, edition: EDITION, ...patch }
+}
+
+export function delivery(
+  number: number,
+  at: string,
+  patch: Partial<SorterDelivery> = {},
+): SorterDelivery {
+  return {
+    acquisitionId: 5,
+    delivery: number,
+    service: 'Service A',
+    broughtAt: at,
+    delivered: { count: 1, own: false, files: [file()] },
+    place: 'music',
+    decisions: [],
+    ...patch,
+  }
+}
+
+type Delivered = NonNullable<SorterDelivery['delivered']>
+export function file(patch: Partial<Delivered['files'][number]> = {}): Delivered['files'][number] {
+  return {
+    path: '01 - One.flac',
+    format: 'flac',
+    lengthMs: 180_000,
+    whole: true,
+    audio: 'aa',
+    ...patch,
+  }
+}
+
+export function correction(
+  kind: string,
+  at: string,
+  patch: Partial<AlbumCorrection> = {},
+): AlbumCorrection {
+  return {
+    acquisitionId: 5,
+    id: '1',
+    kind,
+    by: 'mira',
+    at,
+    state: 'done',
+    kept: { count: 0, first: [] },
+    ...patch,
+  }
+}
+
+export function detail(
+  deliveries: SorterDelivery[],
+  corrections: AlbumCorrection[] = [],
+  files: AdminRequestDetail['files'] = [],
+): AdminRequestDetail {
+  return {
+    request: {},
+    events: [],
+    deliveries,
+    corrections,
+    files,
+  } as unknown as AdminRequestDetail
+}

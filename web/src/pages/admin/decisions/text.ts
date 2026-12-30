@@ -1,0 +1,173 @@
+import type { TFunction } from 'i18next'
+import { useTranslation } from 'react-i18next'
+
+import type { AlbumCorrection, DecidedEdition, SorterDecision, SorterDelivery } from '@/api/sorting'
+import type { Decided, Headline } from '@/lib/albumStory'
+
+/*
+ * The words for what the sorter decided and what an admin said about it. The server only sends
+ * kinds, codes and numbers; a code nobody here knows gets a general sentence, never itself.
+ */
+
+type T = TFunction<['admin', 'common', 'member']>
+
+const KEPT = [
+  'incomplete',
+  'other_tracks',
+  'worse',
+  'no_better',
+  'unsure',
+  'members_lose',
+  'not_allowed',
+] as const
+const ASKED = [
+  'several_editions',
+  'not_all_fit',
+  'too_little',
+  'other_length',
+  'other_names',
+  'other_edition',
+  'unknown_files',
+  'already_there',
+  'no_editions',
+  'no_files',
+  'too_much',
+  'unreadable',
+  'library_unreadable',
+  'name_taken',
+  'tagging_failed',
+  'wrong_album',
+  'incomplete',
+] as const
+const REFUSED = ['changed', 'gone', 'name_taken', 'own_files', 'no_editions'] as const
+/** Taken after all, a delivery can still turn out not to fit. */
+const NOT_FIT = [
+  'other_length',
+  'other_names',
+  'too_little',
+  'not_all_fit',
+  'wrong_album',
+  'incomplete',
+  'damaged',
+  'not_better',
+]
+const WORDS = ['wrong', 'poor', 'put_back', 'take', 'edition'] as const
+export type Word = (typeof WORDS)[number]
+
+const known = <K extends string>(all: readonly K[], code: string | null | undefined): K | 'other' =>
+  all.find((one) => one === code) ?? 'other'
+
+export const wordOf = (correction: AlbumCorrection): Word | undefined =>
+  WORDS.find((word) => word === correction.kind)
+
+/** "2017, 12 tracks", as far as it is known. */
+export function editionLabel(edition: Pick<DecidedEdition, 'date' | 'tracks'>, t: T): string {
+  const tracks = t('member:music.tracks', { count: edition.tracks })
+  const year = edition.date?.slice(0, 4)
+  return year ? t('decisions.edition', { year, tracks }) : tracks
+}
+
+function sentence(
+  { delivery, decision }: { delivery: Pick<SorterDelivery, 'service'>; decision: SorterDecision },
+  t: T,
+): string {
+  const { kind, edition } = decision
+  const names = {
+    service: delivery.service ?? t('decisions.aService'),
+    edition: edition ? editionLabel(edition, t) : '',
+  }
+  switch (kind) {
+    case 'several_editions':
+      return decision.others?.length
+        ? t('decisions.sentence.several_editions', names)
+        : t('decisions.sentence.several_editions_unknown', names)
+    case 'files_left':
+      return t('decisions.sentence.files_left', { count: decision.left?.count ?? 0 })
+    case 'same_track':
+      return t('decisions.sentence.same_track', { count: decision.doubles?.length ?? 0 })
+    case 'lengths_believed':
+      return t('decisions.sentence.lengths_believed', { count: decision.lengths?.length ?? 0 })
+    case 'replaced_old':
+      return t('decisions.sentence.replaced_old', { count: decision.old?.count ?? 0 })
+    case 'kept_old':
+      return t(`decisions.sentence.kept_old.${known(KEPT, decision.reason)}`)
+    case 'other_length':
+      return t('decisions.sentence.other_length', {
+        ...names,
+        count: decision.lengths?.length || 1,
+      })
+    case 'damaged':
+      return t('decisions.sentence.damaged', { ...names, count: decision.damaged?.count || 1 })
+    default:
+      return upperFirst(t(`decisions.sentence.${kind}`, names))
+  }
+}
+
+/** A sentence may begin with "a service". */
+const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+export function useDecisionText() {
+  const { t } = useTranslation(['admin', 'common', 'member'])
+  const said = (correction: AlbumCorrection): string => {
+    const word = wordOf(correction)
+    if (!word) return ''
+    // Not done, or not yet: it was only wanted.
+    const wanted = correction.state === 'open' || correction.state === 'refused'
+    return t(`decisions.${wanted ? 'wanted' : 'said'}.${word}`, { by: correction.by })
+  }
+  return {
+    edition: (edition: Pick<DecidedEdition, 'date' | 'tracks'>) => editionLabel(edition, t),
+    decided: (one: Decided) => upperFirst(sentence(one, t)),
+    said,
+    searching: (correction: AlbumCorrection): string =>
+      t('decisions.searching.text', { by: correction.by }),
+    /** Why an admin's word could not be carried out. */
+    refused: ({ code }: AlbumCorrection): string =>
+      t('decisions.refused.text', { why: refusal(code, t) }),
+    refusal: (code: string | null | undefined): string => refusal(code, t),
+    /** The one sentence on what happened last. */
+    headline: (headline: Headline, arrived: boolean): string => {
+      switch (headline.type) {
+        case 'pending': {
+          const { correction } = headline
+          const word = wordOf(correction)
+          return word && word !== 'poor'
+            ? t(`decisions.pending.${word}`, { by: correction.by })
+            : said(correction)
+        }
+        case 'question':
+          return t(`decisions.question.${known(ASKED, headline.code)}`)
+        case 'decided':
+          return upperFirst(sentence(headline.decided, t))
+        case 'fitsNow':
+          return t('decisions.fitsNow', { count: headline.sentBack })
+        case 'corrected': {
+          const { correction } = headline
+          const now =
+            correction.kind !== 'wrong' || (arrived && !correction.movedAt)
+              ? ''
+              : t(correction.movedAt ? 'decisions.now.wrong' : 'decisions.now.wrongUntouched')
+          return `${said(correction)} ${now}`.trim()
+        }
+      }
+    },
+  }
+}
+
+function refusal(code: string | null | undefined, t: T): string {
+  return NOT_FIT.includes(code ?? '')
+    ? t('decisions.refused.not_fit')
+    : t(`decisions.refused.${known(REFUSED, code)}`)
+}
+
+/** "a, b and 3 more": the server names the first 20. */
+export function useNames() {
+  const { t } = useTranslation('admin')
+  return ({ count, first }: { count: number; first: string[] }, show = first.length): string => {
+    const shown = first.slice(0, show)
+    const left = count - shown.length
+    return left > 0
+      ? `${shown.join(', ')} ${t('decisions.why.more', { count: left })}`.trim()
+      : shown.join(', ')
+  }
+}

@@ -116,6 +116,11 @@ change to this table in the same pull request.
 | Not this artist / That was a phase      | Nicht dieser Künstler / Das war eine Phase | what a member tells their mixes about an artist                                                               |
 | edition (of a mix); keep it             | Ausgabe; behalten                          | the mix as it was put together once; kept, it is a playlist of its own                                        |
 | take back (what one told the mixes)     | zurücknehmen                               | not „zurückziehen“, which is for requests                                                                     |
+| edition (of an album)                   | Ausgabe                                    | one release of it: „die wahrscheinlichste Ausgabe“; a sentence never mixes it with the edition of a mix       |
+| sorter                                  | Sortierer                                  | Starr’s part that puts delivered files into the music folder                                                  |
+| bin (of the sorter)                     | Papierkorb                                 | „in den Papierkorb kommen“, „zurückholen“                                                                     |
+| set aside / sent back                   | beiseitelegen / zurückschicken             | files the sorter didn’t use; „zurückgeschickt“ goes to the service that brought them                          |
+| delivery                                | Lieferung                                  | what a service brought for an album at one time                                                               |
 | music app                               | Musik-App                                  | where members listen to the music server                                                                      |
 | scrobbling                              | Scrobbling                                 | a music app reporting what is played; kept in English, as the apps’ settings call it                          |
 | download (a file to keep)               | herunterladen                              | the button: „Herunterladen“; „Download“ stays the one a source does                                           |
