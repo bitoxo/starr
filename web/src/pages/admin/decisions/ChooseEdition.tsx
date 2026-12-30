@@ -153,7 +153,7 @@ export function ChooseEdition({
                     </>
                   }
                 >
-                  <Facts of={one} />
+                  <EditionFacts edition={one.edition} fit={one.fit} tracks={one.tracks} />
                 </Choice>
                 {one === option && <Outcome id={effectsId} of={one} until={found.until} />}
               </Fragment>
@@ -186,15 +186,18 @@ export function ChooseEdition({
 }
 
 /** What tells an edition from the others, and how much of it there is. */
-function Facts({ of }: { of: PossibleEdition }) {
+export function EditionFacts({
+  edition: { title, country, formats },
+  fit,
+  tracks,
+}: Pick<PossibleEdition, 'edition' | 'fit' | 'tracks'>) {
   const { t } = useTranslation('admin')
-  const { title, country, formats } = of.edition
   const media = [...new Set(formats)].join(' + ')
   return (
     <>
       {[title, country && formatRegion(country), media].filter(Boolean).join(' · ')}
       <span className="type-data block text-text-3">
-        {t('decisions.why.fit', { fit: of.fit, count: of.tracks })}
+        {t('decisions.why.fit', { fit, count: tracks })}
       </span>
     </>
   )

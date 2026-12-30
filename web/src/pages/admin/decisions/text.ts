@@ -122,7 +122,14 @@ export function useDecisionText() {
     files.count > 0
       ? t('decisions.kept', { count: files.count, names: names(files, KEPT_SHOWN) })
       : ''
+  /** `own`: the admin put the files there, as only then these two are the last word on them. */
+  const asked = (code: string | null | undefined, own = true): string =>
+    !own && (code === 'wrong_album' || code === 'incomplete')
+      ? t(`decisions.asked.brought.${code}`)
+      : t(`decisions.question.${known(ASKED, code)}`)
   return {
+    /** Why the sorter does not go on by itself. */
+    asked,
     edition: (edition: Pick<DecidedEdition, 'date' | 'tracks'>) => editionLabel(edition, t),
     decided: (one: Decided) => upperFirst(sentence(one, t)),
     said,
@@ -145,7 +152,7 @@ export function useDecisionText() {
             : said(correction)
         }
         case 'question':
-          return t(`decisions.question.${known(ASKED, headline.code)}`)
+          return asked(headline.code)
         case 'decided':
           return upperFirst(sentence(headline.decided, t))
         case 'fitsNow':

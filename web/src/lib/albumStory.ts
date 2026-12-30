@@ -2,7 +2,7 @@ import type {
   AdminRequestDetail,
   AdminRequestItem,
   RequestEvent,
-  WishlistAlbum,
+  WishlistReport,
 } from '@/api/requests'
 import type {
   AlbumCorrection,
@@ -92,6 +92,7 @@ export interface AlbumStory {
 
 export const outcome = (kind: SorterDecisionKind) => OUTCOME[kind]
 
+const asks = (report?: WishlistReport | null) => !!report && ASKS.includes(report.status)
 const time = (iso: string) => new Date(iso).getTime()
 /** When a correction took effect. */
 export const doneAt = (c: AlbumCorrection) => c.movedAt ?? c.at
@@ -100,12 +101,12 @@ type Change =
   | { at: number; correction: AlbumCorrection; decided?: undefined }
   | { at: number; decided: Decided[]; correction?: undefined }
 
-/** `report`: what the sorter said last about an album that is on the list. */
-export function albumStory(
-  detail: AdminRequestDetail,
-  acquisitionId: number,
-  report?: WishlistAlbum['report'],
-): AlbumStory {
+/** What was said last about an album, and what the sorter asks. */
+export const reportOn = (detail: AdminRequestDetail, acquisitionId: number) =>
+  detail.reports?.find((one) => one.acquisitionId === acquisitionId)
+
+export function albumStory(detail: AdminRequestDetail, acquisitionId: number): AlbumStory {
+  const { report, question } = reportOn(detail, acquisitionId) ?? {}
   const mine = <T extends { acquisitionId: number }>(all: T[]) =>
     all.filter((one) => one.acquisitionId === acquisitionId)
   const deliveries = mine(detail.deliveries)
@@ -145,7 +146,7 @@ export function albumStory(
     deliveries: shown,
     corrections,
     files,
-    headline: headline(corrections, last, shown, report),
+    headline: headline(corrections, last, shown, asks(report) ? report : question),
     refused:
       lastWord?.state === 'refused' && (!since || since.at <= time(lastWord.at)) ? lastWord : null,
     searching: poor,
@@ -235,11 +236,14 @@ function headline(
   corrections: AlbumCorrection[],
   last: Change | undefined,
   deliveries: SorterDelivery[],
-  report: WishlistAlbum['report'],
+  /** What the sorter waits for, by its code. */
+  asked: { code?: string | null } | null | undefined,
 ): Headline | null {
   const pending = corrections.findLast((c) => c.state === 'open' && c.kind !== 'poor')
-  if (pending) return { type: 'pending', correction: pending }
-  if (report && ASKS.includes(report.status)) return { type: 'question', code: report.code ?? '' }
+  // That a delivery is wanted after all waits for the answer, not for the sorter.
+  if (pending && !(asked && pending.kind === 'take'))
+    return { type: 'pending', correction: pending }
+  if (asked) return { type: 'question', code: asked.code ?? '' }
   const newest = deliveries.at(-1)
   // A usual delivery after all that: nothing was decided about it.
   if (
@@ -305,26 +309,26 @@ const LOADING = ['downloading', 'importing']
 
 /**
  * What the server takes for this album as far as it can be told from here; it has the last word.
- * `listed`: the album on the list, with the last report; `sorter`: there is one; until that is
- * known, nothing is offered.
+ * `last`: what was said last about it, and when it was delivered to the list; `sorter`: there is one;
+ * until that is known, nothing is offered.
  */
 export function choices(
   story: AlbumStory,
   item: Pick<AdminRequestItem, 'state' | 'decision'>,
-  listed: WishlistAlbum | undefined,
+  last: { report?: WishlistReport | null; deliveredAt?: string | null },
   sorter: boolean | undefined,
   now: Date = new Date(),
 ): Choices {
   if (!isWanted(item) || sorter === undefined) return NOTHING
-  const report = listed?.report?.status ?? ''
+  const report = last.report?.status ?? ''
   const { files, deliveries } = story
   const arrived = item.state === 'available'
   const inPlace =
     arrived ||
     deliveries.some((d) => d.place === 'music') ||
     // Without a sorter, "delivered" is the last word of a service.
-    (listed?.deliveredAt != null && !(sorter && AT_WORK.includes(report)))
-  const asks = ASKS.includes(report)
+    (last.deliveredAt != null && !(sorter && AT_WORK.includes(report)))
+  const waits = ASKS.includes(report)
   if (story.headline?.type === 'pending') return { ...NOTHING, wait: 'pending' }
   if (sorter && AT_WORK.includes(report)) return { ...NOTHING, wait: 'atWork' }
 
@@ -338,11 +342,11 @@ export function choices(
     wait: null,
     there: inPlace,
     arrived,
-    wrong: asks ? 'question' : !inPlace ? null : files && sorter ? 'files' : 'untouched',
+    wrong: waits ? 'question' : !inPlace ? null : files && sorter ? 'files' : 'untouched',
     oldReturn: kept && !bin?.same && !moved,
-    poor: inPlace && !asks && !story.searching,
-    edition: sorter && !!files && inPlace && !asks,
-    take: sorter && !asks && !LOADING.includes(report) ? takable(story, now) : [],
+    poor: inPlace && !waits && !story.searching,
+    edition: sorter && !!files && inPlace && !waits,
+    take: sorter && !waits && !LOADING.includes(report) ? takable(story, now) : [],
     putBack:
       sorter && kept && bin?.until
         ? { until: bin.until, files: bin.files.count, same: bin.same }

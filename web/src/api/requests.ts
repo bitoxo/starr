@@ -55,6 +55,8 @@ export interface RequestFilter {
   state?: RequestState
   category?: CategoryName
   memberId?: number
+  /** Starr decided something about the files by itself, lately or ever. */
+  decided?: 'week' | 'any'
 }
 
 export function useAdminRequests(filter: RequestFilter) {
@@ -92,6 +94,8 @@ export function useAcquisitions(state?: AcquisitionState) {
   })
 }
 
+export type WishlistReport = components['schemas']['WishlistReport']
+export type DecidedByStarr = components['schemas']['DecidedByStarr']
 export type WishlistAlbum = components['schemas']['WishlistAlbum']
 
 /** Approved albums the music server does not have yet, those waiting longest first. */

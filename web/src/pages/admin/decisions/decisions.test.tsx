@@ -59,6 +59,7 @@ const FILES = [{ acquisitionId: 5, run: 'r1' }]
 function ui({ deliveries = [], corrections = [], files = FILES, item, listed }: Given) {
   const album =
     listed && ({ id: 5, title: 'Night Bus', requests: [{}], ...listed } as WishlistAlbum)
+  const report = album?.report
   return (
     <AlbumDecisions
       acquisitionId={5}
@@ -71,7 +72,8 @@ function ui({ deliveries = [], corrections = [], files = FILES, item, listed }: 
         ...item,
       }}
       listed={album}
-      story={albumStory(detail(deliveries, corrections, files), 5, album?.report)}
+      report={report ?? undefined}
+      story={albumStory(detail(deliveries, corrections, files, report), 5)}
     />
   )
 }

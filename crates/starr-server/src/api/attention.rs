@@ -4,7 +4,8 @@
 //!
 //! `GET /api/v1/admin/attention` composes what the other admin endpoints
 //! already know: requests waiting for approval, failed and stuck downloads,
-//! what a service the admin runs left undone on the wishlist,
+//! albums at which the sorter waits for an answer, what a service the admin
+//! runs left undone on the wishlist,
 //! categories that take no requests, account provisioning that needs a
 //! hand, services that do not work or are not checked, libraries and albums nobody maps,
 //! writes that are paused (with what they hold back) and the first-run
@@ -22,10 +23,11 @@ use starr_core::categories::{RoleKind, has_request_flow, is_private};
 use starr_core::members::Category;
 use starr_core::provisioning::WritesMode;
 use starr_core::requests::AcquisitionState;
-use starr_core::service_report::ReportStatus;
+use starr_core::service_report::{ReportStatus, ServiceReport};
 use starr_core::turns::ServiceRole;
 use starr_db::members::MemberFilter;
 use starr_db::requests::RequestFilter;
+use starr_db::sorter_questions::AskedAlbum;
 use starr_db::wishlist::WishlistEntry;
 use starr_worker::adapters;
 use utoipa::ToSchema;
@@ -34,8 +36,12 @@ use super::account_writes::{
     AccountConflict, AccountDeviation, AccountWithoutPassword, FailedAccountWrite, HeldPlan,
     StaleLibrary, account_attention,
 };
+use super::acquisition_services::RoleDto;
 use super::album_matches::AlbumMatch;
 use super::album_notes_admin::AdminAlbumNote;
+use super::album_questions::{
+    AlbumQuestion, DECIDED_LATELY, DecidedThisWeek, NO_FILES, NamedAlbum,
+};
 use super::common::CategoryDto;
 use super::error::{ApiError, ErrorBody};
 use super::libraries::{UnmappedLibrary, unmapped_libraries};
@@ -62,6 +68,9 @@ pub enum AttentionKind {
     /// ordered ones, or were and are gone (`albumMatches`; `count`: the
     /// orders). One item for all.
     AlbumsMatched,
+    /// The sorter waits for an admin with the files of one album
+    /// (`albumQuestion`). One item for each album.
+    AlbumQuestion,
     /// A download failed at the source (`acquisition`): submit it again.
     Failed,
     /// A download is stuck, e.g. its import is blocked (`acquisition`).
@@ -96,9 +105,10 @@ pub enum AttentionKind {
     /// says how many; `since`: the first of them). One item for all.
     AlbumsNotFound,
     /// A service the admin runs (`ownService`) needs them: it says so about
-    /// itself, or reports a problem with albums of the wishlist (`count`,
-    /// absent when there is none). `message`: its latest words. One item for
-    /// each service.
+    /// itself, or could not get albums (`count`, absent when there is none;
+    /// `albums`: the first of them). `message`: its latest words. For the
+    /// sorter, `code` `no_files`: these albums were reported as delivered, but
+    /// it finds no finished folder. One item for each service.
     OwnServiceFailed,
     /// A service the admin runs (`ownService`) has not called for a day, the
     /// sorter for ten minutes (`since`: its last call; absent if there was
@@ -108,8 +118,8 @@ pub enum AttentionKind {
     /// (`count`).
     OwnServicePaused,
     /// Delivered albums (`since`: the first of them) that no music server
-    /// shows (`count`), though they have scanned since or an hour has passed.
-    /// One item for all.
+    /// shows (`count`; `albums`: the first of them), though they have scanned
+    /// since or an hour has passed. One item for all.
     AlbumsNotRecognised,
     /// Writes to a service are paused (`writes`), with nothing held back
     /// (sources) or with account changes waiting (media servers).
@@ -137,7 +147,9 @@ impl AttentionKind {
     #[must_use]
     pub const fn section(self) -> AttentionSection {
         match self {
-            Self::Approval | Self::AlbumSuggested | Self::AlbumsMatched => AttentionSection::Decide,
+            Self::Approval | Self::AlbumSuggested | Self::AlbumsMatched | Self::AlbumQuestion => {
+                AttentionSection::Decide
+            }
             Self::Failed
             | Self::Stuck
             | Self::CategoryClosed
@@ -294,6 +306,18 @@ pub struct AttentionItem {
     /// The name of the service the admin runs that the item is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     own_service: Option<String>,
+    /// What that service does: brings albums, or sorts them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    own_service_role: Option<RoleDto>,
+    /// The first five of the albums `count` stands for, the one that waits
+    /// longest first.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    albums: Option<Vec<NamedAlbum>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    album_question: Option<AlbumQuestion>,
+    /// Why the sorter could not go on, as a short word.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<String>,
     /// What that service said, one line of plain text.
     #[serde(skip_serializing_if = "Option::is_none")]
     message: Option<String>,
@@ -328,6 +352,10 @@ impl AttentionItem {
             album_matches: None,
             count: None,
             own_service: None,
+            own_service_role: None,
+            albums: None,
+            album_question: None,
+            code: None,
             message: None,
             writes: None,
             plan: None,
@@ -366,6 +394,9 @@ pub struct AdminAttention {
     wishlist: bool,
     /// Members noted albums they miss. Nothing that needs an admin either.
     album_notes: bool,
+    /// What Starr decided about files by itself; absent when it was nothing.
+    /// Nothing that needs an admin either.
+    decided_this_week: Option<DecidedThisWeek>,
 }
 
 /// Everything that needs an admin, by section and oldest first: approvals,
@@ -450,6 +481,16 @@ pub async fn admin_attention(
         sound_analysis_hint: super::audio_analysis::hint(&state).await?,
         wishlist: state.db.wishlist_in_use().await?,
         album_notes: state.db.album_note_numbers().await?.made > 0,
+        decided_this_week: decided_this_week(&state).await?,
+    }))
+}
+
+async fn decided_this_week(state: &AppState) -> Result<Option<DecidedThisWeek>, ApiError> {
+    let since = state.clock.now() - DECIDED_LATELY;
+    let decided = state.db.decided_since(since).await?;
+    Ok((decided.albums > 0).then_some(DecidedThisWeek {
+        albums: decided.albums,
+        replaced: decided.replaced,
     }))
 }
 
@@ -555,11 +596,36 @@ async fn album_matches(
     Ok(orders)
 }
 
-/// What the services an admin runs left undone on the wishlist, each thing
-/// once for all albums: what a service needs or has a problem with, that it
-/// does not call any more, and files Starr does not recognise. Orders in
-/// `asked` are recognised but for an admin's word, which another item asks
-/// for.
+/// How many albums an item names that stands for more.
+const NAMED: usize = 5;
+
+/// One item for each album at which the sorter waits for an admin. Returns
+/// those without a finished folder: they are a fault of the set-up.
+async fn album_questions(
+    state: &AppState,
+    items: &mut Vec<AttentionItem>,
+) -> Result<Vec<AskedAlbum>, ApiError> {
+    let waiting = state.db.albums_asked_about(None).await?;
+    let (without_files, questions): (Vec<AskedAlbum>, Vec<_>) = waiting
+        .into_iter()
+        .partition(|album| album.report.code.as_deref() == Some(NO_FILES));
+    for question in questions {
+        let mut item = AttentionItem::new(
+            format!("album-question:{}", question.id),
+            AttentionKind::AlbumQuestion,
+            Some(question.report.at),
+        );
+        item.album_question = Some(question.into());
+        items.push(item);
+    }
+    Ok(without_files)
+}
+
+/// What the services an admin runs left undone on the wishlist: each question
+/// about an album by itself, and once for all albums what a service needs or
+/// has a problem with, that it does not call any more, and files Starr does
+/// not recognise. Orders in `asked` are recognised but for an admin's word,
+/// which another item asks for.
 async fn own_services(
     state: &AppState,
     asked: &BTreeSet<i64>,
@@ -571,6 +637,7 @@ async fn own_services(
     list.retain(|e| e.state != AcquisitionState::Available);
     let number = |n: usize| Some(u32::try_from(n).unwrap_or(u32::MAX));
 
+    let without_files = album_questions(state, items).await?;
     for service in state.db.acquisition_services().await? {
         if service.paused && service.role == ServiceRole::Adapter {
             continue;
@@ -613,6 +680,7 @@ async fn own_services(
                 };
                 item.count = number(waiting);
                 item.own_service = Some(service.name.clone());
+                item.own_service_role = Some(service.role.into());
                 items.push(item);
             }
             if !service.paused {
@@ -620,7 +688,18 @@ async fn own_services(
                 continue;
             }
         }
-        let failed: Vec<_> = its.iter().filter_map(|e| e.stuck(now)).collect();
+        // At the sorter, only what its set-up is to blame for: the rest are
+        // questions of their own.
+        let failed: Vec<(&ServiceReport, NamedAlbum)> = match service.role {
+            ServiceRole::Adapter => its
+                .iter()
+                .filter_map(|e| Some((e.stuck(now)?, NamedAlbum::from(*e))))
+                .collect(),
+            ServiceRole::Sorter => without_files
+                .iter()
+                .map(|album| (&album.report, album.into()))
+                .collect(),
+        };
         let needs = service.needs_attention().cloned();
         if needs.is_none() && failed.is_empty() {
             continue;
@@ -628,37 +707,58 @@ async fn own_services(
         let mut item = AttentionItem::new(
             format!("own-service-failed:{}", service.id),
             AttentionKind::OwnServiceFailed,
-            failed.iter().map(|r| r.at).min(),
+            failed.iter().map(|(r, _)| r.at).min(),
         );
         item.count = number(failed.len()).filter(|n| *n > 0);
+        let latest = failed.iter().filter(|(r, _)| r.text.is_some());
+        let latest = latest.max_by_key(|(r, _)| r.at).map(|(r, _)| *r);
         // What it needs explains the rest.
-        item.message = needs.and_then(|hello| hello.text).or_else(|| {
-            failed
-                .iter()
-                .filter(|r| r.text.is_some())
-                .max_by_key(|r| r.at)
-                .and_then(|r| r.text.clone())
-        });
+        if service.role == ServiceRole::Sorter && needs.is_none() {
+            item.code = Some(NO_FILES.to_owned());
+        }
+        item.message = needs
+            .and_then(|hello| hello.text)
+            .or_else(|| latest.and_then(|r| r.text.clone()));
         item.own_service = Some(service.name);
+        item.own_service_role = Some(service.role.into());
+        let named: Vec<_> = failed.into_iter().map(|(_, album)| album).collect();
+        item.albums = first_albums(named);
         items.push(item);
     }
 
+    not_recognised(state, &list, asked, items).await
+}
+
+/// One item for all delivered albums the music server doesn't show.
+async fn not_recognised(
+    state: &AppState,
+    list: &[WishlistEntry],
+    asked: &BTreeSet<i64>,
+    items: &mut Vec<AttentionItem>,
+) -> Result<(), ApiError> {
+    let now = state.clock.now();
     let look = state.db.music_look().await?;
     let delivered: Vec<_> = list
         .iter()
         .filter(|e| !asked.contains(&e.id) && e.not_recognised(look, now))
-        .filter_map(|e| e.delivered_at)
         .collect();
-    if !delivered.is_empty() {
-        let mut item = AttentionItem::new(
-            "albums-not-recognised".to_owned(),
-            AttentionKind::AlbumsNotRecognised,
-            delivered.iter().min().copied(),
-        );
-        item.count = number(delivered.len());
-        items.push(item);
+    if delivered.is_empty() {
+        return Ok(());
     }
+    let mut item = AttentionItem::new(
+        "albums-not-recognised".to_owned(),
+        AttentionKind::AlbumsNotRecognised,
+        delivered.iter().filter_map(|e| e.delivered_at).min(),
+    );
+    item.count = Some(u32::try_from(delivered.len()).unwrap_or(u32::MAX));
+    item.albums = first_albums(delivered.into_iter().map(Into::into).collect());
+    items.push(item);
     Ok(())
+}
+
+fn first_albums(mut albums: Vec<NamedAlbum>) -> Option<Vec<NamedAlbum>> {
+    albums.truncate(NAMED);
+    (!albums.is_empty()).then_some(albums)
 }
 
 /// Switched-on categories with a request flow but no ready source, whether

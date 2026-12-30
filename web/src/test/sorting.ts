@@ -1,5 +1,5 @@
-import type { AdminRequestDetail } from '@/api/requests'
-import type { AlbumCorrection, SorterDecision, SorterDelivery } from '@/api/sorting'
+import type { AdminRequestDetail, WishlistReport } from '@/api/requests'
+import type { AlbumCorrection, AlbumQuestion, SorterDecision, SorterDelivery } from '@/api/sorting'
 
 /** Fixtures of what the sorter decided about album 5; days are of November 2026. */
 
@@ -67,6 +67,8 @@ export function detail(
   deliveries: SorterDelivery[],
   corrections: AlbumCorrection[] = [],
   files: AdminRequestDetail['files'] = [],
+  report?: WishlistReport | null,
+  asked?: AlbumQuestion,
 ): AdminRequestDetail {
   return {
     request: {},
@@ -74,5 +76,29 @@ export function detail(
     deliveries,
     corrections,
     files,
+    reports: report ? [{ acquisitionId: 5, report, question: asked }] : [],
   } as unknown as AdminRequestDetail
+}
+
+/** What the sorter asks about album 5: ten of twelve tracks came from a service. */
+export function question(patch: Partial<AlbumQuestion> = {}): AlbumQuestion {
+  return {
+    acquisitionId: 5,
+    requestId: 9,
+    artist: 'The Placeholders',
+    title: 'Night Bus',
+    code: 'not_all_fit',
+    message: 'raw words',
+    available: false,
+    delivery: 3,
+    service: 'Service A',
+    came: 'brought',
+    searching: false,
+    answer: {
+      question: 'q1',
+      edition: { id: 'e-2017', tracks: 12, fit: 10, left: 1 },
+      editions: 2,
+    },
+    ...patch,
+  }
 }

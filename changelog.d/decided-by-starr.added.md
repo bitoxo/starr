@@ -1,0 +1,1 @@
+- **Decided by Starr**: a small mark and a filter in the requests show where the sorter decided something itself. The Inbox sums up the week, without counting it.

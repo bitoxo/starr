@@ -406,6 +406,9 @@ pub mod service_accounts;
 pub mod services;
 pub mod settings;
 pub mod sorter_corrections;
+pub mod sorter_questions;
+#[cfg(test)]
+mod sorter_questions_tests;
 pub mod source_lists;
 pub mod spotify_requests;
 #[cfg(test)]

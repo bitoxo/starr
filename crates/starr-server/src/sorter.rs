@@ -1330,7 +1330,11 @@ impl Sorter {
             return Ok(open.changed(place));
         }
         let Some(album) = album::album(&details) else {
-            return self.conclude(place, mark, no_editions()).await;
+            let mut verdict = no_editions();
+            if let Verdict::Stays(report) = &mut verdict {
+                report.delivered = Some(delivered(&[], place.own));
+            }
+            return self.conclude(place, mark, verdict).await;
         };
         let again = details.order.again.as_ref();
         let asked = Asked {
@@ -1483,7 +1487,8 @@ impl Sorter {
                         report.delivered = came;
                     }
                     (Verdict::Stays(report), Err(problem)) => {
-                        report.delivered = came;
+                        // Of files it did not read, at least whose they are.
+                        report.delivered = Some(delivered(&seen, own));
                         ask(report, problem, basis, changed);
                     }
                     (Verdict::Back { report, question }, Err(problem)) => {

@@ -5,6 +5,7 @@ import {
   ContactIcon,
   DiscAlbumIcon,
   DiscIcon,
+  FileMusicIcon,
   FileQuestionMarkIcon,
   HourglassIcon,
   KeyRoundIcon,
@@ -22,7 +23,6 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { useAcquisitionServices } from '@/api/acquisitionServices'
 import type { AttentionItem, AttentionKind } from '@/api/attention'
 import { type CategoryName, seasonLabel } from '@/api/requests'
 import type { StatusTone } from '@/components/StatusChip'
@@ -35,6 +35,7 @@ export const KIND: Record<AttentionKind, { icon: LucideIcon; tone: StatusTone }>
   approval: { icon: HourglassIcon, tone: 'info' },
   album_suggested: { icon: DiscAlbumIcon, tone: 'info' },
   albums_matched: { icon: LinkIcon, tone: 'info' },
+  album_question: { icon: FileMusicIcon, tone: 'info' },
   failed: { icon: OctagonXIcon, tone: 'bad' },
   stuck: { icon: AlertTriangleIcon, tone: 'warn' },
   category_closed: { icon: CircleSlashIcon, tone: 'warn' },
@@ -123,6 +124,8 @@ function itemTitle(item: AttentionItem, t: (key: string, o?: object) => string):
       return item.albumNote?.title
         ? t('inbox.missing.title', { artist: item.albumNote.artist, album: item.albumNote.title })
         : t('inbox.missing.untitled', { artist: item.albumNote?.artist })
+    case 'album_question':
+      return item.albumQuestion ? albumName(item.albumQuestion) : ''
     case 'albums_matched':
       return t('inbox.matches.title', { count: item.count ?? 0 })
     case 'albums_not_found':
@@ -152,22 +155,17 @@ function itemTitle(item: AttentionItem, t: (key: string, o?: object) => string):
   }
 }
 
+/** "Radiohead – OK Computer". */
+export const albumName = ({ artist, title }: { artist: string; title: string }) =>
+  `${artist} – ${title}`
+
 /** Whether an item is about Starr's own sorter, not about a service the admin runs. */
-export function useAboutSorter(item: AttentionItem): boolean {
-  // The item has only the name, which is unique.
-  const enabled = item.kind === 'own_service_failed' || item.kind === 'own_service_silent'
-  const services = useAcquisitionServices({ enabled }).data
-  return (
-    item.kind === 'own_service_paused' ||
-    (enabled && services?.some((s) => s.role === 'sorter' && s.name === item.ownService) === true)
-  )
-}
+export const aboutSorter = (item: AttentionItem) => item.ownServiceRole === 'sorter'
 
 /** The title as a translated line, with category names spelled out. */
 export function useItemTitle(item: AttentionItem): string {
   const { t } = useTranslation('admin')
   const category = useCategoryLabel()
-  const sorter = useAboutSorter(item)
   if (item.kind === 'category_closed' && item.category) {
     return t('inbox.closed.title', { category: category(item.category.category) })
   }
@@ -178,13 +176,13 @@ export function useItemTitle(item: AttentionItem): string {
     })
   }
   return itemTitle(
-    sorter ? { ...item, ownService: t('sorter.subject') } : item,
+    aboutSorter(item) ? { ...item, ownService: t('sorter.subject') } : item,
     t as (key: string, o?: object) => string,
   )
 }
 
 /** The page that helps with an item, if there is one; for its details, the rows stay quiet. */
-export function itemTopic(item: AttentionItem, sorter: boolean): AdminDocsTopic | null {
+export function itemTopic(item: AttentionItem): AdminDocsTopic | null {
   switch (item.kind) {
     case 'failed':
       if (item.acquisition?.errorCode === 'version_unsupported') return 'olderVersions'
@@ -197,7 +195,7 @@ export function itemTopic(item: AttentionItem, sorter: boolean): AdminDocsTopic 
     case 'own_service_failed':
     case 'own_service_silent':
     case 'own_service_paused':
-      return sorter ? 'sorterTrouble' : 'ownService'
+      return aboutSorter(item) ? 'sorterTrouble' : 'ownService'
     case 'albums_matched':
     case 'albums_not_recognised':
       return 'tagFiles'

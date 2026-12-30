@@ -46,11 +46,12 @@ import { AdminDocsLink } from '../AdminDocsLink'
 import { AlbumSuggestions } from '../AlbumSuggestions'
 import { ConfirmPlanDialog } from '../AccountWrites'
 import { requestLabel, useApprovalFeedback } from '../approvals'
+import { AskedAnswers, AskedText, AskedWhy } from '../decisions/AskedAlbum'
 import { ResumeWritesDialog, WritesControl } from '../WritesControl'
 import { MemberLinkEffects } from '../AccountChanges'
 import { Actions } from './Actions'
 import { AlbumMatches } from './AlbumMatches'
-import { KIND, useAboutSorter, useCategoryLabel, useItemTitle } from './items'
+import { aboutSorter, albumName, KIND, useCategoryLabel, useItemTitle } from './items'
 import { LibraryActions } from './LibraryActions'
 
 /*
@@ -96,9 +97,10 @@ export function ItemThumb({ item, large = false }: { item: AttentionItem; large?
   const title = useItemTitle(item)
   const request = item.request
   const acquisition = item.acquisition
-  const category = request?.category ?? acquisition?.category
-  const poster = request?.poster ?? acquisition?.poster
-  if (request || acquisition) {
+  const question = item.albumQuestion
+  const category = request?.category ?? acquisition?.category ?? (question ? 'music' : undefined)
+  const poster = request?.poster ?? acquisition?.poster ?? question?.cover
+  if (request || acquisition || question) {
     return (
       <PosterThumb
         file={poster}
@@ -138,7 +140,7 @@ function Technical({ children }: { children: ReactNode }) {
 export function ItemBody({ item }: { item: AttentionItem }) {
   const { t } = useTranslation(['admin', 'common'])
   const category = useCategoryLabel()
-  const sorter = useAboutSorter(item)
+  const sorter = aboutSorter(item)
   const { request, acquisition } = item
   switch (item.kind) {
     case 'approval': {
@@ -309,19 +311,36 @@ export function ItemBody({ item }: { item: AttentionItem }) {
           {t('inbox.missing.text', { count: item.albumNote?.members.length ?? 1 })}
         </p>
       )
+    case 'album_question':
+      return item.albumQuestion ? (
+        <div className="flex flex-col items-start gap-1">
+          <AskedText question={item.albumQuestion} />
+          <AskedWhy question={item.albumQuestion} />
+        </div>
+      ) : null
     case 'albums_matched':
       return <p className="text-sm text-text-2">{t('inbox.matches.text')}</p>
     case 'albums_not_found':
       return <p className="text-sm text-text-2">{t('inbox.notFound.text')}</p>
-    case 'own_service_failed':
+    case 'own_service_failed': {
+      // The sorter's own words on this are English, and Starr has better ones.
+      const noFiles = sorter && item.code === 'no_files'
       return (
-        <div className="text-sm text-text-2">
-          {item.message && (
+        <div className="flex flex-col gap-1 text-sm text-text-2">
+          {item.message && !noFiles && (
             <p className="break-words">{t('inbox.ownFailed.says', { message: item.message })}</p>
           )}
-          {item.count && <p>{t('inbox.ownFailed.text')}</p>}
+          <Albums item={item} />
+          {noFiles ? (
+            <p>{t('inbox.ownFailed.noFiles')}</p>
+          ) : sorter ? (
+            <p>{t('inbox.ownFailed.sorter')}</p>
+          ) : (
+            item.count && <p>{t('inbox.ownFailed.text')}</p>
+          )}
         </div>
       )
+    }
     case 'own_service_silent':
       return (
         <p className="text-sm text-text-2">
@@ -337,7 +356,12 @@ export function ItemBody({ item }: { item: AttentionItem }) {
         </p>
       )
     case 'albums_not_recognised':
-      return <p className="text-sm text-text-2">{t('inbox.notRecognised.text')}</p>
+      return (
+        <div className="flex flex-col gap-1 text-sm text-text-2">
+          <Albums item={item} />
+          <p>{t('inbox.notRecognised.text')}</p>
+        </div>
+      )
     case 'held':
     case 'writes_paused':
       return item.writes ? <WritesBody writes={item.writes} /> : null
@@ -399,6 +423,34 @@ export function ItemBody({ item }: { item: AttentionItem }) {
     }
   }
 }
+
+/** Which albums an item stands for: the first few, each with the way to its request. */
+function Albums({ item: { albums, count = 0 } }: { item: AttentionItem }) {
+  const { t } = useTranslation('admin')
+  if (!albums?.length) return null
+  const more = (count ?? 0) - albums.length
+  return (
+    <ul aria-label={t('inbox.albums.label')} className="flex flex-col items-start">
+      {albums.map((album) => (
+        <li key={album.acquisitionId} className="break-words text-text">
+          {album.requestId == null ? (
+            albumName(album)
+          ) : (
+            <Link
+              to={requestLink(album.requestId)}
+              className="inline-block underline decoration-text-3 underline-offset-4 transition-colors hover:decoration-text max-lg:py-3"
+            >
+              {albumName(album)}
+            </Link>
+          )}
+        </li>
+      ))}
+      {more > 0 && <li>{t('inbox.albums.more', { count: more })}</li>}
+    </ul>
+  )
+}
+
+const requestLink = (id: number) => `/admin/requests?open=${id}`
 
 function WritesBody({ writes }: { writes: PausedWrites }) {
   const { t } = useTranslation('admin')
@@ -492,7 +544,7 @@ export function ItemActions({
   openLink?: ReactNode
 }) {
   const main = primary ? 'primary' : 'ghost'
-  const sorter = useAboutSorter(item)
+  const sorter = aboutSorter(item)
   switch (item.kind) {
     case 'approval':
       return item.request ? (
@@ -605,6 +657,25 @@ export function ItemActions({
           {openLink && <Actions>{openLink}</Actions>}
         </>
       )
+    case 'album_question': {
+      const question = item.albumQuestion
+      if (!question) return null
+      const { requestId } = question
+      return (
+        <Actions>
+          <AskedAnswers
+            question={question}
+            main={primary ? 'primary' : 'secondary'}
+            onAnswered={() => onResolved(item.id)}
+          />
+          {/* A row's "Open" leads to the panel, which has this link. */}
+          {primary && requestId != null && (
+            <LinkButton to={requestLink(requestId)} variant="ghost" label="inbox.albums.open" />
+          )}
+          {openLink}
+        </Actions>
+      )
+    }
     case 'albums_not_found':
       return (
         <Actions>
@@ -616,22 +687,24 @@ export function ItemActions({
           {openLink}
         </Actions>
       )
-    case 'own_service_failed':
-    case 'albums_not_recognised':
+    case 'albums_not_recognised': {
+      const [only, another] = item.albums ?? []
       return (
         <Actions>
-          {item.kind === 'own_service_failed' && !item.count ? (
-            <ServiceLink sorter={sorter} main={main} />
+          {only?.requestId != null && !another ? (
+            <LinkButton to={requestLink(only.requestId)} variant={main} label="inbox.albums.open" />
           ) : (
             <LinkButton
-              to="/admin/wishlist?show=attention"
+              to="/admin/requests?category=music"
               variant={main}
-              label="inbox.notFound.open"
+              label="inbox.albums.all"
             />
           )}
           {openLink}
         </Actions>
       )
+    }
+    case 'own_service_failed':
     case 'own_service_silent':
     case 'own_service_paused':
       return (
@@ -715,6 +788,8 @@ function LinkButton({
     | 'inbox.service.open'
     | 'inbox.stale.remap'
     | 'inbox.notFound.open'
+    | 'inbox.albums.open'
+    | 'inbox.albums.all'
     | 'inbox.ownSilent.open'
     | 'inbox.ownSilent.toSorter'
     | 'inbox.missing.open'

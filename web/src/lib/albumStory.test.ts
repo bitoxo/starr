@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
 
 import type { WishlistAlbum } from '@/api/requests'
-import { correction, day, decision, delivery, detail, EDITION, file } from '@/test/sorting'
+import {
+  correction,
+  day,
+  decision,
+  delivery,
+  detail,
+  EDITION,
+  file,
+  question,
+} from '@/test/sorting'
 
 import {
   albumStory,
@@ -66,11 +75,21 @@ describe('the headline', () => {
     const decided = [delivery(1, day(1), { decisions: [decision('several_editions', day(1))] })]
     const open = correction('wrong', day(3), { state: 'open' })
     const report = { status: 'unclear', code: 'too_little', at: day(2) } as const
-    expect(albumStory(detail(decided, [open]), 5, report).headline?.type).toBe('pending')
-    expect(albumStory(detail(decided), 5, report).headline).toEqual({
+    expect(albumStory(detail(decided, [open], [], report), 5).headline?.type).toBe('pending')
+    expect(albumStory(detail(decided, [], [], report), 5).headline).toEqual({
       type: 'question',
       code: 'too_little',
     })
+  })
+
+  it('asks about a delivery an admin wants after all, and while it is tried again', () => {
+    const take = correction('take', day(3), { state: 'open', delivery: 1 })
+    const asks = { status: 'unclear', code: 'unknown_files', at: day(4) } as const
+    expect(albumStory(detail([], [take], [], asks), 5).headline?.type).toBe('question')
+    expect(albumStory(detail([], [take]), 5).headline?.type).toBe('pending')
+    const tries = { status: 'sorting', code: 'too_little', at: day(4) } as const
+    const story = albumStory(detail([], [], [], tries, question({ code: 'too_little' })), 5)
+    expect(story.headline).toEqual({ type: 'question', code: 'too_little' })
   })
 
   it('shows what the admin said last, not the sorter repeating it', () => {
@@ -167,7 +186,7 @@ describe('a delivery that is recorded once more', () => {
     const story = albumStory(d, 5)
     expect(story.deliveries).toHaveLength(1)
     expect(requestHistory([], [story]).filter((e) => e.type === 'brought')).toHaveLength(1)
-    const can = choices(story, { ...ITEM, state: 'approved' }, undefined, true, NOW)
+    const can = choices(story, { ...ITEM, state: 'approved' }, {}, true, NOW)
     expect(can.take.map((one) => one.delivery)).toEqual([2])
   })
 
@@ -175,7 +194,7 @@ describe('a delivery that is recorded once more', () => {
     const asked = { ...first, delivery: 2, decisions: [] }
     const story = albumStory(detail([first, asked]), 5)
     const offered = (one: AlbumStory) =>
-      choices(one, ITEM, undefined, true, NOW).take.map((d) => d.delivery)
+      choices(one, ITEM, {}, true, NOW).take.map((d) => d.delivery)
     expect(offered(story)).toEqual([1])
     const wrong = { ...asked, refused: 'wrong' }
     expect(offered(albumStory(detail([first, wrong]), 5))).toEqual([])
@@ -381,7 +400,7 @@ it('strikes nothing that holds, whatever happened in whatever order', () => {
         }
       }
     }
-    if (choices(story, ITEM, undefined, true, NOW).oldReturn) {
+    if (choices(story, ITEM, {}, true, NOW).oldReturn) {
       returns += 1
       expect((bin?.same ? bin.under : bin)?.refused, told).toBe(false)
     }
@@ -397,7 +416,10 @@ describe('what an admin can say', () => {
     item: Parameters<typeof choices>[1] = ITEM,
     list?: WishlistAlbum,
     sorter = true,
-  ) => choices(albumStory(d, 5, list?.report), item, list, sorter, NOW)
+  ) => {
+    const reports = list?.report ? [{ acquisitionId: 5, report: list.report }] : []
+    return choices(albumStory({ ...d, reports }, 5), item, list ?? {}, sorter, NOW)
+  }
 
   it('is everything about files the sorter knows', () => {
     expect(can()).toMatchObject({ wait: null, wrong: 'files', poor: true, edition: true })
@@ -447,7 +469,7 @@ describe('what an admin can say', () => {
 
   it('is putting back up to and with the last day', () => {
     const old = albumStory(detail(sorted, [], BIN), 5)
-    const at = (iso: string) => choices(old, ITEM, undefined, true, new Date(iso)).putBack
+    const at = (iso: string) => choices(old, ITEM, {}, true, new Date(iso)).putBack
     expect(at('2026-11-30T23:00:00Z')).toEqual({ until: '2026-11-30', files: 9, same: false })
     expect(at('2026-12-01T00:00:00Z')).toBeNull()
   })
@@ -476,7 +498,7 @@ describe('what an admin can say', () => {
     const d = detail([])
     expect(can(d, item, listed('delivered'), false)).toMatchObject({ wrong: 'untouched' })
     const story = albumStory(d, 5)
-    expect(choices(story, ITEM, undefined, undefined, NOW).wrong).toBeNull()
+    expect(choices(story, ITEM, {}, undefined, NOW).wrong).toBeNull()
   })
 
   describe('taking what was set aside', () => {

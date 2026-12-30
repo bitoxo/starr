@@ -168,12 +168,35 @@ async fn what_was_set_aside_can_be_taken_for_files_from_before_starr() {
     let asked = shop.s.admin(get(&path)).await.body;
     let files = &asked["question"]["replacement"]["files"];
     assert_eq!(files.as_array().map(Vec::len), Some(4), "{asked}");
+    let card = shop.asked().await;
+    assert_eq!(card["came"], "taken", "{card}");
     let agree = json!({ "question": asked["question"]["id"] });
     let res = shop.s.admin(post(&format!("{path}/replace"), agree)).await;
     assert!(res.status.is_success(), "{}", res.raw);
     shop.rounds().await;
     assert_ne!(shop.content(), before);
     assert_eq!(shop.said().await, json!([["take", "done", null]]));
+}
+
+/// Asked about the old files, the admin has enough of the delivery.
+#[tokio::test]
+async fn a_delivery_taken_after_all_can_go_back_while_it_is_in_question() {
+    let mut shop = shop(2).await;
+    let before = shop.has_it_already(false).await;
+    shop.deliver(4, second).await;
+    shop.rounds().await;
+    let delivery = shop.deliveries().await[0]["delivery"].clone();
+    shop.says_ok("put-back", json!({ "delivery": delivery }))
+        .await;
+    shop.rounds().await;
+    let card = shop.asked().await;
+    shop.says_ok("wrong-album", json!({ "delivery": card["delivery"] }))
+        .await;
+    shop.not_asked().await;
+    assert_eq!(shop.said().await[0], json!(["take", "ended", null]));
+    shop.rounds().await;
+    shop.not_asked().await;
+    assert_eq!(shop.content(), before);
 }
 
 /// An incomplete one never takes the place of a whole album; and what cannot

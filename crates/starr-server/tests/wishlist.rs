@@ -31,6 +31,8 @@ mod moves;
 mod old_files;
 #[path = "wishlist/other_edition.rs"]
 mod other_edition;
+#[path = "wishlist/questions.rs"]
+mod questions;
 #[path = "wishlist/rotation.rs"]
 mod rotation;
 #[path = "wishlist/scans.rs"]

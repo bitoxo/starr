@@ -5334,6 +5334,7 @@ export interface components {
     AdminAttention: {
       /** @description Members noted albums they miss. Nothing that needs an admin either. */
       albumNotes: boolean
+      decidedThisWeek?: components['schemas']['DecidedThisWeek'] | null
       /** @description By section (decide, fix, paused, setup), oldest first within one. */
       items: components['schemas']['AttentionItem'][]
       sections: components['schemas']['SectionCounts']
@@ -5388,6 +5389,7 @@ export interface components {
       category: components['schemas']['Category']
       /** Format: date-time */
       createdAt: string
+      decided?: components['schemas']['DecidedByStarr'] | null
       follow: boolean
       /** @description The member hid it from their own list. */
       hidden: boolean
@@ -5429,6 +5431,12 @@ export interface components {
       events: components['schemas']['RequestEventDto'][]
       /** @description EXPERIMENTAL. The files of these albums as the sorter left them. */
       files: components['schemas']['AlbumFiles'][]
+      /**
+       * @description EXPERIMENTAL. What a service of your own said last about each of these
+       *     albums while it has it, and what the sorter asks; also for an album
+       *     that is there while better files are looked for.
+       */
+      reports: components['schemas']['AlbumReport'][]
       request: components['schemas']['AdminRequest']
     }
     /** @description One unit of a request, as admins see it. */
@@ -5709,6 +5717,45 @@ export interface components {
     }
     /** @enum {string} */
     AlbumNoteState: 'open' | 'found' | 'closed'
+    /** @description An album at which the sorter waits for an admin. */
+    AlbumQuestion: components['schemas']['NamedAlbum'] & {
+      answer?: components['schemas']['QuestionAnswer'] | null
+      /**
+       * @description The album is there. These are other files for it, and it stays
+       *     available whatever is answered.
+       */
+      available: boolean
+      came: components['schemas']['CameDto']
+      /** @description Why, as a short word. */
+      code?: string | null
+      /** @description Reference for `/api/v1/images/caa/{size}/{ref}`. */
+      cover?: string | null
+      /**
+       * Format: int64
+       * @description The number of the delivery: what `POST …/wrong-album` takes to say
+       *     that it is another album.
+       */
+      delivery: number
+      /** @description The sorter's own words, in English. */
+      message?: string | null
+      /**
+       * @description Better files than those that are there are looked for. That ends once
+       *     these are sorted.
+       */
+      searching: boolean
+      /**
+       * @description The service that brought the files; absent for `own` ones and when it
+       *     is not known.
+       */
+      service?: string | null
+    }
+    /** @description What a service said last about an album of a request. */
+    AlbumReport: {
+      /** Format: int64 */
+      acquisitionId: number
+      question?: components['schemas']['AlbumQuestion'] | null
+      report: components['schemas']['WishlistReport']
+    }
     /** @description Where the sorter is with an album's files. */
     AlbumSorting: {
       /** @description Why, with `unclear` and `rejected`. */
@@ -5953,7 +6000,15 @@ export interface components {
       album?: components['schemas']['UnlistedAlbumDto'] | null
       albumMatches?: components['schemas']['AlbumMatch'][] | null
       albumNote?: components['schemas']['AdminAlbumNote'] | null
+      albumQuestion?: components['schemas']['AlbumQuestion'] | null
+      /**
+       * @description The first five of the albums `count` stands for, the one that waits
+       *     longest first.
+       */
+      albums?: components['schemas']['NamedAlbum'][] | null
       category?: components['schemas']['ClosedCategory'] | null
+      /** @description Why the sorter could not go on, as a short word. */
+      code?: string | null
       conflict?: components['schemas']['AccountConflict'] | null
       /**
        * Format: int32
@@ -5973,6 +6028,7 @@ export interface components {
       message?: string | null
       /** @description The name of the service the admin runs that the item is about. */
       ownService?: string | null
+      ownServiceRole?: components['schemas']['AcquisitionRole'] | null
       plan?: components['schemas']['HeldPlan'] | null
       /**
        * @description About the private category while this session has not unlocked it:
@@ -6000,6 +6056,7 @@ export interface components {
       | 'approval'
       | 'album_suggested'
       | 'albums_matched'
+      | 'album_question'
       | 'failed'
       | 'stuck'
       | 'category_closed'
@@ -6134,6 +6191,16 @@ export interface components {
        */
       until?: string | null
     }
+    /**
+     * @description How the files in question got to the sorter.
+     *
+     *     `own`: an admin put them there. They stay where they are, so nobody can
+     *     send them back. `brought`: a service did. `revived`: all services had their
+     *     turn; these were sent back before and are the best there were. `taken`:
+     *     they were set aside before, and an admin wants them after all.
+     * @enum {string}
+     */
+    CameDto: 'own' | 'brought' | 'revived' | 'taken'
     /** @description A cast member (not clickable). */
     CastDto: {
       character: string
@@ -6593,6 +6660,16 @@ export interface components {
       /** @description Required for `linked`: the service's account ID. */
       remoteId?: string | null
     }
+    /**
+     * @description The newest thing Starr decided by itself about the files of a request:
+     *     which of several editions they are, what it sent back or set aside, and
+     *     whether old files stayed or went.
+     */
+    DecidedByStarr: {
+      /** Format: date-time */
+      at: string
+      kind: components['schemas']['SorterDecisionKind']
+    }
     /** @description The files of one track. */
     DecidedDouble: {
       left: components['schemas']['SortingNames']
@@ -6626,6 +6703,20 @@ export interface components {
       trackMs: number
       /** @description The file is known to have its end. `false`: it may be cut off. */
       whole: boolean
+    }
+    /** @description What Starr decided by itself in the last seven days. */
+    DecidedThisWeek: {
+      /**
+       * Format: int32
+       * @description Albums it decided something about; `GET /api/v1/admin/requests` with
+       *     `decided=week` lists their requests.
+       */
+      albums: number
+      /**
+       * Format: int32
+       * @description Those of them whose old files it replaced.
+       */
+      replaced: number
     }
     DecisionResult: {
       /** @description Requests whose pending items were decided. */
@@ -8741,6 +8832,18 @@ export interface components {
       plays: number
       title: string
     }
+    /** @description An album that needs an admin, by its name. */
+    NamedAlbum: {
+      /** Format: int64 */
+      acquisitionId: number
+      artist: string
+      /**
+       * Format: int64
+       * @description The oldest open request for it.
+       */
+      requestId?: number | null
+      title: string
+    }
     /** @description A code with its English name. */
     NamedCode: {
       code: string
@@ -9764,6 +9867,19 @@ export interface components {
       /** Format: int64 */
       id: number
       name: string
+    }
+    /** @description What `PUT …/sorting/edition` or `POST …/sorting/replace` takes. */
+    QuestionAnswer: {
+      edition?: components['schemas']['SuggestedEdition'] | null
+      /** @description How many editions there are to choose from. */
+      editions: number
+      /**
+       * @description So many old files would go to the bin; absent when none are in the
+       *     way.
+       */
+      oldFiles?: number | null
+      /** @description The ID of the question: goes with the answer. */
+      question: string
     }
     /**
      * @description A request quota: at most `limit` new units (movies, seasons, albums,
@@ -10959,6 +11075,25 @@ export interface components {
       released?: string | null
       title: string
     }
+    SuggestedEdition: {
+      /**
+       * Format: int32
+       * @description Files that are one of them.
+       */
+      fit: number
+      /** @description Its release ID at `MusicBrainz`. */
+      id: string
+      /**
+       * Format: int32
+       * @description Files that are none.
+       */
+      left: number
+      /**
+       * Format: int32
+       * @description Tracks it has.
+       */
+      tracks: number
+    }
     /**
      * @description The member a foreign account is suggested for (equal username, ignoring
      *     case). Only a suggestion: nothing is linked.
@@ -11726,6 +11861,14 @@ export interface components {
       reason: components['schemas']['WaitingReason']
     }
     WrongAlbumReport: {
+      /**
+       * Format: int64
+       * @description Instead of `run`: the number of the delivery the sorter asks about.
+       *     Then it is said of that one only. If the sorter asks about another by
+       *     now, or about none, or about files an admin put there, nothing changes
+       *     (`acquisitions.outdated`).
+       */
+      delivery?: number | null
       reason?: components['schemas']['AlbumFault']
       /**
        * @description `run` of the files as you saw them (`files` of the request). With it
@@ -13576,7 +13719,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `acquisitions.nothing_delivered`, `acquisitions.outdated` (`run` is of an earlier state), `acquisitions.files_in_use` (the sorter is at work on a delivery), `acquisitions.correction_open` (it has not done what was said before) */
+      /** @description `acquisitions.nothing_delivered`, `acquisitions.outdated` (`run` is of an earlier state, or the sorter doesn't ask about `delivery`), `acquisitions.files_in_use` (the sorter is at work on a delivery), `acquisitions.correction_open` (it has not done what was said before) */
       409: {
         headers: {
           [name: string]: unknown
@@ -15383,6 +15526,11 @@ export interface operations {
         state?: components['schemas']['RequestState']
         category?: components['schemas']['Category']
         memberId?: number
+        /**
+         * @description EXPERIMENTAL. Only music about whose files Starr decided something by
+         *     itself (`decided` of the request).
+         */
+        decided?: 'week' | 'any'
       }
       header?: never
       path?: never

@@ -459,6 +459,12 @@
     "album_matches": {
       "not_open": "Das ist schon entschieden, oder niemand wartet mehr auf das Album.",
       "not_refused": "Dieser Vorschlag ist nicht mehr abgelehnt."
+    },
+    "sorting": {
+      "not_found": "Der Sortierer hat keine Dateien dieses Albums mehr. Sieh dir das Album noch einmal an.",
+      "outdated": "Der Sortierer fragt inzwischen etwas anderes oder nichts mehr. Sieh noch einmal nach und entscheide dann.",
+      "nothing_to_replace": "Es sind keine alten Dateien mehr im Weg. Sieh dir das Album noch einmal an.",
+      "edition_not_offered": "Diese Ausgabe kommt für die Dateien nicht mehr in Frage. Sieh noch einmal nach."
     }
   },
   "backToAdmin": {

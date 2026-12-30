@@ -20,6 +20,8 @@ import { expectFocusNotOnBody } from '@/test/focus'
 import { NO_JOURNEY, fail, ok, renderWithProviders } from '@/test/render'
 import { setWidth } from '@/test/width'
 
+import { question } from '@/test/sorting'
+
 import InboxPage from './InboxPage'
 
 const api = vi.hoisted(() => ({ POST: vi.fn(), GET: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() }))
@@ -133,6 +135,15 @@ const FAILING: AttentionItem = {
   service: { serviceId: 5, serviceName: 'Navidrome', error: 'transient', waiting: 0 },
 }
 
+const asked = (): AttentionItem => ({
+  id: 'album-question:5',
+  kind: 'album_question',
+  section: 'decide',
+  since: '2026-11-04T10:00:00Z',
+  redacted: false,
+  albumQuestion: question(),
+})
+
 const SETUP: AttentionItem = {
   id: 'setup',
   kind: 'setup',
@@ -146,7 +157,7 @@ const SETUP: AttentionItem = {
   ],
 }
 
-function attention(items: AttentionItem[]): AdminAttention {
+function attention(items: AttentionItem[], rest: Partial<AdminAttention> = {}): AdminAttention {
   const n = (s: AttentionItem['section']) => items.filter((i) => i.section === s).length
   return {
     total: items.length,
@@ -155,6 +166,7 @@ function attention(items: AttentionItem[]): AdminAttention {
     soundAnalysisHint: false,
     wishlist: false,
     albumNotes: false,
+    ...rest,
   }
 }
 
@@ -190,8 +202,12 @@ const SERVICES = [
   },
 ]
 
-function serve(items: AttentionItem[], answers: Record<string, unknown> = {}) {
-  let current = attention(items)
+function serve(
+  items: AttentionItem[],
+  answers: Record<string, unknown> = {},
+  rest?: Partial<AdminAttention>,
+) {
+  let current = attention(items, rest)
   api.GET.mockImplementation((path: string) => {
     if (path === '/api/v1/admin/attention') return Promise.resolve(ok(current))
     if (path in answers) return Promise.resolve(ok(answers[path]))
@@ -365,13 +381,20 @@ describe('Inbox', () => {
       since: '2026-11-04T10:00:00Z',
       redacted: false,
       ownService,
+      ownServiceRole: kind === 'own_service_paused' ? 'sorter' : ownService ? 'adapter' : undefined,
       count,
       message,
     })
+    const albums = ['Night Bus', 'Night Harbour'].map((title, i) => ({
+      acquisitionId: i + 1,
+      requestId: i + 20,
+      artist: 'The Placeholders',
+      title,
+    }))
     serve([
-      own('own_service_failed', 'First', 3, '<b>disk</b> full'),
+      { ...own('own_service_failed', 'First', 3, '<b>disk</b> full'), albums },
       own('own_service_failed', 'Second', undefined, 'login expired'),
-      own('albums_not_recognised', undefined, 2),
+      { ...own('albums_not_recognised', undefined, 2), albums },
       own('own_service_silent', 'Third', 1),
       { ...own('own_service_silent', 'Fourth', 2), since: null },
       { ...own('own_service_paused', 'Fifth', 2), section: 'paused' },
@@ -383,9 +406,12 @@ describe('Inbox', () => {
     const unknown = screen.getByText('2 delivered albums not recognised')
     expect(row(unknown).getByText(/no MusicBrainz tags.*scanned since/)).toBeTruthy()
     for (const title of [failed, unknown]) {
-      const link = row(title).getByRole('link', { name: 'Show albums' })
-      expect(link.getAttribute('href')).toBe('/admin/wishlist?show=attention')
+      const link = row(title).getByRole('link', { name: 'The Placeholders – Night Harbour' })
+      expect(link.getAttribute('href')).toBe('/admin/requests?open=21')
     }
+    expect(row(failed).getByText('and 1 more')).toBeTruthy()
+    expect(row(unknown).queryByText(/more$/)).toBeNull()
+    expect(document.querySelector('a[href*="wishlist"]')).toBeNull()
     const needs = screen.getByText('Second needs you')
     expect(row(needs).getByText('It says: “login expired”')).toBeTruthy()
     const silent = screen.getByText('Third no longer calls')
@@ -395,7 +421,7 @@ describe('Inbox', () => {
     // Only the sorter is told of when it is paused.
     const paused = screen.getByText('The sorter is paused')
     expect(row(paused).getByText(/2 albums are waiting\. .*until you resume it/)).toBeTruthy()
-    for (const title of [needs, silent, never]) {
+    for (const title of [failed, needs, silent, never]) {
       expect(
         row(title).getByRole('link', { name: 'Open the music category' }).getAttribute('href'),
       ).toBe('/admin/media/categories/music')
@@ -410,32 +436,31 @@ describe('Inbox', () => {
       since: '2026-11-04T10:00:00Z',
       redacted: false,
       ownService: 'My tagger',
+      ownServiceRole: 'sorter',
       ...over,
     })
     serve([
       own('own_service_silent', { count: 2 }),
       own('own_service_paused', { count: 2, section: 'paused' }),
       own('own_service_failed', { message: 'disk full' }),
-      own('own_service_silent', { id: 'other', count: 1, ownService: 'First' }),
+      own('own_service_silent', {
+        id: 'other',
+        count: 1,
+        ownService: 'First',
+        ownServiceRole: 'adapter',
+      }),
+      own('own_service_failed', { id: 'files', count: 2, code: 'no_files', message: 'raw words' }),
     ])
-    const base = api.GET.getMockImplementation()
-    api.GET.mockImplementation((path: string, init: unknown) =>
-      path === '/api/v1/admin/acquisition-services'
-        ? Promise.resolve(
-            ok([
-              { id: 1, name: 'First', role: 'adapter' },
-              { id: 2, name: 'My tagger', role: 'sorter' },
-            ]),
-          )
-        : base?.(path, init),
-    )
     renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
     const row = (title: HTMLElement) => within(title.closest('li')!)
     const silent = await screen.findByText('The sorter no longer calls')
     expect(row(silent).getByText(/2 albums are waiting\. Check that its container/)).toBeTruthy()
     const paused = screen.getByText('The sorter is paused')
     const needs = screen.getByText('The sorter needs you')
-    for (const title of [silent, paused, needs]) {
+    const files = screen.getByText('The sorter has a problem with 2 albums')
+    expect(row(files).getByText(/use the same incoming folder/)).toBeTruthy()
+    expect(screen.queryByText(/raw words|the service reports/)).toBeNull()
+    for (const title of [silent, paused, needs, files]) {
       expect(row(title).getByRole('link', { name: 'Go to the sorter' }).getAttribute('href')).toBe(
         '/admin/media/categories/music#sorter',
       )
@@ -443,6 +468,77 @@ describe('Inbox', () => {
     expect(screen.queryByText(/My tagger/)).toBeNull()
     const other = screen.getByText('First no longer calls')
     expect(row(other).getByRole('link', { name: 'Open the music category' })).toBeTruthy()
+  })
+
+  it('asks about one album in one card, which goes at once when it is answered', async () => {
+    const inbox = serve([asked()])
+    api.POST.mockResolvedValue(ok({}))
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    const card = within((await screen.findByText('The Placeholders – Night Bus')).closest('li')!)
+    const names = card.getAllByRole('button').map((b) => b.textContent)
+    expect(names).toEqual(['Why?', 'Take as is', 'Use my files', 'Get it again'])
+    fireEvent.click(card.getByRole('button', { name: 'Get it again: Night Bus' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(api.POST).not.toHaveBeenCalled()
+    inbox.set([])
+    fireEvent.click(dialog.getByRole('button', { name: 'Get it again' }))
+    await waitFor(() => expect(screen.queryByText('The Placeholders – Night Bus')).toBeNull())
+    expect(api.POST).toHaveBeenCalledWith('/api/v1/admin/acquisitions/{id}/wrong-album', {
+      params: { path: { id: 5 } },
+      body: { reason: 'wrong', delivery: 3 },
+    })
+  })
+
+  it('does not bring an answered card back with an answer asked for before', async () => {
+    serve([asked()])
+    api.POST.mockResolvedValue(ok({}))
+    const base = api.GET.getMockImplementation()
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    await screen.findByText('The Placeholders – Night Bus')
+    let late: (value: unknown) => void = () => {}
+    api.GET.mockImplementation((path: string, init: unknown) =>
+      path === '/api/v1/admin/attention'
+        ? new Promise((resolve) => (late = resolve))
+        : base?.(path, init),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh the inbox' }))
+    const old = late
+    fireEvent.click(screen.getByRole('button', { name: 'Get it again: Night Bus' }))
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Get it again' }),
+    )
+    await waitFor(() => expect(screen.queryByText('The Placeholders – Night Bus')).toBeNull())
+    await act(async () => old(ok(attention([asked()]))))
+    expect(screen.queryByText('The Placeholders – Night Bus')).toBeNull()
+  })
+
+  it('gives the suggested answer the one gold action of the panel', async () => {
+    serve([asked()])
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox?open=album-question%3A5' })
+    const panel = within(
+      await screen.findByRole('region', { name: 'The Placeholders – Night Bus' }),
+    )
+    const gold = panel.getAllByRole('button').filter((b) => b.classList.contains('bg-polaris'))
+    expect(gold.map((b) => b.textContent)).toEqual(['Take as is'])
+    expect(panel.getByRole('link', { name: 'Open request' }).getAttribute('href')).toBe(
+      '/admin/requests?open=9',
+    )
+  })
+
+  it('tells below the rest, uncounted, what Starr decided', async () => {
+    const link = { name: 'Show what Starr decided' }
+    serve([], {}, { decidedThisWeek: { albums: 4, replaced: 1 } })
+    const view = renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    expect((await screen.findByRole('link', link)).getAttribute('href')).toBe(
+      '/admin/requests?decided=week',
+    )
+    expect(screen.getByText(/about 4 albums.*replaced the old files of 1/)).toBeTruthy()
+    expect(screen.getByText('Nothing needs you right now')).toBeTruthy()
+    view.unmount()
+    serve([])
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    await screen.findByText('Nothing needs you right now')
+    expect(screen.queryByRole('link', link)).toBeNull()
   })
 
   it('asks whether an album MusicBrainz has is the one members miss', async () => {

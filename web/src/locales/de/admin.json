@@ -1524,7 +1524,11 @@
       "search": "Titel oder Mitglied suchen",
       "allMembers": "Alle Mitglieder",
       "memberLabel": "Mitglied",
-      "private": "Privat"
+      "private": "Privat",
+      "decided": "Von Starr entschieden",
+      "decidedAll": "Alle Anfragen",
+      "decidedWeek": "Letzte 7 Tage",
+      "decidedAny": "Jederzeit"
     },
     "filterByMember": "Nur dieses Mitglied anzeigen",
     "selectAll": "Alle offenen Anfragen auswählen",
@@ -1591,6 +1595,42 @@
       "held": "Geht raus, sobald Schreibzugriffe wieder laufen",
       "failed": "In den Details erneut einreichen",
       "stuck": "Bei der Quelle nachsehen"
+    },
+    "decided": {
+      "label": "Von Starr entschieden: {{what}}",
+      "edition": "Ausgabe gewählt",
+      "left": "Dateien beiseitegelegt",
+      "kept": "alte Dateien behalten",
+      "replaced": "alte Dateien ersetzt",
+      "returned": "Dateien zurückgeschickt"
+    },
+    "event": {
+      "approvalUndone": "Die Freigabe wurde rückgängig gemacht.",
+      "arrived": "„{{title}}“ wurde als angekommen markiert.",
+      "artistOff": "{{source}} überwacht das Album, aber nicht den Künstler, und sucht deshalb nicht danach.",
+      "attached_one": "{{count}} war schon unterwegs.",
+      "attached_other": "{{count}} waren schon unterwegs.",
+      "foundAlbum": "Neues Album eines gefolgten Künstlers",
+      "foundLabel": "Neues Album eines gefolgten Labels",
+      "foundNote": "Ein Album, das das Mitglied als fehlend notiert hatte",
+      "foundScene": "Neue Szene eines gefolgten Darstellers oder Studios",
+      "foundSeason": "Neue Staffel einer gefolgten Serie",
+      "monitored": "Der Titel wird wieder überwacht.",
+      "moved": "„{{title}}“ ist umgezogen: bisher {{from}}, jetzt {{to}}.",
+      "movedMany_one": "{{count}} Album ist umgezogen: bisher {{from}}, jetzt {{to}}.",
+      "movedMany_other": "{{count}} Alben sind umgezogen: bisher {{from}}, jetzt {{to}}.",
+      "moveStopped": "Der Umzug auf die Wunschliste wurde abgebrochen.",
+      "notInLibrary": "Der Titel ist nicht mehr in der Bibliothek.",
+      "notInSource": "Der Titel ist nicht mehr in {{source}}.",
+      "notMonitored": "{{source}} überwacht den Titel nicht, obwohl Starr das eingeschaltet hat.",
+      "onList": "„{{title}}“ wird wieder gesucht.",
+      "putBack": "„{{title}}“ ist mit den zurückgeholten Dateien da.",
+      "recognised": "„{{title}}“ wurde auf {{server}} erkannt.",
+      "restarted": "Der Titel wird wieder gesucht: Eine andere Anfrage dafür wurde freigegeben.",
+      "retried": "Noch einmal übergeben",
+      "sourceRemoved": "{{source}} wurde aus Starr entfernt.",
+      "wrongAlbum": "„{{title}}“ war das falsche Album und wird wieder gesucht.",
+      "wishlist": "Wunschliste"
     }
   },
   "decisions": {
@@ -1837,6 +1877,93 @@
       "takenBack": "Zurückgenommen von {{by}}, {{when}}",
       "open": "Noch nicht ausgeführt",
       "ended": "Gilt nicht mehr"
+    },
+    "asked": {
+      "came": {
+        "brought": "Für dieses Album sind Dateien gekommen.",
+        "broughtBy": "{{service}} hat Dateien gebracht.",
+        "own": "Du hast Dateien in den Eingangsordner gelegt.",
+        "taken": "Ein Admin will Dateien doch nehmen, die beiseitegelegt waren.",
+        "revived": "Keiner deiner Dienste hatte etwas Besseres. Das ist das Beste, was kam.",
+        "revivedFrom": "Keiner deiner Dienste hatte etwas Besseres. Das Beste kam von {{service}}."
+      },
+      "brought": {
+        "wrong_album": "Die Dateien sind ein anderes Album.",
+        "incomplete": "Die Dateien sind beschädigt oder enthalten keine Musik, die Starr sortieren kann."
+      },
+      "available": "Das Album ist schon da. Hier geht es um andere Dateien dafür.",
+      "suggest": {
+        "take_one": "Vorschlag: so nehmen. {{fit}} von {{count}} Track hat eine Datei.",
+        "take_other": "Vorschlag: so nehmen. {{fit}} von {{count}} Tracks haben eine Datei.",
+        "replace_one": "Vorschlag: die neuen nehmen. {{count}} alte Datei kommt dafür in den Papierkorb.",
+        "replace_other": "Vorschlag: die neuen nehmen. {{count}} alte Dateien kommen dafür in den Papierkorb.",
+        "own": "Vorschlag: passende Dateien hineinlegen.",
+        "back": "Vorschlag: zurückschicken.",
+        "again": "Vorschlag: neu holen."
+      },
+      "byHand": {
+        "no_editions": "Trag bei MusicBrainz eine Ausgabe ein oder sortier das Album von Hand. Der Sortierer versucht es zweimal am Tag noch einmal.",
+        "library_unreadable": "Sieh dir diese Datei im Musikordner an, der Sortierer rührt sie nicht an. Er versucht es zweimal am Tag noch einmal.",
+        "name_taken": "Benenn die andere Datei um oder verschieb sie. Der Sortierer versucht es zweimal am Tag noch einmal.",
+        "old": "Starr kann die alten Dateien hier nicht ersetzen: Den neuen fehlt ein Track, oder es sind zu viele alte. Verschieb die alten selbst."
+      },
+      "noReasons": "Mehr ist dazu nicht festgehalten.",
+      "label": "{{answer}}: {{title}}",
+      "take": {
+        "action": "So nehmen",
+        "title": "„{{title}}“ so nehmen?",
+        "text": "Der Sortierer nimmt die Dateien als die Ausgabe, die du hier wählst.",
+        "looking": "Starr liest, was der Sortierer gefunden hat…",
+        "editions": "Ausgaben",
+        "fills": "Nur Tracks, die dem Album fehlen, kommen dazu. Was es hat, bleibt, und alle anderen Dateien bleiben im Eingangsordner.",
+        "otherThere": "Liegt dort eine andere Ausgabe, fragt Starr dich noch einmal.",
+        "part": "Die Dateien werden einsortiert, wie sie sind. Das Album wird weiter gesucht, bis die fehlenden Tracks da sind.",
+        "told": "Deine Antwort zu „{{title}}“ ist beim Sortierer.",
+        "endsSearch": "Die Suche nach besseren Dateien endet.",
+        "left": "Nicht einsortiert, sie bleiben im Eingangsordner: {{names}}",
+        "changed": "Die Dateien haben sich seit der letzten Antwort geändert, sie wurde nicht ausgeführt.",
+        "confirm": "So nehmen",
+        "reload": "Neu ansehen",
+        "done": "Die Dateien für „{{title}}“ werden nach dem jetzigen Schritt des Sortierers einsortiert."
+      },
+      "replace": {
+        "title": "Die neuen Dateien für „{{title}}“ nehmen?",
+        "text": "Alte Dateien sind im Weg. Sie weichen den neuen.",
+        "files_one": "{{count}} Datei weicht, aus {{folder}}",
+        "files_other": "{{count}} Dateien weichen, aus {{folder}}",
+        "bin": "Die alten Dateien liegen 30 Tage im Papierkorb. Die neuen treten an ihre Stelle.",
+        "whole": "Die neuen Dateien haben jeden Track ihrer Ausgabe.",
+        "lost": "Kann endgültig verloren gehen: Sterne, Wiedergaben und Playlist-Einträge der alten Dateien auf {{servers}}.",
+        "confirm": "Alte Dateien ersetzen"
+      },
+      "again": {
+        "action": "Neu holen",
+        "title": "„{{title}}“ neu holen?",
+        "text": "Du sagst damit: Was gekommen ist, stimmt nicht.",
+        "nobody": "Das Album bleibt gewünscht, aber gerade bringt keiner deiner Dienste Alben. Füg einen hinzu, setz einen fort oder leg die Dateien selbst ab.",
+        "nobodyThere": "Das Album bleibt verfügbar. Gerade sucht keiner deiner Dienste nach besseren Dateien."
+      },
+      "back": {
+        "action": "Zurückschicken",
+        "title": "Zurückschicken, was für „{{title}}“ gekommen ist?",
+        "nobody": "Das Album bleibt, wie es ist. Niemand sucht andere Dateien."
+      },
+      "own": {
+        "stillAsked": "Der Sortierer findet sie von selbst. Die Frage bleibt, bis die Dateien passen.",
+        "action": "Eigene Dateien nehmen",
+        "title": "Eigene Dateien für „{{title}}“",
+        "text": "Leg sie in den Eingangsordner des Sortierers, in den Ordner mit der Nummer dieses Albums.",
+        "put": "Kopier die Dateien in diesen Ordner. Nenn sie nach Nummer und Titel, zum Beispiel „01 - Titel.flac“.",
+        "change": "Deine Dateien liegen in diesem Ordner. Nimm heraus, was nicht zum Album gehört, oder leg die richtigen hinein.",
+        "mark": "Wenn alle da sind, leg die leere Datei „.done“ an. Sie sagt dem Sortierer, dass er anfangen kann.",
+        "markAgain": "Lösch dann die Datei „.done“ und leg sie neu an. Sie sagt dem Sortierer, dass er anfangen kann.",
+        "copyFolder": "Ordner kopieren",
+        "copyMark": "Befehl kopieren",
+        "found": "Der Sortierer findet sie von selbst. Die Frage verschwindet, sobald er sie hat.",
+        "instead": "Dann zählen deine Dateien und nicht, was vorher gekommen ist.",
+        "untouched": "Bis dahin passiert mit deinen Dateien nichts.",
+        "stays": "Keine deiner Dateien wird gelöscht, ausser sie liegt danach in deinem Musikordner."
+      }
     }
   },
   "acquisitions": {
@@ -2333,7 +2460,8 @@
       "writes_paused": "Schreibzugriffe pausiert",
       "held": "Angehalten",
       "account_plan_held": "Plan wartet",
-      "setup": "Einrichtung"
+      "setup": "Einrichtung",
+      "album_question": "Frage zu Dateien"
     },
     "starr": "Starr",
     "open": "Öffnen",
@@ -2482,7 +2610,9 @@
       "title_one": "{{service}} hat ein Problem mit {{count}} Album",
       "title_other": "{{service}} hat ein Problem mit {{count}} Alben",
       "says": "Meldung: „{{message}}“",
-      "text": "Die Alben werden weiter gesucht. Der Eintrag verschwindet, sobald der Dienst meldet, dass es weitergeht."
+      "text": "Die Alben werden weiter gesucht. Der Eintrag verschwindet, sobald der Dienst meldet, dass es weitergeht.",
+      "noFiles": "Als geliefert gemeldet, aber ohne fertigen Ordner. Prüfe, ob dein Dienst und der Sortierer denselben Eingangsordner nutzen und ob der Dienst „.done“ anlegt.",
+      "sorter": "Er versucht es von selbst wieder. Der Eintrag verschwindet, sobald es klappt."
     },
     "ownSilent": {
       "title": "{{service}} meldet sich nicht mehr",
@@ -2502,7 +2632,7 @@
     "notRecognised": {
       "title_one": "{{count}} geliefertes Album nicht erkannt",
       "title_other": "{{count}} gelieferte Alben nicht erkannt",
-      "text": "Dein Dienst hat die Dateien geliefert, aber Starr findet die Musik nicht auf deinem Musikserver. Meistens haben die Dateien keine MusicBrainz-Tags. In der Liste steht bei jedem Album, ob der Server seitdem gescannt hat."
+      "text": "Dein Dienst hat die Dateien geliefert, aber Starr findet die Musik nicht auf deinem Musikserver. Meistens haben die Dateien keine MusicBrainz-Tags. Bei der Anfrage steht, ob der Server seitdem gescannt hat."
     },
     "missing": {
       "title": "{{artist}} – {{album}}",
@@ -2597,6 +2727,22 @@
       "open": "Ansehen",
       "dismiss": "Nicht mehr zeigen",
       "dismissed": "Du findest die Klanganalyse unter Kategorien, Musik, Mixe."
+    },
+    "albums": {
+      "more_one": "und {{count}} weiteres",
+      "more_other": "und {{count}} weitere",
+      "label": "Alben",
+      "open": "Anfrage öffnen",
+      "all": "Musikanfragen anzeigen"
+    },
+    "decided": {
+      "title": "Von Starr entschieden",
+      "text_one": "Starr hat diese Woche über {{count}} Album selbst entschieden.",
+      "text_other": "Starr hat diese Woche über {{count}} Alben selbst entschieden.",
+      "replaced_one": "Bei {{count}} davon hat es alte Dateien ersetzt.",
+      "replaced_other": "Bei {{count}} davon hat es alte Dateien ersetzt.",
+      "open": "Anzeigen",
+      "openLabel": "Anzeigen, was Starr entschieden hat"
     }
   },
   "writes": {

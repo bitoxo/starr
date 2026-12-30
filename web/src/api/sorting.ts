@@ -22,6 +22,10 @@ export type AlbumFiles = Schemas['AlbumFiles']
 export type AlbumEditions = Schemas['AlbumEditions']
 export type PossibleEdition = Schemas['PossibleEdition']
 export type AlbumFault = Schemas['AlbumFault']
+export type AlbumQuestion = Schemas['AlbumQuestion']
+export type SortingQuestion = Schemas['SortingQuestion']
+export type SortingCandidate = Schemas['SortingCandidate']
+export type SortingReplacement = Schemas['SortingReplacement']
 
 /** While the sorter looks, its answer is asked for this often. */
 const LOOKING = 2_000
@@ -81,5 +85,77 @@ export function useLookForEditions() {
 export function useChooseOtherEdition() {
   return useWord(({ id, ...body }: { id: number; run: string; edition: string }) =>
     unwrap(api.POST('/api/v1/admin/acquisitions/{id}/edition', { params: { path: { id } }, body })),
+  )
+}
+
+const sortingKey = (id: number) => [...REQUESTS, 'sorting', id]
+
+/**
+ * What the sorter asks about an album, with every edition and every old file. What the admin reads
+ * is what the answer is about, so it does not change while they look; each time it is asked anew.
+ */
+export function useSortingQuestion(id: number) {
+  return useQuery({
+    queryKey: sortingKey(id),
+    queryFn: () =>
+      unwrap(api.GET('/api/v1/admin/acquisitions/{id}/sorting', { params: { path: { id } } })),
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  })
+}
+
+/**
+ * An answer to what the sorter asks. Its card goes at once, so nothing is waited for afterwards;
+ * the question itself is not read again, or the dialog would show another one.
+ */
+function useAnswer<V, R>(call: (vars: V) => Promise<R>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: call,
+    onSettled: () => {
+      void client.invalidateQueries({
+        queryKey: REQUESTS,
+        predicate: ({ queryKey }) => queryKey[1] !== 'sorting',
+      })
+    },
+  })
+}
+
+/** Take the files as the edition `edition`, one of those the question names. */
+export function useTakeAsEdition() {
+  return useAnswer(({ id, ...body }: { id: number; question: string; edition: string }) =>
+    unwrap(
+      api.PUT('/api/v1/admin/acquisitions/{id}/sorting/edition', {
+        params: { path: { id } },
+        body,
+      }),
+    ),
+  )
+}
+
+/** The old files the question lists may go for the new ones. */
+export function useReplaceOldFiles() {
+  return useAnswer(({ id, question }: { id: number; question: string }) =>
+    unwrap(
+      api.POST('/api/v1/admin/acquisitions/{id}/sorting/replace', {
+        params: { path: { id } },
+        body: { question },
+      }),
+    ),
+  )
+}
+
+/** Delivery `delivery`, about which the sorter asks, is another album: it goes back. */
+export function useSendBack() {
+  return useAnswer(({ id, delivery }: { id: number; delivery: number }) =>
+    unwrap(
+      api.POST('/api/v1/admin/acquisitions/{id}/wrong-album', {
+        params: { path: { id } },
+        body: { reason: 'wrong', delivery },
+      }),
+    ),
   )
 }

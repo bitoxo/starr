@@ -9,6 +9,7 @@ mod admins;
 mod album_matches;
 mod album_notes;
 mod album_notes_admin;
+mod album_questions;
 mod announcements;
 mod artist_pictures;
 mod attention;

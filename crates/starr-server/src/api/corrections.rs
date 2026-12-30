@@ -69,6 +69,11 @@ pub struct WrongAlbumReport {
     /// replaced by them return; without it no file is touched.
     #[schema(value_type = Option<String>)]
     run: Option<Uuid>,
+    /// Instead of `run`: the number of the delivery the sorter asks about.
+    /// Then it is said of that one only. If the sorter asks about another by
+    /// now, or about none, or about files an admin put there, nothing changes
+    /// (`acquisitions.outdated`).
+    delivery: Option<i64>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -147,7 +152,7 @@ fn lost(adapter: &str) -> Vec<LostKind> {
     responses(
         (status = 200, body = CorrectionTaken),
         (status = 404, body = ErrorBody, description = "`acquisitions.not_found` (also when a download service gets it)"),
-        (status = 409, body = ErrorBody, description = "`acquisitions.nothing_delivered`, `acquisitions.outdated` (`run` is of an earlier state), `acquisitions.files_in_use` (the sorter is at work on a delivery), `acquisitions.correction_open` (it has not done what was said before)"),
+        (status = 409, body = ErrorBody, description = "`acquisitions.nothing_delivered`, `acquisitions.outdated` (`run` is of an earlier state, or the sorter doesn't ask about `delivery`), `acquisitions.files_in_use` (the sorter is at work on a delivery), `acquisitions.correction_open` (it has not done what was said before)"),
         (status = 422, body = ErrorBody, description = "`acquisitions.correction_invalid`"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
@@ -167,7 +172,9 @@ pub async fn report_wrong_album(
     };
     let actor = admin_actor(&session);
     let now = state.clock.now();
-    let said = state.db.refuse_files_there(id, fault, body.run, actor, now);
+    let said = state
+        .db
+        .refuse_files_there(id, fault, body.run, body.delivery, actor, now);
     let taken = taken(&state, said.await?).await?;
     log(&state, &session.subject, action, id, None).await?;
     Ok(Json(taken))

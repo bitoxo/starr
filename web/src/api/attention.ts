@@ -34,6 +34,8 @@ export function useAttention({ enabled = true }: { enabled?: boolean } = {}) {
 export function useDropAttentionItems() {
   const client = useQueryClient()
   return (ids: readonly string[]) => {
+    // An answer that was asked for before would bring them back.
+    void client.cancelQueries({ queryKey: ATTENTION_KEY })
     const before = client.getQueryData<AdminAttention>(ATTENTION_KEY)
     if (before) client.setQueryData(ATTENTION_KEY, withoutItems(before, ids))
     void client.invalidateQueries({ queryKey: ATTENTION_KEY })
