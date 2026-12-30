@@ -51,6 +51,8 @@ const NOT_FIT = [
   'damaged',
   'not_better',
 ]
+/** Names of files that could not be moved: enough to find them. */
+const KEPT_SHOWN = 5
 const WORDS = ['wrong', 'poor', 'put_back', 'take', 'edition'] as const
 export type Word = (typeof WORDS)[number]
 
@@ -108,17 +110,24 @@ const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 
 export function useDecisionText() {
   const { t } = useTranslation(['admin', 'common', 'member'])
+  const names = useNames()
   const said = (correction: AlbumCorrection): string => {
     const word = wordOf(correction)
     if (!word) return ''
     // Not done, or not yet: it was only wanted.
-    const wanted = correction.state === 'open' || correction.state === 'refused'
+    const wanted = correction.state !== 'done'
     return t(`decisions.${wanted ? 'wanted' : 'said'}.${word}`, { by: correction.by })
   }
+  const kept = ({ kept: files }: AlbumCorrection): string =>
+    files.count > 0
+      ? t('decisions.kept', { count: files.count, names: names(files, KEPT_SHOWN) })
+      : ''
   return {
     edition: (edition: Pick<DecidedEdition, 'date' | 'tracks'>) => editionLabel(edition, t),
     decided: (one: Decided) => upperFirst(sentence(one, t)),
     said,
+    /** Files that could not be moved for it. */
+    kept,
     searching: (correction: AlbumCorrection): string =>
       t('decisions.searching.text', { by: correction.by }),
     /** Why an admin's word could not be carried out. */
@@ -126,7 +135,7 @@ export function useDecisionText() {
       t('decisions.refused.text', { why: refusal(code, t) }),
     refusal: (code: string | null | undefined): string => refusal(code, t),
     /** The one sentence on what happened last. */
-    headline: (headline: Headline, arrived: boolean): string => {
+    headline: (headline: Headline, searched: boolean): string => {
       switch (headline.type) {
         case 'pending': {
           const { correction } = headline
@@ -143,11 +152,17 @@ export function useDecisionText() {
           return t('decisions.fitsNow', { count: headline.sentBack })
         case 'corrected': {
           const { correction } = headline
-          const now =
-            correction.kind !== 'wrong' || (arrived && !correction.movedAt)
-              ? ''
-              : t(correction.movedAt ? 'decisions.now.wrong' : 'decisions.now.wrongUntouched')
-          return `${said(correction)} ${now}`.trim()
+          const wrong = correction.kind === 'wrong'
+          const stay = kept(correction)
+          return [
+            said(correction),
+            wrong && correction.movedAt && !stay && t('decisions.now.bin'),
+            wrong && searched && t('decisions.now.wanted'),
+            wrong && searched && !correction.movedAt && t('decisions.now.untouched'),
+            stay,
+          ]
+            .filter(Boolean)
+            .join(' ')
         }
       }
     },

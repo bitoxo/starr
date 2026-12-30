@@ -218,7 +218,7 @@ function Effects({ id, problem, choices }: { id: string; problem: Problem; choic
         ]
       : problem === 'poor'
         ? [
-            t('decisions.correct.effect.poorStay'),
+            t(`decisions.correct.effect.${choices.arrived ? 'poorStay' : 'poorStayThere'}`),
             t('decisions.correct.effect.poorReplace'),
             t('decisions.correct.effect.notAgain'),
             lost,

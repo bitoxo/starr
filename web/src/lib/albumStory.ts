@@ -131,7 +131,7 @@ export function albumStory(
   // Said of a delivery at the moment it was sorted, the word is the later of the two.
   changes.sort((a, b) => a.at - b.at || Number(!!a.correction) - Number(!!b.correction))
 
-  const takenBack = undo(changes, deliveries)
+  const takenBack = undo(corrections, deliveries)
   const poor = corrections.findLast((c) => c.kind === 'poor' && c.state === 'open') ?? null
   const last = changes.at(-1)
   const lastWord = corrections.at(-1)
@@ -154,81 +154,60 @@ export function albumStory(
   }
 }
 
-/** Which decisions and corrections were taken back by which correction. */
-function undo(changes: Change[], deliveries: SorterDelivery[]) {
-  const by: AlbumStory['takenBack'] = new Map()
-  const struck = new Map<AlbumCorrection, (SorterDecision | AlbumCorrection)[]>()
-  /** `correction` counts, or does not any more: then what it took back stands again. */
-  const apply = (correction: AlbumCorrection, counts: boolean) => {
-    for (const one of struck.get(correction) ?? []) {
-      if (counts) by.set(one, correction)
-      else by.delete(one)
-      if ('by' in one) apply(one, !counts)
-    }
-  }
-  const has = (d: SorterDelivery, what: string) =>
-    d.decisions.some((one) => OUTCOME[one.kind] === what)
-  // Usual deliveries, about which nothing was decided, take their place too.
-  const usual = deliveries
-    .filter((d) => d.place && d.broughtAt && d.decisions.length === 0)
-    .map((delivery) => ({ at: time(delivery.broughtAt ?? ''), delivery }))
-  /** The delivery whose files are in the folder, and the one in the bin for it. */
-  let there: SorterDelivery | undefined
-  let out: SorterDelivery | undefined
-  /** What moved the files last, if it was an admin. */
-  let mover: AlbumCorrection | undefined
-  const put = (delivery: SorterDelivery) => {
-    if (delivery === there) return
-    out = there
-    there = delivery
-    mover = undefined
-  }
-  const swap = () => {
-    const before = there
-    there = out
-    out = before
-  }
+/** When the sorter was done with it; without a record of the files, when it decided last. */
+const settled = (d: SorterDelivery) => time(d.settledAt ?? d.decisions.at(-1)?.at ?? '')
+/** It was sent back or set aside. Of any other, the files may have come into the folder. */
+const wentAside = (d: SorterDelivery) =>
+  d.decisions.some(({ kind }) => ['returned', 'kept'].includes(OUTCOME[kind]))
 
-  for (const { at, correction, decided } of changes) {
-    while (usual[0] && usual[0].at <= at) put((usual.shift() as (typeof usual)[number]).delivery)
-    if (!correction) {
-      const delivery = decided[0]?.delivery
-      if (delivery && has(delivery, 'sorted')) put(delivery)
-      continue
-    }
-    let targets: (SorterDecision | AlbumCorrection)[] = []
-    if (correction.kind === 'take') {
+/**
+ * Which decisions and corrections were taken back by which correction. Only what the record
+ * proves: one that is left out still has the correction right below it in the history, but one too
+ * many says something false about the files.
+ */
+function undo(corrections: AlbumCorrection[], deliveries: SorterDelivery[]) {
+  const by: AlbumStory['takenBack'] = new Map()
+  const moves = corrections.filter((c) => c.state === 'done' && c.movedAt && c.kind !== 'poor')
+  const sorted = deliveries.filter((d) => !wentAside(d)).sort((a, b) => settled(a) - settled(b))
+  moves.forEach((correction, index) => {
+    const { kind } = correction
+    const at = time(doneAt(correction))
+    const last = sorted.findLast((d) => settled(d) <= at)
+    // A delivery that was taken after all is sorted at the moment that word is done.
+    const since = moves
+      .slice(0, index)
+      .filter((move) => !last || time(doneAt(move)) >= settled(last))
+    const mover = since.at(-1)
+    // What was sorted last is in the folder until an admin moves it; another edition of it is the
+    // same files.
+    const isThere =
+      last?.decisions.some((d) => OUTCOME[d.kind] === 'sorted') &&
+      since.every((move) => move.kind === 'edition' || move.kind === 'take')
+    let targets: (SorterDecision | AlbumCorrection)[] = isThere ? (last?.decisions ?? []) : []
+    if (kind === 'take') {
       const taken = deliveries.find((d) => d.delivery === correction.delivery)
       targets = taken?.decisions.filter((d) => TAKABLE.includes(d.kind)) ?? []
-      if (taken) put(deliveries.findLast((d) => sameFiles(d) === sameFiles(taken)) ?? taken)
-    } else if (correction.kind === 'edition') {
-      targets = there?.decisions.filter((d) => ABOUT_EDITION.includes(d.kind)) ?? []
-    } else if (correction.kind === 'put_back' && mover) {
-      targets = [mover]
-      if (mover.kind !== 'edition') swap()
-    } else if (correction.kind === 'put_back' || !aboutQuestion(correction, deliveries)) {
-      targets = there?.decisions ?? []
-      swap()
+    } else if (kind === 'edition') {
+      targets = targets.filter((d) => ABOUT_EDITION.includes(d.kind as SorterDecisionKind))
+    } else if (kind === 'put_back') {
+      if (mover) targets = [mover]
+      // Files return that were taken back, and which ones is not on record.
+      by.clear()
     }
-    if (correction.movedAt) mover = correction
-    struck.set(
-      correction,
-      targets.filter(
-        (one) => !by.has(one) && ('by' in one || time(one.at) <= at) && one !== correction,
-      ),
-    )
-    apply(correction, true)
+    // Some of the files did not move: then it is not all taken back.
+    if (correction.kept.count > 0) return
+    for (const one of targets) {
+      if (!by.has(one) && time(one.at) <= at) by.set(one, correction)
+    }
+  })
+  // A sort the record lacks can have been between them: what is there was not taken back.
+  for (const { place, decisions } of deliveries) {
+    for (const one of decisions) {
+      const kind = by.get(one)?.kind
+      if (place === 'music' && (kind === 'wrong' || kind === 'put_back')) by.delete(one)
+    }
   }
   return by
-}
-
-/** "Wrong" was said of files the sorter asked about, not of those in the folder. */
-function aboutQuestion(correction: AlbumCorrection, deliveries: SorterDelivery[]): boolean {
-  if (correction.movedAt) return false
-  const newest = deliveries.findLast(
-    (d) => d.broughtAt != null && time(d.broughtAt) <= time(correction.at),
-  )
-  return newest !== undefined && !newest.place && newest.decisions.length === 0
 }
 
 /** A delivery that is taken after all, or asked about again, is recorded once more. */
@@ -266,8 +245,7 @@ function headline(
   if (
     newest?.place === 'music' &&
     newest.decisions.length === 0 &&
-    newest.broughtAt &&
-    (!last || time(newest.broughtAt) > last.at)
+    (!last || settled(newest) > last.at)
   ) {
     const sentBack = deliveries.filter((d) =>
       d.decisions.some((one) => OUTCOME[one.kind] === 'returned'),
@@ -316,6 +294,11 @@ const NOTHING: Choices = {
   putBack: null,
 }
 
+/** Somebody still wants it, whether it is there or not. */
+export const isWanted = (item: Pick<AdminRequestItem, 'state' | 'decision'>) =>
+  item.decision === 'approved' &&
+  !['cancelled', 'revoked', 'rejected', 'removed'].includes(item.state)
+
 /** The reports with which files of the album are on their way or with the sorter. */
 const AT_WORK = ['delivered', 'sorting']
 const LOADING = ['downloading', 'importing']
@@ -332,10 +315,7 @@ export function choices(
   sorter: boolean | undefined,
   now: Date = new Date(),
 ): Choices {
-  const wanted =
-    item.decision === 'approved' &&
-    !['cancelled', 'revoked', 'rejected', 'removed'].includes(item.state)
-  if (!wanted || sorter === undefined) return NOTHING
+  if (!isWanted(item) || sorter === undefined) return NOTHING
   const report = listed?.report?.status ?? ''
   const { files, deliveries } = story
   const arrived = item.state === 'available'
@@ -350,24 +330,19 @@ export function choices(
 
   const today = now.toISOString().slice(0, 10)
   const bin = files?.bin
-  const lastMove = story.corrections.findLast((c) => c.movedAt && c.kind !== 'take')
-  const came = story.deliveries.findLast((d) => d.place === 'music')?.broughtAt
-  const taken = story.corrections.findLast((c) => c.movedAt && c.kind === 'take')?.movedAt
-  const sortedAt = Math.max(...[came, taken].map((at) => (at ? time(at) : 0)))
-  const sinceSorted = !lastMove?.movedAt || sortedAt > time(lastMove.movedAt)
+  // Once an admin moved files, the sorter replaces no old ones by itself, and what is in the bin
+  // stays there.
+  const moved = story.corrections.some((c) => c.movedAt && c.kind !== 'take' && c.kind !== 'poor')
   const kept = bin?.until != null && bin.until >= today
   return {
     wait: null,
     there: inPlace,
     arrived,
     wrong: asks ? 'question' : !inPlace ? null : files && sorter ? 'files' : 'untouched',
-    oldReturn: kept && !bin?.same && sinceSorted,
+    oldReturn: kept && !bin?.same && !moved,
     poor: inPlace && !asks && !story.searching,
     edition: sorter && !!files && inPlace && !asks,
-    take:
-      sorter && !asks && !LOADING.includes(report)
-        ? deliveries.filter((d) => canTake(d, story.takenBack, now)).reverse()
-        : [],
+    take: sorter && !asks && !LOADING.includes(report) ? takable(story, now) : [],
     putBack:
       sorter && kept && bin?.until
         ? { until: bin.until, files: bin.files.count, same: bin.same }
@@ -377,16 +352,32 @@ export function choices(
 
 export const hasChoice = (c: Choices) => !!c.wrong || c.poor || c.edition || c.take.length > 0
 
-function canTake(d: SorterDelivery, takenBack: AlbumStory['takenBack'], now: Date): boolean {
-  const files = d.delivered?.files ?? []
-  const known = files.length > 0 && files.length === d.delivered?.count
-  if (d.delivery < 1 || !d.service || d.place || !known || files.some((f) => !f.audio)) return false
-  const why = d.decisions.findLast((one) => {
-    const { edition } = one
-    if (!TAKABLE.includes(one.kind) || !edition || edition.fit === 0) return false
-    return one.kind !== 'kept_old' || edition.fit === edition.tracks
-  })
-  return !!why && !takenBack.has(why) && now.getTime() - time(why.at) < TAKE_DAYS * 86_400_000
+/** What the files of a delivery are, whatever its number; unknown if one is not on record. */
+function content({ delivered }: SorterDelivery): string | undefined {
+  const audio = delivered?.files.flatMap((f) => f.audio ?? []) ?? []
+  return audio.length > 0 && audio.length === delivered?.count ? audio.sort().join() : undefined
+}
+
+/** Under the number that has the decision: the server looks there. */
+function takable({ deliveries, decided }: AlbumStory, now: Date): SorterDelivery[] {
+  // In the folder or the bin, or another album by the word of an admin.
+  const out = new Set(
+    [...deliveries, ...decided.map((d) => d.delivery)]
+      .filter((d) => d.place || d.refused === 'wrong')
+      .map(content),
+  )
+  const found: SorterDelivery[] = []
+  for (const { delivery, decision } of decided.toReversed()) {
+    const { kind, edition, at } = decision
+    const files = content(delivery)
+    if (!files || out.has(files) || delivery.delivery < 1 || !delivery.service) continue
+    if (!TAKABLE.includes(kind) || !edition || edition.fit === 0) continue
+    if (kind === 'kept_old' && edition.fit !== edition.tracks) continue
+    if (now.getTime() - time(at) >= TAKE_DAYS * 86_400_000) continue
+    out.add(files)
+    found.push(delivery)
+  }
+  return found
 }
 
 export type HistoryEntry = { at: string; acquisitionId?: number } & (

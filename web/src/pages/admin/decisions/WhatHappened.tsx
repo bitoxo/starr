@@ -22,15 +22,15 @@ export function WhatHappened({
   story,
   report,
   sorter,
-  arrived,
+  searched,
 }: {
   title: string
   story: AlbumStory
   /** What the sorter said last, while the album is on the list. */
   report?: WishlistAlbum['report']
   sorter?: AcquisitionService
-  /** The album is available. */
-  arrived: boolean
+  /** The album is wanted and not there. */
+  searched: boolean
 }) {
   const { t } = useTranslation('admin')
   const text = useDecisionText()
@@ -49,7 +49,7 @@ export function WhatHappened({
       <div className="flex flex-col gap-1.5 text-sm">
         {headline && (
           <p className={headline.type === 'question' ? 'text-warn' : 'text-text'}>
-            {text.headline(headline, arrived)}
+            {text.headline(headline, searched)}
           </p>
         )}
         {stopped && <p className="text-warn">{t(`decisions.pending.${stopped}`)}</p>}

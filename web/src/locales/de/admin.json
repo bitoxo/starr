@@ -1477,9 +1477,12 @@
       "edition": "{{by}} hat eine andere Ausgabe gewählt."
     },
     "now": {
-      "wrong": "Die Dateien sind im Papierkorb, und das Album wird wieder gesucht.",
-      "wrongUntouched": "Das Album wird wieder gesucht. Keine Datei wurde verschoben."
+      "bin": "Die Dateien kamen in den Papierkorb.",
+      "wanted": "Das Album wird wieder gesucht.",
+      "untouched": "Keine Datei wurde verschoben."
     },
+    "kept_one": "Eine Datei liess sich nicht verschieben: {{names}}.",
+    "kept_other": "{{count}} Dateien liessen sich nicht verschieben: {{names}}.",
     "pending": {
       "wrong": "{{by}} hat gesagt: Das ist ein anderes Album. Die Dateien kommen in den Papierkorb, sobald der Sortierer mit seinem jetzigen Schritt fertig ist.",
       "put_back": "{{by}} holt die Dateien von vorher zurück. Das passiert nach dem jetzigen Schritt des Sortierers.",
@@ -1577,6 +1580,7 @@
         "wantedAgain": "Die Anfrage ist wieder offen, und deine Dienste suchen noch einmal. Niemand bekommt eine Nachricht.",
         "notAgain": "Dieselben Dateien werden für dieses Album nicht noch einmal genommen.",
         "poorStay": "Die Dateien bleiben und das Album bleibt verfügbar, bis bessere da sind.",
+        "poorStayThere": "Die Dateien bleiben, bis bessere da sind.",
         "poorReplace": "Bessere treten von selbst an ihre Stelle. Die alten sind dann 30 Tage im Papierkorb.",
         "takeSorted": "Die Dateien werden einsortiert, wie sie sind, und das Album gilt als erledigt.",
         "takeReplace": "Dateien, die Starr vorher abgelegt hat, kommen für 30 Tage in den Papierkorb. Bei anderen alten Dateien fragt es dich zuerst.",
@@ -1634,8 +1638,9 @@
       "title": "Dateien von vorher zurückholen?",
       "text_one": "Die Datei, die zuletzt in den Papierkorb kam, kommt zurück. Was jetzt da ist, kommt dorthin.",
       "text_other": "Die {{count}} Dateien, die zuletzt in den Papierkorb kamen, kommen zurück. Was jetzt da ist, kommt dorthin.",
-      "same": "Die Dateien bekommen wieder die Namen und Tags von vorher. Die Musik bleibt dieselbe.",
+      "same": "Die Dateien bekommen wieder die Namen und Tags von vorher. Tracks, die seither dazukamen, kommen in den Papierkorb.",
       "right": "Ab dann sind diese Dateien für Starr richtig, und es sucht keine anderen mehr.",
+      "arrives": "Das Album gilt dann als verfügbar, und wer es angefragt hat, bekommt eine Nachricht.",
       "again": "Das kannst du genauso rückgängig machen, 29 Tage lang.",
       "done": "„{{title}}“ wird nach dem jetzigen Schritt des Sortierers zurückgeholt."
     },

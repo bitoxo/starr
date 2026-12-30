@@ -84,6 +84,9 @@ function Entry({
           <Line at={entry.at} title={title} takenBack={takenBack}>
             {text.said(correction)}
           </Line>
+          {correction.kept.count > 0 && (
+            <span className="text-text-2">{text.kept(correction)}</span>
+          )}
           {state === 'refused' && <span className="text-text-2">{text.refused(correction)}</span>}
           {state === 'ended' && <span className="text-text-2">{t('decisions.history.ended')}</span>}
           {/* The search for better files goes on for weeks. */}

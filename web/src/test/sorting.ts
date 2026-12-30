@@ -26,6 +26,7 @@ export function delivery(
     delivery: number,
     service: 'Service A',
     broughtAt: at,
+    settledAt: patch.decisions?.at(-1)?.at ?? at,
     delivered: { count: 1, own: false, files: [file()] },
     place: 'music',
     decisions: [],

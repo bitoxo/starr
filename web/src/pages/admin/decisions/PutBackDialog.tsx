@@ -59,6 +59,7 @@ export function PutBackDialog({
       <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-text-2 marker:text-text-3">
         {/* Another edition of the same music says nothing about the files themselves. */}
         {!bin?.same && <li>{t('decisions.putBack.right')}</li>}
+        {!bin?.same && !choices.arrived && <li>{t('decisions.putBack.arrives')}</li>}
         {choices.there && <li>{t('decisions.correct.effect.lost', { servers })}</li>}
         <li>{t('decisions.putBack.again')}</li>
       </ul>

@@ -402,6 +402,66 @@ it('ends a search without "Mark arrived" only for an album that is there', () =>
   expect(screen.getByRole('button', { name: 'Mark Night Bus as arrived' })).toBeTruthy()
 })
 
+describe('what the page must not hide', () => {
+  const bin = { files: { count: 9, first: [] }, until: '2099-01-31', same: false }
+  const waiting = { state: 'submitted' } as const
+
+  it('offers nothing that ends a word that is still to be done', () => {
+    const open = { state: 'open' }
+    const corrections = [correction('poor', day(3), open), correction('take', day(4), open)]
+    const view = show({ deliveries: SEVERAL, corrections })
+    expect(screen.queryByRole('button', { name: 'Stop looking' })).toBeNull()
+    view.unmount()
+    show({ deliveries: SEVERAL, corrections, item: waiting, listed: {} })
+    expect(screen.queryByRole('button', { name: /as arrived/ })).toBeNull()
+  })
+
+  it.each([
+    [waiting, false, true],
+    [undefined, false, false],
+    [waiting, true, false],
+  ])('says when putting back tells the members (%#)', async (item, same, tells) => {
+    show({ deliveries: SEVERAL, item, files: [{ ...FILES[0]!, bin: { ...bin, same } }] })
+    fireEvent.click(await screen.findByRole('button', { name: /Put the files of/ }))
+    expect(/gets a message/.test(screen.getByRole('alertdialog').textContent ?? '')).toBe(tells)
+  })
+
+  it('does not say an album is wanted that has arrived since', () => {
+    const corrections = [correction('wrong', day(3), { movedAt: day(3) })]
+    const view = show({ deliveries: SEVERAL, corrections, item: waiting })
+    expect(screen.getByText(/went to the bin. The album is wanted again/)).toBeTruthy()
+    view.unmount()
+    show({ deliveries: SEVERAL, corrections })
+    expect(screen.queryByText(/wanted again/)).toBeNull()
+  })
+
+  it('does not say so either once nobody wants it, nor that an ended word was done', () => {
+    const corrections = [correction('wrong', day(3), { movedAt: day(3) })]
+    const view = show({ deliveries: SEVERAL, corrections, item: { state: 'revoked' } })
+    expect(screen.getByText(/went to the bin/).textContent).not.toContain('wanted again')
+    view.unmount()
+    const ended = albumStory(detail([], [correction('take', day(3), { state: 'ended' })]), 5)
+    renderWithProviders(<RequestHistory events={[]} stories={[ended]} wishlist />)
+    expect(screen.getByText(/mira wanted a delivery after all/)).toBeTruthy()
+  })
+
+  it('names files that could not be moved', () => {
+    const kept = { count: 1, first: ['01 - One.flac'] }
+    const corrections = [correction('wrong', day(3), { movedAt: day(3), kept })]
+    show({ deliveries: SEVERAL, corrections })
+    const text = screen.getByText(/One file couldn't be moved: 01 - One.flac/).textContent
+    expect(text).not.toContain('went to the bin')
+  })
+
+  it('calls an album available only if it is', async () => {
+    show({ deliveries: SEVERAL, item: waiting })
+    await correct()
+    fireEvent.click(screen.getByRole('radio', { name: /Poor quality/ }))
+    expect(screen.getByText('The files stay until better ones are there.')).toBeTruthy()
+    expect(screen.queryByText(/stays available/)).toBeNull()
+  })
+})
+
 describe('another edition', () => {
   const possible = (id: string, patch = {}) => ({
     edition: { id, title: 'Night Bus', date: '2018', country: 'CH', formats: ['CD'] },
@@ -557,7 +617,10 @@ describe('beside it', () => {
 describe('the history', () => {
   it('strikes through what was taken back and says it in words', () => {
     const story = albumStory(
-      detail(SEVERAL, [correction('wrong', day(3), { movedAt: day(3, 13) })]),
+      detail(
+        SEVERAL.map((one) => ({ ...one, place: 'bin' })),
+        [correction('wrong', day(3), { movedAt: day(3, 13) })],
+      ),
       5,
     )
     renderWithProviders(

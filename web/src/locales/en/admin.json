@@ -1477,9 +1477,12 @@
       "edition": "{{by}} chose another edition."
     },
     "now": {
-      "wrong": "The files went to the bin, and the album is wanted again.",
-      "wrongUntouched": "The album is wanted again. No file was moved."
+      "bin": "The files went to the bin.",
+      "wanted": "The album is wanted again.",
+      "untouched": "No file was moved."
     },
+    "kept_one": "One file couldn't be moved: {{names}}.",
+    "kept_other": "{{count}} files couldn't be moved: {{names}}.",
     "pending": {
       "wrong": "{{by}} said: this is another album. The files go to the bin once the sorter is done with its current step.",
       "put_back": "{{by}} is putting the files from before back. It is done after the sorter's current step.",
@@ -1577,6 +1580,7 @@
         "wantedAgain": "The request is open again, and your services look once more. Nobody gets a message.",
         "notAgain": "The same files are not taken for this album again.",
         "poorStay": "The files stay, and the album stays available, until better ones are there.",
+        "poorStayThere": "The files stay until better ones are there.",
         "poorReplace": "Better ones take their place by themselves. The old ones are in the bin for 30 days then.",
         "takeSorted": "The files are sorted as they are, and the album counts as settled.",
         "takeReplace": "Files Starr put there before go to the bin for 30 days. About other old files, it asks you first.",
@@ -1634,8 +1638,9 @@
       "title": "Put back the files from before?",
       "text_one": "The file that went to the bin last returns, and what is there now goes there.",
       "text_other": "The {{count}} files that went to the bin last return, and what is there now goes there.",
-      "same": "The files get the names and tags from before again. The music stays the same.",
+      "same": "The files get the names and tags from before again. Tracks that were added since go to the bin.",
       "right": "From then on these files are right for Starr, and it stops looking for others.",
+      "arrives": "The album counts as available then, and everyone who asked for it gets a message.",
       "again": "You can undo this the same way, for 29 days.",
       "done": "“{{title}}” is put back after the sorter's current step."
     },

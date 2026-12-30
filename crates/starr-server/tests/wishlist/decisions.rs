@@ -553,6 +553,8 @@ async fn an_admin_reads_what_was_decided_and_what_had_come() {
     assert_eq!(delivery["service"], "First");
     assert!(delivery["broughtAt"].is_string(), "{delivery}");
     let mut decided = delivery["decisions"][0].clone();
+    // Sorted and decided at the same moment.
+    assert_eq!(delivery["settledAt"], decided["at"]);
     assert!(decided["at"].take().is_string());
     let edition = |id, date| json!({ "id": id, "date": date, "tracks": 4, "fit": 3 });
     assert_eq!(

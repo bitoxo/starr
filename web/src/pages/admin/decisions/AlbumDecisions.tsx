@@ -14,7 +14,7 @@ import {
 import { ActionButton } from '@/components/ActionButton'
 import { RequestStateChip } from '@/components/RequestStatus'
 import { Button } from '@/components/ui/button'
-import { type AlbumStory, choices, hasChoice } from '@/lib/albumStory'
+import { type AlbumStory, choices, hasChoice, isWanted } from '@/lib/albumStory'
 import { formatDay, formatRelative } from '@/lib/format'
 
 import { MarkArrivedDialog } from '../MarkArrivedDialog'
@@ -61,6 +61,8 @@ export function AlbumDecisions({
     setLayer(next)
   }
   const close = () => setLayer(null)
+  // "Mark arrived" would end a word that is still to be done, without saying so.
+  const pending = story.headline?.type === 'pending'
 
   return (
     <div className="flex flex-col gap-3">
@@ -81,9 +83,13 @@ export function AlbumDecisions({
         story={story}
         report={listed?.report}
         sorter={sorter}
-        arrived={item.state === 'available'}
+        searched={isWanted(item) && item.state !== 'available'}
       />
-      <Searching id={acquisitionId} story={story} arrived={item.state === 'available'} />
+      <Searching
+        id={acquisitionId}
+        story={story}
+        canStop={item.state === 'available' && !pending}
+      />
       <NextTry item={item} />
       {listed && <ListedNotes album={listed} />}
       {can.wait === 'atWork' && story.headline && (
@@ -114,7 +120,7 @@ export function AlbumDecisions({
             </span>
           </span>
         )}
-        {listed && !listed.marked && (
+        {listed && !listed.marked && !pending && (
           <Button
             size="sm"
             aria-label={t('wishlist.arrived.label', { title })}
@@ -123,7 +129,7 @@ export function AlbumDecisions({
             {t('wishlist.arrived.action')}
           </Button>
         )}
-        {listed?.marked && <PutOnList album={listed} />}
+        {listed?.marked && !pending && <PutOnList album={listed} />}
         <Button asChild size="sm" variant="ghost" className="-ml-1">
           <a
             href={`https://musicbrainz.org/release-group/${album.id}`}
@@ -162,12 +168,12 @@ export function AlbumDecisions({
 function Searching({
   id,
   story,
-  arrived,
+  canStop,
 }: {
   id: number
   story: AlbumStory
-  /** Otherwise ending it means "Mark arrived", which tells the members and stands below. */
-  arrived: boolean
+  /** For an album that is not there, it is "Mark arrived", which tells the members. */
+  canStop: boolean
 }) {
   const { t } = useTranslation('admin')
   const text = useDecisionText()
@@ -177,7 +183,7 @@ function Searching({
   return (
     <div className="flex flex-col items-start gap-1">
       <p className="text-sm text-text-2">{text.searching(story.searching)}</p>
-      {arrived && (
+      {canStop && (
         <ActionButton
           size="sm"
           variant="ghost"
