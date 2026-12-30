@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLocation } from 'react-router'
 import { toast } from 'sonner'
 
 import { type SourceMove, useMoveOpenAlbums, useSourceMove } from '@/api/categories'
 import { useApiErrorMessage } from '@/api/errors'
 import { ActionButton } from '@/components/ActionButton'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { useAnchor } from '@/lib/anchor'
 import { OPEN_ALBUMS, serviceErrorKey } from '@/lib/services'
 
 /** Reasons of the move itself; the others are errors of the service, as its check names them. */
@@ -40,15 +40,10 @@ export function MoveOpenAlbums() {
   const offer = useSourceMove().data
   const move = useMoveOpenAlbums()
   const [asking, setAsking] = useState(false)
-  const block = useRef<HTMLElement>(null)
-  const { hash } = useLocation()
   const shown =
     // Those of the last move are among them.
     offer?.to != null && (offer.albums > 0 || offer.moving > 0 || offer.staying > 0)
-  // The block comes after the page: a link to it finds it only now.
-  useEffect(() => {
-    if (shown && hash === OPEN_ALBUMS.hash) block.current?.scrollIntoView?.({ block: 'center' })
-  }, [shown, hash])
+  const block = useAnchor<HTMLElement>(OPEN_ALBUMS.hash, shown)
   if (!offer?.to || !shown) return null
   const { albums, staying, moving, notMoved, ready, to } = offer
   const context = to

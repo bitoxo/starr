@@ -59,3 +59,10 @@ export const CATEGORY_FLOWS = (
   category,
   requestFlow: category !== 'podcasts' && category !== 'audiobooks',
 }))
+
+/** What the server answers where nothing is set up yet: an empty list, or an empty state. */
+export function nothingAt(path: string) {
+  return path === '/api/v1/admin/leaving-lidarr'
+    ? { steps: [], musicServers: [], adapters: [], openAlbums: [], lidarr: [] }
+    : []
+}

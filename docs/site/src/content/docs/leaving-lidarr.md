@@ -5,7 +5,7 @@ description: Switch music from Lidarr to Starr's wishlist step by step, without 
 
 **From 0.17.0.** This page takes you from music with Lidarr to [music without it](/music-without-lidarr/). Take the steps in this order. Up to step 7 you can go back at any time, and Lidarr can run beside it as long as you like.
 
-Some of the steps have no page in Starr yet, only its API. They say so, and [Call Starr's API](/music-without-lidarr/#call-starrs-api) shows how.
+Starr [shows how far you are](#see-how-far-you-are). One step, taking over the artists, has no page in Starr yet, only its API. [Call Starr's API](/music-without-lidarr/#call-starrs-api) shows how.
 
 ## What will be different
 
@@ -38,7 +38,7 @@ Request an album, bring its files and select **Check now** on the wishlist.
 
 **You see** the album leave the list, and whoever asked for it is told. If it stays, [find out why](/music-without-lidarr/#tag-your-files) before you go on.
 
-If you connect a program or the sorter only after this, repeat the step: `first_album` in [the API](#see-how-far-you-are) is open again until an album has come that way.
+If you connect a program or the sorter only after this, repeat the step: **Try it with one album** in [the checklist](#see-how-far-you-are) is open again until an album has come that way.
 
 ## 5. Move the open albums
 
@@ -72,9 +72,14 @@ Removing Lidarr from Starr changes nothing in Lidarr. It keeps looking for what 
 
 ## See how far you are
 
-**Only in the API so far:** `GET /api/v1/admin/leaving-lidarr` says for each step whether it is done, open, not needed or blocked by another one. It also names the albums that still wait at Lidarr. You can open the address in the browser in which you are signed in as an admin.
+Under **Media stack → Categories → Music**, tab **Services**, the block **Leave Lidarr** stands below the two sources while a Lidarr is connected or albums still wait there. Open it to see these steps, each with what Starr knows about it and where to take it:
 
-`remove_lidarr` is `open` once nothing fails and no artist is forgotten when you remove Lidarr.
+- **Done**, or **Open:** you can do it now.
+- **Not known:** Starr hasn't read your music server, or the artists Lidarr watches.
+- **Not needed:** a service that brings albums and the sorter are optional, and without a connected Lidarr there are no artists to take over.
+- **Later:** other steps come first, and it names them.
+
+**Remove Lidarr** is **Open** once nothing fails and no artist is forgotten when you remove it.
 
 ## Go back
 

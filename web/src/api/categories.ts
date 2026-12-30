@@ -11,6 +11,7 @@ import { ATTENTION_KEY } from '@/lib/attention'
 import { api } from './client'
 import { queryClient } from './queryClient'
 import { unwrap } from './errors'
+import { LEAVING_LIDARR } from './leavingLidarr'
 import type { components } from './schema'
 
 export type CategorySettings = components['schemas']['CategorySettings']
@@ -124,6 +125,7 @@ function useCategoryMutation<V>(call: (vars: V) => Promise<CategorySettings>) {
         list?.map((c) => (c.category === updated.category ? updated : c)),
       )
       void client.invalidateQueries({ queryKey: SOURCE_MOVE })
+      void client.invalidateQueries({ queryKey: LEAVING_LIDARR })
       // Closed categories in the Inbox and the wishlist in the menu follow the settings.
       void client.invalidateQueries({ queryKey: ATTENTION_KEY })
     },
@@ -255,6 +257,7 @@ export function useMoveOpenAlbums() {
       ),
     onSuccess: (offer) => client.setQueryData<SourceMove>(SOURCE_MOVE, offer),
     onSettled: () => {
+      void client.invalidateQueries({ queryKey: LEAVING_LIDARR })
       void client.invalidateQueries({ queryKey: ['requests'] })
       void client.invalidateQueries({ queryKey: ATTENTION_KEY })
     },

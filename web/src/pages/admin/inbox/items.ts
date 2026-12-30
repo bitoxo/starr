@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
+import { useAcquisitionServices } from '@/api/acquisitionServices'
 import type { AttentionItem, AttentionKind } from '@/api/attention'
 import { type CategoryName, seasonLabel } from '@/api/requests'
 import type { StatusTone } from '@/components/StatusChip'
@@ -151,26 +152,39 @@ function itemTitle(item: AttentionItem, t: (key: string, o?: object) => string):
   }
 }
 
+/** Whether an item is about Starr's own sorter, not about a service the admin runs. */
+export function useAboutSorter(item: AttentionItem): boolean {
+  // The item has only the name, which is unique.
+  const enabled = item.kind === 'own_service_failed' || item.kind === 'own_service_silent'
+  const services = useAcquisitionServices({ enabled }).data
+  return (
+    item.kind === 'own_service_paused' ||
+    (enabled && services?.some((s) => s.role === 'sorter' && s.name === item.ownService) === true)
+  )
+}
+
 /** The title as a translated line, with category names spelled out. */
-export function useItemTitle() {
+export function useItemTitle(item: AttentionItem): string {
   const { t } = useTranslation('admin')
   const category = useCategoryLabel()
-  return (item: AttentionItem) => {
-    if (item.kind === 'category_closed' && item.category) {
-      return t('inbox.closed.title', { category: category(item.category.category) })
-    }
-    if (item.kind === 'library_stale' && item.staleLibrary) {
-      return t('inbox.stale.title', {
-        category: category(item.staleLibrary.category),
-        service: item.staleLibrary.serviceName,
-      })
-    }
-    return itemTitle(item, t as (key: string, o?: object) => string)
+  const sorter = useAboutSorter(item)
+  if (item.kind === 'category_closed' && item.category) {
+    return t('inbox.closed.title', { category: category(item.category.category) })
   }
+  if (item.kind === 'library_stale' && item.staleLibrary) {
+    return t('inbox.stale.title', {
+      category: category(item.staleLibrary.category),
+      service: item.staleLibrary.serviceName,
+    })
+  }
+  return itemTitle(
+    sorter ? { ...item, ownService: t('sorter.subject') } : item,
+    t as (key: string, o?: object) => string,
+  )
 }
 
 /** The page that helps with an item, if there is one; for its details, the rows stay quiet. */
-export function itemTopic(item: AttentionItem): AdminDocsTopic | null {
+export function itemTopic(item: AttentionItem, sorter: boolean): AdminDocsTopic | null {
   switch (item.kind) {
     case 'failed':
       if (item.acquisition?.errorCode === 'version_unsupported') return 'olderVersions'
@@ -183,7 +197,7 @@ export function itemTopic(item: AttentionItem): AdminDocsTopic | null {
     case 'own_service_failed':
     case 'own_service_silent':
     case 'own_service_paused':
-      return 'ownService'
+      return sorter ? 'sorterTrouble' : 'ownService'
     case 'albums_matched':
     case 'albums_not_recognised':
       return 'tagFiles'
