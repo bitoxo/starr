@@ -34,6 +34,7 @@ import { PosterThumb } from '@/components/PosterThumb'
 import { ProgressFill } from '@/components/ProgressFill'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
+import { OPEN_MUSIC } from '@/lib/attention'
 import { ElevationCancelled, useElevation } from '@/lib/elevation'
 import { formatRelative } from '@/lib/format'
 import { PRIVATE_TOAST_PREFIX } from '@/lib/privateGate'
@@ -695,7 +696,7 @@ export function ItemActions({
             <LinkButton to={requestLink(only.requestId)} variant={main} label="inbox.albums.open" />
           ) : (
             <LinkButton
-              to="/admin/requests?category=music"
+              to="/admin/requests?music=attention"
               variant={main}
               label="inbox.albums.all"
             />
@@ -1094,6 +1095,8 @@ function RetryAction({
   const acquisition = item.acquisition
   if (!acquisition) return null
   const isPrivate = acquisition.category === 'adult'
+  // Only an album without a download service has one.
+  const requestId = item.albums?.[0]?.requestId
   return (
     <>
       <Actions>
@@ -1122,7 +1125,9 @@ function RetryAction({
         </ActionButton>
         <Button asChild size="sm" variant="ghost">
           {acquisition.journey.wishlist ? (
-            <Link to="/admin/wishlist">{t('inbox.failed.openWishlist')}</Link>
+            <Link to={requestId == null ? OPEN_MUSIC : requestLink(requestId)}>
+              {t(requestId == null ? 'inbox.albums.all' : 'inbox.albums.open')}
+            </Link>
           ) : (
             <Link to={`/admin/downloads?open=${acquisition.id}`}>
               {t('inbox.failed.openDownload')}

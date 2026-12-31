@@ -124,7 +124,7 @@ function useInbox(): { count: number; extras: AdminExtras } {
   const data = useAttention().data
   return {
     count: data?.total ?? 0,
-    extras: { wishlist: data?.wishlist ?? false, albumNotes: data?.albumNotes ?? false },
+    extras: { albumNotes: data?.albumNotes ?? false },
   }
 }
 

@@ -5,7 +5,7 @@ import type { RequestEvent, RequestState } from '@/api/requests'
 import type { AlbumCorrection } from '@/api/sorting'
 import { type AlbumStory, type HistoryEntry, requestHistory } from '@/lib/albumStory'
 import { formatDateTime } from '@/lib/format'
-import { eventActor, eventDetail, isWishlist } from '@/lib/requestEvents'
+import { eventActor, eventDetail, sourceName } from '@/lib/requestEvents'
 import { requestState, stateLabel } from '@/lib/states'
 
 import { useDecisionText } from './text'
@@ -19,13 +19,14 @@ export function RequestHistory({
   events,
   stories,
   titles,
-  wishlist,
+  byHand,
 }: {
   events: RequestEvent[]
   stories: AlbumStory[]
   /** Album titles by acquisition, where there are several. */
   titles?: ReadonlyMap<number, string>
-  wishlist: boolean
+  /** Only the admin brings its albums: nothing was searched for. */
+  byHand: boolean
 }) {
   return (
     <ol className="flex flex-col gap-3 border-l border-line pl-4">
@@ -37,7 +38,7 @@ export function RequestHistory({
           />
           <Entry
             entry={entry}
-            wishlist={wishlist}
+            byHand={byHand}
             title={entry.acquisitionId == null ? undefined : titles?.get(entry.acquisitionId)}
           />
         </li>
@@ -46,20 +47,12 @@ export function RequestHistory({
   )
 }
 
-function Entry({
-  entry,
-  title,
-  wishlist,
-}: {
-  entry: HistoryEntry
-  title?: string
-  wishlist: boolean
-}) {
+function Entry({ entry, title, byHand }: { entry: HistoryEntry; title?: string; byHand: boolean }) {
   const { t } = useTranslation('admin')
   const text = useDecisionText()
   switch (entry.type) {
     case 'event':
-      return <Event event={entry.event} wishlist={wishlist} />
+      return <Event event={entry.event} byHand={byHand} />
     case 'brought': {
       const { service, delivered } = entry.delivery
       const count = delivered?.count ?? 0
@@ -130,21 +123,18 @@ function Line({
   )
 }
 
-function Event({ event, wishlist }: { event: RequestEvent; wishlist: boolean }) {
+function Event({ event, byHand }: { event: RequestEvent; byHand: boolean }) {
   const { t } = useTranslation('admin')
-  // The history names the server's states; an album on the wishlist was never searched for.
-  const past = (state: RequestState) => stateLabel(requestState(state, null, null, { wishlist }))
+  const past = (state: RequestState) => stateLabel(requestState(state, null, null, { byHand }))
   const { fromState: from, toState: to } = event
   const actor = eventActor(event)
   const detail = eventDetail(event).map((part) => {
     if (!('line' in part)) return part.text
     const { count, ...values } = part.values
-    const place = (name: string | undefined) =>
-      isWishlist(name) ? t('requests.event.wishlist') : name
     return t(`requests.event.${part.line}`, {
       ...values,
-      from: place(values.from),
-      to: place(values.to),
+      from: sourceName(values.from),
+      to: sourceName(values.to),
       count: Number(count ?? 0),
     })
   })

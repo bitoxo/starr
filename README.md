@@ -44,7 +44,7 @@
 
 ![Detail overlay of a movie with its poster, tagline and the request button](docs/images/detail.webp)
 
-**Albums.** From MusicBrainz, with the tracklist, sent to Lidarr or [kept on a wishlist](https://bitoxo.github.io/starr/music-without-lidarr/) (from 0.17.0).
+**Albums.** From MusicBrainz, with the tracklist, sent to Lidarr, or [without Lidarr](https://bitoxo.github.io/starr/music-without-lidarr/) from your own files and services (from 0.17.0).
 
 ![Album overlay with tracklist and a request button](docs/images/album.webp)
 
@@ -64,7 +64,7 @@
 
 **For your members**
 
-- Request movies and series (TMDB, to Radarr and Sonarr) and albums (MusicBrainz, to Lidarr or, [without Lidarr](https://bitoxo.github.io/starr/music-without-lidarr/), on a wishlist (from 0.17.0)), and podcasts (Apple's directory, to Audiobookshelf).
+- Request movies and series (TMDB, to Radarr and Sonarr) and albums (MusicBrainz, to Lidarr, or [without it](https://bitoxo.github.io/starr/music-without-lidarr/) (from 0.17.0)), and podcasts (Apple's directory, to Audiobookshelf).
 - Follow a series or an artist; new seasons and releases get requested in their name.
 - Watch each request go from approval to "ready to watch", then open it in Jellyfin, Emby, Navidrome or Audiobookshelf, or in [your own app](https://bitoxo.github.io/starr/using-starr/#open-titles-in-your-own-app) (from 0.17.0).
 
@@ -119,7 +119,7 @@ The **[quick start in the docs](https://bitoxo.github.io/starr/quick-start/)** g
 | [Movies and series](https://bitoxo.github.io/starr/movies-and-series/) | TMDB, Radarr and Sonarr, and what Starr sends them |
 | [Jellyfin and Emby](https://bitoxo.github.io/starr/jellyfin-and-emby/) | Libraries, links for your members, how Starr recognizes a title |
 | [Music](https://bitoxo.github.io/starr/music/) | MusicBrainz, Lidarr, your music server and Deezer, up to a member's first album |
-| <a id="wishlist"></a><a id="missing-albums"></a>[Music without Lidarr](https://bitoxo.github.io/starr/music-without-lidarr/) | The wishlist for files you add yourself, and albums MusicBrainz doesn't have yet (from 0.17.0) |
+| <a id="missing-albums"></a>[Music without Lidarr](https://bitoxo.github.io/starr/music-without-lidarr/) | Files you add yourself, and albums MusicBrainz doesn't have yet (from 0.17.0) |
 | [Your own MusicBrainz mirror](https://bitoxo.github.io/starr/musicbrainz-mirror/) | When it is worth it, what it costs, how to connect it |
 | [Podcasts](https://bitoxo.github.io/starr/podcasts/) | Audiobookshelf and Apple's directory, and what Starr does with audiobooks |
 | <a id="trailers"></a>[Categories](https://bitoxo.github.io/starr/categories/) | What you offer your members, why Discover or requests stay closed, and [trailers in Starr](https://bitoxo.github.io/starr/categories/#let-trailers-play-in-starr) (from 0.17.0) |

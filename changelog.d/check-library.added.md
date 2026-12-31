@@ -1,0 +1,1 @@
+- **Services, Check library**: have Starr read your music server right away, and see when it last did. A service you run triggers this by reporting an album as delivered.

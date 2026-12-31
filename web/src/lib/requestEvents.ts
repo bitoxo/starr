@@ -25,17 +25,16 @@ export type StarrsLine =
   | 'notInLibrary'
   | 'notInSource'
   | 'notMonitored'
-  | 'onList'
   | 'putBack'
   | 'recognised'
   | 'restarted'
   | 'retried'
   | 'sourceRemoved'
+  | 'wantedAgain'
   | 'wrongAlbum'
 
-/** Names of the wishlist, which is no service with a name. */
-const THE_WISHLIST = 'the wishlist'
-export const isWishlist = (name: string | undefined) => name === THE_WISHLIST
+/** Rows of development builds before 0.17.0 call Starr as a source of music "the wishlist". */
+export const sourceName = (name: string | undefined) => (name === 'the wishlist' ? 'Starr' : name)
 
 const LINES: [RegExp, StarrsLine | null][] = [
   // How many seasons or albums it was: the request lists them.
@@ -55,11 +54,11 @@ const LINES: [RegExp, StarrsLine | null][] = [
   [/^acquisition retried$/, 'retried'],
   [/^acquisition restarted by a new approval$/, 'restarted'],
   [/^monitoring switched on again$/, 'monitored'],
-  [/^the move to the wishlist was called off$/, 'moveStopped'],
+  [/^the move to (?:Starr|the wishlist) was called off$/, 'moveStopped'],
   [/^“(?<title>.+)” moved from (?<from>.+) to (?<to>.+)$/, 'moved'],
   [/^(?<count>\d+) albums moved from (?<from>.+) to (?<to>.+)$/, 'movedMany'],
   [/^“(?<title>.+)” marked as arrived by hand$/, 'arrived'],
-  [/^“(?<title>.+)” put back on the wishlist$/, 'onList'],
+  [/^“(?<title>.+)” (?:is wanted again|put back on the wishlist)$/, 'wantedAgain'],
   [/^“(?<title>.+)” is the wrong album, wanted again$/, 'wrongAlbum'],
   [/^“(?<title>.+)” is there with the files an admin put back$/, 'putBack'],
   [/^“(?<title>.+)” recognised on (?<server>.+) without a MusicBrainz ID \(.*\)$/, 'recognised'],

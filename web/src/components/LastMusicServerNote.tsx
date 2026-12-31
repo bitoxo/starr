@@ -4,9 +4,9 @@ import { useCategories } from '@/api/categories'
 import { useWishlist } from '@/api/requests'
 
 /**
- * Before the last music server goes: albums still on the wishlist can then only be marked by hand
+ * Before the last music server goes: albums Starr waits for can then only be marked by hand
  * or revoked, since nothing tells Starr any more that one has arrived. While Lidarr is the source
- * those not partly there can move there first. Renders nothing otherwise, nor while the wishlist is
+ * those not partly there can move there first. Renders nothing otherwise, nor while Starr is
  * the source of music: then the server refuses to let it go.
  */
 export function LastMusicServerNote({ serviceId }: { serviceId: number | undefined }) {
@@ -17,16 +17,16 @@ export function LastMusicServerNote({ serviceId }: { serviceId: number | undefin
     music?.source?.adapterType !== 'wishlist' &&
     consumers.length > 0 &&
     consumers.every((c) => c.serviceId === serviceId)
-  const wishlist = useWishlist({ enabled: last })
-  const waiting = wishlist.data?.filter((a) => !a.marked) ?? []
+  const wishlist = useWishlist({ enabled: last, music: 'open' })
+  const waiting = wishlist.data ?? []
   if (!last || waiting.length === 0) return null
   const source = waiting.some((a) => a.state !== 'partially_available')
     ? music?.source?.serviceName
     : undefined
   return (
     <p className="text-sm text-text-2">
-      {t('wishlist.lastServer')}
-      {source && ` ${t('wishlist.lastServerMove', { service: source })}`}
+      {t('albums.lastServer')}
+      {source && ` ${t('albums.lastServerMove', { service: source })}`}
     </p>
   )
 }

@@ -371,7 +371,7 @@ function hasNews(journey: Journey) {
 function useNames(journey: Journey) {
   const { t } = useTranslation()
   return {
-    // The wishlist gets its own sentences where there are any: nothing searches or downloads.
+    // Music without a download service has sentences of its own: nothing need be downloading.
     context: journey.wishlist ? 'wishlist' : undefined,
     source: journey.source ?? t('downloadStage.someSource'),
     library: journey.library ?? t('downloadStage.someLibrary'),
@@ -384,8 +384,10 @@ function useStepLabel(journey: Journey, admin: boolean) {
   return (s: JourneyStep): string => {
     // Where the journey stands reads exactly like the chip.
     if (LIVE.includes(s.status)) return stateLabel(stepState(s, journey, admin))
-    if (s.step === 'getting_it' && s.status === 'done') return t('journey.step.getting_it_done')
-    // On the wishlist no source is named: a service the admin runs only reports.
+    if (s.step === 'getting_it' && s.status === 'done') {
+      return t('journey.step.getting_it_done', { context: names.context })
+    }
+    // A service the admin runs only reports: it is not named as the source.
     if (admin && !journey.wishlist && (s.step === 'searching' || s.step === 'arriving')) {
       return t(`journey.adminStep.${s.step}`, names)
     }

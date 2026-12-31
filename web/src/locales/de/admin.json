@@ -220,13 +220,13 @@
         "count_other": "{{category}}: {{count}} Anfragen sind bei {{service}} noch offen.",
         "underWay_one": "Bei {{count}} davon lädt dort gerade etwas oder ist ein Teil schon da.",
         "underWay_other": "Bei {{count}} davon lädt dort gerade etwas oder ist ein Teil schon da.",
-        "move": "Zieh die Alben zuerst auf die Wunschliste um.",
-        "moveAfterSwitch": "Alben können vorher auf die Wunschliste umziehen: Wähl sie als Quelle und zieh die Alben dann unter „Offene Alben“ um.",
+        "move": "Lass zuerst Starr die Alben übernehmen.",
+        "moveAfterSwitch": "Starr kann die Alben vorher übernehmen: Wähl „Starr“ als Quelle und zieh sie dann unter „Offene Alben“ um.",
         "wait": "Was gerade lädt oder zum Teil da ist, kann nicht umziehen: Warte, bis es fertig ist. Ein Album, das bei {{service}} vollständig ist und trotzdem nie ankommt, kann umziehen.",
         "toMove": "Zu „Offene Alben“",
         "toSource": "Zur Kategorie Musik",
         "fails": "Wenn du {{service}} jetzt entfernst, schlagen offene Anfragen fehl. Wer sie gestellt hat, sieht das und bekommt meist eine Nachricht. {{service}} sucht und lädt weiter, was Starr dort in Auftrag gegeben hat, aber Starr verfolgt es nicht mehr.",
-        "moveLater": "Fehlgeschlagene Alben können auch danach noch auf die Wunschliste umziehen.",
+        "moveLater": "Fehlgeschlagene Alben kann Starr auch danach noch übernehmen.",
         "submitAgain": "Hat die Kategorie eine Quelle, kannst du fehlgeschlagene Anfragen danach einzeln erneut einreichen.",
         "unknown": "Starr konnte nicht prüfen, ob dort noch Anfragen offen sind. Wenn du den Dienst entfernst, schlagen offene Anfragen fehl; wer sie gestellt hat, sieht das und bekommt meist eine Nachricht."
       }
@@ -1078,7 +1078,7 @@
       "switchHint": "Um zu einer anderen Quelle zu wechseln, ohne Anfragen zu schließen, nutze stattdessen „Wechseln“.",
       "switchHint_wishlist": "Um ohne Unterbrechung zu Lidarr zu wechseln, wähle stattdessen „Lidarr nutzen“.",
       "done": "{{name}} ist nicht mehr die Quelle. Die Einstellungen der Quelle bleiben erhalten.",
-      "done_wishlist": "Die Wunschliste ist nicht mehr die Quelle."
+      "done_wishlist": "Starr ist nicht mehr die Quelle."
     },
     "lidarr": {
       "name": "Lidarr",
@@ -1087,32 +1087,32 @@
       "missing": "Um es zu nutzen, füge Lidarr zuerst unter Dienste hinzu."
     },
     "wishlist": {
-      "name": "Wunschliste",
-      "text": "Freigegebene Alben stehen auf einer Liste, bis dein Musikserver sie hat. Du legst deine eigenen Dateien ab; Starr sucht nichts und lädt nichts herunter.",
-      "use": "Wunschliste nutzen",
-      "open": "Wunschliste öffnen",
+      "name": "Starr",
+      "text": "Deine eigenen Dienste bringen die Alben, oder du legst die Dateien selbst ab. Mit dem Sortierer unten bringt Starr Ordnung hinein.",
+      "use": "Starr nutzen",
+      "open": "Offene Anfragen anzeigen",
       "needsServer": "Füge zuerst unten bei „Öffnen in“ den Musikserver hinzu, auf dem deine Mitglieder hören. Dort sieht Starr, wann ein Album da ist.",
       "switching": "Wenn du wechselst, bleiben offene Anfragen bei der Quelle, bei der sie begonnen haben; nur neue gehen zur anderen. Die offenen kannst du danach umziehen.",
-      "confirmTitle": "Musik auf die Wunschliste umstellen?",
-      "chosen": "Neu freigegebene Alben kommen jetzt auf die Wunschliste."
+      "confirmTitle": "Musik auf Starr umstellen?",
+      "chosen": "Starr übernimmt ab jetzt neu freigegebene Alben."
     },
     "move": {
       "title": "Offene Alben",
       "removedSource": "einer entfernten Quelle",
       "open_wishlist_one": "{{count}} offenes Album wartet noch bei {{service}}.",
       "open_wishlist_other": "{{count}} offene Alben warten noch bei {{service}}.",
-      "open_service_one": "{{count}} offenes Album steht noch auf der Wunschliste.",
-      "open_service_other": "{{count}} offene Alben stehen noch auf der Wunschliste.",
-      "moving_one": "{{count}} Album zieht auf die Wunschliste um. Starr beendet zuerst die Suche bei {{service}}.",
-      "moving_other": "{{count}} Alben ziehen auf die Wunschliste um. Starr beendet zuerst die Suche bei {{service}}.",
+      "open_service_one": "{{count}} offenes Album ist noch bei Starr.",
+      "open_service_other": "{{count}} offene Alben sind noch bei Starr.",
+      "moving_one": "Starr übernimmt {{count}} Album und beendet dafür zuerst die Suche bei {{service}}.",
+      "moving_other": "Starr übernimmt {{count}} Alben und beendet dafür zuerst die Suche bei {{service}}.",
       "left_wishlist_one": "{{count}} offenes Album ist noch bei {{service}}, weil es dort gerade lädt oder zum Teil schon da ist.",
       "left_wishlist_other": "{{count}} offene Alben sind noch bei {{service}}, weil sie dort gerade laden oder zum Teil schon da sind.",
-      "left_service_one": "{{count}} offenes Album bleibt auf der Liste, weil dein Musikserver einen Teil davon hat.",
-      "left_service_other": "{{count}} offene Alben bleiben auf der Liste, weil dein Musikserver einen Teil davon hat.",
+      "left_service_one": "{{count}} offenes Album bleibt bei Starr, weil dein Musikserver einen Teil davon hat.",
+      "left_service_other": "{{count}} offene Alben bleiben bei Starr, weil dein Musikserver einen Teil davon hat.",
       "staying_wishlist_one": "{{count}} weiteres bleibt bei {{service}}, weil es dort gerade lädt oder zum Teil schon da ist.",
       "staying_wishlist_other": "{{count}} weitere bleiben bei {{service}}, weil sie dort gerade laden oder zum Teil schon da sind.",
-      "staying_service_one": "{{count}} weiteres bleibt auf der Liste, weil dein Musikserver einen Teil davon hat.",
-      "staying_service_other": "{{count}} weitere bleiben auf der Liste, weil dein Musikserver einen Teil davon hat.",
+      "staying_service_one": "{{count}} weiteres bleibt bei Starr, weil dein Musikserver einen Teil davon hat.",
+      "staying_service_other": "{{count}} weitere bleiben bei Starr, weil dein Musikserver einen Teil davon hat.",
       "notMoved_one": "{{count}} Album ist bei {{service}} geblieben:",
       "notMoved_other": "{{count}} Alben sind bei {{service}} geblieben:",
       "reasons": {
@@ -1121,17 +1121,17 @@
         "still_monitored": "{{service}} hat die Überwachung nicht beendet.",
         "stop_unconfirmed": "{{service}} hat das Ende der Suche nicht bestätigt. Starte den Umzug noch einmal.",
         "not_ours": "Wird bei {{service}} überwacht, aber nicht durch Starr. Schalte das dort aus und starte den Umzug noch einmal.",
-        "no_music_server": "Die Wunschliste hat keinen Musikserver. Füge bei „Öffnen in“ einen hinzu und starte den Umzug noch einmal.",
+        "no_music_server": "Musik hat keinen Server zum Hören. Füge bei „Öffnen in“ einen hinzu und starte den Umzug noch einmal.",
         "no_natural_key": "Keine MusicBrainz-ID, unter der {{service}} es finden könnte."
       },
       "notReady_service": "Wähl zuerst unter „Quelle“ Qualitätsprofil, Metadatenprofil und Stammordner.",
       "notReady_wishlist": "Füge zuerst bei „Öffnen in“ einen Musikserver hinzu.",
-      "confirmTitle_wishlist_one": "{{count}} offenes Album auf die Wunschliste umziehen?",
-      "confirmTitle_wishlist_other": "{{count}} offene Alben auf die Wunschliste umziehen?",
+      "confirmTitle_wishlist_one": "{{count}} offenes Album von Starr übernehmen lassen?",
+      "confirmTitle_wishlist_other": "{{count}} offene Alben von Starr übernehmen lassen?",
       "confirmTitle_service_one": "{{count}} offenes Album zu {{service}} umziehen?",
       "confirmTitle_service_other": "{{count}} offene Alben zu {{service}} umziehen?",
-      "confirmText_wishlist": "Starr beendet die Überwachung bei {{service}}, wo es sie selbst eingeschaltet hat. Erst danach kommen die Alben auf die Liste. Was dort gerade lädt, erst zum Teil da ist oder von jemand anderem überwacht wird, bleibt.",
-      "confirmText_service": "Die Suche läuft dann bei {{service}} mit den jetzigen Einstellungen der Kategorie, wie bei neu freigegebenen Alben. Die Alben verlassen die Wunschliste.",
+      "confirmText_wishlist": "Starr beendet die Überwachung bei {{service}}, wo es sie selbst eingeschaltet hat. Erst danach übernimmt es die Alben. Was dort gerade lädt, erst zum Teil da ist oder von jemand anderem überwacht wird, bleibt.",
+      "confirmText_service": "{{service}} sucht sie dann mit den jetzigen Einstellungen der Kategorie, wie bei neu freigegebenen Alben. Deine eigenen Dienste bekommen sie nicht mehr.",
       "unchanged": "Anfragen und Kontingente bleiben, wie sie sind, und Mitglieder werden nicht benachrichtigt.",
       "confirm_one": "{{count}} Album umziehen",
       "confirm_other": "{{count}} Alben umziehen",
@@ -1143,7 +1143,7 @@
     "title": "Sortierer",
     "subject": "Der Sortierer",
     "text": "Starrs eigener Teil für deine Dateien: Er taggt gelieferte Alben, benennt die Dateien und legt sie in deinen Musikordner.",
-    "textLeft": "Der Sortierer macht noch die Alben fertig, die auf der Wunschliste übrig sind.",
+    "textLeft": "Der Sortierer macht noch die Alben fertig, die übrig sind.",
     "state": {
       "none": "Nicht eingerichtet",
       "new": "Wartet auf den ersten Aufruf",
@@ -1214,23 +1214,23 @@
         "to": "Zum Sortierer"
       },
       "wishlist": {
-        "title": "Auf die Wunschliste umstellen",
-        "done": "Neu freigegebene Alben kommen auf die Wunschliste.",
+        "title": "Auf Starr umstellen",
+        "done": "Starr übernimmt neu freigegebene Alben.",
         "open": "Quelle für Musik ist noch {{source}}.",
         "openNone": "Musik hat noch keine Quelle.",
-        "to": "Zu „Wunschliste“"
+        "to": "Zu „Starr“"
       },
       "first_album": {
         "title": "Mit einem Album ausprobieren",
         "done": "{{artist}} – {{title}} ist {{when}} angekommen.",
         "open": "Frag ein Album an, bring die Dateien und sieh nach, ob es ankommt.",
-        "to": "Wunschliste öffnen"
+        "to": "Offene Anfragen anzeigen"
       },
       "open_albums": {
         "title": "Offene Alben umziehen",
         "done": "Kein Album wartet mehr woanders.",
-        "open_one": "{{count}} offenes Album ist noch nicht auf der Wunschliste.",
-        "open_other": "{{count}} offene Alben sind noch nicht auf der Wunschliste.",
+        "open_one": "{{count}} offenes Album hat Starr noch nicht übernommen.",
+        "open_other": "{{count}} offene Alben hat Starr noch nicht übernommen.",
         "to": "Zu „Offene Alben“"
       },
       "watched_artists": {
@@ -1521,14 +1521,26 @@
       "allCategories": "Alle",
       "member": "Mitglied: {{name}}",
       "clearMember": "Alle Mitglieder anzeigen",
-      "search": "Titel oder Mitglied suchen",
+      "search": "Titel, Album oder Mitglied suchen",
       "allMembers": "Alle Mitglieder",
       "memberLabel": "Mitglied",
       "private": "Privat",
-      "decided": "Von Starr entschieden",
-      "decidedAll": "Alle Anfragen",
-      "decidedWeek": "Letzte 7 Tage",
-      "decidedAny": "Jederzeit"
+      "music": "Musik",
+      "musicAll": "Alle Anfragen",
+      "musicOpenGroup": "Offene Alben",
+      "musicShown": {
+        "open": "Alle offenen Alben",
+        "not_found": "Nichts gefunden",
+        "attention": "Braucht Aufmerksamkeit",
+        "upcoming": "Noch nicht erschienen",
+        "by_hand": "Von Hand markiert",
+        "matched": "Von Starr zugeordnet"
+      },
+      "musicThereGroup": "Als da markiert",
+      "decidedShown": {
+        "week": "Von Starr entschieden, letzte 7 Tage",
+        "any": "Von Starr entschieden, jederzeit"
+      }
     },
     "filterByMember": "Nur dieses Mitglied anzeigen",
     "selectAll": "Alle offenen Anfragen auswählen",
@@ -1594,7 +1606,15 @@
     "row": {
       "held": "Geht raus, sobald Schreibzugriffe wieder laufen",
       "failed": "In den Details erneut einreichen",
-      "stuck": "Bei der Quelle nachsehen"
+      "stuck": "Bei der Quelle nachsehen",
+      "not_found_next": "Nichts gefunden · nächster Versuch {{when}}",
+      "unavailable_next": "Nicht zu bekommen · nächster Versuch {{when}}",
+      "not_found": "Nichts gefunden",
+      "unavailable": "Nicht zu bekommen",
+      "partly_next": "Nächster Versuch {{when}}",
+      "wentWrong": "Ein Problem wurde gemeldet",
+      "notOut": "Noch nicht erschienen",
+      "notRecognised": "Geliefert, aber nicht erkannt"
     },
     "decided": {
       "label": "Von Starr entschieden: {{what}}",
@@ -1619,18 +1639,17 @@
       "moved": "„{{title}}“ ist umgezogen: bisher {{from}}, jetzt {{to}}.",
       "movedMany_one": "{{count}} Album ist umgezogen: bisher {{from}}, jetzt {{to}}.",
       "movedMany_other": "{{count}} Alben sind umgezogen: bisher {{from}}, jetzt {{to}}.",
-      "moveStopped": "Der Umzug auf die Wunschliste wurde abgebrochen.",
+      "moveStopped": "Der Umzug zu Starr wurde abgebrochen.",
       "notInLibrary": "Der Titel ist nicht mehr in der Bibliothek.",
       "notInSource": "Der Titel ist nicht mehr in {{source}}.",
       "notMonitored": "{{source}} überwacht den Titel nicht, obwohl Starr das eingeschaltet hat.",
-      "onList": "„{{title}}“ wird wieder gesucht.",
+      "wantedAgain": "„{{title}}“ wird wieder gesucht.",
       "putBack": "„{{title}}“ ist mit den zurückgeholten Dateien da.",
       "recognised": "„{{title}}“ wurde auf {{server}} erkannt.",
       "restarted": "Der Titel wird wieder gesucht: Eine andere Anfrage dafür wurde freigegeben.",
       "retried": "Noch einmal übergeben",
       "sourceRemoved": "{{source}} wurde aus Starr entfernt.",
-      "wrongAlbum": "„{{title}}“ war das falsche Album und wird wieder gesucht.",
-      "wishlist": "Wunschliste"
+      "wrongAlbum": "„{{title}}“ war das falsche Album und wird wieder gesucht."
     }
   },
   "decisions": {
@@ -1959,6 +1978,7 @@
         "markAgain": "Lösch dann die Datei „.done“ und leg sie neu an. Sie sagt dem Sortierer, dass er anfangen kann.",
         "copyFolder": "Ordner kopieren",
         "copyMark": "Befehl kopieren",
+        "finds": "Der Sortierer findet sie von selbst und sortiert sie in deinen Musikordner ein.",
         "found": "Der Sortierer findet sie von selbst. Die Frage verschwindet, sobald er sie hat.",
         "instead": "Dann zählen deine Dateien und nicht, was vorher gekommen ist.",
         "untouched": "Bis dahin passiert mit deinen Dateien nichts.",
@@ -2406,8 +2426,8 @@
     "requestsClose": "Die Kategorie {{category}} nimmt keine Anfragen mehr an, bis sie wieder eine Quelle hat.",
     "openRequestsFinish_one": "{{count}} Anfrage, die schon bei {{service}} ist, läuft dort zu Ende.",
     "openRequestsFinish_other": "{{count}} Anfragen, die schon bei {{service}} sind, laufen dort zu Ende.",
-    "openRequestsFinish_wishlist_one": "{{count}} Anfrage mit Alben auf der Wunschliste bleibt dort, bis dein Musikserver sie hat.",
-    "openRequestsFinish_wishlist_other": "{{count}} Anfragen mit Alben auf der Wunschliste bleiben dort, bis dein Musikserver sie hat.",
+    "openRequestsFinish_wishlist_one": "{{count}} Anfrage bleibt hier offen, bis dein Musikserver ihre Alben hat.",
+    "openRequestsFinish_wishlist_other": "{{count}} Anfragen bleiben hier offen, bis dein Musikserver ihre Alben hat.",
     "settingsKept": "Die Einstellungen (Qualitätsprofil, Stammordner und der Rest) bleiben erhalten: Sie kommen zurück, wenn du {{service}} wieder als Quelle von {{category}} festlegst, abgeglichen mit dem, was {{service}} dann anbietet."
   },
   "inbox": {
@@ -2528,7 +2548,7 @@
     "failed": {
       "title": "{{title}}",
       "sentence": "Bei {{source}} hat es nicht geklappt.",
-      "sentence_wishlist": "Es konnte nicht auf die Wunschliste.",
+      "sentence_wishlist": "Starr konnte es nicht übernehmen.",
       "sentenceRemoved": "Die Quelle wurde entfernt.",
       "next": "Behebe in {{source}}, was die technischen Details nennen, und reiche es dann erneut ein.",
       "next_wishlist": "Die technischen Details nennen den Grund. Reiche es danach erneut ein.",
@@ -2537,8 +2557,7 @@
       "submitLabel": "{{title}} erneut einreichen",
       "submitted": "Erneut eingereicht: {{title}}",
       "submittedPrivate": "Privater Download erneut eingereicht",
-      "openDownload": "Download öffnen",
-      "openWishlist": "Wunschliste öffnen"
+      "openDownload": "Download öffnen"
     },
     "stuck": {
       "sentence": "Hängt in {{source}} fest: Der Download kommt nicht voran.",
@@ -2809,78 +2828,9 @@
     "days": "Tage",
     "range": "Zwischen 1 und 999 Anfragen in 1 bis 365 Tagen."
   },
-  "wishlist": {
-    "title": "Wunschliste",
-    "description": "Freigegebene Alben, die dein Musikserver noch nicht hat. Leg deine eigenen Dateien mit MusicBrainz-Tags ab; ein Album verlässt die Liste, sobald der Server es hat.",
-    "notChosen": "Die Wunschliste ist nicht die Quelle für Musik, deshalb kommen neue Anfragen nicht hierher. Du kannst sie in der Kategorie Musik wählen.",
-    "toCategory": "Kategorie Musik öffnen",
-    "empty": "Nichts auf der Liste. Freigegebene Alben erscheinen hier, bis dein Musikserver sie hat.",
-    "columns": {
-      "album": "Album",
-      "release": "Erscheinung",
-      "members": "Angefragt von",
-      "since": "Seit",
-      "state": "Status",
-      "actions": "Aktionen"
-    },
-    "filters": {
-      "search": "Album, Künstler oder Mitglied suchen",
-      "label": "Anzeigen",
-      "all": "Alle",
-      "released": "Erschienen",
-      "upcoming": "Noch nicht erschienen",
-      "not_found": "Nichts gefunden",
-      "attention": "Braucht Aufmerksamkeit",
-      "matched": "Zugeordnet",
-      "marked": "Von Hand"
-    },
-    "openRequest": "Anfrage von {{name}} öffnen",
-    "failed": "Grund im Eingang ansehen",
-    "dateUnknown": "Nicht bekannt",
+  "albums": {
     "musicbrainz": "MusicBrainz",
     "musicbrainzLabel": "{{title}} bei MusicBrainz (öffnet in neuem Tab)",
-    "withdraw": "Widerrufen",
-    "withdrawLabel": "Anfragen für {{title}} widerrufen",
-    "withdrawText_one": "„{{title}}“ kommt von der Liste. Das Mitglied sieht deine Begründung und wird benachrichtigt; seine nächste Anfrage dafür braucht deine Freigabe. Gelöscht wird nichts.",
-    "withdrawText_other": "„{{title}}“ kommt von der Liste. Die Mitglieder sehen deine Begründung und werden benachrichtigt; ihre nächste Anfrage dafür braucht deine Freigabe. Gelöscht wird nichts.",
-    "withdrawOthers_one": "Diese Anfrage umfasst noch andere Alben, die mit ihr enden.",
-    "withdrawOthers_other": "Diese Anfragen umfassen noch andere Alben, die mit ihnen enden.",
-    "markedBy": "Markiert von {{name}}, {{when}}",
-    "matched": {
-      "as": "Erkannt als „{{title}}“ auf {{service}} ({{details}})",
-      "as_bare": "Erkannt als „{{title}}“ auf {{service}}",
-      "removedServer": "einem entfernten Musikserver",
-      "undo": "Rückgängig",
-      "undoLabel": "Zuordnung für {{title}} rückgängig machen",
-      "empty": "Starr hat kein Album von sich aus zugeordnet."
-    },
-    "report": {
-      "at": "Gemeldet {{when}}",
-      "accepted": "Dein Dienst hat es übernommen",
-      "not_found": "Nichts gefunden",
-      "unavailable": "Kein Dienst kann es besorgen. Später wird noch einmal gefragt.",
-      "failed": "Dein Dienst hat ein Problem"
-    },
-    "notRecognised": "Geliefert {{when}}, auf deinem Musikserver aber nicht erkannt. Prüfe die MusicBrainz-Tags und ob der Server die Dateien gescannt hat.",
-    "notShown": "Geliefert {{when}}. Dein Musikserver hat seitdem gescannt und zeigt es nicht: Prüfe die MusicBrainz-Tags und ob die Dateien in einem Ordner liegen, den er scannt.",
-    "library": {
-      "last": "Bibliothek zuletzt gelesen {{when}}",
-      "never": "Bibliothek noch nicht gelesen",
-      "check": "Jetzt prüfen",
-      "done": "Die Bibliothek wurde gelesen.",
-      "failed": "{{service}} ließ sich nicht vollständig lesen. Sieh unter Dienste nach.",
-      "failedWhy": "{{service}} ließ sich nicht lesen. {{why}}",
-      "scanning": "{{service}} scannt gerade. Gleich danach sucht Starr die Alben.",
-      "scanFollows": "{{service}} wurde im jetzigen Stand gelesen. Der nächste Scan folgt, sobald es geht.",
-      "scanFailed": "{{service}} hat nicht gescannt. {{why}} Bis das klappt, starte den Scan dort selbst."
-    },
-    "putBack": "Zurück auf die Liste",
-    "putBackLabel": "{{title}} zurück auf die Liste setzen",
-    "backDone": "„{{title}}“ steht wieder auf der Liste.",
-    "backGone": "„{{title}}“ ist nicht mehr markiert. Es gibt keine offene Anfrage mehr dafür.",
-    "emptyMarked": "Kein Album ist von Hand markiert.",
-    "lastServer": "Auf der Wunschliste stehen noch Alben. Ohne Musikserver sieht Starr nicht mehr, wann sie da sind: Du kannst sie dann nur noch von Hand markieren oder widerrufen.",
-    "lastServerMove": "Du kannst sie vorher zu {{service}} umziehen, unter „Offene Alben“ in der Kategorie Musik.",
     "arrived": {
       "action": "Ist da",
       "label": "{{title}} als angekommen markieren",
@@ -2895,20 +2845,49 @@
       "confirm": "Als angekommen markieren",
       "done": "„{{title}}“ ist als angekommen markiert."
     },
+    "markedBy": "Markiert von {{name}}, {{when}}",
+    "takeBack": "Zurücknehmen",
+    "takeBackLabel": "Zurücknehmen, dass {{title}} angekommen ist",
+    "takenBack": "„{{title}}“ wird wieder gesucht.",
+    "takenBackGone": "„{{title}}“ ist nicht mehr markiert. Es gibt keine offene Anfrage mehr dafür.",
+    "matched": {
+      "as": "Erkannt als „{{title}}“ auf {{service}} ({{details}})",
+      "as_bare": "Erkannt als „{{title}}“ auf {{service}}",
+      "removedServer": "einem entfernten Musikserver",
+      "undo": "Rückgängig",
+      "undoLabel": "Zuordnung für {{title}} rückgängig machen"
+    },
+    "notRecognised": "Geliefert {{when}}, auf deinem Musikserver aber nicht erkannt. Prüfe die MusicBrainz-Tags und ob der Server die Dateien gescannt hat.",
+    "notShown": "Geliefert {{when}}. Dein Musikserver hat seitdem gescannt und zeigt es nicht: Prüfe die MusicBrainz-Tags und ob die Dateien in einem Ordner liegen, den er scannt.",
+    "out": "Noch nicht erschienen. Erscheint: {{date}}.",
+    "lastServer": "Es sind noch Musikanfragen offen. Ohne Musikserver sieht Starr nicht mehr, wann die Alben da sind: Du kannst sie dann nur noch von Hand markieren oder widerrufen.",
+    "lastServerMove": "Du kannst sie vorher zu {{service}} umziehen, unter „Offene Alben“ in der Kategorie Musik.",
     "export": {
       "label": "Exportieren",
       "csv": "Als CSV speichern",
       "text": "Als Text speichern",
-      "copy": "Liste kopieren",
-      "file": "wunschliste",
+      "copy": "Als Text kopieren",
+      "file": "offene-alben",
       "copied_one": "{{count}} Album kopiert.",
       "copied_other": "{{count}} Alben kopiert.",
-      "copyFailed": "Der Browser hat das Kopieren nicht erlaubt. Speichere die Liste stattdessen als Text."
+      "copyFailed": "Der Browser hat das Kopieren nicht erlaubt. Speichere es stattdessen als Text."
     }
+  },
+  "libraryCheck": {
+    "last": "Bibliothek zuletzt gelesen {{when}}",
+    "never": "Bibliothek noch nicht gelesen",
+    "check": "Bibliothek prüfen",
+    "label": "Bibliothek prüfen: {{service}}",
+    "done": "Die Bibliothek wurde gelesen.",
+    "failed": "{{service}} ließ sich nicht vollständig lesen.",
+    "failedWhy": "{{service}} ließ sich nicht lesen. {{why}}",
+    "scanning": "{{service}} scannt gerade. Gleich danach sucht Starr die Alben.",
+    "scanFollows": "{{service}} wurde im jetzigen Stand gelesen. Der nächste Scan folgt, sobald es geht.",
+    "scanFailed": "{{service}} hat nicht gescannt. {{why}} Bis das klappt, starte den Scan dort selbst."
   },
   "albumNotes": {
     "title": "Fehlende Alben",
-    "description": "Alben, die Mitglieder vermissen und die MusicBrainz noch nicht hat. Starr bestellt Alben über ihre MusicBrainz-ID, deshalb können weder Lidarr noch die Wunschliste sie aufnehmen. Starr sucht jedes 30 Tage lang täglich, danach wöchentlich, und fragt es für alle an, die es vermissen, nach ihrem üblichen Modus und Kontingent.",
+    "description": "Alben, die Mitglieder vermissen und die MusicBrainz noch nicht hat. Starr bestellt Alben über ihre MusicBrainz-ID, deshalb können weder Lidarr noch deine eigenen Dienste sie besorgen. Starr sucht jedes 30 Tage lang täglich, danach wöchentlich, und fragt es für alle an, die es vermissen, nach ihrem üblichen Modus und Kontingent.",
     "empty": "Keine offenen Notizen. Mitglieder können ein Album notieren, das sich noch nicht anfragen lässt.",
     "numbers": {
       "title": "Was aus den Notizen wurde",
@@ -3071,7 +3050,7 @@
     "requestsClosed": "Warum Anfragen geschlossen sind",
     "privateCategory": "Vor dem Einschalten, und wer was sieht",
     "nothingArrives": "Freigegeben, aber es kommt nichts an: Das kannst du prüfen",
-    "wishlist": "So funktioniert die Wunschliste",
+    "withoutLidarr": "So funktioniert Musik ohne Lidarr",
     "tagFiles": "Musik ohne Lidarr: Dateien taggen",
     "ownService": "So bindest du einen eigenen Dienst an",
     "soundAnalysis": "So funktioniert die Klanganalyse",

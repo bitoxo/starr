@@ -136,7 +136,7 @@ async fn an_album_stands_on_the_list_until_the_server_has_all_of_it() {
     assert_eq!(report.items()[0].outcome, ItemOutcome::Succeeded);
     assert_eq!(
         report.items()[0].detail.as_deref(),
-        Some("on the wishlist"),
+        Some("taken over by Starr"),
         "{report:?}"
     );
     assert_eq!(

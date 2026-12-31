@@ -61,7 +61,7 @@ Starr checks address, key and version when you add or change a service, and when
 - Members can request once the category is on and allowed for them, has a catalog and a source, and you chose the source's profile and folder (for Lidarr also a metadata profile, for podcasts a library and a folder). A media server is optional: with one, Starr also shows what is already there.
 - There is a guide for each: [Movies and series](/movies-and-series/), [Music](/music/) and [Podcasts](/podcasts/).
 - **Music always needs MusicBrainz**, the public server or your own mirror, even if members search in Deezer. Requests and followed artists go by MusicBrainz IDs. Without it, the page of the category says "Music isn't ready".
-- **From 0.17.0** music works without Lidarr: approved albums then stand on a [wishlist](/music-without-lidarr/) until your music server has them. For this, a music server is required. Starr has it [scan for new albums](/music-without-lidarr/#scans-on-your-music-server); you can switch that off in the settings of the service.
+- **From 0.17.0** music works without Lidarr: approved albums then [stay open in Starr](/music-without-lidarr/) until your music server has them. For this, a music server is required. Starr has it [scan for new albums](/music-without-lidarr/#scans-on-your-music-server); you can switch that off in the settings of the service.
 - Audiobooks can't be requested. Members don't see them in Starr either; it manages [who sees which of these libraries](/podcasts/#audiobooks).
 - You can connect several servers of the same kind. Only MusicBrainz, Deezer, the Apple Podcasts directory and StashDB exist once.
 

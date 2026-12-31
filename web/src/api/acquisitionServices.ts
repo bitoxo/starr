@@ -23,6 +23,16 @@ export function useAcquisitionServices({ enabled = true }: { enabled?: boolean }
   })
 }
 
+/** Whether only the admin brings albums: no service of theirs does right now. */
+export function useOnlyByHand(enabled: boolean): boolean {
+  const services = useAcquisitionServices({ enabled }).data
+  return (
+    enabled &&
+    services !== undefined &&
+    !services.some((s) => s.role === 'adapter' && s.state !== 'paused')
+  )
+}
+
 function useServiceMutation<Input, Result>(mutationFn: (input: Input) => Promise<Result>) {
   const client = useQueryClient()
   return useMutation({

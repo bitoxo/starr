@@ -1,1 +1,0 @@
-- **Wishlist export**: the CSV file has the number of each album in its last column. The music sorter needs it for files you bring yourself.

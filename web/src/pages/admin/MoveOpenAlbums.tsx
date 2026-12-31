@@ -30,7 +30,7 @@ function useReason() {
 }
 
 /**
- * After switching between Lidarr and the wishlist: the open albums that stayed with the source
+ * After switching between Lidarr and Starr: the open albums that stayed with the source
  * before, how many there are, and moving them. Shows nothing once none is left there.
  */
 export function MoveOpenAlbums() {

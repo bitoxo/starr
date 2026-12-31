@@ -181,7 +181,7 @@ describe('cards', () => {
   })
 })
 
-describe('an album on the wishlist', () => {
+describe('an album only the admin brings', () => {
   const listed = journey(
     [
       { step: 'requested' },
@@ -192,11 +192,11 @@ describe('an album on the wishlist', () => {
     { wishlist: true },
   )
 
-  it('is on the list for members and admins, not searched for', () => {
+  it('waits for files for members and admins, and is not searched for', () => {
     for (const admin of [false, true]) {
-      expect(stateLabel(journeyState(listed, { admin })!)).toBe('On the list')
+      expect(stateLabel(journeyState(listed, { admin })!)).toBe('Waiting for files')
     }
-    expect(unitsState([{ journey: listed, album: 'a' }])).toEqual({ key: 'onList' })
+    expect(unitsState([{ journey: listed, album: 'a' }])).toEqual({ key: 'waitingForFiles' })
   })
 })
 
@@ -206,8 +206,8 @@ describe('request and acquisition states map onto the same table', () => {
     expect(stateLabel(requestState('rejected'))).toBe('Declined')
     expect(stateLabel(requestState('cancelled'))).toBe('Withdrawn')
     expect(stateLabel(requestState('submitted'))).toBe('Searching')
-    expect(stateLabel(requestState('submitted', null, null, { wishlist: true }))).toBe(
-      'On the list',
+    expect(stateLabel(requestState('submitted', null, null, { byHand: true }))).toBe(
+      'Waiting for files',
     )
     expect(stateLabel(requestState('in_progress', 'importing'))).toBe('Importing')
     expect(stateLabel(requestState('in_progress', 'arriving', 'Plex'))).toBe('Arriving in Plex')
@@ -219,11 +219,7 @@ describe('request and acquisition states map onto the same table', () => {
       'Held – Sonarr paused',
     )
     expect(stateLabel(acquisitionState('submitted'))).toBe('Searching')
-    // On the wishlist nothing is searched for, before and after the job ran.
-    for (const state of ['pending', 'submitted'] as const) {
-      expect(stateLabel(acquisitionState(state, { wishlist: true }))).toBe('On the list')
-    }
-    expect(stateLabel(acquisitionState('failed', { wishlist: true }))).toBe('Failed')
+    expect(stateLabel(acquisitionState('failed'))).toBe('Failed')
     expect(stateLabel(acquisitionState('cancelled'))).toBe('Withdrawn')
     // Not sent to the source yet: admins see it waiting, not "Approved".
     expect(stateLabel(acquisitionState('pending'))).toBe('Queued')

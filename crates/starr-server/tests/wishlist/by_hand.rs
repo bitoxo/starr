@@ -190,7 +190,7 @@ async fn an_album_the_server_does_not_list_at_all_can_be_marked_and_taken_back()
     );
     let detail = s.admin(get(&format!("/api/v1/admin/requests/{id}"))).await;
     let last = detail.body["events"].as_array().unwrap().last().unwrap();
-    assert_eq!(last["detail"], "“OK Computer” put back on the wishlist");
+    assert_eq!(last["detail"], "“OK Computer” is wanted again");
     assert_eq!(
         s.count("SELECT count(*) FROM audit_log WHERE action = 'wishlist.unmark_arrived'")
             .await,
@@ -289,6 +289,8 @@ async fn a_mark_without_requests_ends_the_order() {
         .await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     assert_eq!(s.entry("OK Computer").await["requests"], json!([]));
+    // Found where it can be taken back.
+    assert_eq!(s.picked("by_hand").await.0, [id]);
     assert_eq!(s.unmark("OK Computer").await.status, StatusCode::NO_CONTENT);
     assert_eq!(s.wishlist().await, Vec::<Value>::new());
     assert_eq!(s.album_page(&s.m.mia, OK_COMPUTER).await["status"], "new");

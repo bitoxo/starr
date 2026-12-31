@@ -443,7 +443,7 @@ describe('what the page must not hide', () => {
     expect(screen.getByText(/went to the bin/).textContent).not.toContain('wanted again')
     view.unmount()
     const ended = albumStory(detail([], [correction('take', day(3), { state: 'ended' })]), 5)
-    renderWithProviders(<RequestHistory events={[]} stories={[ended]} wishlist />)
+    renderWithProviders(<RequestHistory events={[]} stories={[ended]} byHand />)
     expect(screen.getByText(/mira wanted a delivery after all/)).toBeTruthy()
   })
 
@@ -616,6 +616,88 @@ describe('beside it', () => {
   })
 })
 
+describe('an open album nobody asks about', () => {
+  const services = (...list: object[]) => {
+    const others = api.GET.getMockImplementation()!
+    api.GET.mockImplementation((path: string) =>
+      path === '/api/v1/admin/acquisition-services' ? Promise.resolve(ok(list)) : others(path),
+    )
+  }
+  const sorter = { id: 1, name: 'Sorter', role: 'sorter', state: 'connected' }
+  const open = { item: { state: 'submitted' as const }, listed: { released: true } }
+
+  it('takes files of the admin while there is a sorter', async () => {
+    services(sorter)
+    show(open)
+    fireEvent.click(await screen.findByRole('button', { name: 'Use my files: Night Bus' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText('touch incoming/own/5/.done')).toBeTruthy()
+    expect(dialog.getByText(/^The sorter finds them by itself and sorts them/)).toBeTruthy()
+    expect(dialog.queryByText(/question/)).toBeNull()
+  })
+
+  it('has no such way without one, nor once the album is there', async () => {
+    const view = show(open)
+    await screen.findByRole('button', { name: 'Mark Night Bus as arrived' })
+    expect(screen.queryByRole('button', { name: /Use my files/ })).toBeNull()
+    view.unmount()
+    services(sorter)
+    show({ listed: { marked: { by: 'mira', at: day(2) }, released: true } })
+    expect(await screen.findByRole('button', { name: /^Take back that Night Bus/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Use my files/ })).toBeNull()
+  })
+
+  it('leaves an ended request alone while others still wait for the album', () => {
+    services(sorter)
+    show({
+      item: { state: 'submitted', decision: 'revoked' },
+      listed: { released: true, report: { status: 'downloading', at: day(2) } },
+    })
+    expect(screen.queryByRole('button', { name: /arrived|Use my files/ })).toBeNull()
+    expect(screen.queryByText(/Your service/)).toBeNull()
+  })
+
+  it('says of a partly there one what the service said, and when it looks again', () => {
+    const item = (nextTryAt?: string) => ({
+      state: 'partially_available' as const,
+      whereabouts: { station: 'partly_there' as const, nextTryAt },
+    })
+    const said = (status: 'failed' | 'unavailable', message?: string) => ({
+      released: true,
+      report: { status, message, at: day(2) },
+    })
+    const view = show({ item: item(), listed: said('failed', 'login <b>expired</b>') })
+    expect(screen.getByText(/^Your service reports a problem/)).toBeTruthy()
+    expect(screen.getByText('login <b>expired</b>')).toBeTruthy()
+    expect(screen.getByText(/^Reported on /)).toBeTruthy()
+    view.unmount()
+    const next = new Date(Date.now() + 3 * 86_400_000 + 60_000).toISOString()
+    const again = show({ item: item(next), listed: said('unavailable', 'only a live version') })
+    expect(screen.getByText(/They are asked again in 3 days/)).toBeTruthy()
+    expect(screen.getByText('only a live version')).toBeTruthy()
+    expect(screen.queryByText(/They are asked again later/)).toBeNull()
+    again.unmount()
+    show({ item: item(), listed: said('unavailable') })
+    expect(screen.getByText(/They are asked again later/)).toBeTruthy()
+  })
+
+  it('says when it comes out, and that its files were not recognised', () => {
+    show({
+      ...open,
+      listed: {
+        released: false,
+        releaseDate: '2099-01-01',
+        releaseDatePrecision: 'year',
+        notRecognised: true,
+        deliveredAt: day(2),
+      },
+    })
+    // Only the year is known: no made-up day.
+    expect(screen.getByText("It isn't out yet. It comes out: 2099.")).toBeTruthy()
+    expect(screen.getByText(/^Delivered .* not recognised.*MusicBrainz tags/)).toBeTruthy()
+  })
+})
+
 describe('the history', () => {
   it('strikes through what was taken back and says it in words', () => {
     const story = albumStory(
@@ -626,12 +708,7 @@ describe('the history', () => {
       5,
     )
     renderWithProviders(
-      <RequestHistory
-        events={[]}
-        stories={[story]}
-        titles={new Map([[5, 'Night Bus']])}
-        wishlist
-      />,
+      <RequestHistory events={[]} stories={[story]} titles={new Map([[5, 'Night Bus']])} byHand />,
     )
     const rows = screen.getAllByRole('listitem')
     expect(rows).toHaveLength(3)

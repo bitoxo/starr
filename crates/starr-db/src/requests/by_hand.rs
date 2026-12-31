@@ -177,7 +177,7 @@ pub(super) async fn put_back(
     if state != AcquisitionState::Cancelled {
         moves::known_files_in_place(&mut *conn, id, now).await?;
     }
-    let line = format!("“{title}” put back on the wishlist");
+    let line = format!("“{title}” is wanted again");
     for request in requests_wanting(&mut *conn, id).await? {
         note(&mut *conn, request, actor, &line, |_| false, now).await?;
     }

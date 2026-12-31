@@ -181,20 +181,20 @@ The public MusicBrainz server allows about one request per second, and Starr kee
 - Add [Deezer as a second music catalog](/music/#deezer-as-a-second-music-catalog) and give it priority 1.
 - Run [your own MusicBrainz mirror](/musicbrainz-mirror/). Starr then lifts the limit.
 
-### An album on the wishlist stands still
+### An open album stands still
 
-**From 0.17.0**, if you use the [wishlist](/music-without-lidarr/) instead of Lidarr:
+**From 0.17.0**, if you have [music without Lidarr](/music-without-lidarr/):
 
-- **"… couldn't be read" after Check now:** Starr can't read your music server, so it doesn't see new albums. Check that the server is running, then select **Check now** again. If it stays off, the **Inbox** says so too.
+- **"… couldn't be read" after Check library:** Starr can't read your music server, so it doesn't see new albums. Check that the server is running, then select **Check library** again. If it stays off, the **Inbox** says so too.
 - **"… no longer calls" in the Inbox:** Starr's sorter or a service of yours is stopped, and albums wait for it. Start its container again. See [when the sorter is stopped](/sorter/#when-it-is-stopped).
-- **Needs attention:** the filter of that name shows these albums, each with a reason. For those from the sorter, see [what the reasons mean](/sorter/#when-an-album-needs-you).
+- **Needs attention:** under **Requests**, the filter **Music** has this choice. It shows these albums, each with a reason. For those from the sorter, see [what the reasons mean](/sorter/#when-an-album-needs-you).
 - **You put files into the sorter's incoming folder, and nothing happens:** the folder may have the wrong name. [Only the sorter's log says so](/sorter/#sort-files-of-your-own).
 
 ### An album I have can still be requested
 
 Starr recognises an album by the MusicBrainz ID in its files, not by its name. If the files have no MusicBrainz tags, Starr doesn't know that the album is there. Tag them with a program that uses MusicBrainz, or let Lidarr do it with its setting **Tag Audio Files with Metadata**, which is off by default. Then let your music server scan the files again.
 
-**From 0.17.0**, if you use the wishlist instead of Lidarr, Starr also [matches albums on the wishlist](/music-without-lidarr/#files-without-musicbrainz-tags) whose files have no such tags, and you can mark an album as arrived yourself.
+**From 0.17.0**, if you have music without Lidarr, Starr also [matches open albums](/music-without-lidarr/#files-without-musicbrainz-tags) whose files have no such tags, and you can mark an album as arrived yourself.
 
 ## Still stuck?
 

@@ -125,7 +125,7 @@ export interface paths {
       cookie?: never
     }
     /**
-     * EXPERIMENTAL. The albums of the wishlist that a service you run has:
+     * EXPERIMENTAL. The approved albums that a service you run has:
      *     with `since` those it got since that answer, without it all. An album is
      *     with one service at a time, and with an adapter until it reports
      *     `delivered`, `not_found` or `unavailable`, or nothing for 24 hours. A
@@ -326,8 +326,8 @@ export interface paths {
     }
     /**
      * Every acquisition with its state and, when failed, the source's
-     *     reason. Newest first. Albums on the wishlist are no downloads: see
-     *     `/api/v1/admin/wishlist`.
+     *     reason. Newest first. Albums without a download service are no downloads:
+     *     see `/api/v1/admin/requests` with `music`.
      */
     get: operations['list_acquisitions']
     put?: never
@@ -1154,9 +1154,9 @@ export interface paths {
     }
     /**
      * The albums members wait for that the music server does not have (all
-     *     of) yet, those waiting longest first. Empty while music has another
-     *     source, except for albums that were on the list before: they stay until
-     *     they arrive or are withdrawn. Albums an admin marked as arrived are
+     *     of) yet, those waiting longest first. Empty while a download service gets
+     *     music, except for albums from before: they stay until they arrive or are
+     *     withdrawn. Albums an admin marked as arrived are
      *     listed too, as `available`, until Starr recognises them.
      */
     get: operations['list_wishlist']
@@ -1186,7 +1186,7 @@ export interface paths {
      */
     post: operations['mark_arrived']
     /**
-     * Take the mark of an album back: it stands on the wishlist again. Nobody
+     * Take the mark of an album back: it is wanted again. Nobody
      *     is told. Not once Starr recognises it on the music server. An album it was
      *     matched with is not matched with it again.
      */
@@ -2046,16 +2046,16 @@ export interface paths {
     }
     /**
      * The open albums an admin can move to the current source of music after a
-     *     change between a service and the wishlist, and how the last move went.
+     *     change between a service and Starr itself, and how the last move went.
      */
     get: operations['get_source_move']
     put?: never
     /**
-     * Move the open albums to the current source of music. To the wishlist the
-     *     worker moves them one artist at a time: it first stops what Starr
+     * Move the open albums to the current source of music. Starr takes
+     *     them over one artist at a time: it first stops what Starr
      *     switched on in the service, and leaves an album where it is, with the
      *     reason in `notMoved`, when that does not work or the album is loading
-     *     already. From the wishlist they are submitted like newly approved ones.
+     *     already. Towards a service they are submitted like newly approved ones.
      *     Requests, quotas and follows stay as they are; members are not told.
      */
     post: operations['move_open']
@@ -2094,9 +2094,9 @@ export interface paths {
     }
     get?: never
     /**
-     * Choose the wishlist as the source of music: approved albums stand on a
-     *     list until the music server has them, and Starr searches for and
-     *     downloads nothing. It needs a music server, has no settings and is no
+     * Have Starr take music over itself, without a download service: approved
+     *     albums stay wanted until the music server has them, and the services you
+     *     run or you yourself bring them. It needs a music server, has no settings and is no
      *     service of its own. A source before it keeps its settings, and its open
      *     requests finish there; the first attempt then answers 409 with the
      *     `effects` and changes nothing: send it again with `confirm=true`. Back
@@ -5352,8 +5352,8 @@ export interface components {
        */
       total: number
       /**
-       * @description There is a wishlist to show: it is the source of music, or albums
-       *     still wait on it after a switch. Nothing that needs an admin either.
+       * @description Music goes without a download service, or albums from before a switch
+       *     still wait that way. Nothing that needs an admin either.
        */
       wishlist: boolean
     }
@@ -6003,7 +6003,7 @@ export interface components {
       albumQuestion?: components['schemas']['AlbumQuestion'] | null
       /**
        * @description The first five of the albums `count` stands for, the one that waits
-       *     longest first.
+       *     longest first; or the one the item is about.
        */
       albums?: components['schemas']['NamedAlbum'][] | null
       category?: components['schemas']['ClosedCategory'] | null
@@ -6280,7 +6280,7 @@ export interface components {
       /**
        * @description The category has requests and a source with a quality profile and a
        *     root folder (music: and a metadata profile and a `MusicBrainz`
-       *     service; or the wishlist, which needs a music server instead): what
+       *     service; or Starr itself, which needs a music server instead): what
        *     a request needs. Until then requests are refused
        *     with `requests.category_not_ready`.
        */
@@ -7388,9 +7388,9 @@ export interface components {
       source?: string | null
       steps: components['schemas']['JourneyStepDto'][]
       /**
-       * @description The album goes by the wishlist: it is never searched for or
-       *     downloaded, it stands on a list until the media server has it.
-       *     Absent otherwise.
+       * @description Music without a download service: the album is wanted until the media
+       *     server has it. Step `listed`: it waits for files, as no service of
+       *     the admin's brings albums. Absent otherwise.
        */
       wishlist?: boolean
     }
@@ -7564,7 +7564,7 @@ export interface components {
       labelType?: string | null
       name: string
     }
-    /** @description An open album that stands somewhere else than on the wishlist. */
+    /** @description An open album that Starr has not taken over yet. */
     LeavingAlbum: {
       artist: string
       /**
@@ -7589,7 +7589,7 @@ export interface components {
      * @enum {string}
      */
     LeavingAlbumState: 'can_move' | 'moving' | 'loading' | 'partly_there'
-    /** @description An album that went the whole way since music uses the wishlist. */
+    /** @description An album that went the whole way since music goes by Starr itself. */
     LeavingArrival: {
       /**
        * @description The services that had it, " / " between several; absent when the
@@ -7673,8 +7673,8 @@ export interface components {
       openAlbums: components['schemas']['LeavingAlbum'][]
       sorter?: components['schemas']['AcquisitionService'] | null
       /**
-       * @description The name of the service music uses instead of the wishlist (step
-       *     `wishlist`); absent on the wishlist and without a source.
+       * @description The name of the service music still uses (step `wishlist`); absent
+       *     once Starr is the source, and without a source.
        */
       source?: string | null
       steps: components['schemas']['LeavingStep'][]
@@ -8902,7 +8902,7 @@ export interface components {
        * @description `in_progress` (it is loading there, or partly there), `writes_paused`,
        *     `not_ours` (monitored there, not switched on by Starr),
        *     `still_monitored`, `stop_unconfirmed` (the service did not answer to
-       *     the stop), `no_music_server` (none for the wishlist),
+       *     the stop), `no_music_server` (none members listen in),
        *     `no_natural_key`, or a code of a service that does not answer.
        */
       code: string
@@ -8981,15 +8981,17 @@ export interface components {
       redacted: boolean
       /**
        * Format: int64
-       * @description The request it is about (request kinds, `approval_pending`).
+       * @description The request it is about (request kinds, `approval_pending`, and
+       *     `acquisition_failed` with `wishlist`: the oldest still open for the
+       *     album).
        */
       requestId?: number | null
       requestState?: components['schemas']['RequestState'] | null
       seasons: number[]
       title: string
       /**
-       * @description Admin stream, `acquisition_failed`: it is an album on the wishlist
-       *     (by now), not a download.
+       * @description Admin stream, `acquisition_failed`: an album without a download
+       *     service (by now), so it is no download.
        */
       wishlist: boolean
       /** Format: int64 */
@@ -9975,7 +9977,7 @@ export interface components {
     }
     /**
      * @description How far a service is with an album. Nothing here ends a request: the
-     *     album stays on the wishlist until the music server has it.
+     *     album stays wanted until the music server has it.
      * @enum {string}
      */
     ReportStatus:
@@ -10924,7 +10926,7 @@ export interface components {
       albums: number
       /**
        * Format: int32
-       * @description Albums the worker is moving to the wishlist now.
+       * @description Albums Starr is taking over now.
        */
       moving: number
       /** @description Albums the last move left where they were, and why. */
@@ -10932,8 +10934,8 @@ export interface components {
       /** @description Everything the source needs to take them is set. */
       ready: boolean
       /**
-       * @description The service on the other side of the wishlist: where the albums
-       *     stand now, or go to. Absent when it was removed from Starr.
+       * @description The service on the other side of Starr: where the albums stand
+       *     now, or go to. Absent when it was removed from Starr.
        */
       service?: string | null
       /**
@@ -11735,11 +11737,9 @@ export interface components {
       /** @description One for each artist asked for, in that order, repeated ones once. */
       results: components['schemas']['WatchedArtistResult'][]
     }
-    /** @description An album on the wishlist. */
+    /** @description An approved album without a download service. */
     WishlistAlbum: {
       artist: string
-      /** @description Reference for `/api/v1/images/caa/{size}/{ref}`. */
-      cover?: string | null
       /**
        * Format: date-time
        * @description Since when the files are said to be in place. Outlives `report`;
@@ -11748,18 +11748,10 @@ export interface components {
       deliveredAt?: string | null
       /** Format: int64 */
       id: number
-      /** @description Failed: why it could not be put on the list. */
-      lastError?: string | null
       marked?: components['schemas']['WishlistMark'] | null
       matched?: components['schemas']['MatchedAlbum'] | null
       /** @description The album at `MusicBrainz`; absent when it is not known there. */
       musicbrainzUrl?: string | null
-      /**
-       * @description It goes on only if an admin does something: it could not be put on
-       *     the list, `report` is `failed`, `unclear` or `rejected`, or
-       *     `not_recognised`. Every album the Inbox sends the admin for is one.
-       */
-      needsAttention: boolean
       /**
        * @description Delivered, and no music server shows any of it though they have
        *     scanned since (`scanned_at`): usually the files have no `MusicBrainz` tags. Where
@@ -11790,12 +11782,7 @@ export interface components {
       scannedAt?: string | null
       secondaryTypes: components['schemas']['SecondaryType'][]
       /**
-       * Format: date-time
-       * @description When the first request for it was approved.
-       */
-      since: string
-      /**
-       * @description `pending`, `submitted` (on the list), `partially_available` (the
+       * @description `pending`, `submitted` (wanted), `partially_available` (the
        *     music server has some of its tracks), `failed`, or `available` for
        *     one marked as arrived (`marked`).
        */
@@ -11829,17 +11816,11 @@ export interface components {
       progress?: number | null
       status: components['schemas']['ReportStatus']
     }
-    /** @description An open request for an album on the wishlist. */
+    /** @description An open request for such an album. */
     WishlistRequest: {
       /** Format: int64 */
       id: number
       member: components['schemas']['RequestOwner']
-      /**
-       * Format: int32
-       * @description Other albums the request still stands for (waiting, on the list or
-       *     in the library): withdrawing the request ends them too.
-       */
-      otherAlbums: number
     }
     /**
      * @description What Starr writes to a service.
@@ -15531,6 +15512,11 @@ export interface operations {
          *     itself (`decided` of the request).
          */
         decided?: 'week' | 'any'
+        /**
+         * @description Only music without a download service, by how its albums are: requests
+         *     with at least one such album.
+         */
+        music?: 'open' | 'not_found' | 'attention' | 'upcoming' | 'by_hand' | 'matched'
       }
       header?: never
       path?: never
@@ -15700,7 +15686,10 @@ export interface operations {
   }
   list_wishlist: {
     parameters: {
-      query?: never
+      query?: {
+        /** @description Only these; without it all of them. */
+        music?: 'open' | 'not_found' | 'attention' | 'upcoming' | 'by_hand' | 'matched'
+      }
       header?: never
       path?: never
       cookie?: never
@@ -15748,7 +15737,7 @@ export interface operations {
       query?: never
       header?: never
       path: {
-        /** @description Id of an album on the wishlist */
+        /** @description `acquisitionId` of the album in its request */
         id: number
       }
       cookie?: never
@@ -15780,7 +15769,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `wishlist.not_listed` (not on the wishlist, or arrived already) */
+      /** @description `wishlist.not_listed` (it has a download service, or arrived already) */
       404: {
         headers: {
           [name: string]: unknown
@@ -15820,7 +15809,7 @@ export interface operations {
     }
     requestBody?: never
     responses: {
-      /** @description On the wishlist again */
+      /** @description Wanted again */
       204: {
         headers: {
           [name: string]: unknown
@@ -18095,7 +18084,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `categories.confirm_required` (a source whose removal has `effects`; nothing changed), or without `effects` `categories.wishlist_needs_music_server` (the last music server while music goes by the wishlist) */
+      /** @description `categories.confirm_required` (a source whose removal has `effects`; nothing changed), or without `effects` `categories.wishlist_needs_music_server` (the last music server while music has no download service) */
       409: {
         headers: {
           [name: string]: unknown
@@ -24793,7 +24782,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorBody']
         }
       }
-      /** @description `categories.wishlist_needs_music_server` (the last music server while music goes by the wishlist) */
+      /** @description `categories.wishlist_needs_music_server` (the last music server while music has no download service) */
       409: {
         headers: {
           [name: string]: unknown

@@ -55,7 +55,7 @@ describe('what loops', () => {
     ['importing', live('importing'), 'flow'],
     ['waiting for approval', live('awaiting_approval'), null],
     ['approved, not handed on yet', live('approved'), null],
-    ['on the wishlist', live('listed'), null],
+    ['waiting for files', live('listed'), null],
     ['partly ready', live('ready'), null],
     ['a warning', live('downloading', { status: 'warning', progress: 0.4 }), null],
     ['failed', live('searching', { status: 'failed' }), null],

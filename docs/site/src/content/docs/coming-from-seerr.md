@@ -10,7 +10,7 @@ Seerr (formerly Overseerr and Jellyseerr) is mature and does things Starr doesn'
 | | Seerr | Starr |
 | --- | --- | --- |
 | Movies and series | Yes | Yes |
-| Music | No | Yes: MusicBrainz, with Lidarr or a wishlist (**from 0.17.0**) |
+| Music | No | Yes: MusicBrainz, with Lidarr or without (**from 0.17.0**) |
 | Podcasts | No | Yes, with Audiobookshelf |
 | Optional adult category | No | Yes, off by default |
 | Media servers | Plex, Jellyfin or Emby, one at a time | Jellyfin and Emby, several of each; Navidrome and Audiobookshelf |

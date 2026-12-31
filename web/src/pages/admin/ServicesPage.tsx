@@ -41,6 +41,7 @@ import { cn } from '@/lib/utils'
 
 import { AddServiceWizard } from './AddServiceWizard'
 import { AdminDocsLink } from './AdminDocsLink'
+import { LibraryCheck } from './LibraryCheck'
 import { DeleteServiceDialog, ServiceFormDialog } from './ServiceDialogs'
 import { WritesControl } from './WritesControl'
 
@@ -118,17 +119,22 @@ export default function ServicesPage() {
       header: t('services.columns.status'),
       className: 'w-48 min-w-48',
       sortValue: (s) => serviceStatus(s),
-      cell: (service) =>
-        checking[service.id] ? (
-          <StatusChip tone="info">{t('services.status.pending')}</StatusChip>
-        ) : (
-          <div className="flex flex-col items-start gap-1">
-            <ServiceStatusChip service={service} />
-            <ServiceStatusDetail service={service} />
-            <ServiceNotices service={service} />
-            <CandidateNote service={service} />
-          </div>
-        ),
+      cell: (service) => (
+        <div className="flex flex-col items-start gap-1">
+          {checking[service.id] ? (
+            <StatusChip tone="info">{t('services.status.pending')}</StatusChip>
+          ) : (
+            <>
+              <ServiceStatusChip service={service} />
+              <ServiceStatusDetail service={service} />
+              <ServiceNotices service={service} />
+              <CandidateNote service={service} />
+            </>
+          )}
+          {/* Keeps its own check, and what came of it, during the one above. */}
+          <LibraryCheck serviceId={service.id} />
+        </div>
+      ),
     },
     {
       id: 'writes',

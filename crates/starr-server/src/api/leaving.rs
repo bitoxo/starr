@@ -35,7 +35,7 @@ pub enum LeavingStepName {
     Adapters,
     /// A service of the admin's tags and sorts what was brought. Optional.
     Sorter,
-    /// Music uses the wishlist instead of Lidarr.
+    /// Music goes by Starr itself instead of Lidarr.
     Wishlist,
     /// An album was asked for, brought and shown by the music server.
     FirstAlbum,
@@ -69,7 +69,7 @@ pub struct LeavingStep {
     blocked_by: Vec<LeavingStepName>,
 }
 
-/// An album that went the whole way since music uses the wishlist.
+/// An album that went the whole way since music goes by Starr itself.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LeavingArrival {
@@ -97,8 +97,8 @@ impl From<Arrival> for LeavingArrival {
 #[serde(rename_all = "snake_case")]
 pub enum LeavingAlbumState {
     /// It moves when the admin asks for it
-    /// (`POST /api/v1/categories/music/source/move`), once music uses the
-    /// wishlist.
+    /// (`POST /api/v1/categories/music/source/move`), once music goes by
+    /// Starr itself.
     CanMove,
     /// It is moving now.
     Moving,
@@ -110,7 +110,7 @@ pub enum LeavingAlbumState {
     PartlyThere,
 }
 
-/// An open album that stands somewhere else than on the wishlist.
+/// An open album that Starr has not taken over yet.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct LeavingAlbum {
@@ -220,8 +220,8 @@ pub struct LeavingLidarrState {
     adapters: Vec<AcquisitionServiceDto>,
     /// The service that sorts (step `sorter`); absent without one.
     sorter: Option<AcquisitionServiceDto>,
-    /// The name of the service music uses instead of the wishlist (step
-    /// `wishlist`); absent on the wishlist and without a source.
+    /// The name of the service music still uses (step `wishlist`); absent
+    /// once Starr is the source, and without a source.
     source: Option<String>,
     /// The last album that went the whole way (step `first_album`).
     first_album: Option<LeavingArrival>,

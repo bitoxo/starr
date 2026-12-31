@@ -152,7 +152,7 @@ function Items({ request }: { request: MyRequest }) {
   )
 }
 
-/** Text variant of a request whose albums stand on the wishlist: nothing downloads there. */
+/** Text variant of a request whose albums no download service gets. */
 function onWishlist(request: MyRequest | null): 'wishlist' | undefined {
   return request?.items.every((i) => i.journey.wishlist) ? 'wishlist' : undefined
 }

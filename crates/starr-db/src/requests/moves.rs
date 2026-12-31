@@ -36,8 +36,8 @@ pub const CODE_IN_PROGRESS: &str = "in_progress";
 /// server.
 pub const CODE_NO_MUSIC_SERVER: &str = "no_music_server";
 
-/// How the histories and the web side call the wishlist.
-const THE_WISHLIST: &str = "the wishlist";
+/// How the histories call the wishlist: Starr has the albums itself.
+const BY_STARR: &str = "Starr";
 
 /// What an admin could move to the current source of music.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -195,7 +195,7 @@ async fn submit_again(
             conn,
             id,
             RESTART,
-            Some("the move to the wishlist was called off"),
+            Some("the move to Starr was called off"),
             now,
         )
         .await?;
@@ -865,7 +865,7 @@ impl Database {
                 trigger: EventTrigger::Admin,
                 name: by,
             };
-            note_moves(&mut tx, &moved, &from, THE_WISHLIST, actor, now).await?;
+            note_moves(&mut tx, &moved, &from, BY_STARR, actor, now).await?;
         }
         for to in shared {
             refresh_linked(&mut tx, to, RESTART, None, now).await?;
@@ -908,7 +908,7 @@ impl Database {
             moved.extend(requests.into_iter().map(|r| (r, title.clone())));
             shared.push(to);
         }
-        note_moves(&mut tx, &moved, THE_WISHLIST, &name, actor, now).await?;
+        note_moves(&mut tx, &moved, BY_STARR, &name, actor, now).await?;
         // Requests that stood there already, with an order that starts over.
         for to in shared {
             refresh_linked(&mut tx, to, RESTART, None, now).await?;

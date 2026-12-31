@@ -1,1 +1,1 @@
-- **Move open albums**: an album Lidarr has completely, but your music server doesn't show, can move to the wishlist too. Nothing loads it a second time.
+- **Move open albums**: an album Lidarr has completely, but your music server doesn't show, can move to Starr too. Nothing loads it a second time.

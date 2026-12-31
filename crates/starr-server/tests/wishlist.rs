@@ -9,6 +9,8 @@ mod common;
 
 #[path = "wishlist/arrived_wrong.rs"]
 mod arrived_wrong;
+#[path = "wishlist/as_requests.rs"]
+mod as_requests;
 #[path = "wishlist/by_hand.rs"]
 mod by_hand;
 #[path = "wishlist/decisions.rs"]
@@ -430,7 +432,7 @@ async fn an_approved_album_is_on_the_list_until_the_music_server_has_it() {
     );
     assert_eq!(
         entry["requests"],
-        json!([{ "id": id, "member": { "id": s.m.mia.id, "username": "mia", "displayName": "mia" }, "otherAlbums": 0 }])
+        json!([{ "id": id, "member": { "id": s.m.mia.id, "username": "mia", "displayName": "mia" } }])
     );
     // It is no download.
     let downloads = s.admin(get("/api/v1/admin/acquisitions")).await;
@@ -452,7 +454,7 @@ async fn an_approved_album_is_on_the_list_until_the_music_server_has_it() {
     assert_eq!(mine[0]["items"][0]["state"], "partially_available");
     assert_eq!(
         steps(&mine[0]["items"][0])[2..],
-        [("listed", "done"), ("ready", "current")]
+        [("getting_it", "done"), ("ready", "current")]
     );
     assert_eq!(s.wishlist().await[0]["state"], "partially_available");
 
@@ -514,8 +516,6 @@ async fn withdrawn_albums_leave_the_list() {
     s.m.env.drain().await;
     let list = s.wishlist().await;
     assert_eq!(list.len(), 2);
-    // Withdrawing goes by the request: the page can say what else it ends.
-    assert_eq!(list[0]["requests"][0]["otherAlbums"], 1);
     let id = s.my_requests(&s.noah).await[0]["id"].as_i64().unwrap();
     // The member cancels.
     let res = s

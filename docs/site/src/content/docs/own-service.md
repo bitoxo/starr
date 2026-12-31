@@ -7,7 +7,7 @@ description: The experimental interface with which programs of yours get the alb
 This interface can change in any release until this page says otherwise. Every answer with albums carries the version of the interface, which is `2` in 0.17.0. Let your program stop when it reads another one.
 :::
 
-With the [wishlist](/music-without-lidarr/) as the source of music, approved albums wait until your music server has them. A service you run, a small script for example, can get these albums from Starr, bring the files and report how far it is. You can run several, and Starr asks them one after the other. This page describes all of the interface; [Build your own adapter](/build-an-adapter/) is the quicker way in.
+With [music without Lidarr](/music-without-lidarr/), approved albums wait until your music server has them. A service you run, a small script for example, can get these albums from Starr, bring the files and report how far it is. You can run several, and Starr asks them one after the other. This page describes all of the interface; [Build your own adapter](/build-an-adapter/) is the quicker way in.
 
 - Your service calls Starr. Starr never calls your service, needs no address of it, and learns nothing about how it works.
 - Starr says what the album is, and never who wants it or how many do.
@@ -18,7 +18,7 @@ What you add to your library, and whether you may, is up to you.
 
 ## Add a service
 
-1. Open **Media stack → Categories → Music**, tab **Services**. Under **Source**, in the card **Wishlist**, find **Services you run**.
+1. Open **Media stack → Categories → Music**, tab **Services**. Under **Source**, in the card **Starr**, find **Services you run**.
 2. Select **Add a service**, give it a name, and confirm with your admin password, and with a code if two-step verification is on.
 3. Copy the key and the **Address of the list** into your service.
 
@@ -201,14 +201,14 @@ Content-Type: application/json
 
 | `status` | When | What members see |
 | --- | --- | --- |
-| `accepted` | You have taken the album on. | On the list |
+| `accepted` | You have taken the album on. | Searching |
 | `searching` | You are looking for it. | Searching |
 | `downloading` | It is on its way; with `progress` from 0 to 1 if you know it. | Downloading 60% |
 | `importing` | You are tagging or moving the files. | Importing |
 | `delivered` | The files are complete and [where they belong](#where-the-files-go). You are done. | Arriving in Navidrome (the name of your music server), until the server has it |
 | `not_found` | You found nothing now, maybe later. The next service gets the album. | Searching |
 | `unavailable` | You can't get this album at all. The next service gets it. | Searching |
-| `failed` | Something went wrong, and you will try again. The album stays yours. | On the list; admins see "Needs attention" |
+| `failed` | Something went wrong, and you will try again. The album stays yours. | Searching; admins see "Needs attention" |
 
 `message` is optional: one line of plain text, at most 200 characters, for admins only. Put no secrets in it. Other fields are refused.
 

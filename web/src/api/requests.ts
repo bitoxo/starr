@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 
 import { api } from './client'
 import { unwrap } from './errors'
-import type { components } from './schema'
+import type { components, operations } from './schema'
 import { neutralAcquisitions, neutralDetail, neutralRequests } from '@/lib/privacy'
 
 export type AdminRequest = components['schemas']['AdminRequest']
@@ -57,6 +57,8 @@ export interface RequestFilter {
   memberId?: number
   /** Starr decided something about the files by itself, lately or ever. */
   decided?: 'week' | 'any'
+  /** Albums without a download service, by how they are. */
+  music?: MusicShown
 }
 
 export function useAdminRequests(filter: RequestFilter) {
@@ -97,13 +99,20 @@ export function useAcquisitions(state?: AcquisitionState) {
 export type WishlistReport = components['schemas']['WishlistReport']
 export type DecidedByStarr = components['schemas']['DecidedByStarr']
 export type WishlistAlbum = components['schemas']['WishlistAlbum']
+/** How albums without a download service are, as a filter of the server. */
+export type MusicShown = NonNullable<
+  NonNullable<operations['list_wishlist']['parameters']['query']>['music']
+>
 
-/** Approved albums the music server does not have yet, those waiting longest first. */
-export function useWishlist({ enabled = true }: { enabled?: boolean } = {}) {
+/** Approved albums without a download service, those waiting longest first. */
+export function useWishlist({
+  enabled = true,
+  music,
+}: { enabled?: boolean; music?: MusicShown } = {}) {
   return useQuery({
     enabled,
-    queryKey: [...KEY, 'wishlist'],
-    queryFn: () => unwrap(api.GET('/api/v1/admin/wishlist')),
+    queryKey: [...KEY, 'wishlist', music ?? null],
+    queryFn: () => unwrap(api.GET('/api/v1/admin/wishlist', { params: { query: { music } } })),
     refetchInterval: 15_000,
   })
 }
@@ -136,14 +145,14 @@ export function useRevokeRequests() {
   )
 }
 
-/** The admin says that an album of the wishlist has arrived. */
+/** The admin says that an album has arrived. */
 export function useMarkArrived() {
   return useRequestsMutation((id: number) =>
     unwrap(api.POST('/api/v1/admin/wishlist/{id}/arrived', { params: { path: { id } } })),
   )
 }
 
-/** Put an album marked as arrived back on the wishlist. */
+/** Take back that an album has arrived: it is wanted again. */
 export function useUnmarkArrived() {
   return useRequestsMutation((id: number) =>
     unwrap(api.DELETE('/api/v1/admin/wishlist/{id}/arrived', { params: { path: { id } } })),

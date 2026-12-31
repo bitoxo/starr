@@ -94,7 +94,7 @@ export function StopsAtService({
   )
 }
 
-/** Albums move only to the wishlist, and only once it is the source of music. */
+/** Only Starr takes albums over, and only once it is the source of music. */
 function MoveFirst({
   open,
   service,

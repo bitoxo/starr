@@ -140,7 +140,7 @@ export function serviceDependencies(
   return out
 }
 
-/** Where open albums move between Lidarr and the wishlist (`MoveOpenAlbums`). */
+/** Where open albums move between Lidarr and Starr (`MoveOpenAlbums`). */
 export const OPEN_ALBUMS = {
   pathname: '/admin/media/categories/music',
   hash: '#open-albums',

@@ -237,7 +237,7 @@ pub struct CategorySettings {
     discover_ready: bool,
     /// The category has requests and a source with a quality profile and a
     /// root folder (music: and a metadata profile and a `MusicBrainz`
-    /// service; or the wishlist, which needs a music server instead): what
+    /// service; or Starr itself, which needs a music server instead): what
     /// a request needs. Until then requests are refused
     /// with `requests.category_not_ready`.
     requests_ready: bool,
@@ -790,7 +790,7 @@ async fn source_removal_effects(
     ),
     responses(
         (status = 200, body = CategorySettings),
-        (status = 409, body = ConfirmRequired, description = "`categories.confirm_required` (a source whose removal has `effects`; nothing changed), or without `effects` `categories.wishlist_needs_music_server` (the last music server while music goes by the wishlist)"),
+        (status = 409, body = ConfirmRequired, description = "`categories.confirm_required` (a source whose removal has `effects`; nothing changed), or without `effects` `categories.wishlist_needs_music_server` (the last music server while music has no download service)"),
         (status = 404, body = ErrorBody, description = "`categories.not_found`, `categories.role_not_found`"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
@@ -977,9 +977,9 @@ pub async fn set_source(
     Ok(Json(settings_of(&state, category).await?))
 }
 
-/// Choose the wishlist as the source of music: approved albums stand on a
-/// list until the music server has them, and Starr searches for and
-/// downloads nothing. It needs a music server, has no settings and is no
+/// Have Starr take music over itself, without a download service: approved
+/// albums stay wanted until the music server has them, and the services you
+/// run or you yourself bring them. It needs a music server, has no settings and is no
 /// service of its own. A source before it keeps its settings, and its open
 /// requests finish there; the first attempt then answers 409 with the
 /// `effects` and changes nothing: send it again with `confirm=true`. Back

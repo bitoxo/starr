@@ -11,10 +11,11 @@ import {
 import type { TFunction } from 'i18next'
 import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
+import { useOnlyByHand } from '@/api/acquisitionServices'
 import type { MediaKind } from '@/api/discover'
 import { useAttention } from '@/api/attention'
 import { useApiErrorMessage } from '@/api/errors'
@@ -34,6 +35,7 @@ import {
   type AcquisitionState,
   type AdminRequest,
   type CategoryName,
+  type MusicShown,
   type RequestState,
 } from '@/api/requests'
 import type { SorterDecisionKind } from '@/api/sorting'
@@ -57,6 +59,7 @@ import { inboxLink } from '@/lib/attention'
 import { formatDateTime, formatRelative } from '@/lib/format'
 import { albumTitles, onlyAlbum, useJourneyTitle } from '@/lib/journey'
 import { overQuotaOf } from '@/lib/quota'
+import { contains, named } from '@/lib/openAlbumsExport'
 import { acquisitionState, focusStep, requestState, stateLabel, unitsState } from '@/lib/states'
 import { ARTIST_OFF } from '@/lib/services'
 import { useUrlSort, useUrlState } from '@/lib/urlState'
@@ -66,6 +69,7 @@ import { requestLabel, useApprovalFeedback } from './approvals'
 import { AlbumDecisions } from './decisions/AlbumDecisions'
 import { RequestHistory } from './decisions/RequestHistory'
 import { useCategoryLabel } from './inbox/items'
+import { OpenAlbumsExport } from './OpenAlbumsExport'
 import { ReasonDialog } from './ReasonDialog'
 
 /*
@@ -127,7 +131,7 @@ function FilterSelect({
       <NativeSelect
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 max-w-48 rounded-full bg-night-1 text-sm"
+        className="h-9 max-w-64 rounded-full bg-night-1 text-sm"
       >
         {children}
       </NativeSelect>
@@ -196,6 +200,54 @@ function TitleCell({
 const DECIDED = ['week', 'any'] as const
 type Decided = (typeof DECIDED)[number]
 
+/** How open albums are, and why others count as there (`MusicShown` of the server). */
+const OPEN_ALBUMS = ['open', 'not_found', 'attention', 'upcoming'] as const
+const THERE_ALBUMS = ['by_hand', 'matched'] as const
+const MUSIC = [...OPEN_ALBUMS, ...THERE_ALBUMS] as const satisfies MusicShown[]
+
+/**
+ * What only music without a download service has, as one choice: how its albums are, or what Starr
+ * decided about their files.
+ */
+function MusicFilter({ music, decided }: { music: MusicShown | ''; decided: Decided | '' }) {
+  const { t } = useTranslation('admin')
+  const [, setParams] = useSearchParams()
+  const choose = (value: string) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current)
+        next.delete('music')
+        next.delete('decided')
+        const [key, chosen] = value.split(':')
+        if (key && chosen) next.set(key, chosen)
+        return next
+      },
+      { replace: true },
+    )
+  const options = (shown: readonly (typeof MUSIC)[number][]) =>
+    shown.map((m) => (
+      <option key={m} value={`music:${m}`}>
+        {t(`requests.filters.musicShown.${m}`)}
+      </option>
+    ))
+  return (
+    <FilterSelect
+      label={t('requests.filters.music')}
+      value={music ? `music:${music}` : decided && `decided:${decided}`}
+      onChange={choose}
+    >
+      <option value="">{t('requests.filters.musicAll')}</option>
+      <optgroup label={t('requests.filters.musicOpenGroup')}>{options(OPEN_ALBUMS)}</optgroup>
+      <optgroup label={t('requests.filters.musicThereGroup')}>{options(THERE_ALBUMS)}</optgroup>
+      {DECIDED.map((d) => (
+        <option key={d} value={`decided:${d}`}>
+          {t(`requests.filters.decidedShown.${d}`)}
+        </option>
+      ))}
+    </FilterSelect>
+  )
+}
+
 /** Starr decided something about the files by itself: to notice, not to answer. */
 function DecidedMark({ kind }: { kind: SorterDecisionKind }) {
   const { t } = useTranslation('admin')
@@ -231,11 +283,14 @@ const pending = (r: AdminRequest) => r.items.some((i) => i.decision === 'pending
 /**
  * A detail line under the chip: one line, the full text as a tooltip (and in the sheet). Its
  * width is capped at the column's, so a long reason truncates instead of widening the column;
- * the chip above keeps its full width.
+ * the chip above keeps its full width. `whole`: Starr's own words, short enough to wrap.
  */
-function DetailLine({ children }: { children: string }) {
+function DetailLine({ whole = false, children }: { whole?: boolean; children: string }) {
   return (
-    <p title={children} className="max-w-full truncate text-xs text-text-2 md:max-w-48">
+    <p
+      title={whole ? undefined : children}
+      className={cn('max-w-full text-xs text-text-2 md:max-w-48', !whole && 'truncate')}
+    >
       {children}
     </p>
   )
@@ -308,7 +363,9 @@ function RequestStateCell({ request }: { request: AdminRequest }) {
       break
     case 'stuckAtImport':
     case 'needsAttention':
-      detail = <DetailLine>{sourceMessage ?? t('requests.row.stuck')}</DetailLine>
+      detail = (!sourceMessage && saidLine(request.items, t)) || (
+        <DetailLine>{sourceMessage ?? t('requests.row.stuck')}</DetailLine>
+      )
       break
   }
   // Not handed to the source yet: when Starr tries again (the details say why).
@@ -317,6 +374,8 @@ function RequestStateCell({ request }: { request: AdminRequest }) {
     .flatMap((step) => (step?.note === 'trying_again' && step.nextAt ? [step.nextAt] : []))
     .sort()[0]
   if (!detail && nextTry) detail = <DetailLine>{retryLine(nextTry, t)}</DetailLine>
+  const album = detail ? null : albumLine(request.items, t)
+  if (album) detail = <DetailLine whole>{album}</DetailLine>
   // Waiting because of the member's quota: say so, so the admin can decide.
   const over = detail ? null : overQuotaOf(request.items)
   if (over) {
@@ -333,6 +392,44 @@ function RequestStateCell({ request }: { request: AdminRequest }) {
       {detail}
     </StateCell>
   )
+}
+
+/** Why an album no download service gets needs somebody: the words of the service, or Starr's. */
+function saidLine(items: AdminRequest['items'], t: TFunction<['admin', 'common']>): ReactNode {
+  const said = items
+    .filter((i) => i.journey.wishlist)
+    .flatMap((i) => focusStep(i.journey) ?? [])
+    .find((step) => step.status === 'warning' && step.reported)
+  if (!said?.reported) return null
+  const { status } = said.reported
+  // The sorter writes English; what it says has a sentence of Starr's.
+  if (status === 'failed' && said.detail) return <DetailLine>{said.detail}</DetailLine>
+  return <DetailLine whole>{t(`common:journey.reported.${status}`)}</DetailLine>
+}
+
+/**
+ * Albums no download service gets: what the chip leaves open, the one that needs somebody first.
+ * The details say it of each album.
+ */
+function albumLine(items: AdminRequest['items'], t: TFunction<['admin', 'common']>): string | null {
+  const at = items.flatMap((i) => i.whereabouts ?? [])
+  const whenNext = (iso: string) =>
+    new Date(iso).getTime() > Date.now() ? formatRelative(iso) : t('decisions.nextTry.soon')
+  const is = (station: string) => at.some((a) => a.station === station)
+  if (is('went_wrong')) return t('requests.row.wentWrong')
+  if (is('unclear')) return t('common:journey.reported.unclear')
+  if (at.some((a) => a.nextStep === 'check_server')) return t('requests.row.notRecognised')
+  const missed = at.filter((a) => a.station === 'not_found' || a.station === 'unavailable')
+  if (missed.length > 0) {
+    const what = missed.some((a) => a.station === 'not_found') ? 'not_found' : 'unavailable'
+    const nextTry = missed.flatMap((a) => a.nextTryAt ?? []).sort()[0]
+    if (!nextTry) return t(`requests.row.${what}`)
+    return t(`requests.row.${what}_next`, { when: whenNext(nextTry) })
+  }
+  const rest = at.flatMap((a) => (a.station === 'partly_there' && a.nextTryAt) || []).sort()[0]
+  if (rest) return t('requests.row.partly_next', { when: whenNext(rest) })
+  if (is('sorting')) return t('common:journey.reported.sorting')
+  return is('not_out_yet') ? t('requests.row.notOut') : null
 }
 
 export default function RequestsPage() {
@@ -363,15 +460,20 @@ function RequestsView() {
   const [sort, setSort] = useUrlSort()
   const [open, setOpen] = useUrlState('open', z.coerce.number().int().positive(), 0)
   const [query, setQuery] = useSearchText()
-  const [decided, setDecided] = useUrlState<'' | Decided>('decided', z.enum(DECIDED), '')
+  const [music] = useUrlState<'' | MusicShown>('music', z.enum(MUSIC), '')
+  const [onlyDecided] = useUrlState<'' | Decided>('decided', z.enum(DECIDED), '')
+  // One choice in the page: a link with both means the albums.
+  const decided = music ? '' : onlyDecided
   const requests = useAdminRequests({
     state: (state || undefined) as RequestState | undefined,
     category: (category || undefined) as CategoryName | undefined,
     memberId: member || undefined,
     decided: decided || undefined,
+    music: music || undefined,
   })
   const list = requests.data
   const wishlist = useAttention().data?.wishlist ?? false
+  const byHand = useOnlyByHand(wishlist)
   const [selected, setSelected] = useState<Set<string | number>>(new Set())
   const [revoking, setRevoking] = useState<AdminRequest[] | null>(null)
   const [declining, setDeclining] = useState<AdminRequest[] | null>(null)
@@ -467,10 +569,9 @@ function RequestsView() {
           value: query,
           onChange: setQuery,
           matches: (r, q) => {
-            const needle = q.toLowerCase()
-            return [r.title, r.member.displayName, r.member.username].some((v) =>
-              v.toLowerCase().includes(needle),
-            )
+            // A request for albums is called by their artist.
+            const albums = r.items.flatMap((i) => i.album?.title ?? [])
+            return named(r, q) || albums.some((title) => contains(title, q))
           },
         }}
         filters={
@@ -479,9 +580,9 @@ function RequestsView() {
               <option value="">{t('requests.filters.allStates')}</option>
               {REQUEST_STATES.map((s) => (
                 <option key={s} value={s}>
-                  {/* One server state for both: movies are searched for, albums may be listed. */}
-                  {s === 'submitted' && wishlist
-                    ? `${stateLabel(requestState(s))} / ${stateLabel(requestState(s, null, null, { wishlist }))}`
+                  {/* One server state for both: movies are searched for, albums may wait for files. */}
+                  {s === 'submitted' && byHand
+                    ? `${stateLabel(requestState(s))} / ${stateLabel(requestState(s, null, null, { byHand }))}`
                     : stateLabel(requestState(s))}
                 </option>
               ))}
@@ -508,22 +609,16 @@ function RequestsView() {
                 </option>
               ))}
             </FilterSelect>
-            {/* Only what came past Starr's own sorter has something to find here. */}
-            {(wishlist || decided) && (
-              <FilterSelect
-                label={t('requests.filters.decided')}
-                value={decided}
-                onChange={(v) => setDecided(v as '' | Decided)}
-              >
-                <option value="">{t('requests.filters.decidedAll')}</option>
-                <option value="week">{t('requests.filters.decidedWeek')}</option>
-                <option value="any">{t('requests.filters.decidedAny')}</option>
-              </FilterSelect>
-            )}
+            {(wishlist || music || decided) && <MusicFilter music={music} decided={decided} />}
           </>
         }
+        tools={
+          music
+            ? (shown) => <OpenAlbumsExport requests={shown} music={music} query={query} />
+            : undefined
+        }
         empty={
-          state || category || member || decided || query
+          state || category || member || decided || music || query
             ? t('requests.noMatchesDescription')
             : t('requests.emptyDescription')
         }
@@ -659,9 +754,9 @@ function RequestDetailPanel({
   const journeyTitle = useJourneyTitle()
   const categoryLabel = useCategoryLabel()
   const detail = useAdminRequest(id)
-  const list = useWishlist({
-    enabled: detail.data?.request.items.some((i) => i.journey.wishlist) ?? false,
-  })
+  const music = detail.data?.request.items.some((i) => i.journey.wishlist) ?? false
+  const list = useWishlist({ enabled: music })
+  const noServices = useOnlyByHand(music)
   const phone = !useMediaQuery(MD)
   const approve = useApproveRequests()
   const retry = useRetryAcquisition()
@@ -682,8 +777,8 @@ function RequestDetailPanel({
     )
   }
   const { request, events } = detail.data
-  // The history names the server's states; an album on the wishlist was never searched for.
-  const wishlist = request.items.length > 0 && request.items.every((i) => i.journey.wishlist)
+  // The history names the server's states; what only the admin brings was never searched for.
+  const byHand = noServices && request.items.every((i) => i.journey.wishlist)
   const albums = request.items.flatMap((item) => {
     if (!item.journey.wishlist || !item.album || item.acquisitionId == null) return []
     const listed = list.data?.find((a) => a.id === item.acquisitionId)
@@ -967,7 +1062,7 @@ function RequestDetailPanel({
           events={events}
           stories={albums.map((album) => album.story)}
           titles={titles}
-          wishlist={wishlist}
+          byHand={byHand}
         />
       </Section>
     </div>

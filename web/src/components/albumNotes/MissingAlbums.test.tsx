@@ -166,7 +166,7 @@ describe('noting the album of a Deezer page', () => {
     // An admin in member view can carry title and date over.
     expect(steps.getByRole('button', { name: 'Copy: Title' })).toBeTruthy()
     expect(steps.getByRole('button', { name: 'Copy: Date' })).toBeTruthy()
-    expect(steps.getByText(/neither Lidarr nor the wishlist/)).toBeTruthy()
+    expect(steps.getByText(/neither Lidarr nor your own services/)).toBeTruthy()
   })
 
   it('starts empty when the member would rather describe it', async () => {

@@ -28,7 +28,7 @@ export function EffectList({
 }: {
   effects: Effect[]
   service: string
-  /** The source that goes is the wishlist: open requests wait there, nothing finishes them. */
+  /** The source that goes is Starr itself: open requests wait on, no service finishes them. */
   wishlist?: boolean
 }) {
   const { t } = useTranslation(['admin', 'common'])

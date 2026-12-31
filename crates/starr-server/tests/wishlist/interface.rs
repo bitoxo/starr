@@ -556,7 +556,7 @@ async fn members_see_progress_and_only_the_music_server_ends_it() {
     for (report, expected) in [
         (
             json!({ "status": "accepted", "message": text }),
-            vec![("listed", "current"), ("ready", "upcoming")],
+            [&[("searching", "current")][..], &ahead].concat(),
         ),
         (
             json!({ "status": "searching", "message": text }),
@@ -580,7 +580,7 @@ async fn members_see_progress_and_only_the_music_server_ends_it() {
         ),
         (
             json!({ "status": "failed", "message": text }),
-            vec![("listed", "current"), ("ready", "upcoming")],
+            [&[("searching", "current")][..], &ahead].concat(),
         ),
         // Backwards, and twice the same: the last word counts.
         (

@@ -1,6 +1,6 @@
 # A sample adapter, and a check for yours
 
-An adapter is a program of your own that gets the albums on Starr's wishlist and delivers their files. **Experimental, from Starr 0.17.0.** How to use what is here, step by step: [Build your own adapter](https://bitoxo.github.io/starr/build-an-adapter/).
+An adapter is a program of your own that gets the albums members want from Starr and delivers their files. **Experimental, from Starr 0.17.0.** How to use what is here, step by step: [Build your own adapter](https://bitoxo.github.io/starr/build-an-adapter/).
 
 | File | What it is |
 | --- | --- |
