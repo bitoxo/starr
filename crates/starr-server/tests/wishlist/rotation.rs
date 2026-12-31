@@ -781,7 +781,10 @@ async fn only_a_service_that_had_an_order_learns_what_became_of_it() {
     s.says(&first, order, "delivered").await;
     s.scan(&[(OK_COMPUTER, 40)]).await;
     assert_eq!(report(&first, "searching").await, "arrived");
-    assert_eq!(report(&sorter, "sorting").await, "arrived");
+    // It has files to sort, and is done with them then.
+    assert_eq!(report(&sorter, "sorting").await, "open");
+    assert_eq!(report(&sorter, "sorted").await, "open");
+    assert_eq!(report(&sorter, "sorted").await, "arrived");
     assert_eq!(report(&second, "searching").await, unknown);
 }
 

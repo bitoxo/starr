@@ -25,6 +25,7 @@ use crate::acquisition_sorting::{
     Decision, SorterWord, begin_delivery, best_returned, forget_album, forget_answers, is_current,
     keep_album, note, remember, revive,
 };
+use crate::library_scans::want_scans;
 use crate::requests::mbid;
 use crate::sorter_corrections::{
     came_unsorted, end_take, give_up, keep_holds, old_files, old_ones_settle, outcome, poor_is_open,
@@ -357,7 +358,7 @@ impl Database {
         // What is in the folder is so whoever has the order by now.
         let news = match &word.holds {
             Some(holds) if row.is_some_and(|(_, had)| had) => {
-                keep_holds(&mut tx, id, holds).await?
+                keep_holds(&mut tx, id, holds, report.at).await?
             }
             _ => false,
         };
@@ -386,6 +387,9 @@ impl Database {
                     keep_album(&mut tx, id, word.album.as_ref()).await?;
                 }
             }
+        }
+        if news && !has_it {
+            want_scans(&mut tx, report.at).await?;
         }
         if has_it || news {
             give_out(&mut tx, report.at).await?;
@@ -429,7 +433,8 @@ impl Database {
     /// wishlist.
     pub async fn start_order_over(&self, id: i64, now: DateTime<Utc>) -> Result<bool, DbError> {
         let mut tx = self.begin_write().await?;
-        if !is_wanted(&mut tx, id).await? {
+        // What is only left to sort is there: nobody is to look for it.
+        if !is_wanted(&mut tx, id).await? || is_still_to_sort(&mut tx, id).await? {
             return Ok(false);
         }
         // One that only waits is no word on files.
@@ -990,6 +995,24 @@ pub(crate) async fn are_refused(conn: &mut SqliteConnection, id: i64) -> Result<
                         JOIN acquisition a ON a.id = q.acquisition_id
                         WHERE a.id = ? AND q.refused_at >= coalesce(a.submitted_at, ''))",
     )
+    .bind(id)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Whether the sorter goes on with the files that came for order `id`, which
+/// is there, and nobody looks for others.
+pub(crate) async fn is_still_to_sort(
+    conn: &mut SqliteConnection,
+    id: i64,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(concat!(
+        "SELECT EXISTS (SELECT 1 FROM acquisition a WHERE a.id = ? AND ",
+        still_to_sort!(),
+        " AND NOT EXISTS (SELECT 1 FROM sorter_correction k
+                          WHERE k.acquisition_id = a.id AND k.state = 'open'
+                            AND k.kind IN ('poor', 'take')))"
+    ))
     .bind(id)
     .fetch_one(conn)
     .await?)

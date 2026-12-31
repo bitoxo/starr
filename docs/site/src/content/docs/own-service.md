@@ -287,11 +287,11 @@ Asking once a minute is plenty: albums usually wait for a person's approval anyw
 
 ## The role of the sorter
 
-[Starr's sorter](/sorter/) uses the same calls with a key of its own. You need this only if you write one yourself. There can be one, and its list has only what was delivered. It reports `sorting` and then
+[Starr's sorter](/sorter/) uses the same calls with a key of its own. You need this only if you write one yourself. There can be one, and its list has only what was delivered. That stays in it even if your music server shows the album meanwhile. It reports `sorting` and then
 
 - `sorted`: the album is in the music folder,
 - `unclear` or `rejected`: it can't go on without the admin; the album stays in its list,
-- `returned`: the adapter shall bring something else.
+- `returned`: the adapter shall bring something else, unless the album is there already.
 
 `unclear`, `rejected` and `returned` need a `code`, a short word in small letters. With `returned` it is `wrong_album` or `incomplete`. An adapter can't report any of these. In the list of a sorter, `again` says that what was brought before wasn't right, whichever service brought it.
 

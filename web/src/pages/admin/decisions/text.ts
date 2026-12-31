@@ -92,7 +92,10 @@ function sentence(
     case 'replaced_old':
       return t('decisions.sentence.replaced_old', { count: decision.old?.count ?? 0 })
     case 'kept_old':
-      return t(`decisions.sentence.kept_old.${known(KEPT, decision.reason)}`)
+      return [
+        t(`decisions.sentence.kept_old.${known(KEPT, decision.reason)}`),
+        t('decisions.sentence.kept_old_new'),
+      ].join(' ')
     case 'other_length':
       return t('decisions.sentence.other_length', {
         ...names,

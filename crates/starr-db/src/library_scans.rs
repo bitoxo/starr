@@ -111,7 +111,9 @@ impl TryFrom<Row> for ServerScan {
 }
 
 /// SQL: `$which` (`min`, `max`) of when files were put in place that server
-/// `v` had no scan for (`l`), not before `?1`.
+/// `v` had no scan for (`l`), not before `?1`. An album that is there since,
+/// or that nobody wants any more, is still a reason: the server may show the
+/// files from before.
 macro_rules! new_files {
     ($which:literal) => {
         concat!(
@@ -122,7 +124,12 @@ macro_rules! new_files {
             " AS at FROM acquisition a JOIN service_instance s ON s.id = a.service_instance_id
                WHERE ",
             on_the_list!(),
-            " UNION ALL SELECT k.moved_at FROM sorter_correction k WHERE k.moved_at IS NOT NULL
+            " UNION ALL SELECT m.at FROM sorter_delivery m WHERE m.place = 'music'
+              UNION ALL SELECT h.brought_at FROM acquisition_had h
+               JOIN acquisition a ON a.id = h.acquisition_id
+                    AND a.state IN ('available', 'cancelled')
+               WHERE NOT EXISTS (SELECT 1 FROM acquisition_service WHERE role = 'sorter')
+              UNION ALL SELECT k.moved_at FROM sorter_correction k WHERE k.moved_at IS NOT NULL
              ) p WHERE p.at >= ?1 AND p.at > coalesce(l.settled_at, ''))"
         )
     };
@@ -259,6 +266,27 @@ impl Database {
             scanned_at,
         })
     }
+}
+
+/// Files were moved for an order that nobody has any more, so that no other
+/// record says so: the music servers are to look at once.
+pub(crate) async fn want_scans(
+    conn: &mut SqliteConnection,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "INSERT INTO library_scan (service_instance_id, wanted_at)
+         SELECT DISTINCT r.service_instance_id, ?1 FROM service_role r
+         WHERE r.kind = 'consume' AND r.category = 'music'
+           AND NOT EXISTS (SELECT 1 FROM library_scan l
+                           WHERE l.service_instance_id = r.service_instance_id AND l.off)
+         ON CONFLICT (service_instance_id) DO UPDATE
+             SET wanted_at = max(coalesce(wanted_at, ''), excluded.wanted_at)",
+    )
+    .bind(ts(now))
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 /// What scans of server `id` proved says nothing any more: other libraries

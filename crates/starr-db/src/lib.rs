@@ -170,6 +170,57 @@ macro_rules! is_wrong_there {
     };
 }
 
+/// SQL: the sorter put files in place of old ones for the album in row `$row`
+/// of the inventory, and the server may still list the old ones. That ends
+/// with the first of these:
+///
+/// - Starr knows that the server has scanned since (`library_scan`);
+/// - what the server lists for the album has changed since then
+///   (`files_since`; the first look at an album is no change);
+/// - an hour has passed and the list was read since: the server takes no
+///   scans from Starr, or its clock says nothing. A scan of Starr's that is
+///   still under way is waited for, a day at most.
+///
+/// An album that is available stays so, and of an order that was cancelled
+/// nobody waits for anything.
+macro_rules! is_replaced_there {
+    ($row:literal) => {
+        concat!(
+            "EXISTS (SELECT 1 FROM catalog_key rk
+                     JOIN acquisition ra ON ra.catalog_item_id = rk.catalog_item_id
+                          AND ra.state NOT IN ('available', 'cancelled')
+                     JOIN acquisition_sorting rq ON rq.acquisition_id = ra.id
+                     LEFT JOIN library_scan rs ON rs.service_instance_id = ",
+            $row,
+            ".service_instance_id
+                     WHERE rk.scheme = 'mb_release_group'
+                       AND rk.value = substr(",
+            $row,
+            ".natural_key, 12)
+                       AND rq.bin ->> '$.replacedAt' IS NOT NULL
+                       AND NOT (rs.covered_at > rq.bin ->> '$.replacedAt'
+                                AND ",
+            $row,
+            ".last_seen >= rs.covered_at) IS TRUE
+                       AND NOT (",
+            $row,
+            ".files_since > ",
+            $row,
+            ".present_since AND ",
+            $row,
+            ".files_since >= strftime('%Y-%m-%dT%H:%M:%fZ', rq.bin ->> '$.replacedAt',
+                                                         '-10 minutes')) IS TRUE
+                       AND (rq.bin ->> '$.replacedAt'
+                                > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 hour')
+                            OR ",
+            $row,
+            ".last_seen <= rq.bin ->> '$.replacedAt'
+                            OR coalesce(rs.under_way AND rs.asked_at
+                                > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day'), 0)))"
+        )
+    };
+}
+
 /// SQL: `$value` of the order for album `$album` (its id) on the wishlist
 /// (`w`, with `q`, what the sorter settled about it).
 macro_rules! of_the_order {
@@ -244,8 +295,8 @@ macro_rules! tracks_at_most {
 
 /// SQL: the most tracks a music server has of album `$album` (its id), as far
 /// as they can be of its edition ([`tracks_at_most`]); 0 when none lists it
-/// by its release group, or only a wrong one ([`is_wrong_there`]). Gone rows
-/// do not count.
+/// by its release group, or only a wrong one ([`is_wrong_there`]) or old files
+/// ([`is_replaced_there`]). Gone rows do not count.
 macro_rules! tracks_there {
     ($album:literal) => {
         concat!(
@@ -259,6 +310,8 @@ macro_rules! tracks_there {
             in_role_libraries!("tr", "ti"),
             " AND NOT ",
             is_wrong_there!("ti"),
+            " AND NOT ",
+            is_replaced_there!("ti"),
             "), 0), ",
             tracks_at_most!($album),
             ")"
@@ -321,16 +374,39 @@ macro_rules! on_the_list {
     };
 }
 
+/// SQL: the sorter has files for acquisition `a`, which is there, that it is
+/// not done with: a service was asked for them before the music server showed
+/// the album, so not because an admin wanted better ones. What the sorter asked
+/// about before that is no question any more.
+macro_rules! still_to_sort {
+    () => {
+        "EXISTS (SELECT 1 FROM acquisition_offer t
+                 JOIN acquisition_service ts ON ts.id = t.service_id AND ts.role = 'sorter'
+                 LEFT JOIN acquisition_sorting tq ON tq.acquisition_id = t.acquisition_id
+                 WHERE t.acquisition_id = a.id AND tq.revived IS NULL
+                   AND t.offered_at <= a.available_at
+                   AND (coalesce(t.status, 'delivered') IN ('delivered', 'sorting')
+                        OR t.status IN ('unclear', 'rejected')
+                           AND t.reported_at > a.available_at))"
+    };
+}
+
 /// SQL: acquisition `a` at service `s` is there, but an admin wants better
-/// files for it, or others that came: the services look for it once more.
+/// files for it, or others that came: the services look for it once more. Or
+/// files that came are [`still_to_sort`].
 macro_rules! looked_for_again {
     () => {
-        "s.adapter_type = 'wishlist' AND a.state = 'available'
-         AND EXISTS (SELECT 1 FROM sorter_correction k
-                     WHERE k.acquisition_id = a.id AND k.state = 'open'
-                       AND k.kind IN ('poor', 'take'))
-         AND EXISTS (SELECT 1 FROM request_item o
-                     WHERE o.acquisition_id = a.id AND o.decision = 'approved')"
+        concat!(
+            "s.adapter_type = 'wishlist' AND a.state = 'available'
+             AND (EXISTS (SELECT 1 FROM sorter_correction k
+                          WHERE k.acquisition_id = a.id AND k.state = 'open'
+                            AND k.kind IN ('poor', 'take'))
+                  OR ",
+            still_to_sort!(),
+            ")
+             AND EXISTS (SELECT 1 FROM request_item o
+                         WHERE o.acquisition_id = a.id AND o.decision = 'approved')"
+        )
     };
 }
 

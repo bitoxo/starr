@@ -21,7 +21,8 @@ use starr_core::turns::ServiceRole;
 use uuid::Uuid;
 
 use crate::acquisition_interface::{
-    bring_again, give_out, is_wanted, refuse_files, send_back, sorter, take_away, was_delivered,
+    bring_again, forget_turns, give_out, is_wanted, refuse_files, send_back, sorter, take_away,
+    was_delivered,
 };
 use crate::acquisition_services::Caller;
 use crate::acquisition_sorting::{
@@ -1304,18 +1305,28 @@ fn content(delivered: &str) -> Option<HashSet<String>> {
     audio.filter(|audio| is_whole && !audio.is_empty())
 }
 
-/// Keep what the sorter can take back of order `id`. Returns whether the
-/// folder changed since it said so last.
+/// Keep what the sorter can take back of order `id`, and since when old files
+/// are replaced (`replacedAt`). Returns whether the folder changed since it
+/// said so last.
 pub(crate) async fn keep_holds(
     conn: &mut SqliteConnection,
     id: i64,
     holds: &Holds,
+    now: DateTime<Utc>,
 ) -> Result<bool, DbError> {
     if stored_run(conn, id).await? == Some(holds.run) {
         return Ok(false);
     }
     store(conn, id, holds).await?;
     if holds.replaced {
+        sqlx::query(
+            "UPDATE acquisition_sorting SET bin = json_set(bin, '$.replacedAt', ?)
+             WHERE acquisition_id = ?",
+        )
+        .bind(ts(now))
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
         sqlx::query(
             "UPDATE sorter_delivery SET place = iif(place = 'music', 'bin', NULL)
              WHERE acquisition_id = ? AND place IS NOT NULL",
@@ -1327,11 +1338,14 @@ pub(crate) async fn keep_holds(
     Ok(true)
 }
 
+/// The time in `replacedAt` stays: the server may still list the old files.
 async fn store(conn: &mut SqliteConnection, id: i64, holds: &Holds) -> Result<(), DbError> {
     let bin = holds.bin.as_ref().map(serde_json::to_string).transpose()?;
     sqlx::query(
         "INSERT INTO acquisition_sorting (acquisition_id, delivery, run, bin) VALUES (?1, 0, ?2, ?3)
-         ON CONFLICT (acquisition_id) DO UPDATE SET run = excluded.run, bin = excluded.bin",
+         ON CONFLICT (acquisition_id) DO UPDATE SET run = excluded.run,
+             bin = iif(bin ->> '$.replacedAt' IS NULL, excluded.bin,
+                       json_set(excluded.bin, '$.replacedAt', bin ->> '$.replacedAt'))",
     )
     .bind(id)
     .bind(holds.run.to_string())
@@ -1456,6 +1470,8 @@ async fn are_right(
     .await?;
     allow_those_there(conn, id).await?;
     refuse_the_bin(conn, id).await?;
+    // Nor is anything that waits for the sorter needed.
+    forget_turns(conn, id).await?;
     by_hand::arrive_put_back(conn, id, by, now).await
 }
 

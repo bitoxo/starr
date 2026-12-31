@@ -8,7 +8,7 @@ use common::elevate_in_place;
 
 impl Setup {
     /// Has the schedule something to do for the scans?
-    async fn scan_is_due(&self) -> bool {
+    pub async fn scan_is_due(&self) -> bool {
         let now = Utc::now();
         let servers = self.m.env.app.state.db.server_scans(now).await.unwrap();
         servers
@@ -17,7 +17,7 @@ impl Setup {
     }
 
     /// The schedule: a scan if one is due, and the looks until it has ended.
-    async fn tick(&self) {
+    pub async fn tick(&self) {
         if self.scan_is_due().await {
             self.run("library.scan").await;
         }
@@ -59,12 +59,12 @@ impl Setup {
             .push((album.to_owned(), tracks));
     }
 
-    fn started(&self) -> u32 {
+    pub fn started(&self) -> u32 {
         self.navidrome.state().scans.started
     }
 
     /// Time goes by for the scans, not for the albums.
-    async fn later(&self, minutes: i64) {
+    pub async fn later(&self, minutes: i64) {
         self.navidrome
             .state()
             .scans
@@ -92,7 +92,7 @@ impl Setup {
         res.body
     }
 
-    async fn switch(&self, on: bool) {
+    pub async fn switch(&self, on: bool) {
         let path = format!("/api/v1/services/{}/library-scans", self.navidrome_id);
         let res = self.admin(put(&path, json!({ "on": on }))).await;
         assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
@@ -583,4 +583,23 @@ async fn an_album_is_unrecognised_only_once_every_server_has_scanned() {
     s.tick().await;
     assert_eq!((s.started(), second.state().scans.started), (1, 1));
     assert_eq!(s.entry("OK Computer").await["notRecognised"], true);
+}
+
+/// The server showed the album before Starr had asked for a scan.
+#[tokio::test]
+async fn an_album_that_is_there_already_still_gets_its_scan() {
+    let (s, key) = setup().await;
+    s.waits(OK_COMPUTER).await;
+    let id = s.order("OK Computer").await;
+    s.reported(&key, id, json!({ "status": "delivered" }), "open")
+        .await;
+    s.scan(&[(OK_COMPUTER, 40)]).await;
+    assert_eq!(s.journey(&s.noah).await["state"], "available");
+    assert!(!s.scan_is_due().await, "more albums may follow");
+    s.date_back("acquisition_had", "brought_at", TWO_MINUTES)
+        .await;
+    s.tick().await;
+    assert_eq!(s.started(), 1);
+    s.later(60).await;
+    assert!(!s.scan_is_due().await);
 }

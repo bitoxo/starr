@@ -33,12 +33,14 @@ Starr has a server scan at most every 5 minutes. If you select **Check library**
 
 ### Scans on your music server
 
-Starr also starts a scan when [the sorter](/sorter/) has sorted an album, or [a service of yours](/own-service/) has delivered one and you have no sorter. It waits a minute for more albums, so that they share a scan. If a scan runs already, Starr waits for its end.
+Starr also starts a scan when [the sorter](/sorter/) has sorted an album, or [a service of yours](/own-service/) has delivered one and you have no sorter. It waits a minute for more albums, so that they share a scan, and at least five minutes between two scans. If a scan runs already, Starr waits for its end.
 
 - **Navidrome** does a quick scan. It covers all its libraries.
 - **Jellyfin and Emby** scan only the libraries you assigned to the category **Music**, or all with music if you assigned none.
 
 If the server has scanned and doesn't show the album, the album is marked as not recognized at once. If it can't be asked to scan, Starr tries again for a day, and the album is marked after an hour as long as Starr doesn't find it.
+
+If the sorter [replaced old files](/sorter/#old-music-in-the-way) for an open album, the server may still list those, and they no longer play. So the album only counts as available once the server has scanned, or shows other files than before. If Starr can't tell, for example because scans are turned off, it goes by what the server lists an hour later.
 
 **To turn this off,** open the music server under **Media stack → Services** and switch off **Scan for new albums**. There are no scans either while writes to the server are paused; in Navidrome that is also what pausing the playlists does. Then start them there yourself; **Check library** only reads.
 

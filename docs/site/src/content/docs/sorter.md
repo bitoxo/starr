@@ -122,6 +122,8 @@ The old files go into the bin for 30 days, and you can [put them back](#take-it-
 
 If the old files can't go, but are a complete edition themselves, they stay, unless you had a word on the album that calls for others. The request is settled with them, and your services stop looking for the album. The new files go to `incoming/.starr-returned` for 30 days. If you want them after all, [take them](#take-it-back).
 
+The same goes for a delivery whose album became available before the sorter got to it, because your music server showed the old files. It is still sorted by these rules. If it can't be used, it goes back, but nobody searches for the album again.
+
 In all other cases, [the sorter asks you](#it-asks-you) about another edition. It also asks if the old files have no MusicBrainz IDs, if you changed the new ones, and after a restart in the middle of an album. If it is the same edition then, the old files stay without a question, and the new ones lie in `incoming` until you delete them.
 
 Starr remembers which of these it was, and why, like [its other decisions](#how-it-decides).
