@@ -781,7 +781,10 @@ async fn only_a_service_that_had_an_order_learns_what_became_of_it() {
     s.says(&first, order, "delivered").await;
     s.scan(&[(OK_COMPUTER, 40)]).await;
     assert_eq!(report(&first, "searching").await, "arrived");
-    assert_eq!(report(&sorter, "sorting").await, "arrived");
+    // It has files to sort, and is done with them then.
+    assert_eq!(report(&sorter, "sorting").await, "open");
+    assert_eq!(report(&sorter, "sorted").await, "open");
+    assert_eq!(report(&sorter, "sorted").await, "arrived");
     assert_eq!(report(&second, "searching").await, unknown);
 }
 
@@ -981,9 +984,9 @@ async fn an_order_nobody_loaded_is_not_abandoned() {
 }
 
 /// What a sorter had is not left over: it left it there on purpose, or the
-/// admin was asked about it.
+/// admin was asked about it and sent nothing back.
 #[tokio::test]
-async fn what_a_sorter_had_is_never_abandoned() {
+async fn what_a_sorter_had_is_not_abandoned_by_itself() {
     for status in ["", "sorting", "unclear", "rejected", "sorted"] {
         let s = interface::setup().await;
         let first = s.adapter("First").await;

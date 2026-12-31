@@ -287,11 +287,11 @@ Asking once a minute is plenty: albums usually wait for a person's approval anyw
 
 ## The role of the sorter
 
-[Starr's sorter](/sorter/) uses the same calls with a key of its own. You need this only if you write one yourself. There can be one, and its list has only what was delivered. It reports `sorting` and then
+[Starr's sorter](/sorter/) uses the same calls with a key of its own. You need this only if you write one yourself. There can be one, and its list has only what was delivered. That stays in it even if your music server shows the album meanwhile. It reports `sorting` and then
 
 - `sorted`: the album is in the music folder,
 - `unclear` or `rejected`: it can't go on without the admin; the album stays in its list,
-- `returned`: the adapter shall bring something else.
+- `returned`: the adapter shall bring something else, unless the album is there already.
 
 `unclear`, `rejected` and `returned` need a `code`, a short word in small letters. With `returned` it is `wrong_album` or `incomplete`. An adapter can't report any of these. In the list of a sorter, `again` says that what was brought before wasn't right, whichever service brought it.
 
@@ -377,7 +377,7 @@ If old files are in the way, `oldFiles` in the order leaves it to the sorter wha
 
 If old files stay because they are a whole edition, report `sorted` with that edition as `album`, `kept_old`, and `delivered` with `audio` for every file. Nobody fetches the album any more then. Set the files aside before you report it, and put them back if Starr answers `withdrawn` or 422. `reason` is one of `incomplete`, `other_tracks`, `worse`, `no_better`, `unsure`, `members_lose` and `not_allowed`.
 
-`GET /api/v1/acquisition/open` tells a sorter which folders it may touch. `ids` are the orders for which it may start on files the admin put there. `abandoned` are those that an adapter loaded, that no sorter had and that nobody has now, so that what they left can be put away. Do that only after a day without a change, and ask again right before.
+`GET /api/v1/acquisition/open` tells a sorter which folders it may touch. `ids` are the orders for which it may start on files the admin put there. `abandoned` are those that an adapter loaded, that no sorter had and that nobody has now, so that what they left can be put away. So are those whose files an admin sent back, if nobody waits for the album any more. Do that only after a day without a change, and ask again right before.
 
 With `unclear`, `findings` say what the admin can decide:
 

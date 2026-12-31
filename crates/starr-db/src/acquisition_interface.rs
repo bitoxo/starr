@@ -25,6 +25,7 @@ use crate::acquisition_sorting::{
     Decision, SorterWord, begin_delivery, best_returned, forget_album, forget_answers, is_current,
     keep_album, note, remember, revive,
 };
+use crate::library_scans::want_scans;
 use crate::requests::mbid;
 use crate::sorter_corrections::{
     came_unsorted, end_take, give_up, keep_holds, old_files, old_ones_settle, outcome, poor_is_open,
@@ -93,7 +94,7 @@ pub struct SorterOrders {
     /// and those nobody has files for or loads any.
     pub open: Vec<i64>,
     /// An adapter loaded them, and nobody has them now: what lies there
-    /// is left over.
+    /// is left over. Or an admin sent back what the sorter had.
     pub abandoned: Vec<i64>,
 }
 
@@ -357,7 +358,7 @@ impl Database {
         // What is in the folder is so whoever has the order by now.
         let news = match &word.holds {
             Some(holds) if row.is_some_and(|(_, had)| had) => {
-                keep_holds(&mut tx, id, holds).await?
+                keep_holds(&mut tx, id, holds, report.at).await?
             }
             _ => false,
         };
@@ -386,6 +387,16 @@ impl Database {
                     keep_album(&mut tx, id, word.album.as_ref()).await?;
                 }
             }
+        }
+        // Of an album that is there, only the delivery and what the folder
+        // holds say that files were moved, and a sorter need not tell either.
+        let is_silent = caller.role == ServiceRole::Sorter
+            && report.status == ReportStatus::Sorted
+            && (word.holds.is_none() || word.delivered.is_none())
+            && !kept_old(&word.decisions)
+            && row.is_some_and(|(is_there, _)| is_there);
+        if (news && !has_it) || (is_silent && has_it) {
+            want_scans(&mut tx, report.at).await?;
         }
         if has_it || news {
             give_out(&mut tx, report.at).await?;
@@ -429,7 +440,8 @@ impl Database {
     /// wishlist.
     pub async fn start_order_over(&self, id: i64, now: DateTime<Utc>) -> Result<bool, DbError> {
         let mut tx = self.begin_write().await?;
-        if !is_wanted(&mut tx, id).await? {
+        // What is only left to sort is there: nobody is to look for it.
+        if !is_wanted(&mut tx, id).await? || is_still_to_sort(&mut tx, id).await? {
             return Ok(false);
         }
         // One that only waits is no word on files.
@@ -519,7 +531,10 @@ async fn rests_after_silence(
 /// - No adapter said that it loads. Then the files may be the admin's, or
 ///   from another installation.
 /// - A sorter had it. Then this is what it left there on purpose, or files
-///   the admin was asked about and may have changed.
+///   the admin was asked about and may have changed. Unless the admin sent
+///   them back and nobody wants the album, so that no service gets the folder
+///   again. What went back before and was taken out once more stays: the admin
+///   may take it again, and the sorter looks for it there.
 /// - It is older than the sorter. An adapter may have delivered it when there
 ///   was none, and the incoming folder may have been the library.
 /// - It rests, but an adapter that only said nothing may still go on with it
@@ -527,14 +542,25 @@ async fn rests_after_silence(
 async fn abandoned(conn: &mut SqliteConnection, caller: Caller) -> Result<Vec<i64>, DbError> {
     let ids = sqlx::query_scalar(concat!(
         "SELECT a.id FROM acquisition a
+         JOIN acquisition_service me ON me.id = ?1
          WHERE NOT ?2 AND a.state <> 'pending'
-           AND a.created_at >= (SELECT created_at FROM acquisition_service WHERE id = ?1)
-           AND EXISTS (SELECT 1 FROM acquisition_had h
-                       WHERE h.acquisition_id = a.id AND h.loaded)
-           AND NOT EXISTS (SELECT 1 FROM acquisition_had h
-                           JOIN acquisition_service s ON s.id = h.service_id AND s.role = 'sorter'
-                           WHERE h.acquisition_id = a.id)
-           AND NOT EXISTS (SELECT 1 FROM acquisition_offer o
+           AND (a.created_at >= me.created_at
+                AND EXISTS (SELECT 1 FROM acquisition_had h
+                            WHERE h.acquisition_id = a.id AND h.loaded)
+                AND NOT EXISTS (SELECT 1 FROM acquisition_had h
+                                JOIN acquisition_service s ON s.id = h.service_id
+                                     AND s.role = 'sorter'
+                                WHERE h.acquisition_id = a.id)
+                OR EXISTS (SELECT 1 FROM sorter_delivery v
+                           JOIN acquisition_sorting q ON q.acquisition_id = v.acquisition_id
+                                AND q.delivery = v.delivery
+                           WHERE v.acquisition_id = a.id AND v.refused = 'wrong'
+                             AND q.revived IS NULL AND v.place IS NULL
+                             AND v.service IS NOT NULL
+                             AND v.at >= me.created_at)
+                   AND a.id NOT IN ",
+        wanted_ids!(),
+        ") AND NOT EXISTS (SELECT 1 FROM acquisition_offer o
                            WHERE o.acquisition_id = a.id AND o.rest_until IS NULL)
            AND (NOT EXISTS (SELECT 1 FROM acquisition_pass p
                             WHERE p.acquisition_id = a.id AND p.how = 'silent')
@@ -990,6 +1016,24 @@ pub(crate) async fn are_refused(conn: &mut SqliteConnection, id: i64) -> Result<
                         JOIN acquisition a ON a.id = q.acquisition_id
                         WHERE a.id = ? AND q.refused_at >= coalesce(a.submitted_at, ''))",
     )
+    .bind(id)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Whether the sorter goes on with the files that came for order `id`, which
+/// is there, and nobody looks for others.
+pub(crate) async fn is_still_to_sort(
+    conn: &mut SqliteConnection,
+    id: i64,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(concat!(
+        "SELECT EXISTS (SELECT 1 FROM acquisition a WHERE a.id = ? AND ",
+        still_to_sort!(),
+        " AND NOT EXISTS (SELECT 1 FROM sorter_correction k
+                          WHERE k.acquisition_id = a.id AND k.state = 'open'
+                            AND k.kind IN ('poor', 'take')))"
+    ))
     .bind(id)
     .fetch_one(conn)
     .await?)

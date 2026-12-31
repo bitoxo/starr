@@ -420,7 +420,8 @@ pub struct OpenOrders {
     /// IDs of orders, whoever has them.
     ids: Vec<i64>,
     /// IDs of orders an adapter loaded that nobody has now, and that no sorter
-    /// ever had: what lies in their folders is left over, and may be put
+    /// ever had, or whose files an admin sent back although nobody wants the
+    /// album any more: what lies in their folders is left over, and may be put
     /// away once it has not changed for a day. Ask again right before.
     abandoned: Vec<i64>,
 }

@@ -122,6 +122,8 @@ The old files go into the bin for 30 days, and you can [put them back](#take-it-
 
 If the old files can't go, but are a complete edition themselves, they stay, unless you had a word on the album that calls for others. The request is settled with them, and your services stop looking for the album. The new files go to `incoming/.starr-returned` for 30 days. If you want them after all, [take them](#take-it-back).
 
+The same goes for a delivery whose album became available before the sorter got to it, because your music server showed the old files. It is still sorted by these rules. If it can't be used, it goes back, but nobody searches for the album again.
+
 In all other cases, [the sorter asks you](#it-asks-you) about another edition. It also asks if the old files have no MusicBrainz IDs, if you changed the new ones, and after a restart in the middle of an album. If it is the same edition then, the old files stay without a question, and the new ones lie in `incoming` until you delete them.
 
 Starr remembers which of these it was, and why, like [its other decisions](#how-it-decides).
@@ -141,6 +143,8 @@ If an album is no longer wanted while a service loads it, or the service gives u
 - the sorter never had the album itself: what it left in a folder, or asked you about, stays,
 - the album was first requested after you added this sorter,
 - and nothing in the folder has changed for a day.
+
+If you sent back what the sorter asked you about, and nobody waits for the album any more, no service gets the folder again. Then it goes the same way, also after a day without a change. Only files you had [taken after all](#take-it-back) stay.
 
 It never does this with your files in `incoming/own`. While the sorter is paused, everything stays. What it doesn't clear, you can delete yourself once nobody waits for the album any more.
 

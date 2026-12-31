@@ -3778,7 +3778,10 @@ impl Database {
                          THEN coalesce(download_stage_since, ?4)
                      ELSE ?4 END,
                  download_stage = ?6,
-                 available_at = iif(?1 = 'available', coalesce(available_at, ?4), available_at),
+                 available_at = CASE WHEN ?1 <> 'available' THEN available_at
+                     -- From before it was requested again.
+                     WHEN available_at < submitted_at THEN ?4
+                     ELSE coalesce(available_at, ?4) END,
                  updated_at = iif(state = ?1, updated_at, ?4)
              WHERE id = ?5",
         )
@@ -4347,7 +4350,7 @@ impl Database {
     /// group only (never by name). Without a music consume service,
     /// availability comes from the source's files
     /// ([`TitlePresence::NoService`]). Gone rows do not count, nor does what
-    /// an admin called the wrong album.
+    /// an admin called the wrong album, or old files the sorter replaced.
     pub async fn album_presence(
         &self,
         category: Category,
@@ -4375,6 +4378,8 @@ impl Database {
                AND i.natural_key IN (SELECT value FROM json_each(?2))
                AND NOT ",
             is_wrong_there!("i"),
+            " AND NOT ",
+            is_replaced_there!("i"),
             " AND ",
             in_role_libraries!("r", "i"),
             " GROUP BY i.natural_key"

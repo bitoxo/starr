@@ -111,7 +111,9 @@ impl TryFrom<Row> for ServerScan {
 }
 
 /// SQL: `$which` (`min`, `max`) of when files were put in place that server
-/// `v` had no scan for (`l`), not before `?1`.
+/// `v` had no scan for (`l`), not before `?1`. An album that is there since,
+/// or that nobody wants any more, is still a reason: the server may show the
+/// files from before.
 macro_rules! new_files {
     ($which:literal) => {
         concat!(
@@ -122,27 +124,29 @@ macro_rules! new_files {
             " AS at FROM acquisition a JOIN service_instance s ON s.id = a.service_instance_id
                WHERE ",
             on_the_list!(),
-            " UNION ALL SELECT k.moved_at FROM sorter_correction k WHERE k.moved_at IS NOT NULL
+            " UNION ALL SELECT m.at FROM sorter_delivery m
+               WHERE m.place = 'music' AND m.at >= ?1
+              UNION ALL SELECT h.brought_at FROM acquisition_had h
+               JOIN acquisition a ON a.id = h.acquisition_id
+                    AND a.state IN ('available', 'cancelled')
+               WHERE NOT EXISTS (SELECT 1 FROM acquisition_service WHERE role = 'sorter')
+              UNION ALL SELECT k.moved_at FROM sorter_correction k WHERE k.moved_at IS NOT NULL
              ) p WHERE p.at >= ?1 AND p.at > coalesce(l.settled_at, ''))"
         )
     };
 }
 
-impl Database {
-    /// The servers the music category watches in, with their scans; none while
-    /// music comes from another source than the wishlist, which has its own way
-    /// to tell the servers.
-    pub async fn server_scans(&self, now: DateTime<Utc>) -> Result<Vec<ServerScan>, DbError> {
-        let rows: Vec<Row> = sqlx::query_as(concat!(
-            "SELECT v.id AS service_id, v.name, v.adapter_type, r.settings,
+/// The schedule asks every few seconds.
+const SERVER_SCANS: &str = concat!(
+    "SELECT v.id AS service_id, v.name, v.adapter_type, r.settings,
                     coalesce(l.off, 0) AS off, v.writes_paused_at IS NOT NULL AS writes_paused,
                     l.wanted_at, l.asked_at, coalesce(l.under_way, 0) AS under_way,
                     coalesce(l.seen, 0) AS seen, l.look_at, l.settled_at, l.covered_at,
                     coalesce(l.epoch, 0) AS epoch, l.error, ",
-            new_files!("min"),
-            " AS first_at, ",
-            new_files!("max"),
-            " AS last_at
+    new_files!("min"),
+    " AS first_at, ",
+    new_files!("max"),
+    " AS last_at
              FROM service_role r
              JOIN service_instance v ON v.id = r.service_instance_id
              LEFT JOIN library_scan l ON l.service_instance_id = v.id
@@ -152,10 +156,17 @@ impl Database {
                            WHERE sr.kind = 'source' AND sr.category = 'music'
                              AND si.adapter_type = 'wishlist')
              ORDER BY v.id"
-        ))
-        .bind(ts(now - TRIED_FOR))
-        .fetch_all(self.pool())
-        .await?;
+);
+
+impl Database {
+    /// The servers the music category watches in, with their scans; none while
+    /// music comes from another source than the wishlist, which has its own way
+    /// to tell the servers.
+    pub async fn server_scans(&self, now: DateTime<Utc>) -> Result<Vec<ServerScan>, DbError> {
+        let rows: Vec<Row> = sqlx::query_as(SERVER_SCANS)
+            .bind(ts(now - TRIED_FOR))
+            .fetch_all(self.pool())
+            .await?;
         rows.into_iter().map(TryInto::try_into).collect()
     }
 
@@ -261,6 +272,27 @@ impl Database {
     }
 }
 
+/// Files were moved for an order that nobody has any more, so that no other
+/// record says so: the music servers are to look at once.
+pub(crate) async fn want_scans(
+    conn: &mut SqliteConnection,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "INSERT INTO library_scan (service_instance_id, wanted_at)
+         SELECT DISTINCT r.service_instance_id, ?1 FROM service_role r
+         WHERE r.kind = 'consume' AND r.category = 'music'
+           AND NOT EXISTS (SELECT 1 FROM library_scan l
+                           WHERE l.service_instance_id = r.service_instance_id AND l.off)
+         ON CONFLICT (service_instance_id) DO UPDATE
+             SET wanted_at = max(coalesce(wanted_at, ''), excluded.wanted_at)",
+    )
+    .bind(ts(now))
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// What scans of server `id` proved says nothing any more: other libraries
 /// count now, or it is another server.
 pub(crate) async fn forget_scans(conn: &mut SqliteConnection, id: i64) -> Result<(), DbError> {
@@ -284,4 +316,25 @@ pub(crate) async fn retry_scans(conn: &mut SqliteConnection, id: i64) -> Result<
     .execute(conn)
     .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plays::tests::plan;
+
+    /// `sorter_delivery` keeps every delivery there ever was.
+    #[tokio::test]
+    async fn looking_for_new_files_reads_no_old_deliveries() {
+        let db = Database::open_in_memory().await.unwrap();
+        let plan = plan(&db, SERVER_SCANS).await;
+        let looks: Vec<_> = plan.lines().filter(|line| line.contains(" m ")).collect();
+        assert_eq!(looks.len(), 2, "{plan}");
+        for look in looks {
+            assert_eq!(
+                look, "SEARCH m USING COVERING INDEX sorter_delivery_in_music (at>?)",
+                "{plan}"
+            );
+        }
+    }
 }

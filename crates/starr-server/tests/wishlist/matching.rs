@@ -6,10 +6,10 @@ use super::*;
 
 /// An album without an ID, as the fake Navidrome lists it.
 pub struct Untagged<'a> {
-    id: &'a str,
-    title: &'a str,
-    year: u32,
-    tracks: u32,
+    pub id: &'a str,
+    pub title: &'a str,
+    pub year: u32,
+    pub tracks: u32,
 }
 
 pub const CLEAR: Untagged<'static> = Untagged {

@@ -169,8 +169,9 @@ impl OrderedRow {
 
 /// SQL: the columns of an [`OrderedRow`] for acquisition `a` of album `c` by
 /// artist `p`. A part of the album under its own ID, wherever, means that
-/// the files without one are asked about; so do tracks the sorter misses, and
-/// a wrong album: they may be it.
+/// the files without one are asked about; so do tracks the sorter misses, a
+/// wrong album, and old files that were replaced within the last hour, unless
+/// a server has scanned since: they may be it.
 macro_rules! ordered_columns {
     () => {
         concat!(
@@ -198,7 +199,14 @@ macro_rules! ordered_columns {
             mb_release_group_key!("c.id"),
             ") AND NOT EXISTS (SELECT 1 FROM acquisition_sorting q
                               WHERE q.acquisition_id = a.id
-                                AND q.wrong_since IS NOT NULL) AS unasked,
+                                AND (q.wrong_since IS NOT NULL
+                                     OR q.bin ->> '$.replacedAt' BETWEEN
+                                            strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 hour')
+                                            AND strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+10 minutes')
+                                        AND NOT EXISTS (
+                                            SELECT 1 FROM library_scan l
+                                            WHERE l.covered_at > q.bin ->> '$.replacedAt')))
+                  AS unasked,
               a.state = 'available' AND NOT EXISTS (
                   SELECT 1 FROM server_album_match g
                   WHERE g.catalog_item_id = c.id AND g.state = 'confirmed'

@@ -10,7 +10,7 @@
 use super::{
     AcquisitionState, Actor, EventTrigger, album_matches, moves, note, requests_wanting, wanted,
 };
-use crate::acquisition_interface::give_out;
+use crate::acquisition_interface::{forget_turns, give_out, is_still_to_sort};
 use crate::sorter_corrections::{end_search, is_to_move};
 use crate::{Database, DbError, ts};
 use chrono::{DateTime, Utc};
@@ -125,7 +125,9 @@ pub(super) async fn arrive(
     .bind(id)
     .execute(&mut *tx)
     .await?;
-    crate::acquisition_interface::forget_turns(tx, id).await?;
+    if !is_still_to_sort(tx, id).await? {
+        forget_turns(tx, id).await?;
+    }
     let line = format!("“{title}” {how}");
     for request in requests_wanting(tx, id).await? {
         note(tx, request, actor, &line, |_| true, now).await?;
@@ -290,6 +292,10 @@ impl Database {
         }
         let how = "marked as arrived by hand";
         let ended = end_search(&mut tx, id).await?;
+        if ended {
+            // What came for the search is not wanted either.
+            forget_turns(&mut tx, id).await?;
+        }
         let Some((album, title)) = arrive(&mut tx, id, actor.name, how, actor, now).await? else {
             if !ended {
                 return Ok(Marked::NotListed);

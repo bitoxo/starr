@@ -161,6 +161,15 @@ describe('the sentence', () => {
     ).toBeTruthy()
   })
 
+  it('says where files lie that old ones did not go for', () => {
+    show({ deliveries: decided('kept_old', { reason: 'worse' }) })
+    expect(
+      screen.getByText(
+        'Starr kept your old files: the new ones are of lower quality. The new ones went to .starr-returned in the incoming folder for 30 days.',
+      ),
+    ).toBeTruthy()
+  })
+
   it('begins with a capital letter without the name of the service', () => {
     show({
       deliveries: [

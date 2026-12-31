@@ -224,6 +224,7 @@ async fn a_late_answer_does_not_make_the_right_album_wrong() {
     let open = shop.question().await;
     assert_eq!(shop.replace(&open).await.status, StatusCode::NO_CONTENT);
     shop.rounds().await;
+    shop.moved_ago(chrono::TimeDelta::hours(2)).await;
     shop.s.scan(&[(OK_COMPUTER, 4)]).await;
     assert_eq!(shop.at_noah().await, "available");
     is_outdated(&shop.wrong(delivery).await);

@@ -1679,6 +1679,7 @@
         "not_allowed": "Starr kept your old files: an admin had decided about this album before, or no music server is connected.",
         "other": "Starr kept your old files: they are the whole album."
       },
+      "kept_old_new": "The new ones went to .starr-returned in the incoming folder for 30 days.",
       "other_length_one": "{{service}} brought a file that is much too short or too long. Starr sent the album back.",
       "other_length_other": "{{service}} brought {{count}} files that are much too short or too long. Starr sent the album back.",
       "other_names": "The files from {{service}} name another artist or album. Starr sent them back.",
