@@ -1,9 +1,9 @@
 ---
 title: Leaving Lidarr
-description: Switch music from Lidarr to Starr step by step, without failed requests, second downloads or forgotten artists.
+description: Switch music from Lidarr to Starr step by step, without failed requests or forgotten artists, and with what to turn off in Lidarr so that nothing is loaded twice.
 ---
 
-**From 0.17.0.** This page takes you from music with Lidarr to [music without it](/music-without-lidarr/). Take the steps in this order. Up to step 7 you can go back at any time, and Lidarr can run beside it as long as you like.
+**From 0.17.0.** This page takes you from music with Lidarr to [music without it](/music-without-lidarr/). Take the steps in this order. Up to step 7 you can go back at any time, and Lidarr can run beside Starr. But it goes on loading what it monitors, so turn off there what Starr takes over (steps [5](#albums-you-monitor-in-lidarr-yourself) and [6](#6-take-over-the-artists)), and don't wait long with step 7.
 
 Starr [shows how far you are](#see-how-far-you-are).
 
@@ -30,7 +30,7 @@ While Lidarr still runs, let it [tag the files it has](/music/#6-let-lidarr-tag-
 
 ## 3. Switch to Starr
 
-In the same tab, under **Source**, select **Use Starr** in the card **Starr**. From now on Starr takes over newly approved albums. Requests that are open at Lidarr stay there, and Lidarr goes on with them. Members notice nothing.
+In the same tab, under **Source**, select **Use Starr** in the card **Starr**. From now on Starr takes over newly approved albums. Requests that are open at Lidarr stay there, and Lidarr goes on with them. If another member requests one of these albums, that request joins them at Lidarr, unless the album failed there. Members notice nothing.
 
 ## 4. Try it with one album
 
@@ -51,6 +51,10 @@ After the switch, the category shows the block **Open albums**. Select **Move �
 
 If albums stay, the block says how many and why. **Requests → Downloads** shows what is still with Lidarr.
 
+### Albums you monitor in Lidarr yourself
+
+Lidarr also looks for albums you monitor there without a request. Once somebody requests one of them, Starr has it brought too, and it is loaded twice: Starr turns off in Lidarr only what it turned on itself. So turn off the monitoring in Lidarr for the albums Starr is to bring. **Wanted → Missing** there shows what Lidarr still looks for, but not albums that aren't out yet: you find those on the artist's page.
+
 ## 6. Take over the artists
 
 Lidarr looks for new albums of the artists it monitors, also of those nobody in Starr follows. With Lidarr gone, those would stop coming. Artists for whom Lidarr monitors no new albums (**Monitor New Albums** is set to **No New Albums**) are not among them: nothing would stop.
@@ -61,6 +65,8 @@ In [the checklist](#see-how-far-you-are), select **Choose artists** at **Take ov
 2. **Choose the artists that matter.** The list shows those nobody follows; **All** shows the others too, with how many members follow each.
 3. Select **Follow … artists** and the member who should follow them. What comes out from that day on is requested in that member's name, nothing older. Only active members who may request music are offered.
 4. Repeat this for other members. Then, with none ticked, select **Leave the rest**: you are done, and new albums of the others won't come any more. **Take back** undoes this.
+
+**Then turn off their new albums in Lidarr.** As long as Lidarr monitors new albums of an artist somebody follows, both bring them. For these artists, set **Monitor New Albums** to **No New Albums** in Lidarr. That doesn't cover announced albums Lidarr already lists, so turn off their monitoring on the artist's page, except for those still open at Lidarr. Or take step 7 soon. Leave the artist itself monitored while Lidarr still has an open album of theirs: otherwise it no longer looks for that one either.
 
 Artists without a MusicBrainz ID in Lidarr, and "Various Artists", can't be followed. They don't keep the step open. With several Lidarrs connected, choose one after the other at the top.
 

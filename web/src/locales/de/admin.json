@@ -983,7 +983,7 @@
     },
     "switch": {
       "title": "Quelle wechseln",
-      "description": "Neue Anfragen gehen an die neue Quelle. Offene Anfragen laufen dort zu Ende, wo sie begonnen haben.",
+      "description": "Neue Anfragen gehen an die neue Quelle. Offene Anfragen laufen dort zu Ende, wo sie begonnen haben, und eine neue für denselben Titel schließt sich dort an.",
       "to": "Neue Quelle",
       "summary": "Von {{from}} zu {{to}}.",
       "noOpenRequests": "Keine offenen Anfragen betroffen.",
@@ -1092,7 +1092,7 @@
       "use": "Starr nutzen",
       "open": "Offene Anfragen anzeigen",
       "needsServer": "Füge zuerst unten bei „Öffnen in“ den Musikserver hinzu, auf dem deine Mitglieder hören. Dort sieht Starr, wann ein Album da ist.",
-      "switching": "Wenn du wechselst, bleiben offene Anfragen bei der Quelle, bei der sie begonnen haben; nur neue gehen zur anderen. Die offenen kannst du danach umziehen.",
+      "switching": "Wenn du wechselst, bleiben offene Anfragen bei der Quelle, bei der sie begonnen haben; nur neue gehen zur anderen, es sei denn, das Album ist bei der ersten noch offen. Die offenen kannst du danach umziehen.",
       "confirmTitle": "Musik auf Starr umstellen?",
       "chosen": "Starr übernimmt ab jetzt neu freigegebene Alben."
     },
@@ -1183,6 +1183,7 @@
     "title": "Lidarr verlassen",
     "progress": "{{done}} von {{total}} Schritten erledigt",
     "text": "Die Schritte zu Musik ohne Lidarr, und wie weit du bist.",
+    "beside": "Lidarr lädt weiter, was es überwacht, und Starr schaltet dort nur ab, was es selbst eingeschaltet hat. Damit nichts doppelt kommt, schalte dort die Überwachung ab: bei Alben, die Starr bringen soll, und für neue Alben von Künstlern, denen hier jemand folgt. Warte nicht lange mit dem letzten Schritt.",
     "status": {
       "done": "Erledigt",
       "open": "Offen",

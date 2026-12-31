@@ -67,6 +67,9 @@ export function LeavingLidarr({ wishlist }: { wishlist: boolean }) {
       }
     >
       <p className="mt-1 max-w-prose text-sm text-text-2">{t('leaving.text')}</p>
+      {wishlist && state.lidarr.length > 0 && (
+        <p className="mt-2 max-w-prose text-sm text-text">{t('leaving.beside')}</p>
+      )}
       <AdminDocsLink topic="leaving" className="mt-1" />
       <ol className="mt-3 divide-y divide-line border-t border-line">
         {state.steps.map((step) => {

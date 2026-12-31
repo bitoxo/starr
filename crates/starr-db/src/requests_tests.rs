@@ -2073,3 +2073,498 @@ async fn an_albums_search_is_kept_until_something_is_found_or_it_is_stopped() {
         })
     );
 }
+
+/// The category has another source since: `(former, current)`.
+async fn other_source(f: &Fixture) -> (SourceTarget, SourceTarget) {
+    let next = SourceTarget {
+        service_instance_id: instance(&f.db, "radarr-next").await,
+        ..f.movies()
+    };
+    (f.movies(), next)
+}
+
+impl Fixture {
+    async fn request_at(
+        &self,
+        member: i64,
+        mode: RequestMode,
+        source: &SourceTarget,
+        now: DateTime<Utc>,
+    ) -> Result<Created, DbError> {
+        let unit = Unit {
+            catalog_item_id: self.movie,
+            season_number: None,
+        };
+        let new = NewRequest {
+            member_id: member,
+            catalog_item_id: self.movie,
+            follow: RequestFollow::No,
+            units: &[unit],
+            mode,
+            source,
+        };
+        self.db.create_request(&new, NOAH, now).await
+    }
+
+    async fn approve_at(&self, id: i64, member: i64, source: &SourceTarget) -> DecisionOutcome {
+        let target = DecisionTarget {
+            request_id: id,
+            member_id: member,
+        };
+        self.db
+            .approve_requests(&[target], std::slice::from_ref(source), ADMIN, t0())
+            .await
+            .unwrap()
+    }
+
+    /// Every order, as `(source, state, members who want it)`.
+    async fn orders(&self) -> Vec<(Option<i64>, AcquisitionState, u32)> {
+        let mut found: Vec<_> = self
+            .acquisitions()
+            .await
+            .into_iter()
+            .map(|a| (a.id, (a.service_instance_id, a.state, a.requests)))
+            .collect();
+        found.sort_by_key(|(id, _)| *id);
+        found.into_iter().map(|(_, order)| order).collect()
+    }
+
+    async fn set_state(&self, state: &str, source: i64) {
+        sqlx::query(
+            "UPDATE acquisition SET state = ?1, last_error = iif(?1 = 'failed', 'x', NULL)
+             WHERE service_instance_id = ?2",
+        )
+        .bind(state)
+        .bind(source)
+        .execute(self.db.pool())
+        .await
+        .unwrap();
+    }
+}
+
+/// The source changed while a title is under way at the former one: the next
+/// member joins that order, as if nothing had changed. A second one at the
+/// new source would load the title twice.
+#[tokio::test]
+async fn a_request_joins_the_order_still_open_at_the_former_source() {
+    for state in [
+        AcquisitionState::Pending,
+        AcquisitionState::Submitted,
+        AcquisitionState::Downloading,
+        AcquisitionState::PartiallyAvailable,
+    ] {
+        let f = fixture().await;
+        let (former, current) = other_source(&f).await;
+        // Noah asks first and waits; Mia's order goes to the former source.
+        let noah = f
+            .request_at(f.noah, RequestMode::Approval, &former, t0())
+            .await
+            .unwrap();
+        f.request_at(f.mia, RequestMode::Auto, &former, t0())
+            .await
+            .unwrap();
+        f.set_state(state.as_str(), f.radarr).await;
+
+        let outcome = f.approve_at(noah.request_id, f.noah, &current).await;
+        assert_eq!(outcome.submit, state == AcquisitionState::Pending);
+        for (name, mode) in [("lea", RequestMode::Approval), ("ida", RequestMode::Auto)] {
+            let who = member(&f.db, name).await;
+            let joined = f.request_at(who, mode, &current, t0()).await.unwrap();
+            assert_eq!(joined.submit, state == AcquisitionState::Pending);
+            let events = f.db.request_events(joined.request_id).await.unwrap();
+            assert!(events[0].detail.as_deref().unwrap().contains("attached"));
+        }
+        assert_eq!(f.orders().await, [(Some(f.radarr), state, 4)], "{state:?}");
+        assert_eq!(
+            f.state(noah.request_id).await,
+            rules::item_state(Decision::Approved, Some(state))
+        );
+    }
+}
+
+/// It arrived at the former source while the request waited for an admin.
+#[tokio::test]
+async fn an_approval_finds_what_the_former_source_brought() {
+    let f = fixture().await;
+    let (former, current) = other_source(&f).await;
+    let noah = f
+        .request_at(f.noah, RequestMode::Approval, &former, t0())
+        .await
+        .unwrap();
+    f.request_at(f.mia, RequestMode::Auto, &former, t0())
+        .await
+        .unwrap();
+    f.set_state("available", f.radarr).await;
+    assert!(!f.approve_at(noah.request_id, f.noah, &current).await.submit);
+    assert_eq!(
+        f.orders().await,
+        [(Some(f.radarr), AcquisitionState::Available, 2)]
+    );
+    assert_eq!(f.state(noah.request_id).await, RequestState::Available);
+}
+
+/// Nothing comes of an order that failed, was cancelled, that nobody wants
+/// any more or whose source is gone: the request starts at the current one,
+/// by the member's own mode.
+#[tokio::test]
+async fn what_ended_at_the_former_source_starts_at_the_current_one() {
+    for end in ["failed", "cancelled", "unwanted", "removed"] {
+        let f = fixture().await;
+        let (former, current) = other_source(&f).await;
+        let mia = f
+            .request_at(f.mia, RequestMode::Auto, &former, t0())
+            .await
+            .unwrap();
+        match end {
+            "unwanted" => {
+                // Its download runs on, for nobody.
+                f.set_state("downloading", f.radarr).await;
+                let target = DecisionTarget {
+                    request_id: mia.request_id,
+                    member_id: f.mia,
+                };
+                f.db.revoke_requests(&[target], "no", ADMIN, t0())
+                    .await
+                    .unwrap();
+            }
+            "removed" => assert!(f.db.delete_service(f.radarr, t0()).await.unwrap()),
+            state => f.set_state(state, f.radarr).await,
+        }
+        let waits = f
+            .request_at(f.noah, RequestMode::Approval, &current, t0())
+            .await
+            .unwrap();
+        assert_eq!(waits.state, RequestState::PendingApproval, "{end}");
+        assert!(
+            f.approve_at(waits.request_id, f.noah, &current)
+                .await
+                .submit
+        );
+        let orders = f.orders().await;
+        assert_eq!(orders.len(), 2, "{end}: {orders:?}");
+        let new = (
+            Some(current.service_instance_id),
+            AcquisitionState::Pending,
+            1,
+        );
+        assert_eq!(orders[1], new, "{end}");
+    }
+}
+
+/// An order at the current source comes first while it is open; once it
+/// failed, the one still open elsewhere does.
+#[tokio::test]
+async fn the_current_source_comes_first_while_it_has_an_order() {
+    let f = fixture().await;
+    let (former, current) = other_source(&f).await;
+    f.request_at(f.mia, RequestMode::Auto, &former, t0())
+        .await
+        .unwrap();
+    // Failed there, ordered here, then submitted there again.
+    f.set_state("failed", f.radarr).await;
+    f.request_at(f.noah, RequestMode::Auto, &current, t0())
+        .await
+        .unwrap();
+    f.set_state("submitted", f.radarr).await;
+    let lea = member(&f.db, "lea").await;
+    f.request_at(lea, RequestMode::Approval, &current, t0())
+        .await
+        .unwrap();
+    let wanted = async || -> Vec<u32> { f.orders().await.iter().map(|o| o.2).collect() };
+    assert_eq!(wanted().await, [1, 2]);
+    f.set_state("failed", current.service_instance_id).await;
+    let ida = member(&f.db, "ida").await;
+    f.request_at(ida, RequestMode::Approval, &current, t0())
+        .await
+        .unwrap();
+    assert_eq!(wanted().await, [2, 2]);
+}
+
+/// Each part of a request goes its own way: what is under way at the former
+/// source is joined, the rest starts at the current one. Only the rest uses
+/// the member's quota.
+#[tokio::test]
+async fn a_request_can_join_in_part() {
+    let f = fixture().await;
+    f.request_seasons(f.mia, RequestMode::Auto, &[1])
+        .await
+        .unwrap();
+    f.set_state("downloading", f.sonarr).await;
+    let current = SourceTarget {
+        service_instance_id: instance(&f.db, "sonarr-next").await,
+        ..f.series_source()
+    };
+    f.db.set_category_quota(Category::Series, Quota::new(1, 7))
+        .await
+        .unwrap();
+    let units = [1, 2].map(|n| Unit {
+        catalog_item_id: f.seasons[n - 1],
+        season_number: u32::try_from(n).ok(),
+    });
+    let new = NewRequest {
+        member_id: f.noah,
+        catalog_item_id: f.series,
+        follow: RequestFollow::No,
+        units: &units,
+        mode: RequestMode::Auto,
+        source: &current,
+    };
+    let noah = f.db.create_request(&new, NOAH, t0()).await.unwrap();
+    assert!(noah.submit);
+    assert_eq!(
+        f.orders().await,
+        [
+            (Some(f.sonarr), AcquisitionState::Downloading, 2),
+            (
+                Some(current.service_instance_id),
+                AcquisitionState::Pending,
+                1
+            ),
+        ]
+    );
+}
+
+/// After a revocation an admin decides again, and the approval joins.
+#[tokio::test]
+async fn joining_does_not_get_round_an_admin() {
+    let f = fixture().await;
+    let (former, current) = other_source(&f).await;
+    f.request_at(f.mia, RequestMode::Auto, &former, t0())
+        .await
+        .unwrap();
+    let first = f
+        .request_at(f.noah, RequestMode::Auto, &former, t0())
+        .await
+        .unwrap();
+    let target = DecisionTarget {
+        request_id: first.request_id,
+        member_id: f.noah,
+    };
+    f.db.revoke_requests(&[target], "no", ADMIN, t0())
+        .await
+        .unwrap();
+    let again = f
+        .request_at(f.noah, RequestMode::Auto, &current, t0())
+        .await
+        .unwrap();
+    assert_eq!(again.state, RequestState::PendingApproval);
+    f.approve_at(again.request_id, f.noah, &current).await;
+    let orders = f.orders().await;
+    assert_eq!(orders, [(Some(f.radarr), AcquisitionState::Pending, 2)]);
+}
+
+/// Who joined shares what becomes of the order: it goes on while one of them
+/// wants it, and it fails for both when its source is removed.
+#[tokio::test]
+async fn joined_requests_share_the_end_of_the_order() {
+    let f = fixture().await;
+    let (former, current) = other_source(&f).await;
+    let mia = f
+        .request_at(f.mia, RequestMode::Auto, &former, t0())
+        .await
+        .unwrap();
+    f.set_state("submitted", f.radarr).await;
+    let noah = f
+        .request_at(f.noah, RequestMode::Approval, &current, t0())
+        .await
+        .unwrap();
+    let target = DecisionTarget {
+        request_id: mia.request_id,
+        member_id: f.mia,
+    };
+    let revoked =
+        f.db.revoke_requests(&[target], "no", ADMIN, t0())
+            .await
+            .unwrap();
+    assert!(!revoked.stop);
+    assert_eq!(
+        f.orders().await,
+        [(Some(f.radarr), AcquisitionState::Submitted, 1)]
+    );
+    assert!(f.db.delete_service(f.radarr, t0()).await.unwrap());
+    assert_eq!(f.state(noah.request_id).await, RequestState::Failed);
+}
+
+/// Submitting a failed order again while the title is open at another source
+/// brings its requests there: started over, both would load it.
+#[tokio::test]
+async fn a_failed_order_submitted_again_joins_the_open_one() {
+    for removed in [false, true] {
+        let f = fixture().await;
+        let (former, current) = other_source(&f).await;
+        let mia = f
+            .request_at(f.mia, RequestMode::Auto, &former, t0())
+            .await
+            .unwrap();
+        f.set_state("failed", f.radarr).await;
+        sqlx::query("UPDATE acquisition SET starr_monitored = 1")
+            .execute(f.db.pool())
+            .await
+            .unwrap();
+        f.request_at(f.noah, RequestMode::Auto, &current, t0())
+            .await
+            .unwrap();
+        f.set_state("downloading", current.service_instance_id)
+            .await;
+        // Of three sources, the newest has nothing of it yet.
+        let newest = SourceTarget {
+            service_instance_id: instance(&f.db, "radarr-newest").await,
+            ..f.movies()
+        };
+        if removed {
+            assert!(f.db.delete_service(f.radarr, t0()).await.unwrap());
+        }
+        let orders = f.acquisitions().await;
+        let id = |state| orders.iter().find(|a| a.state == state).unwrap().id;
+        assert_eq!(
+            f.db.retry_acquisition(id(AcquisitionState::Failed), Some(&newest), ADMIN, t0())
+                .await
+                .unwrap(),
+            RetryOutcome::Retried(id(AcquisitionState::Downloading))
+        );
+        let next = (
+            Some(current.service_instance_id),
+            AcquisitionState::Downloading,
+            2,
+        );
+        let wanted: Vec<_> = f
+            .orders()
+            .await
+            .into_iter()
+            .filter(|order| order.2 > 0)
+            .collect();
+        assert_eq!(wanted, [next], "removed: {removed}");
+        assert_eq!(f.state(mia.request_id).await, RequestState::InProgress);
+        assert_eq!(f.db.due_submissions(t0()).await.unwrap().len(), 0);
+        // Its service may still look for the title: it is told to stop.
+        let stops = f.db.due_stops(t0()).await.unwrap();
+        assert_eq!(stops.len(), usize::from(!removed));
+    }
+}
+
+/// What the former source brought is there, also once nobody who asked for it
+/// is left.
+#[tokio::test]
+async fn an_approval_finds_what_nobody_else_wants_any_more() {
+    let f = fixture().await;
+    let (former, current) = other_source(&f).await;
+    let noah = f
+        .request_at(f.noah, RequestMode::Approval, &former, t0())
+        .await
+        .unwrap();
+    let mia = f
+        .request_at(f.mia, RequestMode::Auto, &former, t0())
+        .await
+        .unwrap();
+    f.set_state("available", f.radarr).await;
+    let target = DecisionTarget {
+        request_id: mia.request_id,
+        member_id: f.mia,
+    };
+    f.db.revoke_requests(&[target], "no", ADMIN, t0())
+        .await
+        .unwrap();
+    f.approve_at(noah.request_id, f.noah, &current).await;
+    assert_eq!(
+        f.orders().await,
+        [(Some(f.radarr), AcquisitionState::Available, 1)]
+    );
+}
+
+/// Taking back an approval that joined leaves the other member's order alone.
+#[tokio::test]
+async fn an_approval_that_joined_can_be_undone() {
+    let f = fixture().await;
+    let (former, current) = other_source(&f).await;
+    let noah = f
+        .request_at(f.noah, RequestMode::Approval, &former, t0())
+        .await
+        .unwrap();
+    f.request_at(f.mia, RequestMode::Auto, &former, t0())
+        .await
+        .unwrap();
+    f.set_state("downloading", f.radarr).await;
+    f.approve_at(noah.request_id, f.noah, &current).await;
+    let target = DecisionTarget {
+        request_id: noah.request_id,
+        member_id: f.noah,
+    };
+    f.db.undo_approvals(&[target], ADMIN, t0()).await.unwrap();
+    assert_eq!(
+        f.orders().await,
+        [(Some(f.radarr), AcquisitionState::Downloading, 1)]
+    );
+    assert_eq!(
+        f.state(noah.request_id).await,
+        RequestState::PendingApproval
+    );
+}
+
+/// A podcast whose auto-download Starr turned off has its episodes but brings
+/// no new ones: such an order counts at neither source.
+#[tokio::test]
+async fn a_podcast_that_no_longer_fetches_is_not_joined() {
+    for stopped_at_former in [true, false] {
+        let f = fixture().await;
+        let (former, current) = other_source(&f).await;
+        let stop = async |source: i64| {
+            sqlx::query(
+                "UPDATE acquisition SET category = 'podcasts', state = 'available',
+                     stopped_at = ? WHERE service_instance_id = ?",
+            )
+            .bind(ts(t0()))
+            .bind(source)
+            .execute(f.db.pool())
+            .await
+            .unwrap();
+            sqlx::query("UPDATE request_item SET decision = 'revoked' WHERE member_id = ?")
+                .bind(f.mia)
+                .execute(f.db.pool())
+                .await
+                .unwrap();
+        };
+        let lea = member(&f.db, "lea").await;
+        if stopped_at_former {
+            f.request_at(f.mia, RequestMode::Auto, &former, t0())
+                .await
+                .unwrap();
+            stop(f.radarr).await;
+        } else {
+            // Stopped here; still open there for Lea.
+            f.request_at(f.mia, RequestMode::Auto, &current, t0())
+                .await
+                .unwrap();
+            stop(current.service_instance_id).await;
+            f.request_at(lea, RequestMode::Auto, &former, t0())
+                .await
+                .unwrap();
+        }
+        f.request_at(f.noah, RequestMode::Auto, &current, t0())
+            .await
+            .unwrap();
+        let joined = if stopped_at_former {
+            current.service_instance_id
+        } else {
+            f.radarr
+        };
+        let noahs = f.orders().await.into_iter().find(|o| o.2 > 0).unwrap();
+        assert_eq!(noahs.0, Some(joined), "{stopped_at_former}");
+    }
+}
+
+/// Without a source a waiting request leads nowhere, and is still listed.
+#[tokio::test]
+async fn a_waiting_request_without_a_source_is_listed_once() {
+    let f = fixture().await;
+    f.request_movie(f.mia, RequestMode::Approval, MIA)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM service_role")
+        .execute(f.db.pool())
+        .await
+        .unwrap();
+    let listed = f.db.list_requests(RequestFilter::default()).await.unwrap();
+    assert_eq!(listed.len(), 1);
+    let leads: Vec<_> = listed[0].items.iter().map(|i| i.wishlist).collect();
+    assert_eq!(leads, [false]);
+}

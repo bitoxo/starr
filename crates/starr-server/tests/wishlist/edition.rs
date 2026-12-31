@@ -546,7 +546,7 @@ async fn an_order_moved_from_lidarr_does_not_overrule_the_sorter() {
         json!([{ "category": "music", "enabled": true, "requestMode": "auto" }]),
     )
     .await;
-    s.listed(&olga, OK_COMPUTER).await;
+    s.listed_beside(&olga, OK_COMPUTER).await;
     let order = s.order("OK Computer").await;
     let album = json!({ "edition": FIRST, "tracks": 18, "missing": { "count": 5, "first": [] } });
     for body in [

@@ -286,6 +286,8 @@ pub struct RequestItemRecord {
     /// When it was withdrawn, cancelled, revoked or removed.
     pub ended_at: Option<DateTime<Utc>>,
     pub acquisition: Option<AcquisitionBrief>,
+    /// It stands on the wishlist or, not approved yet, would go there now.
+    pub wishlist: bool,
     /// It waited for an admin because of the member's quota (set when it
     /// was requested; kept after the decision).
     pub over_quota: Option<OverQuota>,
@@ -322,9 +324,6 @@ pub struct RequestRecord {
     pub follow_label: Option<String>,
     /// That label's MBID.
     pub follow_label_id: Option<Uuid>,
-    /// The category's source is the wishlist now: where a request still
-    /// waiting for approval would go.
-    pub wishlist: bool,
     /// A service the admin runs brings albums (one that is not paused).
     pub adapters: bool,
     pub created_at: DateTime<Utc>,
@@ -652,6 +651,52 @@ macro_rules! fetch_stopped {
             "stopped_at IS NOT NULL OR ",
             $a,
             "stop_requested_at IS NOT NULL))"
+        )
+    };
+}
+
+/// SQL: acquisition alias `$a` (`"a."`) brings its title or has brought it:
+/// somebody wants it and it neither failed nor was cancelled, or its files are
+/// there and it is no podcast that stopped fetching ([`fetch_stopped!`]).
+macro_rules! counts {
+    ($a:literal) => {
+        concat!(
+            "(",
+            $a,
+            "state IN ('pending', 'submitted', 'downloading', 'partially_available', 'available')
+              AND EXISTS (SELECT 1 FROM request_item w
+                          WHERE w.acquisition_id = ",
+            $a,
+            "id AND w.decision = 'approved')
+              OR ",
+            $a,
+            "state = 'available' AND NOT ",
+            fetch_stopped!($a),
+            ")"
+        )
+    };
+}
+
+/// SQL: the order of `$unit` that a request joins although it stands at another
+/// source than `$source`, the category's now. A second one here would load the
+/// title twice. `NULL` without one, and while an order at `$source` counts.
+macro_rules! joined_elsewhere {
+    ($unit:literal, $source:literal) => {
+        concat!(
+            "(SELECT o.id FROM acquisition o
+              WHERE o.catalog_item_id = ",
+            $unit,
+            " AND o.service_instance_id <> ",
+            $source,
+            " AND ",
+            counts!("o."),
+            " AND NOT EXISTS (SELECT 1 FROM acquisition h
+                              WHERE h.catalog_item_id = o.catalog_item_id
+                                AND h.service_instance_id = ",
+            $source,
+            " AND ",
+            counts!("h."),
+            ") ORDER BY o.state IN ('pending', 'submitted'), o.id DESC LIMIT 1)"
         )
     };
 }
@@ -1350,11 +1395,60 @@ async fn existing_acquisition(
         .transpose()
 }
 
-/// The existing acquisition of `unit` at `source` as a new request sees
-/// it: one nobody wants any more (revoked or cancelled, its download
-/// running on, or a podcast whose auto-download Starr turned off) counts
-/// as cancelled, so the new request's mode decides instead of attaching.
-/// An album marked as arrived by hand is there, whatever the source is now.
+/// The requests of the failed order `failed` of `unit` join the one another
+/// source than `source` has ([`joined_elsewhere!`]), and nobody wants the
+/// failed one any more. Returns the order joined; `None` without one.
+async fn join_open_order(
+    conn: &mut SqliteConnection,
+    (failed, unit): (i64, i64),
+    source: Option<i64>,
+    actor: Actor<'_>,
+    now: DateTime<Utc>,
+) -> Result<Option<i64>, DbError> {
+    let Some(source) = source else {
+        return Ok(None);
+    };
+    let Some((joined, _)) = joined_elsewhere(conn, unit, source).await? else {
+        return Ok(None);
+    };
+    sqlx::query(
+        "UPDATE request_item SET acquisition_id = ?
+         WHERE acquisition_id = ? AND decision = 'approved'",
+    )
+    .bind(joined)
+    .bind(failed)
+    .execute(&mut *conn)
+    .await?;
+    release_acquisition(conn, failed, now).await?;
+    refresh_linked(conn, joined, actor, Some("acquisition retried"), now).await?;
+    Ok(Some(joined))
+}
+
+/// The order of `unit` a request joins instead of one at service instance
+/// `source` ([`joined_elsewhere!`]).
+async fn joined_elsewhere(
+    conn: &mut SqliteConnection,
+    unit: i64,
+    source: i64,
+) -> Result<Option<(i64, AcquisitionState)>, DbError> {
+    let row: Option<(i64, String)> = sqlx::query_as(concat!(
+        "SELECT id, state FROM acquisition WHERE id = ",
+        joined_elsewhere!("?1", "?2")
+    ))
+    .bind(unit)
+    .bind(source)
+    .fetch_optional(&mut *conn)
+    .await?;
+    row.map(|(id, state)| Ok((id, acquisition_state(&state)?)))
+        .transpose()
+}
+
+/// The existing acquisition of `unit` as a new request sees it: one it joins
+/// at a former source, else the one at `source`. If nobody wants that any more
+/// (revoked or cancelled, its download running on, or a podcast whose
+/// auto-download Starr turned off), it counts as cancelled, so the new
+/// request's mode decides instead of attaching. An album marked as arrived by
+/// hand is there, whatever the source is now.
 async fn admission_acquisition(
     conn: &mut SqliteConnection,
     unit: i64,
@@ -1362,6 +1456,9 @@ async fn admission_acquisition(
 ) -> Result<Option<(i64, AcquisitionState)>, DbError> {
     if let Some(id) = by_hand::marked(conn, unit).await? {
         return Ok(Some((id, AcquisitionState::Available)));
+    }
+    if let Some(joined) = joined_elsewhere(conn, unit, source.service_instance_id).await? {
+        return Ok(Some(joined));
     }
     let row: Option<(i64, String, bool)> = sqlx::query_as(concat!(
         "SELECT id, state, ",
@@ -1447,7 +1544,8 @@ async fn ensure_acquisition(
 /// acquisition. Returns whether that acquisition waits for submission. A
 /// failed acquisition that starts over changes the other requests sharing
 /// it too; those are refreshed here. An album marked as arrived by hand is
-/// there already: linked to where it was marked, nothing to submit.
+/// there already: linked to where it was marked, nothing to submit. One still
+/// open at a former source stays there: this item joins it.
 async fn approve_item(
     conn: &mut SqliteConnection,
     request_id: i64,
@@ -1460,6 +1558,10 @@ async fn approve_item(
     if let Some(marked) = by_hand::marked(conn, unit).await? {
         link_approved(conn, item_id, marked, now).await?;
         return Ok(false);
+    }
+    if let Some((joined, state)) = joined_elsewhere(conn, unit, source.service_instance_id).await? {
+        link_approved(conn, item_id, joined, now).await?;
+        return Ok(state == AcquisitionState::Pending);
     }
     let existing = existing_acquisition(conn, unit, source.service_instance_id).await?;
     // Available (also meanwhile): linked as it is, nothing to submit,
@@ -1613,7 +1715,6 @@ struct RequestRow {
     follow: bool,
     follow_label: Option<String>,
     follow_label_id: Option<String>,
-    wishlist: bool,
     adapters: bool,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
@@ -1686,6 +1787,7 @@ struct ItemRow {
     library_name: Option<String>,
     service_name: Option<String>,
     wishlist: Option<bool>,
+    leads_to_wishlist: bool,
     writes_paused: Option<bool>,
     acquisition_created_at: Option<DateTime<Utc>>,
     submitted_at: Option<DateTime<Utc>>,
@@ -1764,6 +1866,7 @@ impl ItemRow {
                 decided_at: self.decided_at,
                 ended_at: self.ended_at,
                 acquisition,
+                wishlist: self.leads_to_wishlist,
                 over_quota: stored_over_quota(self.quota_used, self.quota_limit, self.quota_days),
             },
         ))
@@ -1938,10 +2041,6 @@ macro_rules! request_select {
                 r.reject_reason, r.revoke_reason, r.hidden_at, r.follow, fl.title AS follow_label, ",
             key_value!("fl.id", "'mb_label'"),
             " AS follow_label_id,
-                EXISTS (SELECT 1 FROM service_role sr
-                        JOIN service_instance ws ON ws.id = sr.service_instance_id
-                        WHERE sr.category = r.category AND sr.kind = 'source'
-                          AND ws.adapter_type = 'wishlist') AS wishlist,
                 EXISTS (SELECT 1 FROM acquisition_service
                         WHERE role = 'adapter' AND paused_at IS NULL) AS adapters,
                 r.created_at, r.updated_at
@@ -2700,6 +2799,11 @@ impl Database {
                     i.decided_at, i.ended_at, a.id AS acquisition_id, a.state AS acquisition_state,
                     a.progress, a.source_message, a.error_code, a.last_error, a.download_stage,
                     s.name AS service_name, s.adapter_type = 'wishlist' AS wishlist,
+                    EXISTS (SELECT 1 FROM service_instance t WHERE t.adapter_type = 'wishlist'
+                            AND t.id = iif(a.id IS NOT NULL, a.service_instance_id, coalesce(
+                                (SELECT j.service_instance_id FROM acquisition j WHERE j.id = ",
+            joined_elsewhere!("i.catalog_item_id", "r.service_instance_id"),
+            "), r.service_instance_id))) AS leads_to_wishlist,
                     s.writes_paused_at IS NOT NULL AS writes_paused,
                     a.created_at AS acquisition_created_at, a.submitted_at, a.available_at,
                     a.download_stage_since, a.metadata_wait_since, a.next_attempt_at, i.quota_used, i.quota_limit,
@@ -2715,6 +2819,8 @@ impl Database {
              LEFT JOIN acquisition a ON a.id = i.acquisition_id
              LEFT JOIN acquisition_offer offer ON offer.acquisition_id = a.id
              LEFT JOIN service_instance s ON s.id = a.service_instance_id
+             JOIN request q ON q.id = i.request_id
+             LEFT JOIN service_role r ON r.category = q.category AND r.kind = 'source'
              WHERE i.request_id IN (SELECT value FROM json_each(?))
              ORDER BY i.season_number, i.id"
         ))
@@ -2749,7 +2855,6 @@ impl Database {
                 follow: row.follow,
                 follow_label: row.follow_label,
                 follow_label_id: mbid(row.follow_label_id.as_deref()),
-                wishlist: row.wishlist,
                 adapters: row.adapters,
                 created_at: row.created_at,
                 updated_at: row.updated_at,
@@ -2903,9 +3008,10 @@ impl Database {
     /// Start a failed acquisition over: pending, fresh attempts, due now.
     /// One whose source was removed moves to `source` (the category's
     /// current source); if that source has an acquisition of the unit
-    /// already, the items move there instead. An album the removed source had
-    /// all files of is not loaded again by the wishlist
-    /// ([`moves::files_in_place`]).
+    /// already, the items move there instead. So they do, whatever its own
+    /// source, if the title is under way or there at another one
+    /// ([`joined_elsewhere!`]). An album the removed source had all files of
+    /// is not loaded again by the wishlist ([`moves::files_in_place`]).
     #[allow(clippy::single_match_else)] // the three cases read clearer as matches
     pub async fn retry_acquisition(
         &self,
@@ -2930,6 +3036,11 @@ impl Database {
         };
         if acquisition_state(&state)? != AcquisitionState::Failed {
             return Ok(RetryOutcome::NotFailed);
+        }
+        let at = instance.or(source.map(|s| s.service_instance_id));
+        if let Some(joined) = join_open_order(&mut tx, (id, unit), at, actor, now).await? {
+            tx.commit().await?;
+            return Ok(RetryOutcome::Retried(joined));
         }
         let target = match instance {
             Some(_) => {

@@ -73,7 +73,7 @@ This works only for these albums. Albums nobody asked for still need the ID.
 
 You can switch at any time, in the same place: **Use Starr** or **Use Lidarr**. Starr keeps the settings for Lidarr. Members are not told, and their requests and quotas stay as they are.
 
-Open requests stay with the source they started with; only later ones go to the other. To take them along, select **Move … albums** in the block **Open albums**, which appears after switching:
+Open requests stay with the source they started with, and a later request for the same album joins them there, unless it failed there. All others go to the new source. To take the open ones along, select **Move … albums** in the block **Open albums**, which appears after switching:
 
 - **To Starr:** Starr first stops Lidarr from looking for the album. An album stays with Lidarr if it is loading there, is only partly there, or is monitored without Starr having switched that on. An album that is complete there but that your music server doesn't show moves too, and nobody loads it again. While writing to Lidarr is paused, albums Starr has to stop there first stay too.
 - **To Lidarr:** choose quality profile, metadata profile and root folder first. Albums that are partly there stay with Starr.
@@ -82,7 +82,7 @@ While music uses Starr, you can't remove the last music server from the category
 
 ## Leave Lidarr for good
 
-[Leaving Lidarr](/leaving-lidarr/) takes you through it in the right order: no request fails, no album is loaded twice, and the artists Lidarr watches aren't forgotten.
+[Leaving Lidarr](/leaving-lidarr/) takes you through it in the right order: no request fails, and the artists Lidarr watches aren't forgotten. It also says what to turn off in Lidarr so that no album is loaded twice.
 
 ## Albums MusicBrainz doesn't have yet
 

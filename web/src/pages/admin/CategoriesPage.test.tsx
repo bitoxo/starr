@@ -1227,6 +1227,8 @@ describe('how music gets its albums', () => {
           ),
         ),
       )
+    /** Only while both bring albums: what to turn off in Lidarr. */
+    const BESIDE = /^Lidarr goes on loading what it monitors/
     const block = () => screen.findByRole('group', { name: 'Leave Lidarr' })
     const step = async (name: string) =>
       within(
@@ -1252,6 +1254,7 @@ describe('how music gets its albums', () => {
       renderCategories('music')
       expect(((await block()) as HTMLDetailsElement).open).toBe(false)
       expect(within(await block()).getByText('1 of 6 steps done')).toBeTruthy()
+      expect(within(await block()).queryByText(BESIDE)).toBeNull()
       expect((await step('Music server')).getByText('Done')).toBeTruthy()
       const adapters = await step('Service that brings albums')
       expect(adapters.getByText('Not needed')).toBeTruthy()
@@ -1279,6 +1282,7 @@ describe('how music gets its albums', () => {
       )
       renderCategories('music')
       expect(((await block()) as HTMLDetailsElement).open).toBe(true)
+      expect(within(await block()).getByText(BESIDE)).toBeTruthy()
       expect((await step('Try it with one album')).getByText(/^A – One arrived/)).toBeTruthy()
       const href = async (name: string) => (await step(name)).getByRole('link').getAttribute('href')
       expect(await href('Service that brings albums')).toBe('#own-services')
@@ -1291,6 +1295,13 @@ describe('how music gets its albums', () => {
       const artists = await step('Take over the artists')
       expect(artists.getByRole('button', { name: 'Choose artists' })).toBeTruthy()
       expect(await href('Remove Lidarr')).toBe('/admin/media/services')
+    })
+
+    it('has nothing to turn off once no Lidarr is connected', async () => {
+      const album = { artist: 'B', title: 'Two', state: 'can_move', complete: false } as const
+      serve(WISHLIST_SOURCE, state({ lidarr: [], openAlbums: [album] }))
+      renderCategories('music')
+      expect(within(await block()).queryByText(BESIDE)).toBeNull()
     })
 
     it('moves on once the artists are dealt with', async () => {
