@@ -37,6 +37,7 @@ use crate::acquisition_interface::ReportRow;
 use crate::acquisition_sorting::move_past;
 use crate::catalog::ItemKind;
 use crate::follows::Cutoff;
+use crate::sorter_questions::decided_kinds;
 use crate::{Database, DbError, album_notes, follows, notifications, quotas, ts};
 
 /// Who caused a change of a request.
@@ -350,6 +351,10 @@ pub struct RequestFilter {
     /// Leave out requests of this category (the adult category behind a
     /// closed privacy gate): filtered in SQL, not afterwards.
     pub without_category: Option<Category>,
+    /// Only requests with an album about whose files Starr decided something
+    /// by itself since then
+    /// ([`crate::sorter_questions::NewestDecision`]).
+    pub decided_since: Option<DateTime<Utc>>,
     /// At most this many (default 500).
     pub limit: Option<u32>,
 }
@@ -1946,7 +1951,12 @@ macro_rules! request_select {
                                   AND o.decision IN ('pending_approval', 'approved')))
            AND (?8 IS NULL OR r.catalog_item_id = ?8)
            AND (?9 = 0 OR r.hidden_at IS NULL)
-           AND (?10 IS NULL OR r.category <> ?10)"
+           AND (?10 IS NULL OR r.category <> ?10)
+           AND (?11 IS NULL OR EXISTS (SELECT 1 FROM request_item di
+                    JOIN sorter_decision d ON d.acquisition_id = di.acquisition_id
+                    WHERE di.request_id = r.id AND d.at >= ?11 AND d.kind IN ",
+            decided_kinds!(),
+            "))"
         )
     };
 }
@@ -2667,6 +2677,7 @@ impl Database {
             .bind(filter.catalog_item_id)
             .bind(filter.without_hidden)
             .bind(filter.without_category.map(Category::as_str))
+            .bind(filter.decided_since.map(ts))
             .fetch_all(self.pool())
             .await?;
         let ids: Vec<i64> = rows.iter().map(|r| r.id).collect();

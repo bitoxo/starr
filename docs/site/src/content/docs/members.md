@@ -47,7 +47,7 @@ Members can follow series, artists and labels. New seasons and albums are then r
 
 The **Inbox** collects what needs you:
 
-- **Decide:** requests that wait for approval. **Approve** sends the request to its source. **Decline** needs a reason, which the member sees, and can't be undone.
+- **Decide:** requests that wait for approval. **Approve** sends the request to its source. **Decline** needs a reason, which the member sees, and can't be undone. Albums at which [the sorter asks you something](/sorter/#when-an-album-needs-you) stand here too.
 - **Fix:** what failed or is stuck. The entry says what to do; after that, select **Submit again** if it offers it. Account changes that wait for you stand here too.
 - **Paused:** services you told Starr not to write to.
 - **Setup:** what is still missing in Starr.

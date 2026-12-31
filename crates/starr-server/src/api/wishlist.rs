@@ -7,7 +7,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::Serialize;
-use starr_core::service_report::LibraryLook;
+use starr_core::service_report::{LibraryLook, ServiceReport};
 use starr_db::requests::by_hand::{Marked, Unmarked};
 use starr_db::wishlist::WishlistEntry;
 use utoipa::ToSchema;
@@ -104,6 +104,18 @@ pub struct WishlistReport {
     at: DateTime<Utc>,
 }
 
+impl From<ServiceReport> for WishlistReport {
+    fn from(r: ServiceReport) -> Self {
+        Self {
+            status: r.status.into(),
+            progress: r.progress,
+            code: r.code,
+            message: r.text,
+            at: r.at,
+        }
+    }
+}
+
 /// Who marked an album as arrived, and when.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -177,13 +189,7 @@ impl WishlistAlbum {
                 .collect(),
             whereabouts,
             tracks: e.tracks.map(Into::into),
-            report: e.report.filter(|r| r.counts(now)).map(|r| WishlistReport {
-                status: r.status.into(),
-                progress: r.progress,
-                code: r.code,
-                message: r.text,
-                at: r.at,
-            }),
+            report: e.report.filter(|r| r.counts(now)).map(Into::into),
             release_group: e.release_group.map(|rg| rg.to_string()),
             musicbrainz_url: e
                 .release_group

@@ -241,12 +241,16 @@ impl Database {
     /// ones are there.
     ///
     /// `run`: the state of the folder the admin saw. Without it no file is
-    /// moved.
+    /// moved. `asked`: it is said of this delivery only, about which the sorter
+    /// asks, and never of what came in its place meanwhile. Whatever is there of
+    /// the album stays what it is, and that an admin wanted to take this
+    /// delivery is over.
     pub async fn refuse_files_there(
         &self,
         id: i64,
         fault: Fault,
         run: Option<Uuid>,
+        asked: Option<i64>,
         actor: Actor<'_>,
         now: DateTime<Utc>,
     ) -> Result<Said, DbError> {
@@ -255,9 +259,13 @@ impl Database {
         // question about others; and the other way round, those that are
         // there stay what they are.
         let asks = is_asked(&mut tx, id).await?;
+        if asked.is_some() && asked != brought_in_question(&mut tx, id).await? {
+            return Ok(Said::Outdated);
+        }
         let of_question = asks && run.is_none();
         let there = by_hand::is_there(&mut tx, id).await?;
-        let others_only = fault == Fault::Wrong && of_question && there;
+        let others_only =
+            fault == Fault::Wrong && of_question && (there || is_part_there(&mut tx, id).await?);
         let arrived = match fault {
             Fault::Wrong if !others_only => by_hand::reopen(&mut tx, id, actor, now).await?,
             _ => there,
@@ -270,6 +278,9 @@ impl Database {
         }
         if !arrived && run.is_none() && !was_delivered(&mut tx, id).await? {
             return Ok(Said::NothingDelivered);
+        }
+        if asked.is_some() && of_question && fault == Fault::Wrong {
+            end_take(&mut tx, id).await?;
         }
         if let Some(said) = stands_in_the_way(&mut tx, id, run).await? {
             return Ok(said);
@@ -309,6 +320,9 @@ impl Database {
         .await?;
         if of_question || !asks {
             send_back(&mut tx, id, why, None, arrived && !others_only, now).await?;
+        }
+        if of_question && fault == Fault::Wrong {
+            search_anew(&mut tx, id).await?;
         }
         if fault == Fault::Wrong && !others_only {
             refuse_files(&mut tx, id, now).await?;
@@ -1114,6 +1128,60 @@ async fn is_asked(conn: &mut SqliteConnection, id: i64) -> Result<bool, DbError>
     Ok(sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM acquisition_offer WHERE acquisition_id = ?
                         AND status IN ('unclear', 'rejected'))",
+    )
+    .bind(id)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// The number of the delivery the sorter asks about, if a service brought it.
+async fn brought_in_question(conn: &mut SqliteConnection, id: i64) -> Result<Option<i64>, DbError> {
+    let brought: Option<Option<i64>> = sqlx::query_scalar(
+        "SELECT iif(v.id IS NOT NULL AND v.service IS NULL, NULL, q.delivery)
+         FROM acquisition_offer o
+         JOIN acquisition_sorting q ON q.acquisition_id = o.acquisition_id
+         LEFT JOIN sorter_delivery v ON v.id =
+              (SELECT max(id) FROM sorter_delivery
+               WHERE acquisition_id = q.acquisition_id AND delivery = q.delivery)
+         WHERE o.acquisition_id = ? AND o.status IN ('unclear', 'rejected')",
+    )
+    .bind(id)
+    .fetch_optional(conn)
+    .await?;
+    Ok(brought.flatten())
+}
+
+/// An admin does not want what the sorter asked about for order `id`. If all
+/// services had their turn, these begin anew: else nobody would look before
+/// the next day for that.
+async fn search_anew(conn: &mut SqliteConnection, id: i64) -> Result<(), DbError> {
+    let begun = sqlx::query(
+        "DELETE FROM acquisition_pass WHERE acquisition_id = ?1
+             AND NOT EXISTS (SELECT 1 FROM acquisition_offer WHERE acquisition_id = ?1)
+             AND NOT EXISTS (SELECT 1 FROM acquisition_service s
+                             WHERE s.role = 'adapter' AND s.paused_at IS NULL AND s.id NOT IN
+                                 (SELECT service_id FROM acquisition_pass
+                                  WHERE acquisition_id = ?1))",
+    )
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    if begun.rows_affected() > 0 {
+        sqlx::query("DELETE FROM acquisition_again WHERE acquisition_id = ?")
+            .bind(id)
+            .execute(conn)
+            .await?;
+    }
+    Ok(())
+}
+
+/// Whether a part of order `id` is there, on a music server or as the sorter
+/// put it into the folder.
+async fn is_part_there(conn: &mut SqliteConnection, id: i64) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT a.state = 'partially_available' OR q.album IS NOT NULL
+         FROM acquisition a LEFT JOIN acquisition_sorting q ON q.acquisition_id = a.id
+         WHERE a.id = ?",
     )
     .bind(id)
     .fetch_one(conn)

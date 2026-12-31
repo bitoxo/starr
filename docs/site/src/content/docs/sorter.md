@@ -97,7 +97,7 @@ If the files leave a choice, the sorter makes it by fixed rules. The same files 
 - **It isn't right:** a track is much too short or too long, the files name another artist or album, or say too little. Then they [go back to your service](#it-goes-back-to-your-service). If another service brings the same length for less than half of the tracks, the sorter believes the files and not MusicBrainz, unless they may be cut off. With M4A, Ogg Vorbis and Opus it can't tell that of a short file.
 - **You chose an edition for the album before:** that one counts more than any rule.
 
-Starr remembers each of these decisions with its reasons, and what the files were before they got their tags, also when the request has long ended. Open a request under **Requests**: each album says in a sentence what was decided last, **Why?** shows what came from which service and what it was compared with, and **History** has every step. An album that left no choice says nothing. With [Starr's API](/music-without-lidarr/#call-starrs-api), it is under `deliveries` in `GET /api/v1/admin/requests/<id>`. Members don't see any of it.
+Starr remembers each of these decisions with its reasons, and what the files were before they got their tags, also when the request has long ended. Open a request under **Requests**: each album says in a sentence what was decided last, **Why?** shows what came from which service and what it was compared with, and **History** has every step. An album that left no choice says nothing. In the list, a small pair of scales marks requests where Starr decided something that counts, the filter **Decided by Starr** shows only those, and the end of the Inbox says how many albums it was this week. None of it waits for you. With [Starr's API](/music-without-lidarr/#call-starrs-api), it is under `deliveries` in `GET /api/v1/admin/requests/<id>`. Members don't see any of it.
 
 ### Old music in the way
 
@@ -148,7 +148,7 @@ It never does this with your files in `incoming/own`. While the sorter is paused
 
 For an album on the wishlist you can bring the files yourself. They need no MusicBrainz tags, but names with number and title, such as `01 - Airbag.flac`.
 
-1. Find the number of the album: **Requests → Wishlist → Export** saves a CSV file, with the number in the last column, `order_id`. The page itself doesn't show it yet.
+1. Find the number of the album. If the album asks you something, **Use my files** in the **Inbox** or at the request names the folder. For any other album, **Requests → Wishlist → Export** saves a CSV file with the number in the last column, `order_id`.
 2. Make a folder with that number in `incoming/own`, for example `incoming/own/42`, and copy the files into it. The sorter's user must be allowed to write there.
 3. When all of them are there, make the mark:
 
@@ -158,7 +158,7 @@ For an album on the wishlist you can bring the files yourself. They need no Musi
 
 The sorter then takes the album over, even if one of your services has been asked for it. If a service is already loading the album, your folder waits until the files of both are there, and then yours count. If the album isn't on the wishlist, your folder stays as it is.
 
-If they turn out to be the wrong files, they stay where they are, and the album shows **Needs attention**. If you delete the folder `42`, the sorter takes what a service has delivered meanwhile; if there is nothing, your services get the album again after an hour. If the sorter was restarted in between, it no longer knows that, and the album waits for you. As long as the folder is there and marked, the sorter comes back to it, also after you started the album over.
+If they turn out to be the wrong files, they stay where they are, and the **Inbox** asks you about the album. If you delete the folder `42`, the sorter takes what a service has delivered meanwhile; if there is nothing, your services get the album again after an hour. If the sorter was restarted in between, it no longer knows that, and the album waits for you. As long as the folder is there and marked, the sorter comes back to it, also after you started the album over.
 
 **No file of yours in `incoming/own` is ever moved away or deleted**, except those that are in your music folder afterwards. When only the mark is left, the sorter removes the folder. **Don't put your files directly into `incoming/42`:** that folder is for your services. The sorter sorts it only once a service has reported it, and may take it for [something a service left behind](#what-your-services-leave-behind) and delete it 30 days later.
 
@@ -182,11 +182,17 @@ The first kind isn't named after the number of an album. The second is finished,
 
 ## When an album needs you
 
-Such albums show **Needs attention** under **Requests → Wishlist**, with a message from the sorter. The code is in the sorter's log, `docker logs starr-sort`.
+Each such album is one entry in the **Inbox**, under **Decide**. It says what came and what is wrong with it, **Why?** shows the reasons, and Starr suggests an answer. The same question stands at the album when you open the request, also if the album is there already and the sorter asks about other files for it.
+
+| Button | What it does |
+| --- | --- |
+| **Take as is** | The files are sorted as they are, as the [edition](#choose-the-edition) Starr suggests or another one you choose. With old files in the way, the new ones [replace them](#replace-old-files); you see the list first. |
+| **Use my files** | Names the folder for [files of your own](#sort-files-of-your-own), and how the sorter learns that they are there. |
+| **Get it again** | What came isn't right: it goes back, and [your services search again](#the-files-arent-right). Not for files you brought yourself. If the album is there and nobody looks for better files, the button is **Send it back**, and nobody searches. |
+
+Only the buttons that work for the question are there, and each says what happens to the files before anything does. The code is under **Why?** → **Technical details** as the sorter's message, and in its log, `docker logs starr-sort`.
 
 After you have changed something in `incoming/<id>/` or `incoming/own/<id>/`, delete the file `.done` there and make it again: `touch incoming/<id>/.done`. The sorter then tries once more, and these files stay where they are if they still aren't right. It also tries again after a restart, and twice a day.
-
-If you know which edition the files are, or that they shall replace old ones, a word from you is enough: [choose the edition](#choose-the-edition), or let the sorter [replace the old files](#replace-old-files). **The page doesn't offer either for such an album yet**, only Starr's API.
 
 To do it by hand, tag the files yourself, put them into your music folder and delete the folder in `incoming`.
 
@@ -207,14 +213,14 @@ This happens in three cases:
 | `other_edition` | The music folder has another edition of this album. | Keep yours, or [replace it](#replace-old-files). |
 | `unknown_files` | There is music without MusicBrainz IDs where the album belongs. | Tag those files, move them away, or [replace them](#replace-old-files). |
 
-If you don't want what your services brought, open the request and select **Something wrong?** → **Wrong album**, or start the album over [with the API](/music-without-lidarr/#call-starrs-api): they search again, and the sorter doesn't ask about the old files any more. While it asks, nobody searches for the album.
+If you don't want what your services brought, select **Get it again**, or start the album over [with the API](/music-without-lidarr/#call-starrs-api): they search again. If old music is in the way of what they bring, the sorter asks you each time. While it asks, nobody searches for the album.
 
 ### It can't sort them
 
 | Code | What it means | What you can do |
 | --- | --- | --- |
 | `no_editions` | MusicBrainz has no edition of the album with its tracks. | Add one there, or sort the album by hand. |
-| `no_files` | Reported as delivered, but for an hour there was no finished folder. | Check that your service and the sorter have the same incoming folder, and that the service makes `.done`. |
+| `no_files` | Reported as delivered, but for an hour there was no finished folder. The Inbox has one entry under **Fix** for all such albums. | Check that your service and the sorter have the same incoming folder, and that the service makes `.done`. |
 | `too_much` | More than 1,000 audio files, 5,000 files in all, 100 GB, or folders more than four deep. | Take out what doesn't belong to it. |
 | `unreadable` | Starr can't read a file, for example because of its format or size. | Replace or remove it. |
 | `library_unreadable` | A file of this album in your music folder can't be read. | Look at that file. The sorter doesn't touch it. |
@@ -238,7 +244,7 @@ A signed-in admin can also do it [with the API](/music-without-lidarr/#call-star
 
 - The request is open again, and the service that brought the album gets it once more and hears why. Members see that it is wanted again, but get no message, now or when the right one arrives.
 - Only files the sorter put there move. Yours stay, also if they are in the same folder.
-- If the sorter [asks you](#it-asks-you) about a delivery, leave `run` out to say that this delivery is another album. It goes back, and the files you have stay.
+- If the sorter [asks you](#it-asks-you) about a delivery, select **Get it again**, or leave `run` out and send the number of the delivery instead, `{ "delivery": 3 }`. It goes back, and the files you have stay. The number is in the question, under `delivery`. If the sorter no longer asks about that delivery, or you brought the files yourself, the answer is `acquisitions.outdated` and nothing happens.
 - Without `run` no file in your music folder moves. Then what your music server still shows of the wrong album doesn't count until other files were delivered and sorted, and the server shows other files than before. If Starr has the [server scan](/music-without-lidarr/#scans-on-your-music-server) after the new files are in place, what it shows from then on counts.
 - Where Starr doesn't know of such a scan, it tells other files by how long the tracks last together. If the new ones last as long as the wrong ones, Starr can't tell them apart. It also misses them if the report that they are in place comes more than ten minutes after your music server showed them. In both cases, an hour after that report, the Inbox says that the album isn't recognised. Then look at the music server, and select **Mark arrived** if the right album is there.
 
@@ -322,13 +328,14 @@ The sorter has to be at least as new as Starr for this. An older one doesn't ans
 
 ### Choose the edition
 
-When it isn't clear which edition the files are, the sorter names up to ten that come into question: how many tracks each has, how many of your files fit, which tracks would be missing and which files left over. You choose one of them, and the sorter goes on by itself; you don't need to make `.done` again.
+When it isn't clear which edition the files are, the sorter names up to ten that come into question: how many tracks each has, how many of your files fit, which tracks would be missing and which files left over. Select **Take as is**: Starr suggests one, and you can choose another. The sorter then goes on by itself; you don't need to make `.done` again.
 
-- The sorter takes the edition as you say. Tracks you have no file for are missing, and files that are no track of it stay in `incoming`.
+- The sorter takes the edition as you say. Tracks you have no file for are missing, and the album stays wanted until they are there. Files that are no track of it stay in `incoming`.
+- If the album is there already and the files are your own, only tracks it lacks are added.
 - If you change the files, or start the album over, the sorter decides anew and asks again if it has to.
 - For later deliveries of the album, the edition you chose counts more than any other. Enough of the files still have to fit it.
 
-As long as the page doesn't offer it, a signed-in admin can do it [with the API](/music-without-lidarr/#call-starrs-api):
+A signed-in admin can also do it [with the API](/music-without-lidarr/#call-starrs-api):
 
 | Call | What it does |
 | --- | --- |
@@ -340,7 +347,7 @@ As long as the page doesn't offer it, a signed-in admin can do it [with the API]
 
 ### Replace old files
 
-With `other_edition`, `unknown_files` and `already_there`, old files are in the way. If the new files have every track of their edition, the sorter offers to replace the old ones and names each file that would go. If you agree, it puts them into the bin and the new ones in their place.
+With `other_edition`, `unknown_files` and `already_there`, old files are in the way. If the new files have every track of their edition, the sorter offers to replace the old ones and names each file that would go. If you agree with **Take as is** → **Replace old files**, it puts them into the bin and the new ones in their place.
 
 - **Look at the list.** It has the music in the album's folder, but for files of other albums, and the cover. Everything else in the folder stays.
 - **Stars and play counts can get lost.** Navidrome can take the new files for another album if the old ones have no MusicBrainz IDs, or if the format changes, for example from MP3 to FLAC. The new album then has no stars and no play counts. Emby can lose the album's favorite when the format changes. Your music server does that, and Starr can't bring them back.

@@ -37,32 +37,32 @@ fn files(folder: &Path) -> BTreeSet<String> {
 }
 
 impl Shop {
-    async fn sorting(&self) -> TestResponse {
+    pub async fn sorting(&self) -> TestResponse {
         let path = format!("/api/v1/admin/acquisitions/{}/sorting", self.order);
         self.s.admin(get(&path)).await
     }
 
     /// The open question.
-    async fn question(&self) -> Value {
+    pub async fn question(&self) -> Value {
         let res = self.sorting().await;
         assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
         assert!(!res.body["question"].is_null(), "{}", res.raw);
         res.body["question"].clone()
     }
 
-    async fn choose(&self, question: &Value, edition: &str) -> TestResponse {
+    pub async fn choose(&self, question: &Value, edition: &str) -> TestResponse {
         let path = format!("/api/v1/admin/acquisitions/{}/sorting/edition", self.order);
         let body = json!({ "question": question["id"], "edition": edition });
         self.s.admin(put(&path, body)).await
     }
 
-    async fn replace(&self, question: &Value) -> TestResponse {
+    pub async fn replace(&self, question: &Value) -> TestResponse {
         let path = format!("/api/v1/admin/acquisitions/{}/sorting/replace", self.order);
         let body = json!({ "question": question["id"] });
         self.s.admin(post(&path, body)).await
     }
 
-    fn own(&self) -> PathBuf {
+    pub fn own(&self) -> PathBuf {
         self.folders
             .incoming
             .join("own")
@@ -70,7 +70,7 @@ impl Shop {
     }
 
     /// The admin's own files, half of them of something else.
-    fn own_half(&self) {
+    pub fn own_half(&self) {
         bring(&self.own(), 4, half);
     }
 
@@ -81,7 +81,7 @@ impl Shop {
     }
 
     /// The album's folder has files that do not say what they are.
-    fn unknown_files(&self) -> BTreeSet<String> {
+    pub fn unknown_files(&self) -> BTreeSet<String> {
         let album = self.folders.music.join(ALBUM);
         bring(&album, 2, |n| format!("Old {n}.flac"));
         fs::remove_file(album.join(".done")).unwrap();
@@ -100,7 +100,7 @@ impl Shop {
         self.s.report(&self.key, self.order, body).await
     }
 
-    async fn takes(&self, body: Value, order: &str) {
+    pub async fn takes(&self, body: Value, order: &str) {
         self.s.reported(&self.key, self.order, body, order).await;
     }
 
@@ -329,7 +329,7 @@ async fn a_permission_never_reaches_a_later_delivery() {
     is(&res, StatusCode::CONFLICT, "sorting.outdated");
 }
 
-fn asks(basis: &str) -> Value {
+pub fn asks(basis: &str) -> Value {
     json!({ "basis": basis, "changed": false,
         "candidates": [{ "edition": FIRST, "tracks": 4, "fit": 3, "reason": "several_editions",
             "missing": { "count": 1, "first": ["4 x"] }, "left": { "count": 0, "first": [] } }],

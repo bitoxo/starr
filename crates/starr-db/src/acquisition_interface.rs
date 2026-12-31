@@ -151,6 +151,7 @@ macro_rules! wanted_ids {
         )
     };
 }
+pub(crate) use wanted_ids;
 
 /// SQL: what album `c` by artist `p` is.
 macro_rules! album_columns {
@@ -677,9 +678,21 @@ async fn take_report(
         }
         _ => {}
     }
+    // The sorter tries files of the admin again now and then: until it knows
+    // better, its question stays, and also after that it was asked first when
+    // it was.
     sqlx::query(
-        "UPDATE acquisition_offer SET status = ?1, progress = ?2, code = ?3, message = ?4,
-             reported_at = ?5, part_since = iif(status = ?1, part_since, NULL),
+        "UPDATE acquisition_offer AS o SET status = ?1, progress = ?2,
+             (code, message, reported_at) = (SELECT iif(tries, o.code, ?3),
+                     iif(tries, o.message, ?4), iif(tries OR same, o.reported_at, ?5)
+                 FROM (SELECT ?1 = 'sorting' AND o.status IN ('unclear', 'rejected', 'sorting')
+                                  AND EXISTS (SELECT 1 FROM acquisition_sorting q
+                                      JOIN sorter_delivery v ON v.acquisition_id = q.acquisition_id
+                                           AND v.delivery = q.delivery AND v.service IS NULL
+                                      WHERE q.acquisition_id = o.acquisition_id) AS tries,
+                              ?1 IN ('unclear', 'rejected') AND o.code IS ?3
+                                  AND o.status IN ('unclear', 'rejected', 'sorting') AS same)),
+             part_since = iif(status = ?1, part_since, NULL),
              delivered_by = CASE WHEN ?1 = 'delivered' THEN service_id
                                  WHEN ?6 THEN NULL ELSE delivered_by END
          WHERE acquisition_id = ?7",

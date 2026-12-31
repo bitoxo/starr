@@ -366,16 +366,24 @@ pub(crate) async fn remember(
 ) -> Result<(), DbError> {
     let now = report.at;
     if let Some(delivered) = &word.delivered {
-        let before: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+        let before: Option<(Option<String>, Option<String>, String)> = sqlx::query_as(
             "DELETE FROM sorter_delivery WHERE acquisition_id = ?1 AND delivery =
                  (SELECT delivery FROM acquisition_sorting WHERE acquisition_id = ?1)
-                 AND (service IS NULL) = ?2 RETURNING refused, place",
+                 AND (service IS NULL) = ?2 RETURNING refused, place, delivered",
         )
         .bind(id)
         .bind(delivered.own)
         .fetch_optional(&mut *conn)
         .await?;
-        let (refused, place) = before.unwrap_or_default();
+        let (refused, place, known) = before.unwrap_or_default();
+        // An `unclear` or `rejected` can come before any file is read: what
+        // they were is known better from the last time.
+        let unread = delivered.count == 0 && report.status.needs_admin() && !known.is_empty();
+        let came = if unread {
+            known
+        } else {
+            serde_json::to_string(delivered)?
+        };
         // Files that were sent back before are still those of whoever
         // brought them, and the admin's are never a service's.
         sqlx::query(
@@ -396,7 +404,7 @@ pub(crate) async fn remember(
              WHERE q.acquisition_id = ?1",
         )
         .bind(id)
-        .bind(serde_json::to_string(delivered)?)
+        .bind(came)
         .bind(ts(now))
         .bind(delivered.own)
         .bind(refused_by_rule(report, word))

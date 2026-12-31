@@ -43,8 +43,10 @@ use starr_db::requests::{
     RequestItemRecord, RequestRecord, RetryOutcome, RevokeOutcome, SourceTarget, TitlePresence,
     Unit, UnitFacts, WithdrawOutcome,
 };
+use starr_db::sorter_questions::{AskedAlbum, NewestDecision};
 use utoipa::{IntoParams, ToSchema};
 
+use super::album_questions::{AlbumReport, DECIDED_LATELY, DecidedByStarr};
 use super::catalog::{MediaKindDto, adapter_error, file_name, open_catalog};
 use super::common::{
     CategoryDto, OpenInLink, OverQuotaDto, OwnUserIds, audit, audit_session, open_in_links,
@@ -1681,6 +1683,11 @@ pub struct AdminRequest {
     /// Something is still open (waiting or approved): it can be revoked.
     can_revoke: bool,
     follow: bool,
+    /// EXPERIMENTAL. Starr decided something about the files of an album of
+    /// this request by itself: the newest of it. Absent for one that simply
+    /// fitted, and for what an admin said.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    decided: Option<DecidedByStarr>,
     pub(crate) created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
     items: Vec<AdminRequestItem>,
@@ -1694,6 +1701,7 @@ impl AdminRequest {
         mut r: RequestRecord,
         events: &[RequestEvent],
         stations: &Stations,
+        decided: Option<NewestDecision>,
         redacted: bool,
     ) -> Option<Self> {
         if redacted {
@@ -1731,6 +1739,7 @@ impl AdminRequest {
             hidden: r.hidden_at.is_some(),
             can_revoke: r.items.iter().any(|i| i.decision.is_open()),
             follow: r.follow,
+            decided: decided.map(Into::into),
             created_at: r.created_at,
             updated_at: r.updated_at,
             items: r
@@ -1788,6 +1797,7 @@ pub(crate) async fn admin_requests(
     let ids: Vec<i64> = requests.iter().map(|r| r.id).collect();
     let mut events = state.db.requests_events(&ids).await?;
     let stations = Stations::for_requests(state, &requests).await?;
+    let mut decided = state.db.decided_by_starr(&ids).await?;
     Ok(requests
         .into_iter()
         .filter_map(|r| {
@@ -1796,7 +1806,8 @@ pub(crate) async fn admin_requests(
             if redacted {
                 privacy::redact_events(&mut history);
             }
-            AdminRequest::new(r, &history, &stations, redacted)
+            let decided = decided.remove(&r.id);
+            AdminRequest::new(r, &history, &stations, decided, redacted)
         })
         .collect())
 }
@@ -1842,6 +1853,10 @@ pub struct AdminRequestDetail {
     files: Vec<AlbumFiles>,
     /// EXPERIMENTAL. What admins said about those files, from the first on.
     corrections: Vec<AlbumCorrection>,
+    /// EXPERIMENTAL. What a service of your own said last about each of these
+    /// albums while it has it, and what the sorter asks; also for an album
+    /// that is there while better files are looked for.
+    reports: Vec<AlbumReport>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -1851,6 +1866,18 @@ pub struct RequestQuery {
     state: Option<RequestStateDto>,
     category: Option<CategoryDto>,
     member_id: Option<i64>,
+    /// EXPERIMENTAL. Only music about whose files Starr decided something by
+    /// itself (`decided` of the request).
+    #[param(inline)]
+    decided: Option<DecidedWhen>,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DecidedWhen {
+    /// In the last seven days.
+    Week,
+    Any,
 }
 
 /// A request named with its owner, for decisions on someone else's record.
@@ -2219,6 +2246,10 @@ pub async fn list_requests(
             state: query.state.map(Into::into),
             category: query.category.map(Into::into),
             member_id: query.member_id,
+            decided_since: query.decided.map(|when| match when {
+                DecidedWhen::Week => state.clock.now() - DECIDED_LATELY,
+                DecidedWhen::Any => DateTime::UNIX_EPOCH,
+            }),
             ..RequestFilter::default()
         })
         .await?;
@@ -2265,14 +2296,41 @@ pub async fn get_request(
     let deliveries = state.db.past_deliveries(&albums).await?;
     let files = state.db.files_in_place(&albums).await?;
     let corrections = state.db.past_corrections(&albums).await?;
+    let reports = album_reports(&state, &albums).await?;
+    let decided = state.db.decided_by_starr(&[id]).await?.remove(&id);
     Ok(Json(AdminRequestDetail {
         deliveries: deliveries.into_iter().map(Into::into).collect(),
         files: files.into_iter().map(Into::into).collect(),
         corrections: corrections.into_iter().map(Into::into).collect(),
-        request: AdminRequest::new(request, &events, &stations, redacted)
+        reports,
+        request: AdminRequest::new(request, &events, &stations, decided, redacted)
             .ok_or(ApiError::NotFound("requests.not_found"))?,
         events: events.into_iter().map(Into::into).collect(),
     }))
+}
+
+/// What was said last about `albums`, as far as it still counts.
+async fn album_reports(state: &AppState, albums: &[i64]) -> Result<Vec<AlbumReport>, ApiError> {
+    if albums.is_empty() {
+        return Ok(Vec::new());
+    }
+    let now = state.clock.now();
+    let mut questions: BTreeMap<i64, AskedAlbum> = state
+        .db
+        .albums_asked_about(Some(albums))
+        .await?
+        .into_iter()
+        .map(|album| (album.id, album))
+        .collect();
+    let reports = state.db.album_reports(albums).await?.into_iter();
+    Ok(reports
+        .filter(|(_, report)| report.counts(now))
+        .map(|(id, report)| AlbumReport {
+            acquisition_id: id,
+            report: report.into(),
+            question: questions.remove(&id).map(Into::into),
+        })
+        .collect())
 }
 
 /// A shared acquisition at a source.

@@ -1524,7 +1524,11 @@
       "search": "Search title or member",
       "allMembers": "All members",
       "memberLabel": "Member",
-      "private": "Private"
+      "private": "Private",
+      "decided": "Decided by Starr",
+      "decidedAll": "All requests",
+      "decidedWeek": "Last 7 days",
+      "decidedAny": "Any time"
     },
     "filterByMember": "Show only this member",
     "selectAll": "Select all open requests",
@@ -1591,6 +1595,42 @@
       "held": "Goes out once writes resume",
       "failed": "Submit again from the details",
       "stuck": "Check it at the source"
+    },
+    "decided": {
+      "label": "Decided by Starr: {{what}}",
+      "edition": "edition chosen",
+      "left": "files set aside",
+      "kept": "old files kept",
+      "replaced": "old files replaced",
+      "returned": "files sent back"
+    },
+    "event": {
+      "approvalUndone": "The approval was undone.",
+      "arrived": "“{{title}}” was marked as arrived.",
+      "artistOff": "{{source}} monitors the album, but not its artist, so it doesn't search for it.",
+      "attached_one": "{{count}} was on its way already.",
+      "attached_other": "{{count}} were on their way already.",
+      "foundAlbum": "A new album of a followed artist",
+      "foundLabel": "A new album on a followed label",
+      "foundNote": "An album the member had noted as missing",
+      "foundScene": "A new scene of a followed performer or studio",
+      "foundSeason": "A new season of a followed series",
+      "monitored": "It is monitored again.",
+      "moved": "“{{title}}” moved from {{from}} to {{to}}.",
+      "movedMany_one": "{{count}} album moved from {{from}} to {{to}}.",
+      "movedMany_other": "{{count}} albums moved from {{from}} to {{to}}.",
+      "moveStopped": "The move to the wishlist was called off.",
+      "notInLibrary": "It is no longer in the library.",
+      "notInSource": "It is no longer in {{source}}.",
+      "notMonitored": "{{source}} doesn't monitor it, although Starr turned that on.",
+      "onList": "“{{title}}” is wanted again.",
+      "putBack": "“{{title}}” is there with the files that were put back.",
+      "recognised": "“{{title}}” was recognised on {{server}}.",
+      "restarted": "It is wanted again: another request for it was approved.",
+      "retried": "Submitted again",
+      "sourceRemoved": "{{source}} was removed from Starr.",
+      "wrongAlbum": "“{{title}}” was the wrong album and is wanted again.",
+      "wishlist": "the wishlist"
     }
   },
   "decisions": {
@@ -1837,6 +1877,93 @@
       "takenBack": "Taken back by {{by}}, {{when}}",
       "open": "Not done yet",
       "ended": "No longer applies"
+    },
+    "asked": {
+      "came": {
+        "brought": "Files have come for this album.",
+        "broughtBy": "{{service}} brought files.",
+        "own": "You put files into the incoming folder.",
+        "taken": "An admin wants files after all that had been set aside.",
+        "revived": "None of your services had anything better. This is the best that came.",
+        "revivedFrom": "None of your services had anything better. The best came from {{service}}."
+      },
+      "brought": {
+        "wrong_album": "The files are another album.",
+        "incomplete": "The files are damaged, or hold no music Starr can sort."
+      },
+      "available": "The album is there already. This is about other files for it.",
+      "suggest": {
+        "take_one": "Suggestion: take it as is. {{fit}} of {{count}} track has a file.",
+        "take_other": "Suggestion: take it as is. {{fit}} of {{count}} tracks have a file.",
+        "replace_one": "Suggestion: take the new files. {{count}} old file goes to the bin for them.",
+        "replace_other": "Suggestion: take the new files. {{count}} old files go to the bin for them.",
+        "own": "Suggestion: put in files that fit.",
+        "back": "Suggestion: send it back.",
+        "again": "Suggestion: get it again."
+      },
+      "byHand": {
+        "no_editions": "Add an edition at MusicBrainz, or sort the album by hand. The sorter tries again twice a day.",
+        "library_unreadable": "Look at that file in the music folder; the sorter doesn't touch it. It tries again twice a day.",
+        "name_taken": "Rename the other file, or move it away. The sorter tries again twice a day.",
+        "old": "Starr can't replace the old files here: the new ones lack a track, or there are too many old ones. Move the old ones away yourself."
+      },
+      "noReasons": "There is nothing more on record.",
+      "label": "{{answer}}: {{title}}",
+      "take": {
+        "action": "Take as is",
+        "title": "Take “{{title}}” as is?",
+        "text": "The sorter takes the files as the edition you choose here.",
+        "looking": "Looking up what the sorter found…",
+        "editions": "Editions",
+        "fills": "Only tracks the album lacks are added. What it has stays, and all other files stay in the incoming folder.",
+        "otherThere": "If another edition is there, Starr asks you once more.",
+        "part": "The files are sorted as they are. The album stays wanted until the missing tracks are there.",
+        "told": "Your answer about “{{title}}” is with the sorter.",
+        "endsSearch": "The search for better files ends.",
+        "left": "Not sorted, they stay in the incoming folder: {{names}}",
+        "changed": "The files have changed since the last answer, which was not carried out.",
+        "confirm": "Take as is",
+        "reload": "Look again",
+        "done": "The files for “{{title}}” are sorted after the sorter's current step."
+      },
+      "replace": {
+        "title": "Take the new files for “{{title}}”?",
+        "text": "Old files are in the way. They go for the new ones.",
+        "files_one": "{{count}} file goes, from {{folder}}",
+        "files_other": "{{count}} files go, from {{folder}}",
+        "bin": "The old files are in the bin for 30 days. The new ones take their place.",
+        "whole": "The new files have every track of their edition.",
+        "lost": "Can get lost for good: stars, play counts and playlist entries of the old files on {{servers}}.",
+        "confirm": "Replace old files"
+      },
+      "again": {
+        "action": "Get it again",
+        "title": "Get “{{title}}” again?",
+        "text": "You say that what came isn't right.",
+        "nobody": "The album stays wanted, but none of your services brings albums right now. Add or resume one, or bring the files yourself.",
+        "nobodyThere": "The album stays available. None of your services looks for better files right now."
+      },
+      "back": {
+        "action": "Send it back",
+        "title": "Send back what came for “{{title}}”?",
+        "nobody": "The album stays as it is. Nobody looks for other files."
+      },
+      "own": {
+        "stillAsked": "The sorter finds them by itself. The question stays until the files fit.",
+        "action": "Use my files",
+        "title": "Your own files for “{{title}}”",
+        "text": "Put them into the incoming folder of the sorter, in the folder with the number of this album.",
+        "put": "Copy the files into this folder. Name them by number and title, such as “01 - Title.flac”.",
+        "change": "Your files are in this folder. Take out what doesn't belong to the album, or put the right ones in.",
+        "mark": "When all of them are there, make the empty file “.done”. It tells the sorter to begin.",
+        "markAgain": "Then delete the file “.done” and make it again. It tells the sorter to begin.",
+        "copyFolder": "Copy the folder",
+        "copyMark": "Copy the command",
+        "found": "The sorter finds them by itself. This question goes away once it has them.",
+        "instead": "Your files then count, not what came before.",
+        "untouched": "Until then nothing happens to your files.",
+        "stays": "None of your files is deleted, except those that are in your music folder afterwards."
+      }
     }
   },
   "acquisitions": {
@@ -2333,7 +2460,8 @@
       "writes_paused": "Writes paused",
       "held": "Held",
       "account_plan_held": "Plan waits",
-      "setup": "Setup"
+      "setup": "Setup",
+      "album_question": "Question about files"
     },
     "starr": "Starr",
     "open": "Open",
@@ -2482,7 +2610,9 @@
       "title_one": "{{service}} has a problem with {{count}} album",
       "title_other": "{{service}} has a problem with {{count}} albums",
       "says": "It says: “{{message}}”",
-      "text": "The albums are still wanted. This goes away once the service reports that it goes on."
+      "text": "The albums are still wanted. This goes away once the service reports that it goes on.",
+      "noFiles": "Reported as delivered, but without a finished folder. Check that your service and the sorter use the same incoming folder, and that the service makes “.done”.",
+      "sorter": "It tries again by itself. This goes away once it works."
     },
     "ownSilent": {
       "title": "{{service}} no longer calls",
@@ -2502,7 +2632,7 @@
     "notRecognised": {
       "title_one": "{{count}} delivered album not recognised",
       "title_other": "{{count}} delivered albums not recognised",
-      "text": "Your service delivered the files, but Starr doesn't find the music on your music server. Usually the files have no MusicBrainz tags. The list says for each album whether the server has scanned since."
+      "text": "Your service delivered the files, but Starr doesn't find the music on your music server. Usually the files have no MusicBrainz tags. The request says whether the server has scanned since."
     },
     "missing": {
       "title": "{{artist}} – {{album}}",
@@ -2597,6 +2727,22 @@
       "open": "Have a look",
       "dismiss": "Don't show again",
       "dismissed": "You find the sound analysis under Categories, Music, Mixes."
+    },
+    "albums": {
+      "more_one": "and {{count}} more",
+      "more_other": "and {{count}} more",
+      "label": "Albums",
+      "open": "Open request",
+      "all": "Show music requests"
+    },
+    "decided": {
+      "title": "Decided by Starr",
+      "text_one": "Starr decided about {{count}} album itself this week.",
+      "text_other": "Starr decided about {{count}} albums itself this week.",
+      "replaced_one": "It replaced the old files of {{count}} of them.",
+      "replaced_other": "It replaced the old files of {{count}} of them.",
+      "open": "Show",
+      "openLabel": "Show what Starr decided"
     }
   },
   "writes": {

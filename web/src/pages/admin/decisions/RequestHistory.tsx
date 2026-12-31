@@ -5,6 +5,7 @@ import type { RequestEvent, RequestState } from '@/api/requests'
 import type { AlbumCorrection } from '@/api/sorting'
 import { type AlbumStory, type HistoryEntry, requestHistory } from '@/lib/albumStory'
 import { formatDateTime } from '@/lib/format'
+import { eventActor, eventDetail, isWishlist } from '@/lib/requestEvents'
 import { requestState, stateLabel } from '@/lib/states'
 
 import { useDecisionText } from './text'
@@ -134,6 +135,19 @@ function Event({ event, wishlist }: { event: RequestEvent; wishlist: boolean }) 
   // The history names the server's states; an album on the wishlist was never searched for.
   const past = (state: RequestState) => stateLabel(requestState(state, null, null, { wishlist }))
   const { fromState: from, toState: to } = event
+  const actor = eventActor(event)
+  const detail = eventDetail(event).map((part) => {
+    if (!('line' in part)) return part.text
+    const { count, ...values } = part.values
+    const place = (name: string | undefined) =>
+      isWishlist(name) ? t('requests.event.wishlist') : name
+    return t(`requests.event.${part.line}`, {
+      ...values,
+      from: place(values.from),
+      to: place(values.to),
+      count: Number(count ?? 0),
+    })
+  })
   return (
     <>
       <span className="text-text">
@@ -146,9 +160,13 @@ function Event({ event, wishlist }: { event: RequestEvent; wishlist: boolean }) 
       </span>
       <span className="type-data text-xs text-text-3">
         {formatDateTime(event.at)} · {t(`requests.trigger.${event.trigger}`)}
-        {event.actor ? ` · ${event.actor}` : ''}
+        {actor && ` · ${actor}`}
       </span>
-      {event.detail && <span className="text-text-2">{event.detail}</span>}
+      {detail.map((line) => (
+        <span key={line} className="text-text-2">
+          {line}
+        </span>
+      ))}
     </>
   )
 }

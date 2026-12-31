@@ -5,7 +5,7 @@ import { Route, Routes, useLocation } from 'react-router'
 import type { Acquisition, AdminRequest, AdminRequestItem } from '@/api/requests'
 import { PosterThumb } from '@/components/PosterThumb'
 import { NO_JOURNEY, ok, renderWithProviders } from '@/test/render'
-import { day, decision, delivery, detail } from '@/test/sorting'
+import { day, decision, delivery, detail, question } from '@/test/sorting'
 
 import RequestsPage from './RequestsPage'
 
@@ -191,6 +191,69 @@ describe('admin Requests on the DataTable', () => {
     expect(document.querySelectorAll('[data-layout="column"]').length).toBe(2)
   })
 
+  it('answers what the sorter asks about an album that is there', async () => {
+    const both = request(6, 'Some Artist', {
+      kind: 'artist',
+      category: 'music',
+      state: 'available',
+      items: [
+        item(5, {
+          decision: 'approved',
+          state: 'available',
+          acquisitionId: 5,
+          album: { id: 'rg-5', title: 'Night Bus' },
+          journey: { ...NO_JOURNEY, wishlist: true },
+        }),
+      ],
+    })
+    serve([both])
+    const lists = api.GET.getMockImplementation() as (...a: unknown[]) => Promise<unknown>
+    const report = { status: 'unclear', code: 'not_all_fit', message: 'raw words', at: day(3) }
+    api.GET.mockImplementation((path: string, init: unknown) =>
+      path === '/api/v1/admin/requests/{id}'
+        ? Promise.resolve(
+            ok({
+              ...detail([delivery(1, day(1))]),
+              reports: [{ acquisitionId: 5, report, question: question({ available: true }) }],
+              request: both,
+            }),
+          )
+        : lists(path, init),
+    )
+    page('/admin/requests?open=6')
+    const sheet = within(await screen.findByRole('dialog'))
+    expect(await sheet.findByText(/The album is there already/)).toBeTruthy()
+    expect(sheet.getByRole('button', { name: 'Take as is: Night Bus' })).toBeTruthy()
+    expect(sheet.queryByRole('button', { name: /Something wrong/ })).toBeNull()
+  })
+
+  it('marks what Starr decided itself, and lists only that', async () => {
+    const marked = request(8, 'Some Artist', {
+      kind: 'artist',
+      category: 'music',
+      decided: { kind: 'replaced_old', at: day(2) },
+    })
+    serve([marked, WAITING])
+    page('/admin/requests?decided=week')
+    const text = 'Decided by Starr: old files replaced'
+    const mark = await screen.findByText(text)
+    expect(mark.closest('[title]')?.getAttribute('title')).toBe(text)
+    expect(screen.getAllByText(/^Decided by Starr: /)).toHaveLength(1)
+    const query = (decided?: string) =>
+      expect(api.GET).toHaveBeenCalledWith('/api/v1/admin/requests', {
+        params: { query: { decided } },
+      })
+    query('week')
+    const filter = screen.getByRole('combobox', { name: 'Decided by Starr' })
+    fireEvent.change(filter, { target: { value: 'any' } })
+    await waitFor(() => query('any'))
+    expect(where()).toContain('decided=any')
+    // Still there with nothing set: only a page without the wishlist does not have it.
+    fireEvent.change(filter, { target: { value: '' } })
+    await waitFor(() => expect(where()).not.toContain('decided'))
+    expect(screen.queryByRole('combobox', { name: 'Decided by Starr' })).toBeNull()
+  })
+
   it('says why an album of the wishlist failed', async () => {
     const failed = request(7, 'Some Artist', {
       kind: 'artist',
@@ -264,7 +327,7 @@ describe('admin Requests on the DataTable', () => {
     expect(where()).toContain('q=ben')
     fireEvent.click(screen.getByRole('radio', { name: 'Series' }))
     await waitFor(() => expect(where()).toContain('category=series'))
-    expect(api.GET).toHaveBeenLastCalledWith('/api/v1/admin/requests', {
+    expect(api.GET).toHaveBeenCalledWith('/api/v1/admin/requests', {
       params: { query: { state: undefined, category: 'series', memberId: undefined } },
     })
   })

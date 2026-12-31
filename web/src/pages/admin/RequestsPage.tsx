@@ -5,6 +5,7 @@ import {
   EyeOffIcon,
   PauseIcon,
   RotateCwIcon,
+  ScaleIcon,
   XIcon,
 } from 'lucide-react'
 import type { TFunction } from 'i18next'
@@ -35,6 +36,7 @@ import {
   type CategoryName,
   type RequestState,
 } from '@/api/requests'
+import type { SorterDecisionKind } from '@/api/sorting'
 import { useSession } from '@/auth/session'
 import { ActionButton } from '@/components/ActionButton'
 import { PageHeader } from '@/components/AppShell'
@@ -50,7 +52,7 @@ import { JourneyCard } from '@/components/StatusJourney'
 import { Button } from '@/components/ui/button'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import { albumStory, withoutSorterWords } from '@/lib/albumStory'
+import { albumStory, outcome, reportOn, withoutSorterWords } from '@/lib/albumStory'
 import { inboxLink } from '@/lib/attention'
 import { formatDateTime, formatRelative } from '@/lib/format'
 import { albumTitles, onlyAlbum, useJourneyTitle } from '@/lib/journey'
@@ -146,6 +148,7 @@ function TitleCell({
   year,
   category,
   extra,
+  mark,
   onOpen,
   openLabel,
 }: {
@@ -154,6 +157,7 @@ function TitleCell({
   year?: number | null
   category: CategoryName
   extra?: string | null
+  mark?: ReactNode
   onOpen: () => void
   openLabel: string
 }) {
@@ -182,9 +186,35 @@ function TitleCell({
           {extra && (
             <span className={cn('text-text-3', category !== 'music' && 'type-data')}>{extra}</span>
           )}
+          {mark}
         </span>
       </div>
     </div>
+  )
+}
+
+const DECIDED = ['week', 'any'] as const
+type Decided = (typeof DECIDED)[number]
+
+/** Starr decided something about the files by itself: to notice, not to answer. */
+function DecidedMark({ kind }: { kind: SorterDecisionKind }) {
+  const { t } = useTranslation('admin')
+  const what =
+    kind === 'replaced_old'
+      ? 'replaced'
+      : kind === 'files_left'
+        ? 'left'
+        : outcome(kind) === 'kept'
+          ? 'kept'
+          : outcome(kind) === 'returned'
+            ? 'returned'
+            : 'edition'
+  const label = t('requests.decided.label', { what: t(`requests.decided.${what}`) })
+  return (
+    <span title={label} className="shrink-0 text-text-3">
+      <ScaleIcon aria-hidden className="size-3.5" strokeWidth={1.75} />
+      <span className="sr-only">{label}</span>
+    </span>
   )
 }
 
@@ -333,10 +363,12 @@ function RequestsView() {
   const [sort, setSort] = useUrlSort()
   const [open, setOpen] = useUrlState('open', z.coerce.number().int().positive(), 0)
   const [query, setQuery] = useSearchText()
+  const [decided, setDecided] = useUrlState<'' | Decided>('decided', z.enum(DECIDED), '')
   const requests = useAdminRequests({
     state: (state || undefined) as RequestState | undefined,
     category: (category || undefined) as CategoryName | undefined,
     memberId: member || undefined,
+    decided: decided || undefined,
   })
   const list = requests.data
   const wishlist = useAttention().data?.wishlist ?? false
@@ -364,6 +396,7 @@ function RequestsView() {
             extra={unitsLabel(r.items)}
             onOpen={() => setOpen(r.id, { push: true })}
             openLabel={t('requests.openDetails', { title: r.title })}
+            mark={r.decided && <DecidedMark kind={r.decided.kind} />}
           />
           {r.hidden && (
             <span className="mt-1 flex items-center gap-1 text-xs text-text-3">
@@ -475,10 +508,22 @@ function RequestsView() {
                 </option>
               ))}
             </FilterSelect>
+            {/* Only what came past Starr's own sorter has something to find here. */}
+            {(wishlist || decided) && (
+              <FilterSelect
+                label={t('requests.filters.decided')}
+                value={decided}
+                onChange={(v) => setDecided(v as '' | Decided)}
+              >
+                <option value="">{t('requests.filters.decidedAll')}</option>
+                <option value="week">{t('requests.filters.decidedWeek')}</option>
+                <option value="any">{t('requests.filters.decidedAny')}</option>
+              </FilterSelect>
+            )}
           </>
         }
         empty={
-          state || category || member || query
+          state || category || member || decided || query
             ? t('requests.noMatchesDescription')
             : t('requests.emptyDescription')
         }
@@ -642,8 +687,9 @@ function RequestDetailPanel({
   const albums = request.items.flatMap((item) => {
     if (!item.journey.wishlist || !item.album || item.acquisitionId == null) return []
     const listed = list.data?.find((a) => a.id === item.acquisitionId)
-    const story = albumStory(detail.data, item.acquisitionId, listed?.report)
-    return [{ item, album: item.album, id: item.acquisitionId, listed, story }]
+    const story = albumStory(detail.data, item.acquisitionId)
+    const said = reportOn(detail.data, item.acquisitionId)
+    return [{ item, album: item.album, id: item.acquisitionId, listed, said, story }]
   })
   // Whose step it was is only a question where there are several.
   const titles =
@@ -773,13 +819,15 @@ function RequestDetailPanel({
       {albums.length > 0 && (
         <Section title={t('requests.detail.albums')}>
           <ul className="flex flex-col divide-y divide-line rounded-card border border-line">
-            {albums.map(({ item, album, id: acquisitionId, listed, story }) => (
+            {albums.map(({ item, album, id: acquisitionId, listed, said, story }) => (
               <li key={item.id} className="px-4 py-3">
                 <AlbumDecisions
                   acquisitionId={acquisitionId}
                   album={album}
                   item={item}
                   listed={listed}
+                  report={said?.report}
+                  question={said?.question}
                   story={story}
                   failure={
                     item.lastError &&

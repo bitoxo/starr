@@ -44,7 +44,7 @@ import { AdminDocsLink } from './AdminDocsLink'
 import { useApprovalFeedback } from './approvals'
 import { Actions } from './inbox/Actions'
 import { ItemActions, ItemBody, ItemThumb, ItemWho, KindChip } from './inbox/InboxItem'
-import { itemTopic, useAboutSorter, useCategoryLabel, useItemTitle } from './inbox/items'
+import { itemTopic, useCategoryLabel, useItemTitle } from './inbox/items'
 import { ReasonDialog } from './ReasonDialog'
 
 /*
@@ -216,6 +216,7 @@ export default function InboxPage() {
       ) : (
         <Sections items={items} openId={open} onResolved={resolved} onResolvedMany={resolvedMany} />
       )}
+      {attention.data.decidedThisWeek && <DecidedByStarr {...attention.data.decidedThisWeek} />}
       {attention.data.soundAnalysisHint && (
         <SoundAnalysisHint onDismissed={() => heading.current && focusElement(heading.current)} />
       )}
@@ -236,6 +237,27 @@ export default function InboxPage() {
         sections
       )}
     </>
+  )
+}
+
+/** What Starr decided by itself: to look at, not to answer, so it does not count. */
+function DecidedByStarr({ albums, replaced }: { albums: number; replaced: number }) {
+  const { t } = useTranslation('admin')
+  return (
+    <section
+      aria-label={t('inbox.decided.title')}
+      className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-sm text-text-2"
+    >
+      <p>
+        {t('inbox.decided.text', { count: albums })}
+        {replaced > 0 && ` ${t('inbox.decided.replaced', { count: replaced })}`}
+      </p>
+      <Button asChild size="sm" variant="ghost" className="-ml-3 sm:ml-0">
+        <Link to="/admin/requests?decided=week" aria-label={t('inbox.decided.openLabel')}>
+          {t('inbox.decided.open')}
+        </Link>
+      </Button>
+    </section>
   )
 }
 
@@ -542,6 +564,8 @@ function Row({
         // keeps its lines top-aligned inside (design README, "Rows").
         'flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5 md:[&>[data-actions]]:ml-auto md:[&>[data-actions]]:min-w-80 md:[&>[data-actions]]:justify-end',
         'max-md:rounded-panel max-md:border max-md:border-line max-md:bg-night-1 max-md:p-4',
+        // With its reasons open a row is tall: the answers stay beside the question.
+        item.albumQuestion && 'has-[[aria-expanded=true]]:items-start',
         (current || selected) && 'bg-night-2/50',
       )}
     >
@@ -571,7 +595,11 @@ function Row({
 
 function ItemHeading({ item, title }: { item: AttentionItem; title: string }) {
   const category = useCategoryLabel()
-  const c = item.request?.category ?? item.acquisition?.category ?? item.category?.category
+  const c =
+    item.request?.category ??
+    item.acquisition?.category ??
+    item.category?.category ??
+    (item.albumQuestion && 'music')
   return (
     <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
       <span className="font-semibold break-words text-text">{title}</span>
@@ -603,7 +631,7 @@ function DetailPanel({
   const journeyTitle = useJourneyTitle()
   const ref = useRef<HTMLHeadingElement>(null)
   const request = item.request
-  const topic = itemTopic(item, useAboutSorter(item))
+  const topic = itemTopic(item)
   // Opening moves focus to the panel's heading; another item opened replaces it.
   useEffect(() => {
     if (ref.current) focusElement(ref.current)

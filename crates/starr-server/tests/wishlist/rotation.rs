@@ -1039,8 +1039,12 @@ async fn the_inbox_names_who_never_called_and_a_paused_sorter() {
     s.at("sorting", Some("Sorter"), None).await;
     let unclear = json!({ "status": "unclear", "code": "several_editions" });
     s.reported(&sorter.key, order, unclear, "open").await;
-    let needs = item("own_service_failed", "Sorter", 1);
-    assert_eq!(s.own_items().await, [needs]);
+    assert_eq!(
+        s.own_items().await,
+        NO_ITEMS,
+        "the album asks, not the sorter"
+    );
+    assert_eq!(s.questions().await.len(), 1);
     s.change(sorter.id, json!({ "paused": false })).await;
     s.says(&sorter, order, "sorted").await;
     s.change(sorter.id, json!({ "paused": true })).await;
@@ -1104,14 +1108,15 @@ async fn the_list_marks_what_the_inbox_sends_the_admin_for() {
     s.says(&first, order, "delivered").await;
     assert_eq!(marked().await, false);
     for status in ["unclear", "rejected"] {
-        let stuck = json!({ "status": status, "code": "no_files" });
+        let stuck = json!({ "status": status, "code": "no_editions" });
         s.reported(&sorter.key, order, stuck, "open").await;
-        assert_eq!(s.own_items().await.len(), 1, "{status}");
+        assert_eq!(s.questions().await.len(), 1, "{status}");
         assert_eq!(marked().await, true, "{status}");
     }
     // Arrived by the admin's word: nothing is left to do.
     assert_eq!(s.mark("OK Computer").await.status, StatusCode::NO_CONTENT);
     assert_eq!(s.own_items().await, NO_ITEMS);
+    assert_eq!(s.questions().await, NO_ITEMS);
     assert_eq!(marked().await, false);
 }
 

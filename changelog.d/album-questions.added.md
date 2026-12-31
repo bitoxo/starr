@@ -1,0 +1,1 @@
+- **Inbox, one question per album**: when the sorter needs you, it says what came and suggests an answer. Take it as is, use your own files, or get it again.

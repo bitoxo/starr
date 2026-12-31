@@ -113,16 +113,24 @@ impl WishlistEntry {
         (report.status.needs_admin() && report.counts(now)).then_some(report)
     }
 
-    /// Whether it waits for an admin. The Inbox takes its albums from the same
-    /// rules, so every album it sends the admin for is among these. It can
-    /// name fewer: of a service that is paused or silent it says only that.
+    /// Whether it waits for an admin. The Inbox asks about the same albums, and
+    /// about those that are there while the sorter has other files for them. It
+    /// can name fewer: of a service that is paused or silent it says only that.
     #[must_use]
     pub fn needs_attention(&self, look: LibraryLook, now: DateTime<Utc>) -> bool {
         match self.state {
             AcquisitionState::Failed => true,
             // Marked as arrived by hand.
             AcquisitionState::Available => false,
-            _ => self.stuck(now).is_some() || self.not_recognised(look, now),
+            _ => {
+                self.stuck(now).is_some()
+                    || self.not_recognised(look, now)
+                    // With a code, the sorter only tries once more what it
+                    // asks about.
+                    || self.report.as_ref().is_some_and(|report| {
+                        report.status == ReportStatus::Sorting && report.code.is_some()
+                    })
+            }
         }
     }
 
