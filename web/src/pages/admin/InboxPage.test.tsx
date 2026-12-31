@@ -403,7 +403,7 @@ describe('Inbox', () => {
     const failed = await screen.findByText('First has a problem with 3 albums')
     const row = (title: HTMLElement) => within(title.closest('li')!)
     expect(row(failed).getByText('It says: “<b>disk</b> full”')).toBeTruthy()
-    const unknown = screen.getByText('2 delivered albums not recognised')
+    const unknown = screen.getByText('2 albums not recognised on your music server')
     expect(row(unknown).getByText(/no MusicBrainz tags.*scanned since/)).toBeTruthy()
     for (const title of [failed, unknown]) {
       const link = row(title).getByRole('link', { name: 'The Placeholders – Night Harbour' })
@@ -944,6 +944,52 @@ describe('Inbox', () => {
       expect((await screen.findAllByText(text)).length).toBeGreaterThan(0)
       list.unmount()
     }
+  })
+
+  it.each([
+    [{ to: 'wishlist', albums: 1 }, /through Starr: move the open albums/, /Turn on monitoring/],
+    // On its way already: nothing to turn on at Lidarr any more.
+    [
+      { to: 'wishlist', albums: 0, moving: 1 },
+      /through Starr: move the open albums/,
+      /Turn on monitoring/,
+    ],
+    [{ to: 'wishlist', albums: 0 }, /Turn on monitoring/, /move the open albums/],
+    // Back at Lidarr: what is still with Starr is no way out for this one.
+    [{ to: 'service', albums: 1 }, /Turn on monitoring/, /move the open albums/],
+  ])('advises moving an album Lidarr will not search for: %o', async (offer, says, not) => {
+    serve([
+      {
+        id: 'failed:3',
+        kind: 'failed',
+        section: 'fix',
+        redacted: false,
+        acquisition: {
+          id: 3,
+          title: 'Some Artist',
+          category: 'music',
+          serviceName: 'Lidarr',
+          errorCode: 'artist_not_monitored',
+          redacted: false,
+          journey: NO_JOURNEY,
+        } as unknown as AttentionItem['acquisition'],
+      },
+    ])
+    const others = api.GET.getMockImplementation() as (...a: unknown[]) => Promise<unknown>
+    api.GET.mockImplementation((path: string, init: unknown) =>
+      path === '/api/v1/categories/{category}/source/move'
+        ? Promise.resolve(ok({ staying: 0, moving: 0, ready: true, notMoved: [], ...offer }))
+        : others(path, init),
+    )
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox?open=failed%3A3' })
+    await waitFor(() =>
+      expect(api.GET).toHaveBeenCalledWith(
+        '/api/v1/categories/{category}/source/move',
+        expect.anything(),
+      ),
+    )
+    expect((await screen.findAllByText(says)).length).toBeGreaterThan(0)
+    expect(screen.queryByText(not)).toBeNull()
   })
 
   it('leads from an item to the page that helps, in its details only', async () => {

@@ -36,6 +36,9 @@ export type StarrsLine =
 /** Rows of development builds before 0.17.0 call Starr as a source of music "the wishlist". */
 export const sourceName = (name: string | undefined) => (name === 'the wishlist' ? 'Starr' : name)
 
+/** What the history calls a source that was removed from Starr before its albums moved. */
+export const REMOVED_SOURCE = 'a removed source'
+
 const LINES: [RegExp, StarrsLine | null][] = [
   // How many seasons or albums it was: the request lists them.
   [/^\d+ item\(s\)(?: cancelled)?$/, null],
@@ -78,12 +81,47 @@ export function eventDetail({ detail, trigger, toState }: RequestEvent): EventPa
   return parts.every((part) => part !== undefined) ? parts.flat() : [{ text: detail }]
 }
 
+/** The line of Starr's that `text` is, if it is one. */
+export function starrsLine(text: string | null | undefined): EventPart | undefined {
+  return text ? known(text)?.[0] : undefined
+}
+
 function known(detail: string): EventPart[] | undefined {
   for (const [pattern, line] of LINES) {
     const match = pattern.exec(detail)
     if (match) return line ? [{ line, values: { ...match.groups } }] : []
   }
   return undefined
+}
+
+const AT_A_SERVICE: StarrsLine[] = ['artistOff', 'notInSource', 'notMonitored', 'sourceRemoved']
+
+/**
+ * Whether only the admin brought the albums, `before` and `after` each event; `now`: they do so
+ * now. Before albums came to Starr, their former source searched for them.
+ */
+export function wereByHand(
+  events: (RequestEvent | undefined)[],
+  now: boolean,
+): { before: boolean; after: boolean }[] {
+  let after = now
+  return events
+    .toReversed()
+    .map((event) => {
+      const here = { before: after, after }
+      for (const part of event ? eventDetail(event) : []) {
+        if (!('line' in part)) continue
+        const { line, values } = part
+        if (line === 'moved' || line === 'movedMany')
+          here.before = now && sourceName(values.from) === 'Starr'
+        // Only a service it stood with leaves these behind.
+        else if (AT_A_SERVICE.includes(line) && sourceName(values.source) !== 'Starr')
+          here.before = false
+      }
+      after = here.before
+      return here
+    })
+    .toReversed()
 }
 
 /**

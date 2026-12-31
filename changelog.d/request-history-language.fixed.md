@@ -1,1 +1,1 @@
-- **Request history**: what Starr writes there is in your language, without internal names.
+- **Request history**: most of what Starr writes there is in your language, without internal names. So are common reasons why a request failed.

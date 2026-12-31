@@ -4,7 +4,7 @@ import type { RequestEvent } from '@/api/requests'
 import de from '@/locales/de/admin.json'
 import en from '@/locales/en/admin.json'
 
-import { eventActor, eventDetail, sourceName } from './requestEvents'
+import { eventActor, eventDetail, sourceName, wereByHand } from './requestEvents'
 
 const event = (detail: string | null, patch: Partial<RequestEvent> = {}): RequestEvent => ({
   at: '2026-11-01T12:00:00Z',
@@ -95,6 +95,41 @@ describe('what Starr wrote into a history', () => {
     const reason = event('approval undone', { toState: 'rejected' })
     expect(eventDetail(reason)).toEqual([{ text: 'approval undone' }])
   })
+})
+
+it('knows which steps an album took while the admin alone brings files', () => {
+  const events = (...details: (string | null)[]) => details.map((detail) => event(detail))
+  const now = { before: true, after: true }
+  const then = { before: false, after: false }
+  const change = { before: false, after: true }
+  expect(wereByHand(events(null, null), true)).toEqual([now, now])
+  // Lidarr looked for it before it moved, by whatever name the history calls the source.
+  for (const move of [
+    '“Night Bus” moved from Lidarr to Starr',
+    '3 albums moved from a removed source to the wishlist',
+    'the source Lidarr was removed from Starr; “Night Bus” moved from a removed source to Starr',
+  ])
+    expect(wereByHand(events(null, move, null), true)).toEqual([then, change, now])
+  // Failed as its source was removed, then submitted again to Starr.
+  const removed = 'the source Lidarr was removed from Starr'
+  expect(wereByHand(events(null, removed, 'acquisition retried'), true)).toEqual([
+    then,
+    change,
+    now,
+  ])
+  // Failed there before; its removal then left no line of its own.
+  expect(
+    wereByHand(events(null, 'the title is no longer in Lidarr', 'acquisition retried'), true),
+  ).toEqual([then, change, now])
+  // There and back.
+  const back = events(
+    null,
+    '2 albums moved from Starr to Lidarr',
+    null,
+    '“A” moved from Lidarr to Starr',
+  )
+  expect(wereByHand(back, true)).toEqual([now, { before: true, after: false }, then, change])
+  expect(wereByHand(back, false)).toEqual([then, then, then, then])
 })
 
 it('names people, never jobs', () => {

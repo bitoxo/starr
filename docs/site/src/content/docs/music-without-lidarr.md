@@ -22,7 +22,7 @@ You need a music server that Starr supports: Navidrome, Jellyfin or Emby. Starr 
 
 ## Work through open albums
 
-**Requests** has a filter **Music**. **All open albums** shows what still waits for your music server; **Nothing found**, **Needs attention** and **Not out yet** narrow it down. Open a request to see each album with its link to MusicBrainz, what a service or the sorter said about it, and when your services look again.
+**Requests** has a filter **Music**. **All open albums at Starr** shows what still waits for your music server; albums still open at Lidarr are not among them until you [move them](#switch-between-lidarr-and-starr). **Nothing found**, **Needs attention** and **Not out yet** narrow the list down. Open a request to see each album with its link to MusicBrainz, what a service or the sorter said about it, and when your services look again.
 
 1. Tag the files of the album (see below) and put them where your music server looks for music. Or let [Starr's sorter](/sorter/#sort-files-of-your-own) do both.
 2. Under **Media stack → Services**, select **Check library** at your music server: Starr has it scan for new music and reads its albums after that. Above the button you see when it last read them. If the server can't be read or doesn't scan, it says why there.
@@ -111,7 +111,7 @@ Both are experimental.
 
 ## Call Starr's API
 
-**From 0.17.0.** What [the sorter](/sorter/) asks and starting an album over have no page yet. Until they do, an admin can take them in a terminal with `curl`.
+**From 0.17.0.** You answer what [the sorter](/sorter/) asks in the **Inbox** or in the request, and the request also shows what it decided. An album Starr couldn't hand over has **Submit again**. Only starting an album over that your services didn't find, or had a problem with, has no button. An admin can also do all of this in a terminal with `curl`.
 
 ### Sign in
 

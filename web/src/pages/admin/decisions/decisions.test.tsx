@@ -3,7 +3,12 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
-import { type AdminRequestItem, REQUESTS, type WishlistAlbum } from '@/api/requests'
+import {
+  type AdminRequestItem,
+  REQUESTS,
+  type RequestEvent,
+  type WishlistAlbum,
+} from '@/api/requests'
 import type {
   AlbumCorrection,
   SorterDecision,
@@ -12,6 +17,7 @@ import type {
 } from '@/api/sorting'
 import i18n from '@/i18n'
 import { albumStory, outcome } from '@/lib/albumStory'
+import { loadLanguage } from '@/lib/language'
 import { fail, NO_JOURNEY, ok, renderWithProviders } from '@/test/render'
 import { correction, day, decision, delivery, detail, EDITION } from '@/test/sorting'
 
@@ -282,7 +288,7 @@ describe('"Something wrong?"', () => {
     expect(get).toHaveProperty('disabled', true)
     fireEvent.click(within(dialog).getByRole('radio', { name: /Wrong album/ }))
     expect(within(dialog).getByText(/For 29 days you can put them back/)).toBeTruthy()
-    expect(await within(dialog).findByText(/Can't be brought back.*on Server A/)).toBeTruthy()
+    expect(await within(dialog).findByText(/This can be lost.*on Server A/)).toBeTruthy()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Get it again' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(api.POST).toHaveBeenCalledWith('/api/v1/admin/acquisitions/{id}/wrong-album', {
@@ -316,7 +322,7 @@ describe('"Something wrong?"', () => {
     expect(screen.getAllByRole('radio')).toHaveLength(1)
     fireEvent.click(screen.getByRole('radio', { name: /Wrong album/ }))
     expect(screen.getByText(/What came goes back/)).toBeTruthy()
-    expect(screen.queryByText(/Can't be brought back/)).toBeNull()
+    expect(screen.queryByText(/This can be lost/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Get it again' }))
     await waitFor(() => expect(api.POST).toHaveBeenCalled())
     expect(api.POST.mock.calls[0]?.[1].body).toEqual({ reason: 'wrong', run: undefined })
@@ -748,7 +754,7 @@ describe('an open album nobody asks about', () => {
     const view = show({ item: item(), listed: said('failed', 'login <b>expired</b>') })
     expect(screen.getByText(/^Your service reports a problem/)).toBeTruthy()
     expect(screen.getByText('login <b>expired</b>')).toBeTruthy()
-    expect(screen.getByText(/^Reported on /)).toBeTruthy()
+    expect(screen.getByText(/^As of /)).toBeTruthy()
     view.unmount()
     const next = new Date(Date.now() + 3 * 86_400_000 + 60_000).toISOString()
     const again = show({ item: item(next), listed: said('unavailable', 'only a live version') })
@@ -773,11 +779,43 @@ describe('an open album nobody asks about', () => {
     })
     // Only the year is known: no made-up day.
     expect(screen.getByText("It isn't out yet. It comes out: 2099.")).toBeTruthy()
-    expect(screen.getByText(/^Delivered .* not recognised.*MusicBrainz tags/)).toBeTruthy()
+    expect(
+      screen.getByText(/^The files should have been there since .*recognise.*MusicBrainz tags/),
+    ).toBeTruthy()
   })
 })
 
 describe('the history', () => {
+  it('does not say an album waited for files while its former source searched', async () => {
+    const event = (patch: Partial<RequestEvent>): RequestEvent => ({
+      at: day(1),
+      fromState: 'approved',
+      toState: 'submitted',
+      trigger: 'system',
+      ...patch,
+    })
+    const events = [
+      event({}),
+      event({
+        at: day(2),
+        fromState: 'submitted',
+        detail: '“Night Bus” moved from a removed source to Starr',
+      }),
+      event({ at: day(3), fromState: 'submitted', toState: 'available' }),
+    ]
+    const view = renderWithProviders(<RequestHistory events={events} stories={[]} byHand />)
+    const rows = () => screen.getAllByRole('listitem').map((row) => row.textContent)
+    expect(rows()[0]).toContain('Approved → Searching')
+    expect(rows()[1]).toMatch(/^Waiting for files/)
+    expect(rows()[1]).toContain('moved from a source that was removed to Starr')
+    expect(rows()[2]).toContain('Waiting for files → Available')
+    view.unmount()
+    await loadLanguage('de')
+    await language('de')
+    renderWithProviders(<RequestHistory events={events} stories={[]} byHand />)
+    expect(rows()[1]).toContain('bisher eine entfernte Quelle, jetzt Starr')
+  })
+
   it('strikes through what was taken back and says it in words', () => {
     const story = albumStory(
       detail(

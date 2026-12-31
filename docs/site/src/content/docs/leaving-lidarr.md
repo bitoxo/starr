@@ -23,7 +23,7 @@ While Lidarr still runs, let it [tag the files it has](/music/#6-let-lidarr-tag-
 
 ## 2. Decide who brings the albums
 
-- **You do.** You need nothing else. **Requests**, with the filter **Music** on **All open albums**, shows what is wanted, and you put the files where your music server looks for them.
+- **You do.** You need nothing else. **Requests**, with the filter **Music** on **All open albums at Starr**, shows what is wanted, and you put the files where your music server looks for them.
 - **A program of yours does.** [Connect it](/own-service/) after step 3, where its card appears. This is experimental.
 
 [Starr's sorter](/sorter/) can tag and sort the files in both cases. It is optional and experimental too.
