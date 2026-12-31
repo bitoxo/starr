@@ -1105,6 +1105,8 @@
       "open_service_other": "{{count}} offene Alben sind noch bei Starr.",
       "moving_one": "Starr übernimmt {{count}} Album und beendet dafür zuerst die Suche bei {{service}}.",
       "moving_other": "Starr übernimmt {{count}} Alben und beendet dafür zuerst die Suche bei {{service}}.",
+      "moving_removed_one": "Starr übernimmt {{count}} Album.",
+      "moving_removed_other": "Starr übernimmt {{count}} Alben.",
       "left_wishlist_one": "{{count}} offenes Album ist noch bei {{service}}, weil es dort gerade lädt oder zum Teil schon da ist.",
       "left_wishlist_other": "{{count}} offene Alben sind noch bei {{service}}, weil sie dort gerade laden oder zum Teil schon da sind.",
       "left_service_one": "{{count}} offenes Album bleibt bei Starr, weil dein Musikserver einen Teil davon hat.",
@@ -1117,7 +1119,7 @@
       "notMoved_other": "{{count}} Alben sind bei {{service}} geblieben:",
       "reasons": {
         "in_progress": "Lädt gerade bei {{service}} oder ist erst zum Teil da.",
-        "writes_paused": "Die Schreibzugriffe auf {{service}} sind pausiert. Setz sie fort und starte den Umzug noch einmal.",
+        "writes_paused": "Die Schreibzugriffe auf {{service}} waren pausiert. Sobald sie wieder laufen, starte den Umzug noch einmal.",
         "still_monitored": "{{service}} hat die Überwachung nicht beendet.",
         "stop_unconfirmed": "{{service}} hat das Ende der Suche nicht bestätigt. Starte den Umzug noch einmal.",
         "not_ours": "Wird bei {{service}} überwacht, aber nicht durch Starr. Schalte das dort aus und starte den Umzug noch einmal.",
@@ -1131,6 +1133,7 @@
       "confirmTitle_service_one": "{{count}} offenes Album zu {{service}} umziehen?",
       "confirmTitle_service_other": "{{count}} offene Alben zu {{service}} umziehen?",
       "confirmText_wishlist": "Starr beendet die Überwachung bei {{service}}, wo es sie selbst eingeschaltet hat. Erst danach übernimmt es die Alben. Was dort gerade lädt, erst zum Teil da ist oder von jemand anderem überwacht wird, bleibt.",
+      "confirmText_removed": "Starr übernimmt die Alben. Ihre bisherige Quelle ist aus Starr entfernt, deshalb kann Starr dort nichts mehr abschalten. Läuft sie noch, schalte die Überwachung dieser Alben dort selbst aus, sonst lädt sie sie womöglich auch.",
       "confirmText_service": "{{service}} sucht sie dann mit den jetzigen Einstellungen der Kategorie, wie bei neu freigegebenen Alben. Deine eigenen Dienste bekommen sie nicht mehr.",
       "unchanged": "Anfragen und Kontingente bleiben, wie sie sind, und Mitglieder werden nicht benachrichtigt.",
       "confirm_one": "{{count}} Album umziehen",
@@ -1176,7 +1179,7 @@
       "text": "Sein Container braucht beides, wie in der Anleitung gezeigt.",
       "once": "Speichere ihn als Datei sorter.key neben deiner compose.yaml. Starr zeigt ihn nur jetzt. Verloren? Erstell einen neuen.",
       "address": "Adresse von Starr (STARR_SORT_URL)",
-      "addressHint": "So heisst Starr im Beispiel der Anleitung. Wenn dein Container anders heisst, nimm dessen Namen."
+      "addressHint": "So heißt Starr im Beispiel der Anleitung. Wenn dein Container anders heißt, nimm dessen Namen."
     }
   },
   "leaving": {
@@ -1530,7 +1533,7 @@
       "musicAll": "Alle Anfragen",
       "musicOpenGroup": "Offene Alben",
       "musicShown": {
-        "open": "Alle offenen Alben",
+        "open": "Alle offenen Alben bei Starr",
         "not_found": "Nichts gefunden",
         "attention": "Braucht Aufmerksamkeit",
         "upcoming": "Noch nicht erschienen",
@@ -1615,7 +1618,7 @@
       "partly_next": "Nächster Versuch {{when}}",
       "wentWrong": "Ein Problem wurde gemeldet",
       "notOut": "Noch nicht erschienen",
-      "notRecognised": "Geliefert, aber nicht erkannt"
+      "notRecognised": "Auf deinem Musikserver nicht erkannt"
     },
     "decided": {
       "label": "Von Starr entschieden: {{what}}",
@@ -1647,6 +1650,7 @@
       "wantedAgain": "„{{title}}“ wird wieder gesucht.",
       "putBack": "„{{title}}“ ist mit den zurückgeholten Dateien da.",
       "recognised": "„{{title}}“ wurde auf {{server}} erkannt.",
+      "removedSource": "eine entfernte Quelle",
       "restarted": "Der Titel wird wieder gesucht: Eine andere Anfrage dafür wurde freigegeben.",
       "retried": "Noch einmal übergeben",
       "sourceRemoved": "{{source}} wurde aus Starr entfernt.",
@@ -1671,7 +1675,7 @@
       "replaced_old_other": "Das neue Album ist vollständig und nicht schlechter. Starr hat damit {{count}} alte Dateien ersetzt.",
       "kept_old": {
         "incomplete": "Starr hat deine alten Dateien behalten: Sie sind das ganze Album, bei den neuen fehlen Tracks.",
-        "other_tracks": "Starr hat deine alten Dateien behalten: Sie haben einen Track, der bei den neuen fehlt.",
+        "other_tracks": "Starr hat deine alten Dateien behalten: Sie haben eine Aufnahme, die bei den neuen fehlt, zum Beispiel eine andere Fassung eines Tracks.",
         "worse": "Starr hat deine alten Dateien behalten: Die neuen haben eine schlechtere Qualität.",
         "no_better": "Starr hat deine alten Dateien behalten: Die neuen sind dieselbe Ausgabe und nicht besser.",
         "unsure": "Starr hat deine alten Dateien behalten: Es war nicht sicher, welche neue Datei zu welcher alten gehört.",
@@ -1710,10 +1714,10 @@
       "unreadable": "Starr kann eine der Dateien nicht lesen.",
       "library_unreadable": "Eine Datei dieses Albums im Musikordner lässt sich nicht lesen.",
       "name_taken": "Eine andere Datei im Musikordner hat einen Namen, den das Album braucht.",
-      "tagging_failed": "Die Tags liessen sich nicht schreiben.",
+      "tagging_failed": "Die Tags ließen sich nicht schreiben.",
       "wrong_album": "Deine Dateien sind ein anderes Album.",
       "incomplete": "Deine Dateien sind beschädigt oder enthalten keine Musik, die Starr sortieren kann.",
-      "other": "Der Sortierer weiss nicht, was die Dateien sind."
+      "other": "Der Sortierer weiß nicht, was die Dateien sind."
     },
     "said": {
       "wrong": "{{by}} hat gesagt: Das ist ein anderes Album.",
@@ -1727,8 +1731,8 @@
       "wanted": "Das Album wird wieder gesucht.",
       "untouched": "Keine Datei wurde verschoben."
     },
-    "kept_one": "Eine Datei liess sich nicht verschieben: {{names}}.",
-    "kept_other": "{{count}} Dateien liessen sich nicht verschieben: {{names}}.",
+    "kept_one": "Eine Datei ließ sich nicht verschieben: {{names}}.",
+    "kept_other": "{{count}} Dateien ließen sich nicht verschieben: {{names}}.",
     "pending": {
       "wrong": "{{by}} hat gesagt: Das ist ein anderes Album. Die Dateien kommen in den Papierkorb, sobald der Sortierer mit seinem jetzigen Schritt fertig ist.",
       "put_back": "{{by}} holt die Dateien von vorher zurück. Das passiert nach dem jetzigen Schritt des Sortierers.",
@@ -1742,7 +1746,7 @@
       "text": "Das ging nicht: {{why}} Keine Datei wurde verschoben.",
       "changed": "Die Dateien sind nicht mehr so, wie Starr sie sich gemerkt hat. Vielleicht hat jemand sie geändert oder verschoben.",
       "gone": "Starr findet keine Dateien, die sicher die richtigen sind.",
-      "name_taken": "Eine andere Datei im Ordner heisst wie eine von ihnen.",
+      "name_taken": "Eine andere Datei im Ordner heißt wie eine von ihnen.",
       "own_files": "Im Ordner des Albums liegt Musik, die nicht von Starr stammt.",
       "no_editions": "MusicBrainz hat keine Ausgabe dieses Albums mit Tracks.",
       "not_fit": "Die Dateien passen nicht gut genug zum Album.",
@@ -1834,7 +1838,7 @@
         "bin": "Die Dateien kommen in den Papierkorb. 29 Tage lang kannst du sie zurückholen.",
         "untouched": "Keine Datei wird verschoben. Lösch die falschen selbst aus dem Musikordner.",
         "stillThere": "Das Album bleibt verfügbar, und die Suche nach besseren Dateien geht weiter.",
-        "lost": "Nicht zurückzuholen: Sterne, Wiedergaben und Playlist-Einträge der bisherigen Dateien auf {{servers}}.",
+        "lost": "Das kann verloren gehen: Sterne, Wiedergaben und Playlist-Einträge der bisherigen Dateien auf {{servers}}.",
         "someServer": "dem Musikserver"
       },
       "question": {
@@ -1852,7 +1856,7 @@
       "title": "Welche Ausgabe von „{{title}}“ ist es?",
       "description": "Dieselbe Musik bekommt die Namen und Tags der Ausgabe, die du wählst. Geholt wird nichts.",
       "looking": "Der Sortierer sieht nach, welche Ausgaben die Dateien sein können. Bei vielen Ausgaben dauert das Minuten.",
-      "lookingLater": "Du kannst das schliessen. Die Antwort steht hier, wenn du wiederkommst.",
+      "lookingLater": "Du kannst das schließen. Die Antwort steht hier, wenn du wiederkommst.",
       "refused": "Der Sortierer kann es nicht sagen: {{why}}",
       "again": "Noch einmal fragen",
       "back": "Zurück",
@@ -1984,7 +1988,7 @@
         "found": "Der Sortierer findet sie von selbst. Die Frage verschwindet, sobald er sie hat.",
         "instead": "Dann zählen deine Dateien und nicht, was vorher gekommen ist.",
         "untouched": "Bis dahin passiert mit deinen Dateien nichts.",
-        "stays": "Keine deiner Dateien wird gelöscht, ausser sie liegt danach in deinem Musikordner."
+        "stays": "Keine deiner Dateien wird gelöscht, außer sie liegt danach in deinem Musikordner."
       }
     }
   },
@@ -2023,6 +2027,7 @@
     },
     "sourceRemoved": "Quelle entfernt",
     "artistOff": "{{source}} überwacht das Album, aber nicht den Künstler, und sucht deshalb nicht danach. Schalte in {{source}} die Überwachung des Künstlers ein und reiche es dann erneut ein.",
+    "artistOff_move": "{{source}} überwacht das Album, aber nicht den Künstler, und sucht deshalb nicht danach. Deine Musik läuft jetzt über Starr: Zieh die offenen Alben um, unter „Offene Alben“ in der Kategorie Musik.",
     "held": "Schreibzugriffe bei {{name}} sind pausiert. Geht raus, sobald sie fortgesetzt werden.",
     "unwanted": "Nicht mehr gewollt: Niemand fragt mehr danach. Der Download läuft weiter, bis die Datei ankommt oder er verschwindet.",
     "stopPending": "„Überwachung beenden“ wartet darauf, an {{name}} geschickt zu werden.",
@@ -2651,9 +2656,9 @@
       "text": "Gelieferte Alben bleiben dort, bis du ihn fortsetzt."
     },
     "notRecognised": {
-      "title_one": "{{count}} geliefertes Album nicht erkannt",
-      "title_other": "{{count}} gelieferte Alben nicht erkannt",
-      "text": "Dein Dienst hat die Dateien geliefert, aber Starr findet die Musik nicht auf deinem Musikserver. Meistens haben die Dateien keine MusicBrainz-Tags. Bei der Anfrage steht, ob der Server seitdem gescannt hat."
+      "title_one": "{{count}} Album auf deinem Musikserver nicht erkannt",
+      "title_other": "{{count}} Alben auf deinem Musikserver nicht erkannt",
+      "text": "Die Dateien sollten da sein, aber Starr findet die Musik auf deinem Musikserver nicht oder nicht ganz. Meistens haben die Dateien keine MusicBrainz-Tags. Bei der Anfrage steht, ob der Server seitdem gescannt hat."
     },
     "missing": {
       "title": "{{artist}} – {{album}}",
@@ -2859,8 +2864,8 @@
       "undo": "Rückgängig",
       "undoLabel": "Zuordnung für {{title}} rückgängig machen"
     },
-    "notRecognised": "Geliefert {{when}}, auf deinem Musikserver aber nicht erkannt. Prüfe die MusicBrainz-Tags und ob der Server die Dateien gescannt hat.",
-    "notShown": "Geliefert {{when}}. Dein Musikserver hat seitdem gescannt und zeigt es nicht: Prüfe die MusicBrainz-Tags und ob die Dateien in einem Ordner liegen, den er scannt.",
+    "notRecognised": "Die Dateien sollten seit {{when}} da sein, aber Starr erkennt das Album auf deinem Musikserver nicht oder nicht ganz. Prüfe die MusicBrainz-Tags und ob der Server die Dateien gescannt hat.",
+    "notShown": "Die Dateien sollten seit {{when}} da sein. Dein Musikserver hat seitdem gescannt und zeigt das Album nicht oder nicht ganz: Prüfe die MusicBrainz-Tags und ob die Dateien in einem Ordner liegen, den er scannt.",
     "out": "Noch nicht erschienen. Erscheint: {{date}}.",
     "lastServer": "Es sind noch Musikanfragen offen. Ohne Musikserver sieht Starr nicht mehr, wann die Alben da sind: Du kannst sie dann nur noch von Hand markieren oder widerrufen.",
     "lastServerMove": "Du kannst sie vorher zu {{service}} umziehen, unter „Offene Alben“ in der Kategorie Musik.",

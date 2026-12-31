@@ -256,7 +256,7 @@ The Inbox has entries under **Fix**. Each is one entry, however many albums it i
 
 - **A service needs you or has a problem:** it said hello with `attention`, or reported `failed`. One entry for each service, with its latest `message`. It goes away with the next hello or report, or 24 hours after `failed`.
 - **A service doesn't call:** albums wait, and it hasn't called for 24 hours, or never since it got its key. If you don't use it any more, pause or remove it. For Starr's sorter 10 minutes are enough. Remove it if you don't use it: while it is paused, delivered albums still wait for it.
-- **Delivered albums not recognized:** your music server has scanned since `delivered` and shows nothing of them, or an hour has passed and Starr doesn't know of a scan. Usually the files have no [MusicBrainz tags](/music-without-lidarr/#tag-your-files). The request says whether the server has scanned.
+- **Albums not recognized on your music server:** your music server has scanned since `delivered` and shows nothing of them, or an hour has passed and Starr doesn't know of a scan. Usually the files have no [MusicBrainz tags](/music-without-lidarr/#tag-your-files). The request says whether the server has scanned.
 
 `not_found` and `unavailable` are no fault and don't stand there.
 

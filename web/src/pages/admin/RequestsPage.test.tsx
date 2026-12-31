@@ -1,9 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Route, Routes, useLocation } from 'react-router'
 
 import type { Acquisition, AdminRequest, AdminRequestItem } from '@/api/requests'
 import { PosterThumb } from '@/components/PosterThumb'
+import i18n from '@/i18n'
+import { loadLanguage } from '@/lib/language'
 import { NO_JOURNEY, ok, renderWithProviders } from '@/test/render'
 import { day, decision, delivery, detail, question } from '@/test/sorting'
 
@@ -304,7 +306,7 @@ describe('admin Requests on the DataTable', () => {
           .map((o) => o.textContent),
       ).toEqual([
         'All requests',
-        'All open albums',
+        'All open albums at Starr',
         'Nothing found',
         'Needs attention',
         'Not out yet',
@@ -343,7 +345,7 @@ describe('admin Requests on the DataTable', () => {
       expect(await row('B')).toContain('Not to be had · next try shortly')
       expect(await row('C')).toContain('Not out yet')
       expect(await row('D')).toContain('Next try in 3 days')
-      expect(await row('E')).toContain('Delivered, but not recognised')
+      expect(await row('E')).toContain('Not recognised on your music server')
     })
 
     it('says why one needs somebody', async () => {
@@ -825,6 +827,35 @@ describe('admin Requests on the DataTable', () => {
   })
 })
 
+it('translates what Starr wrote into a journey, never the reason an admin gave', async () => {
+  onTestFinished(async () => {
+    await i18n.changeLanguage('en')
+  })
+  await loadLanguage('de')
+  await i18n.changeLanguage('de')
+  const text = 'the source Lidarr was removed from Starr'
+  const ended = (id: number, step: string, state: 'failed' | 'revoked') =>
+    request(id, 'Some Artist', {
+      state,
+      items: [
+        item(id * 10, {
+          decision: state === 'failed' ? 'approved' : 'revoked',
+          state,
+          journey: {
+            ...NO_JOURNEY,
+            steps: [{ step, status: 'failed', detail: text }],
+          } as AdminRequestItem['journey'],
+        }),
+      ],
+    })
+  serve([ended(1, 'searching', 'failed'), ended(2, 'revoked', 'revoked')])
+  const failed = page('/admin/requests?open=1')
+  expect(await screen.findByText('Lidarr wurde aus Starr entfernt.')).toBeTruthy()
+  failed.unmount()
+  page('/admin/requests?open=2')
+  expect(await screen.findByText(`Grund: ${text}`)).toBeTruthy()
+})
+
 describe('Downloads (held, failed, stuck filters)', () => {
   const acquisition = (id: number, patch: Partial<Acquisition>): Acquisition =>
     ({
@@ -891,6 +922,37 @@ describe('Downloads (held, failed, stuck filters)', () => {
     // In the table and in the details.
     await waitFor(() => expect(screen.getAllByText(/but not its artist/)).toHaveLength(2))
     expect(screen.queryByText('raw error')).toBeNull()
+  })
+
+  it.each([
+    ['the source Lidarr was removed from Starr', 'Lidarr wurde aus Starr entfernt.'],
+    [
+      'Lidarr does not show the album Night Bus as monitored after the write',
+      'Lidarr überwacht den Titel nicht, obwohl Starr das eingeschaltet hat.',
+    ],
+  ])('says in the language of the admin why it failed: %s', async (lastError, text) => {
+    onTestFinished(async () => {
+      await i18n.changeLanguage('en')
+    })
+    await loadLanguage('de')
+    await i18n.changeLanguage('de')
+    const steps = [{ step: 'searching', status: 'failed', detail: lastError }]
+    const list = [
+      acquisition(9, {
+        state: 'failed',
+        category: 'music',
+        errorCode: 'source_removed',
+        lastError,
+        journey: { ...NO_JOURNEY, steps } as Acquisition['journey'],
+      }),
+    ]
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(ok(path === '/api/v1/admin/acquisitions' ? list : null)),
+    )
+    page('/admin/downloads?open=9')
+    // In the table, as the reason in the details, and in the journey.
+    await waitFor(() => expect(screen.getAllByText(text)).toHaveLength(3))
+    expect(screen.queryByText(lastError)).toBeNull()
   })
 
   it('lists the albums not found for a week, as the Inbox counts them', async () => {

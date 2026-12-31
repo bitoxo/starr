@@ -234,7 +234,7 @@ If you don't want what your services brought, select **Get it again**, or start 
 
 ### The files aren't right
 
-You can say so while the album is open and also once it is there: open the request, select **Something wrong?** and then **Wrong album** or **Poor quality**. Before you confirm, the page says what happens to the files and what can't be brought back. It offers only what works for the album right now.
+You can say so while the album is open and also once it is there: open the request, select **Something wrong?** and then **Wrong album** or **Poor quality**. Before you confirm, the page says what happens to the files and what can be lost. It offers only what works for the album right now.
 
 A signed-in admin can also do it [with the API](/music-without-lidarr/#call-starrs-api). Begin with `GET /api/v1/admin/requests/<request>`: under `files` it has the `run` of the album's files. That word stands for the files as they are now, so nothing you say is ever done to others. For an album that was sorted before this version, there is no `run`: leave it out.
 
@@ -273,7 +273,7 @@ What the sorter did last with an album can be undone for 29 days, as long as the
 The sorter can also take a delivery it sent back, or set aside because [your old files stay](#old-music-in-the-way), as it is: under **Something wrong?**, each such delivery is a choice of its own, or `POST …/put-back` with `{ "delivery": 3 }`. The number is under `deliveries` at the request. That works for four weeks, if some of the files fit an edition. In the place of old files that are complete, only another complete album can go, of at most 100 files. If they are gone or others by now, or can't be sorted, they stay where they are. If the album's folder has files the sorter put there, add their `run`: they go to the bin for it. If the old files are from before Starr, the sorter shows you [the list](#replace-old-files) first.
 
 - **The answer comes before the files move.** The sorter does it after what it is doing right now. The album says so until then, and the history of the request keeps who said what and when. In the API it is under `corrections`: `done`, or `refused` with a `code`. If it is refused, no file has moved.
-- **Some things are lost.** The page says so before you confirm; only the API's answer says how much. It lists them under `lost` for each music server: stars, play counts and playlist entries that members gave the files that go. Starr can't bring them back.
+- **Some things can be lost.** The page says so before you confirm; only the API's answer says how much. It lists them under `lost` for each music server: stars, play counts and playlist entries that members gave the files that go. Starr can't bring them back.
 - A normal scan is enough for your music server to see returned files. Starr asks for it.
 - The bin keeps its copy of what returned until its 30 days are over, so the files take their room twice for a while.
 

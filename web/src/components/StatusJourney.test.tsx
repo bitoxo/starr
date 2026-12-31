@@ -497,7 +497,7 @@ describe('an album without a download service', () => {
     const at = '2026-11-02T12:00:00Z'
     // Never sent to members; not shown to them even if it were.
     const stray = reported('downloading', { reported: { status: 'downloading', at } })
-    expect(card(stray, false)).not.toMatch(/service|Reported/)
+    expect(card(stray, false)).not.toMatch(/service|As of/)
     const admin = card(
       reported('downloading', {
         progress: 0.6,
@@ -508,7 +508,7 @@ describe('an album without a download service', () => {
     )
     expect(admin).toContain('Your service is downloading it, 60% done.')
     expect(admin).toContain('second <i>try</i>')
-    expect(admin).toContain('Reported on ')
+    expect(admin).toContain('As of ')
     expect(admin).not.toContain('Starr wishlist')
     const failed = card(steps({ status: 'warning', reported: { status: 'failed', at } }), true)
     expect(failed).toContain('Your service reports a problem.')

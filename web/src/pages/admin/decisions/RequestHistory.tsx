@@ -5,9 +5,10 @@ import type { RequestEvent, RequestState } from '@/api/requests'
 import type { AlbumCorrection } from '@/api/sorting'
 import { type AlbumStory, type HistoryEntry, requestHistory } from '@/lib/albumStory'
 import { formatDateTime } from '@/lib/format'
-import { eventActor, eventDetail, sourceName } from '@/lib/requestEvents'
+import { eventActor, eventDetail, wereByHand } from '@/lib/requestEvents'
 import { requestState, stateLabel } from '@/lib/states'
 
+import { useEventText } from '../failureText'
 import { useDecisionText } from './text'
 
 /**
@@ -25,12 +26,17 @@ export function RequestHistory({
   stories: AlbumStory[]
   /** Album titles by acquisition, where there are several. */
   titles?: ReadonlyMap<number, string>
-  /** Only the admin brings its albums: nothing was searched for. */
+  /** Only the admin brings its albums now: nothing is searched for. */
   byHand: boolean
 }) {
+  const entries = requestHistory(events, stories)
+  const hands = wereByHand(
+    entries.map((entry) => (entry.type === 'event' ? entry.event : undefined)),
+    byHand,
+  )
   return (
     <ol className="flex flex-col gap-3 border-l border-line pl-4">
-      {requestHistory(events, stories).map((entry, index) => (
+      {entries.map((entry, index) => (
         <li key={index} className="relative flex flex-col gap-0.5 text-sm break-words">
           <span
             aria-hidden
@@ -38,7 +44,7 @@ export function RequestHistory({
           />
           <Entry
             entry={entry}
-            byHand={byHand}
+            byHand={hands[index]}
             title={entry.acquisitionId == null ? undefined : titles?.get(entry.acquisitionId)}
           />
         </li>
@@ -47,7 +53,10 @@ export function RequestHistory({
   )
 }
 
-function Entry({ entry, title, byHand }: { entry: HistoryEntry; title?: string; byHand: boolean }) {
+/** Whether only the admin brought the albums before and after it. */
+type ByHand = { before: boolean; after: boolean }
+
+function Entry({ entry, title, byHand }: { entry: HistoryEntry; title?: string; byHand: ByHand }) {
   const { t } = useTranslation('admin')
   const text = useDecisionText()
   switch (entry.type) {
@@ -123,21 +132,14 @@ function Line({
   )
 }
 
-function Event({ event, byHand }: { event: RequestEvent; byHand: boolean }) {
+function Event({ event, byHand }: { event: RequestEvent; byHand: ByHand }) {
   const { t } = useTranslation('admin')
-  const past = (state: RequestState) => stateLabel(requestState(state, null, null, { byHand }))
+  const eventText = useEventText()
+  const past = (state: RequestState, when: keyof ByHand = 'after') =>
+    stateLabel(requestState(state, null, null, { byHand: byHand[when] }))
   const { fromState: from, toState: to } = event
   const actor = eventActor(event)
-  const detail = eventDetail(event).map((part) => {
-    if (!('line' in part)) return part.text
-    const { count, ...values } = part.values
-    return t(`requests.event.${part.line}`, {
-      ...values,
-      from: sourceName(values.from),
-      to: sourceName(values.to),
-      count: Number(count ?? 0),
-    })
-  })
+  const detail = eventDetail(event).map(eventText)
   return (
     <>
       <span className="text-text">
@@ -145,7 +147,7 @@ function Event({ event, byHand }: { event: RequestEvent; byHand: boolean }) {
           ? // Nothing changed for the member; the detail says what happened.
             past(to)
           : from
-            ? t('requests.detail.transition', { from: past(from), to: past(to) })
+            ? t('requests.detail.transition', { from: past(from, 'before'), to: past(to) })
             : t('requests.detail.created', { state: past(to) })}
       </span>
       <span className="type-data text-xs text-text-3">

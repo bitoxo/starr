@@ -48,6 +48,7 @@ import { AlbumSuggestions } from '../AlbumSuggestions'
 import { ConfirmPlanDialog } from '../AccountWrites'
 import { requestLabel, useApprovalFeedback } from '../approvals'
 import { AskedAnswers, AskedText, AskedWhy } from '../decisions/AskedAlbum'
+import { useArtistOffText } from '../failureText'
 import { ResumeWritesDialog, WritesControl } from '../WritesControl'
 import { MemberLinkEffects } from '../AccountChanges'
 import { Actions } from './Actions'
@@ -143,6 +144,7 @@ export function ItemBody({ item }: { item: AttentionItem }) {
   const category = useCategoryLabel()
   const sorter = aboutSorter(item)
   const { request, acquisition } = item
+  const artistOff = useArtistOffText(acquisition?.errorCode === ARTIST_OFF)
   switch (item.kind) {
     case 'approval': {
       if (!request) return null
@@ -184,7 +186,7 @@ export function ItemBody({ item }: { item: AttentionItem }) {
         if (!acquisition.serviceName) {
           text = `${t('inbox.failed.sentenceRemoved')} ${t('inbox.failed.nextRemoved')}`
         } else if (acquisition.errorCode === ARTIST_OFF) {
-          text = t('acquisitions.artistOff', { source })
+          text = artistOff(source)
         } else {
           text = `${t('inbox.failed.sentence', { source, context })} ${t('inbox.failed.next', { source, context })}`
         }

@@ -1473,6 +1473,20 @@ describe('how music gets its albums', () => {
     )
   })
 
+  it('does not promise to switch anything off at a source that was removed', async () => {
+    const settings = music({ consumers: [NAVIDROME], source: WISHLIST_SOURCE })
+    const offer = serveMove(settings, { service: null, albums: 2 })
+    api.POST.mockResolvedValue(ok({ ...offer, albums: 0, moving: 2 }))
+    renderCategories('music')
+    const open = within(await screen.findByRole('region', { name: 'Open albums' }))
+    fireEvent.click(open.getByRole('button', { name: 'Move 2 albums' }))
+    const dialog = within(await screen.findByRole('alertdialog'))
+    expect(dialog.getByText(/can't turn off anything there any more/)).toBeTruthy()
+    expect(dialog.queryByText(/Starr stops monitoring/)).toBeNull()
+    fireEvent.click(dialog.getByRole('button', { name: 'Move 2 albums' }))
+    expect(await open.findByText('Starr is taking over 2 albums.')).toBeTruthy()
+  })
+
   it('names the albums that stayed and why', async () => {
     serveMove(music({ consumers: [NAVIDROME], source: WISHLIST_SOURCE }), {
       albums: 2,

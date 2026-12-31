@@ -1105,6 +1105,8 @@
       "open_service_other": "Starr still has {{count}} open albums.",
       "moving_one": "Starr is taking over {{count}} album. First it stops the search at {{service}}.",
       "moving_other": "Starr is taking over {{count}} albums. First it stops their search at {{service}}.",
+      "moving_removed_one": "Starr is taking over {{count}} album.",
+      "moving_removed_other": "Starr is taking over {{count}} albums.",
       "left_wishlist_one": "{{count}} open album is still with {{service}} because it is loading there or partly in the library.",
       "left_wishlist_other": "{{count}} open albums are still with {{service}} because they are loading there or partly in the library.",
       "left_service_one": "{{count}} open album stays with Starr because your music server has a part of it.",
@@ -1117,7 +1119,7 @@
       "notMoved_other": "{{count}} albums stayed with {{service}}:",
       "reasons": {
         "in_progress": "Loading at {{service}}, or only partly there.",
-        "writes_paused": "Writes to {{service}} are paused. Resume them, then move again.",
+        "writes_paused": "Writes to {{service}} were paused. Once they are resumed, move again.",
         "still_monitored": "{{service}} did not stop monitoring.",
         "stop_unconfirmed": "{{service}} did not confirm that it stopped searching. Move again.",
         "not_ours": "Monitored at {{service}}, but not switched on by Starr. Turn it off there, then move again.",
@@ -1131,6 +1133,7 @@
       "confirmTitle_service_one": "Move {{count}} open album to {{service}}?",
       "confirmTitle_service_other": "Move {{count}} open albums to {{service}}?",
       "confirmText_wishlist": "Starr stops monitoring them at {{service}} where it switched that on itself. Only then does it take them over. What is loading, is only partly there, or was monitored there by someone else stays.",
+      "confirmText_removed": "Starr takes the albums over. Their former source was removed from Starr, so Starr can't turn off anything there any more. If it still runs, turn off the monitoring of these albums there yourself, or it may load them too.",
       "confirmText_service": "{{service}} searches for them with the category's current settings, as for newly approved albums. Your own services no longer get them.",
       "unchanged": "Requests and quotas stay as they are, and members are not notified.",
       "confirm_one": "Move {{count}} album",
@@ -1530,7 +1533,7 @@
       "musicAll": "All requests",
       "musicOpenGroup": "Open albums",
       "musicShown": {
-        "open": "All open albums",
+        "open": "All open albums at Starr",
         "not_found": "Nothing found",
         "attention": "Needs attention",
         "upcoming": "Not out yet",
@@ -1615,7 +1618,7 @@
       "partly_next": "Next try {{when}}",
       "wentWrong": "A problem was reported",
       "notOut": "Not out yet",
-      "notRecognised": "Delivered, but not recognised"
+      "notRecognised": "Not recognised on your music server"
     },
     "decided": {
       "label": "Decided by Starr: {{what}}",
@@ -1647,6 +1650,7 @@
       "wantedAgain": "“{{title}}” is wanted again.",
       "putBack": "“{{title}}” is there with the files that were put back.",
       "recognised": "“{{title}}” was recognised on {{server}}.",
+      "removedSource": "a source that was removed",
       "restarted": "It is wanted again: another request for it was approved.",
       "retried": "Submitted again",
       "sourceRemoved": "{{source}} was removed from Starr.",
@@ -1671,7 +1675,7 @@
       "replaced_old_other": "The new album is complete and no worse. Starr replaced {{count}} old files with it.",
       "kept_old": {
         "incomplete": "Starr kept your old files: they are the whole album, and the new ones lack tracks.",
-        "other_tracks": "Starr kept your old files: they have a track that is missing from the new ones.",
+        "other_tracks": "Starr kept your old files: they have a recording that is missing from the new ones, such as another version of a track.",
         "worse": "Starr kept your old files: the new ones are of lower quality.",
         "no_better": "Starr kept your old files: the new ones are the same edition and no better.",
         "unsure": "Starr kept your old files: it wasn't certain which new file belongs to which old one.",
@@ -1834,7 +1838,7 @@
         "bin": "The files go to the bin. For 29 days you can put them back.",
         "untouched": "No file is moved. Delete the wrong ones from the music folder yourself.",
         "stillThere": "The album stays available, and the search for better files goes on.",
-        "lost": "Can't be brought back: stars, play counts and playlist entries of the files you have now on {{servers}}.",
+        "lost": "This can be lost: stars, play counts and playlist entries of the files you have now on {{servers}}.",
         "someServer": "the music server"
       },
       "question": {
@@ -2023,6 +2027,7 @@
     },
     "sourceRemoved": "Source removed",
     "artistOff": "{{source}} monitors the album, but not its artist, so it never searches for the album. Turn on monitoring of the artist in {{source}}, then submit it again.",
+    "artistOff_move": "{{source}} monitors the album, but not its artist, so it never searches for the album. Your music now goes through Starr: move the open albums, under “Open albums” in the Music category.",
     "held": "Writes to {{name}} are paused. Sent once they are resumed.",
     "unwanted": "Unwanted: nobody asks for it any more. The download runs on until the file lands or it goes away.",
     "stopPending": "Stop monitoring waits to be sent to {{name}}.",
@@ -2651,9 +2656,9 @@
       "text": "Delivered albums stay with it until you resume it."
     },
     "notRecognised": {
-      "title_one": "{{count}} delivered album not recognised",
-      "title_other": "{{count}} delivered albums not recognised",
-      "text": "Your service delivered the files, but Starr doesn't find the music on your music server. Usually the files have no MusicBrainz tags. The request says whether the server has scanned since."
+      "title_one": "{{count}} album not recognised on your music server",
+      "title_other": "{{count}} albums not recognised on your music server",
+      "text": "The files should be there, but Starr doesn't find the music on your music server, or not all of it. Usually the files have no MusicBrainz tags. The request says whether the server has scanned since."
     },
     "missing": {
       "title": "{{artist}} – {{album}}",
@@ -2859,8 +2864,8 @@
       "undo": "Undo",
       "undoLabel": "Undo the match for {{title}}"
     },
-    "notRecognised": "Delivered {{when}}, but not recognised on your music server. Check the MusicBrainz tags, and that the server has scanned the files.",
-    "notShown": "Delivered {{when}}. Your music server has scanned since and doesn't show it: check the MusicBrainz tags, and that the files are in a folder it scans.",
+    "notRecognised": "The files should have been there since {{when}}, but Starr doesn't recognise the album on your music server, or not all of it. Check the MusicBrainz tags, and that the server has scanned the files.",
+    "notShown": "The files should have been there since {{when}}. Your music server has scanned since and doesn't show the album, or not all of it: check the MusicBrainz tags, and that the files are in a folder it scans.",
     "out": "It isn't out yet. It comes out: {{date}}.",
     "lastServer": "Music requests are still open. Without a music server Starr can't see any more when the albums arrive: you can then only mark them by hand or revoke them.",
     "lastServerMove": "You can move them to {{service}} first, under “Open albums” in the Music category.",

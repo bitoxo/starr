@@ -47,6 +47,8 @@ export function MoveOpenAlbums() {
   if (!offer?.to || !shown) return null
   const { albums, staying, moving, notMoved, ready, to } = offer
   const context = to
+  // Nobody is left there to stop: only what comes next can be said.
+  const removed = to === 'wishlist' && !offer.service
   // Without any other, the ones that stay are the status itself.
   const others = moving > 0 || albums > 0
   // One reason mostly holds for many albums.
@@ -78,7 +80,11 @@ export function MoveOpenAlbums() {
         <h4 className="font-medium text-text">{t('categories.move.title')}</h4>
         <p role="status" className="max-w-prose text-sm text-text-2">
           {moving > 0
-            ? t('categories.move.moving', { count: moving, service })
+            ? t('categories.move.moving', {
+                count: moving,
+                service,
+                context: removed ? 'removed' : undefined,
+              })
             : albums > 0
               ? t('categories.move.open', { count: albums, service, context })
               : t('categories.move.left', { count: staying, service, context })}
@@ -129,7 +135,10 @@ export function MoveOpenAlbums() {
         open={asking}
         onOpenChange={setAsking}
         title={t('categories.move.confirmTitle', { count: albums, service, context })}
-        description={t('categories.move.confirmText', { service, context })}
+        description={t('categories.move.confirmText', {
+          service,
+          context: removed ? 'removed' : context,
+        })}
         confirmLabel={t('categories.move.confirm', { count: albums })}
         tone="primary"
         pending={move.isPending}

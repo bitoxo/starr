@@ -61,13 +61,13 @@ import { albumTitles, onlyAlbum, useJourneyTitle } from '@/lib/journey'
 import { overQuotaOf } from '@/lib/quota'
 import { contains, named } from '@/lib/openAlbumsExport'
 import { acquisitionState, focusStep, requestState, stateLabel, unitsState } from '@/lib/states'
-import { ARTIST_OFF } from '@/lib/services'
 import { useUrlSort, useUrlState } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
 
 import { requestLabel, useApprovalFeedback } from './approvals'
 import { AlbumDecisions } from './decisions/AlbumDecisions'
 import { RequestHistory } from './decisions/RequestHistory'
+import { useFailureText, useTranslatedFailures } from './failureText'
 import { useCategoryLabel } from './inbox/items'
 import { OpenAlbumsExport } from './OpenAlbumsExport'
 import { ReasonDialog } from './ReasonDialog'
@@ -296,18 +296,6 @@ function DetailLine({ whole = false, children }: { whole?: boolean; children: st
   )
 }
 
-/** Why a source did not take something: Starr's sentence where it knows what helps, else the error. */
-function useFailureText() {
-  const { t } = useTranslation('admin')
-  return (
-    failure: { errorCode?: string | null; lastError?: string | null },
-    source?: string | null,
-  ): string =>
-    failure.errorCode === ARTIST_OFF
-      ? t('acquisitions.artistOff', { source: source ?? '–' })
-      : (failure.lastError ?? '')
-}
-
 /** When a request that could not be handed to its source is tried again. */
 function retryLine(nextAt: string, t: TFunction<['admin', 'common']>): string {
   // A try that is due goes out with the next run, every five minutes.
@@ -325,7 +313,7 @@ function retryLine(nextAt: string, t: TFunction<['admin', 'common']>): string {
  */
 function RequestStateCell({ request }: { request: AdminRequest }) {
   const { t } = useTranslation(['admin', 'common'])
-  const failureText = useFailureText()
+  const failureText = useFailureText(request.items)
   const view =
     unitsState(request.items, { admin: true }) ??
     requestState(request.state, request.stage, request.arrivingIn)
@@ -750,10 +738,11 @@ function RequestDetailPanel({
   onDecline: (request: AdminRequest) => void
 }) {
   const { t } = useTranslation(['admin', 'common'])
-  const failureText = useFailureText()
   const journeyTitle = useJourneyTitle()
   const categoryLabel = useCategoryLabel()
   const detail = useAdminRequest(id)
+  const failureText = useFailureText(detail.data?.request.items ?? [])
+  const translated = useTranslatedFailures()
   const music = detail.data?.request.items.some((i) => i.journey.wishlist) ?? false
   const list = useWishlist({ enabled: music })
   const noServices = useOnlyByHand(music)
@@ -1046,7 +1035,7 @@ function RequestDetailPanel({
                 null,
                 onlyAlbum(request.items)?.title,
               )}
-              units={withoutSorterWords(request.items)}
+              units={translated(withoutSorterWords(request.items))}
               albums={albumTitles(request.items)}
               listen={request.kind === 'podcast'}
               // Five names side by side do not fit a phone.
@@ -1251,7 +1240,7 @@ function AcquisitionsView() {
 /** The one line that explains an acquisition's situation, if any. */
 function AcquisitionNote({ acquisition }: { acquisition: Acquisition }) {
   const { t } = useTranslation(['admin', 'common'])
-  const failureText = useFailureText()
+  const failureText = useFailureText([acquisition])
   const source = acquisition.serviceName ?? '–'
   if (acquisition.stopPending) {
     return (
@@ -1301,7 +1290,8 @@ function AcquisitionNote({ acquisition }: { acquisition: Acquisition }) {
 
 function AcquisitionDetailPanel({ acquisition }: { acquisition: Acquisition }) {
   const { t } = useTranslation(['admin', 'common'])
-  const failureText = useFailureText()
+  const failureText = useFailureText([acquisition])
+  const translated = useTranslatedFailures()
   const journeyTitle = useJourneyTitle()
   const retry = useRetryAcquisition()
   const errorMessage = useApiErrorMessage()
@@ -1447,7 +1437,7 @@ function AcquisitionDetailPanel({ acquisition }: { acquisition: Acquisition }) {
               acquisition.season,
               acquisition.album?.title,
             )}
-            units={[acquisition]}
+            units={translated([acquisition])}
             listen={acquisition.category === 'podcasts'}
             admin
           />

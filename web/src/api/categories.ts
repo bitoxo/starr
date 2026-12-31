@@ -232,9 +232,10 @@ export function useChooseWishlist() {
 }
 
 /** The open albums that could move to the current source of music, and how the last move went. */
-export function useSourceMove() {
+export function useSourceMove({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: SOURCE_MOVE,
+    enabled,
     queryFn: () =>
       unwrap(
         api.GET('/api/v1/categories/{category}/source/move', {

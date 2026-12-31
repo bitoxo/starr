@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 
 import type { WishlistAlbum } from '@/api/requests'
-import { formatDateTime, formatReleaseDay, formatRelative } from '@/lib/format'
+import { formatDateTime, formatReleaseDay } from '@/lib/format'
 
 /** How it is known that an album is there, or why the music server may not show it. */
 export function ListedNotes({ album }: { album: WishlistAlbum }) {
@@ -21,7 +21,7 @@ export function ListedNotes({ album }: { album: WishlistAlbum }) {
       {notRecognised && deliveredAt && (
         <p className="text-warn">
           {t(scannedAt ? 'albums.notShown' : 'albums.notRecognised', {
-            when: formatRelative(deliveredAt),
+            when: formatDateTime(deliveredAt),
           })}
         </p>
       )}

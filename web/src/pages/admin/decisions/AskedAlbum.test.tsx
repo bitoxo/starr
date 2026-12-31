@@ -186,7 +186,7 @@ describe('"Take as is"', () => {
     show({ available: true })
     const dialog = await press('Take as is')
     expect(await dialog.findByText(/Files Starr put there before go to the bin/)).toBeTruthy()
-    expect(await dialog.findByText(/Can't be brought back.*on Server A/)).toBeTruthy()
+    expect(await dialog.findByText(/This can be lost.*on Server A/)).toBeTruthy()
   })
 
   it('promises only to fill an album that is there from own files', async () => {
@@ -194,7 +194,7 @@ describe('"Take as is"', () => {
     const dialog = await press('Take as is')
     expect(await dialog.findByText(/Only tracks the album lacks are added/)).toBeTruthy()
     expect(dialog.getByText('The search for better files ends.')).toBeTruthy()
-    expect(dialog.queryByText(/go to the bin|Can't be brought back|Missing then/)).toBeNull()
+    expect(dialog.queryByText(/go to the bin|This can be lost|Missing then/)).toBeNull()
   })
 
   it('does not call an album settled that lacks tracks', async () => {
