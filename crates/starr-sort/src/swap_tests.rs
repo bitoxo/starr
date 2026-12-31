@@ -1,5 +1,9 @@
 //! Taking back what was decided, on the bench of the sort.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::time::{Duration, SystemTime};
+
 use super::*;
 use crate::note::{Corrected, holds};
 use crate::swap::{Correction, Refused, Uncorrected, Word, correct_on};
@@ -412,7 +416,7 @@ fn swapped_at_every_step(prepare: impl Fn() -> Bench, what: What, apart: bool) {
                 assert!(all_there(&bench, &before), "step {at}");
             }
             if at % 2 == 0 && !apart {
-                resume(&folders, tomorrow).unwrap();
+                resume(&folders, &Tagger::inside(), tomorrow).unwrap();
             }
             let mut again = roomy();
             again.mount.clone_from(&disk.mount);
@@ -564,3 +568,168 @@ fn a_part_of_the_old_files_keeps_no_wrong_album() {
 
 #[path = "relabel_tests.rs"]
 mod relabel;
+
+/// A disk as a network share can be: the time of a file that was written is
+/// set only a while after it was closed, by a rename at the latest.
+fn share(bench: &Bench) -> Disk {
+    fn settle(folder: &Path, known: &mut HashMap<u64, SystemTime>) -> io::Result<()> {
+        for entry in fs::read_dir(folder)? {
+            let entry = entry?;
+            let found = entry.metadata()?;
+            if found.is_dir() {
+                settle(&entry.path(), known)?;
+            } else if known.get(&found.ino()) != Some(&found.modified()?) {
+                let late = found.modified()? + Duration::from_millis(20);
+                File::open(entry.path())?.set_modified(late)?;
+                known.insert(found.ino(), fs::metadata(entry.path())?.modified()?);
+            }
+        }
+        Ok(())
+    }
+    let folders = [bench.path("music").join(WORKSHOP), bench.path("bin")];
+    let known = RefCell::new(HashMap::new());
+    Disk {
+        before: Box::new(move || {
+            let mut folders = folders.iter();
+            folders.try_for_each(|folder| settle(folder, &mut known.borrow_mut()))
+        }),
+        ..roomy()
+    }
+}
+
+/// The stamp noted for each file is the one it has.
+fn noted(bench: &Bench) -> usize {
+    let album = bench.order.album.id;
+    let note = note::read(&bench.path("music"), album).unwrap().unwrap();
+    for file in &note.placed {
+        let path = format!("{}/{}", note.folder, file.name);
+        let (_, now) = disk::open_below(&bench.path("music"), &path).unwrap();
+        assert!(disk::is_moved(&now, &file.stamp), "{path}");
+    }
+    note.placed.len()
+}
+
+#[test]
+fn a_share_that_sets_times_late_hides_no_file() {
+    for apart in [false, true] {
+        let mut bench = six();
+        let mount = apart.then(|| bench.path("bin"));
+        let disk = Disk {
+            mount,
+            ..share(&bench)
+        };
+        // From before Starr: nobody has a checksum of them.
+        bench.deliver(SIX, 0..6);
+        bench.sort().unwrap();
+        fs::remove_dir_all(bench.path("music").join(WORKSHOP).join("albums")).unwrap();
+        let old = recordings(&bench);
+
+        bench.recording = 1;
+        bench.deliver(SIX, 0..6);
+        bench.agree();
+        bench.sort_on(&disk).unwrap();
+        confirm(&bench.folders(), bench.order.id).unwrap();
+        assert_eq!(noted(&bench), 7);
+        let new = recordings(&bench);
+
+        for expected in [&old, &new] {
+            let done = say_on(&disk, &bench, Word::PutBack).unwrap();
+            assert_eq!((done.binned, done.returned), (7, 7), "{apart}");
+            assert_eq!(done.kept, Vec::<String>::new());
+            assert_eq!(recordings(&bench), *expected);
+            assert_eq!(noted(&bench), 7);
+        }
+        let done = say_on(&disk, &bench, Word::Wrong).unwrap();
+        assert_eq!(done.binned, 7, "{apart}");
+    }
+}
+
+fn held(bench: &Bench) -> usize {
+    let held = holds(&bench.folders(), bench.order.album.id);
+    held.unwrap().placed
+}
+
+/// Changes a file as soon as it is in its place, before it is noted.
+fn meddling(bench: &Bench, change: impl Fn(&Path) + 'static) -> Disk {
+    let path = bench.path("music").join(PLACE).join("02 - Second.flac");
+    let done = Cell::new(false);
+    Disk {
+        before: Box::new(move || {
+            if path.exists() && !done.replace(true) {
+                change(&path);
+            }
+            Ok(())
+        }),
+        ..roomy()
+    }
+}
+
+/// A time says that somebody may have been at a file; its audio says whether
+/// it is still the same.
+#[test]
+fn a_file_with_another_time_is_known_by_its_audio() {
+    let late = |path: &Path| {
+        let file = File::open(path).unwrap();
+        let time = file.metadata().unwrap().modified().unwrap();
+        file.set_modified(time + Duration::from_secs(1)).unwrap();
+    };
+    let bench = six();
+    bench.deliver(SIX, 0..6);
+    bench.sort_on(&meddling(&bench, late)).unwrap();
+    assert_eq!(held(&bench), 7);
+
+    // The same size, but other audio.
+    let other = move |path: &Path| {
+        let mut bytes = fs::read(path).unwrap();
+        *bytes.last_mut().unwrap() ^= 1;
+        fs::write(path, bytes).unwrap();
+        late(path);
+    };
+    let bench = six();
+    bench.deliver(SIX, 0..6);
+    bench.sort_on(&meddling(&bench, other)).unwrap();
+    assert_eq!(held(&bench), 6);
+    // It is nobody's but the admin's, and stays.
+    say(&bench, Word::Wrong).unwrap();
+    let left = [format!("{PLACE}/02 - Second.flac")];
+    assert_eq!(bench.names("music"), left);
+}
+
+/// Reading every file once more would take long on a share.
+#[test]
+fn audio_is_read_only_if_the_time_is_another() {
+    let bench = six();
+    bench.deliver(SIX, 0..6);
+    bench.sort().unwrap();
+    let (folders, album) = (bench.folders(), bench.order.album.id);
+    let mut placed = note::read(&folders.music, album).unwrap().unwrap().placed;
+    let nobody = Tagger::new("/nonexistent".into());
+    let run = folders.music.join(WORKSHOP).join("run");
+    let there = note::in_place(&folders, &nobody, &run, PLACE, &placed).unwrap();
+    assert_eq!(there, placed);
+    // A tagger that does not start says nothing about the file.
+    for file in &mut placed {
+        file.stamp = file.stamp.replace('.', ".1");
+    }
+    assert!(note::in_place(&folders, &nobody, &run, PLACE, &placed).is_err());
+}
+
+/// Somebody else's file in the place of a new one is not Starr's, even with
+/// the same audio.
+#[test]
+fn a_file_that_did_not_get_its_place_is_not_noted() {
+    let bench = six();
+    bench.deliver(SIX, 0..6);
+    bench.sort().unwrap();
+    let (folders, album) = (bench.folders(), bench.order.album.id);
+    let mut placed = note::read(&folders.music, album).unwrap().unwrap().placed;
+    for file in &mut placed {
+        file.stamp = file.stamp.replace('.', ".1");
+    }
+    let run = folders.music.join(WORKSHOP).join("run");
+    fs::create_dir_all(run.join(STAGED)).unwrap();
+    fs::write(run.join(STAGED).join("02 - Second.flac"), "new").unwrap();
+    let there = note::in_place(&folders, &Tagger::inside(), &run, PLACE, &placed).unwrap();
+    assert_eq!(there.len(), 6);
+    assert!(there.iter().all(|file| file.name != "02 - Second.flac"));
+}

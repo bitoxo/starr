@@ -1,6 +1,7 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::os::unix::fs::symlink;
+use std::fs::Permissions;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::rc::Rc;
 
 use super::*;
@@ -949,9 +950,43 @@ fn a_disc_folder_that_cannot_be_moved_from() {
     let mut disk = roomy();
     let below = bench.path("music").join(PLACE).join("CD1");
     disk.mount = Some(below);
-    let result = bench.sort_on(&disk);
-    assert!(matches!(result, Err(Problem::Disk { .. })), "{result:?}");
+    let path = disk.mount.as_ref().unwrap().display().to_string();
+    let result = bench.sort_on(&disk).unwrap_err();
+    assert!(
+        matches!(&result, Problem::DiskAt { path: at, .. } if *at == path),
+        "{result:?}"
+    );
     assert_eq!((bench.files("music"), bench.files("incoming")), before);
+}
+
+/// The admin reads which folder it is, and not only which delivery.
+#[test]
+fn a_folder_without_rights_is_named() {
+    // Root may look anywhere.
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    for (below, rights) in [
+        ("music/The Band/The Album (1999)", 0o555),
+        ("music/The Band/The Album (1999)", 0o000),
+        ("music/The Band", 0o000),
+        ("bin/starr-bin", 0o555),
+    ] {
+        let mut bench = six();
+        bench.deliver(SIX, 0..6);
+        bench.sort().unwrap();
+        bench.deliver(SIX, 0..6);
+        bench.agree();
+        let folder = bench.path(below);
+        fs::set_permissions(&folder, Permissions::from_mode(rights)).unwrap();
+        let result = bench.sort();
+        fs::set_permissions(&folder, Permissions::from_mode(0o755)).unwrap();
+        let path = folder.display().to_string();
+        let detail = "permission denied".to_owned();
+        assert_eq!(result, Err(Problem::DiskAt { path, detail }), "{rights:o}");
+        assert_eq!(bench.names("music").len(), 7);
+        assert_eq!(bench.names("incoming").len(), 6);
+    }
 }
 
 /// A journal Starr does not understand may stand for files in the bin: it
@@ -1014,8 +1049,12 @@ fn a_target_that_cannot_be_renamed_into() {
     let before = (bench.files("music"), bench.files("incoming"));
     let mut disk = Disk::real();
     disk.mount = Some(bench.path("music").join(PLACE));
-    let result = bench.sort_on(&disk);
-    assert!(matches!(result, Err(Problem::Disk { .. })), "{result:?}");
+    let path = disk.mount.as_ref().unwrap().display().to_string();
+    let result = bench.sort_on(&disk).unwrap_err();
+    assert!(
+        matches!(&result, Problem::DiskAt { path: at, .. } if *at == path),
+        "{result:?}"
+    );
     assert_eq!((bench.files("music"), bench.files("incoming")), before);
     assert_eq!(bench.names("bin/starr-bin").len(), 0);
 }
@@ -1805,7 +1844,7 @@ fn a_file_somebody_deleted_does_not_carry_out_a_replacement() {
         assert_eq!(before.len(), 7);
         let gone = format!("{PLACE}/04 - Fourth.flac");
         fs::remove_file(bench.path("music").join(&gone)).unwrap();
-        assert_eq!(resume(&bench.folders(), today()), Ok(()));
+        assert_eq!(resume(&bench.folders(), &Tagger::inside(), today()), Ok(()));
         only_lost(&bench, &before, &gone);
         assert_eq!(bench.names("incoming/500").len(), 6, "{apart}");
 
@@ -1813,7 +1852,7 @@ fn a_file_somebody_deleted_does_not_carry_out_a_replacement() {
         let music = bench.path("music");
         fs::rename(music.join(PLACE), music.join("The Band/Mine")).unwrap();
         let before = bench.files("music");
-        assert_eq!(resume(&bench.folders(), today()), Ok(()));
+        assert_eq!(resume(&bench.folders(), &Tagger::inside(), today()), Ok(()));
         only_lost(&bench, &before, "");
     }
 }
@@ -1867,7 +1906,7 @@ fn a_file_that_goes_while_it_is_copied_begins_nothing() {
                 break;
             }
             assert!(result.is_err(), "{folder} {at}: {result:?}");
-            assert_eq!(resume(&bench.folders(), today()), Ok(()));
+            assert_eq!(resume(&bench.folders(), &Tagger::inside(), today()), Ok(()));
             assert_eq!(bench.names("incoming/500").len(), 6, "{folder} {at}");
             if folder {
                 let moved = bench.files("music/The Band/Mine");
@@ -1915,7 +1954,7 @@ fn a_file_that_could_not_be_moved_begins_nothing() {
             "{at}: {result:?}"
         );
         fs::remove_file(bench.path("music").join(&first)).unwrap();
-        assert_eq!(resume(&bench.folders(), today()), Ok(()));
+        assert_eq!(resume(&bench.folders(), &Tagger::inside(), today()), Ok(()));
         only_lost(&bench, &before, &first);
         assert_eq!(bench.names("incoming/500").len(), 6, "{at}");
     }
@@ -1945,7 +1984,7 @@ fn other_files_in_the_bin_are_no_obstacle() {
         "{result:?}"
     );
     fs::write(bench.path("bin/starr-bin/.DS_Store"), "x").unwrap();
-    assert_eq!(resume(&bench.folders(), today()), Ok(()));
+    assert_eq!(resume(&bench.folders(), &Tagger::inside(), today()), Ok(()));
     assert_eq!(bench.names("incoming/500"), [""; 0]);
 }
 
@@ -2019,7 +2058,7 @@ fn a_file_put_back_does_not_hide_that_the_move_began() {
         "{result:?}"
     );
     fs::rename(&away, &bin).unwrap();
-    assert_eq!(resume(&bench.folders(), today()), Ok(()));
+    assert_eq!(resume(&bench.folders(), &Tagger::inside(), today()), Ok(()));
     assert_eq!(fs::read(&first).unwrap(), b"theirs");
     assert_eq!(bench.names("bin/starr-bin").len(), 7);
     assert_eq!(bench.names("incoming/500"), ["01 - One.flac"]);
@@ -2185,7 +2224,7 @@ fn nothing_is_replaced_once_the_permission_is_gone() {
     );
     assert_eq!(result, Err(Problem::Withdrawn));
     assert_eq!((bench.files("music"), bench.names("incoming/500")), before);
-    assert_eq!(resume(&folders, today()), Ok(()));
+    assert_eq!(resume(&folders, &Tagger::inside(), today()), Ok(()));
     assert_eq!(bench.files("music"), before.0);
 }
 
@@ -2211,7 +2250,7 @@ fn a_replacement_that_moved_nothing_is_given_up() {
     });
     let result = bench.sort_on(&disk);
     assert!(result.is_err(), "{result:?}");
-    assert_eq!(resume(&bench.folders(), today()), Ok(()));
+    assert_eq!(resume(&bench.folders(), &Tagger::inside(), today()), Ok(()));
     assert_eq!((bench.files("music"), bench.names("incoming/500")), before);
     // The answer still counts for the same files.
     assert_eq!(bench.sort().unwrap().replaced.len(), 7);
@@ -2234,7 +2273,7 @@ fn an_interrupted_replacement_is_finished_without_its_order() {
         if steps.get() <= at {
             break;
         }
-        resume(&bench.folders(), today()).unwrap();
+        resume(&bench.folders(), &Tagger::inside(), today()).unwrap();
         let mut now = bench.files(&format!("music/{PLACE}"));
         now.remove(PROBE);
         assert_eq!(now.len(), 7, "step {at}");

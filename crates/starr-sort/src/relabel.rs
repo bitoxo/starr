@@ -91,7 +91,7 @@ pub fn offers(
 ) -> Result<Offers, Uncorrected> {
     let disk = Disk::real();
     let run = shelved.run;
-    let (_lock, note) = match open(&disk, folders, shelved.album.id, run, None, today)? {
+    let (_lock, note) = match open(&disk, folders, tagger, shelved.album.id, run, None, today)? {
         Opened::Note(lock, note) => (lock, *note),
         Opened::Done(_) => return Err(Uncorrected::Refused(Refused::Changed)),
     };
@@ -153,7 +153,7 @@ pub(crate) fn relabel_on(
     still: &dyn Fn() -> bool,
 ) -> Result<Corrected, Uncorrected> {
     let (album, task) = (shelved.album.id, Some(chosen.task));
-    let (_lock, note) = match open(disk, folders, album, shelved.run, task, today)? {
+    let (_lock, note) = match open(disk, folders, tagger, album, shelved.run, task, today)? {
         Opened::Note(lock, note) => (lock, *note),
         Opened::Done(corrected) => return Ok(corrected),
     };

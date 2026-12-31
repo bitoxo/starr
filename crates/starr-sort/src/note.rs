@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io::{self, ErrorKind, Write};
+use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
@@ -17,10 +17,11 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use crate::child::{ChildError, Tagger};
 use crate::disk::{self, Disk};
 use crate::library::is_audio;
-use crate::report::{MissingTrack, Sorted};
-use crate::run::{BIN, Folders, WORKSHOP};
+use crate::report::{MissingTrack, Problem, Sorted};
+use crate::run::{BIN, Folders, MAX_COVER, STAGED, WORKSHOP, is_there};
 use crate::tags::Tags;
 
 /// In the workshop.
@@ -185,7 +186,7 @@ pub(crate) fn read(music: &Path, album: Uuid) -> io::Result<Option<Note>> {
 }
 
 /// Whether there is a note, also one that [`read`] cannot read.
-pub(crate) fn is_there(music: &Path, album: Uuid) -> io::Result<bool> {
+pub(crate) fn has_note(music: &Path, album: Uuid) -> io::Result<bool> {
     match fs::symlink_metadata(path(music, album)) {
         Err(err) if err.kind() == ErrorKind::NotFound => Ok(false),
         found => found.map(|_| true),
@@ -351,20 +352,53 @@ pub(crate) fn sum(bytes: &[u8]) -> String {
         .fold(String::new(), |text, byte| format!("{text}{byte:02x}"))
 }
 
-/// Those of `files` that are in the album's folder and still the same: a
-/// place can have been taken, or somebody was faster.
+/// The checksum of an open file, as in [`Placed::audio`]; `None` for one
+/// nobody can read.
+pub(crate) fn sum_of(tagger: &Tagger, name: &str, file: File) -> Result<Option<String>, Problem> {
+    if !is_audio(name) {
+        let mut bytes = Vec::new();
+        file.take(MAX_COVER as u64 + 1).read_to_end(&mut bytes)?;
+        return Ok((bytes.len() <= MAX_COVER).then(|| sum(&bytes)));
+    }
+    match tagger.sum(file) {
+        Ok(sum) => Ok(Some(sum)),
+        Err(ChildError::Failed(detail)) => Err(Problem::Tagger { detail }),
+        Err(_) => Ok(None),
+    }
+}
+
+/// Those of `files` that this run put into the album's folder and that are
+/// still the same: a place can have been taken, or somebody was faster.
+///
+/// A network share can set a file's time after Starr looked at it. So where
+/// only that differs, the audio decides; no other file is read. The stamp
+/// stays as it was, since somebody may have changed the tags: without a
+/// question, only a file whose stamp fits is replaced.
 pub(crate) fn in_place(
     folders: &Folders,
+    tagger: &Tagger,
+    run: &Path,
     folder: &str,
     files: &[Placed],
 ) -> io::Result<Vec<Placed>> {
     let mut there = Vec::new();
     for file in files {
+        // Something else has its place.
+        if is_there(&run.join(STAGED).join(&file.name))? {
+            continue;
+        }
         let path = format!("{folder}/{}", file.name);
-        match disk::open_below(&folders.music, &path) {
-            Ok((_, stamp)) if disk::is_moved(&stamp, &file.stamp) => there.push(file.clone()),
-            Err(err) if !is_absent(&err) => return Err(err),
-            _ => {}
+        let (open, stamp) = match disk::open_below(&folders.music, &path) {
+            Ok(found) => found,
+            Err(err) if is_absent(&err) => continue,
+            Err(err) => return Err(err),
+        };
+        let is_same = disk::is_moved(&stamp, &file.stamp)
+            || file.audio.is_some()
+                && disk::is_as_large(&stamp, &file.stamp)
+                && sum_of(tagger, &file.name, open).map_err(io::Error::other)? == file.audio;
+        if is_same {
+            there.push(file.clone());
         }
     }
     Ok(there)

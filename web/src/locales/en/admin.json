@@ -1738,8 +1738,8 @@
     },
     "refused": {
       "text": "That didn't work: {{why}} No file was moved.",
-      "changed": "somebody has changed or moved the files since.",
-      "gone": "the files are no longer where they were.",
+      "changed": "the files are not as Starr noted them. Somebody may have changed or moved them.",
+      "gone": "Starr finds no files that are surely the right ones.",
       "name_taken": "another file in the folder has the name of one of them.",
       "own_files": "there is music in the album's folder that Starr didn't put there.",
       "no_editions": "MusicBrainz has no edition of this album with its tracks.",
