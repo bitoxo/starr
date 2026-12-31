@@ -1715,7 +1715,7 @@ impl AdminRequest {
             .iter()
             .map(|i| item_journey(Audience::Admin, &r, i, events))
             .collect();
-        let whereabouts: Vec<_> = r.items.iter().map(|i| stations.of(&r, i)).collect();
+        let whereabouts: Vec<_> = r.items.iter().map(|i| stations.of(i)).collect();
         let poster = request_poster(&r);
         let title_id = title_id_of(&r);
         Some(Self {
@@ -2678,6 +2678,7 @@ mod tests {
             state,
             decided_at: None,
             ended_at: None,
+            wishlist: false,
             acquisition: Some(AcquisitionBrief {
                 wishlist: false,
                 id: i64::from(n),

@@ -176,9 +176,9 @@ impl Stations {
 
     /// `None` for anything a download service gets, or nobody wants any
     /// more.
-    pub(super) fn of(&self, r: &RequestRecord, i: &RequestItemRecord) -> Option<AlbumWhereabouts> {
+    pub(super) fn of(&self, i: &RequestItemRecord) -> Option<AlbumWhereabouts> {
         match (i.decision, &i.acquisition) {
-            (Decision::PendingApproval, _) if r.wishlist => Some(AlbumWhereabouts::at(
+            (Decision::PendingApproval, _) if i.wishlist => Some(AlbumWhereabouts::at(
                 Station::WaitingForApproval,
                 Some(NextStep::Approve),
             )),

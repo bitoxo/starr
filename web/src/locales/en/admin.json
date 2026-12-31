@@ -983,7 +983,7 @@
     },
     "switch": {
       "title": "Switch source",
-      "description": "New requests go to the new source. Open requests finish where they started.",
+      "description": "New requests go to the new source. Open requests finish where they started, and a new one for the same title joins them there.",
       "to": "New source",
       "summary": "From {{from}} to {{to}}.",
       "noOpenRequests": "No open requests are affected.",
@@ -1092,7 +1092,7 @@
       "use": "Use Starr",
       "open": "Show open requests",
       "needsServer": "First add the music server your members listen in, under “Open in” below. Starr sees there when an album has arrived.",
-      "switching": "If you switch, open requests stay with the source they started with; only new ones go to the other. You can move the open ones afterwards.",
+      "switching": "If you switch, open requests stay with the source they started with; only new ones go to the other, unless the album is still open at the first. You can move the open ones afterwards.",
       "confirmTitle": "Switch music to Starr?",
       "chosen": "Starr now takes over newly approved albums."
     },
@@ -1183,6 +1183,7 @@
     "title": "Leave Lidarr",
     "progress": "{{done}} of {{total}} steps done",
     "text": "The steps to music without Lidarr, and how far you are.",
+    "beside": "Lidarr goes on loading what it monitors, and Starr turns off there only what it turned on itself. So that nothing comes twice, turn the monitoring off there: for albums Starr is to bring, and for new albums of artists somebody follows here. Don't wait long with the last step.",
     "status": {
       "done": "Done",
       "open": "Open",

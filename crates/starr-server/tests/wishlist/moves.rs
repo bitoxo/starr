@@ -75,6 +75,60 @@ impl Setup {
     async fn quota_used(&self, who: &Member) -> Value {
         self.as_member(who, get("/api/v1/me/quotas")).await.body
     }
+
+    /// `who` has `album` on the list beside the order still open at Lidarr:
+    /// that one had failed when they asked, and goes on since.
+    pub async fn listed_beside(&self, who: &Member, album: &str) {
+        const AT_LIDARR: &str = "service_instance_id =
+             (SELECT id FROM service_instance WHERE adapter_type = 'lidarr')";
+        let pool = self.m.env.app.state.db.pool();
+        let (state,): (String,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT state FROM acquisition WHERE {AT_LIDARR}"
+        )))
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        let set = async |state: &str| {
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE acquisition SET state = ?1, last_error = iif(?1 = 'failed', 'x', NULL)
+                 WHERE {AT_LIDARR}"
+            )))
+            .bind(state)
+            .execute(pool)
+            .await
+            .unwrap();
+        };
+        set("failed").await;
+        self.listed(who, album).await;
+        set(&state).await;
+    }
+
+    /// Olga, who requests music in `mode`.
+    async fn olga(&self, mode: &str) -> Member {
+        member(
+            &self.m.env,
+            "olga",
+            json!([{ "category": "music", "enabled": true, "requestMode": mode }]),
+        )
+        .await
+    }
+
+    /// The orders with somebody's request, as `(service, state, requests)`.
+    async fn open_orders(&self) -> Vec<(String, String, i64)> {
+        sqlx::query_as(
+            "SELECT s.adapter_type, a.state, count(*) FROM acquisition a
+             JOIN service_instance s ON s.id = a.service_instance_id
+             JOIN request_item i ON i.acquisition_id = a.id AND i.decision = 'approved'
+             GROUP BY a.id ORDER BY a.id",
+        )
+        .fetch_all(self.m.env.app.state.db.pool())
+        .await
+        .unwrap()
+    }
+}
+
+fn order(service: &str, state: &str, requests: i64) -> (String, String, i64) {
+    (service.to_owned(), state.to_owned(), requests)
 }
 
 pub struct AtLidarr {
@@ -297,6 +351,137 @@ async fn a_slow_scan_does_not_have_it_loaded_again() {
     assert_eq!(s.my_requests(&s.noah).await[0]["state"], "available");
 }
 
+/// Asked for once more after the switch, while Lidarr is loading the album or
+/// has a part of it: the request joins that order. No service gets it, nobody
+/// is told to bring files, and it arrives for all of them.
+#[tokio::test]
+async fn a_new_request_joins_what_lidarr_is_loading() {
+    for (mode, tracks) in [("auto", 0), ("approval", 3)] {
+        let l = at_lidarr(&[OK_COMPUTER]).await;
+        let s = &l.s;
+        let (_, key) = s.new_service("Fetcher", "adapter").await;
+        l.lidarr.state().album(OK_COMPUTER)["statistics"] =
+            json!({ "trackFileCount": tracks, "trackCount": 12, "totalTrackCount": 12 });
+        s.run("acquisitions.sync").await;
+        let olga = s.olga(mode).await;
+        s.listed(&olga, OK_COMPUTER).await;
+        assert_eq!(s.wanted(&key, None).await["orders"], json!([]));
+        assert_eq!(s.wishlist().await, Vec::<Value>::new());
+        let orders = s.open_orders().await;
+        assert_eq!((orders.len(), orders[0].2), (1, 3), "{orders:?}");
+        assert_eq!(orders[0].0, "lidarr");
+        let state = |r: Value| (r[0]["state"].clone(), r[0]["items"][0]["journey"].clone());
+        let noahs = state(s.my_requests(&s.noah).await);
+        let olgas = state(s.my_requests(&olga).await);
+        assert_eq!(olgas.0, noahs.0);
+        assert_ne!(olgas.1["wishlist"], true);
+
+        s.scan(&[(OK_COMPUTER, 12)]).await;
+        for who in [&s.noah, &s.m.mia, &olga] {
+            assert_eq!(s.my_requests(who).await[0]["state"], "available");
+        }
+        assert_eq!(s.open_orders().await, [order("lidarr", "available", 3)]);
+    }
+}
+
+/// While Lidarr only searches, the joined request moves with the others.
+#[tokio::test]
+async fn a_joined_request_moves_with_the_others() {
+    let l = at_lidarr(&[OK_COMPUTER]).await;
+    let s = &l.s;
+    let olga = s.olga("approval").await;
+    // One album joins, the other starts on the list.
+    let res = s.request(&olga, &[OK_COMPUTER, MOON_SHAPED_POOL]).await;
+    assert_eq!(res.body["request"]["state"], "pending_approval");
+    let id = res.body["request"]["id"].as_i64().unwrap();
+    s.approve(id, olga.id).await;
+    s.m.env.drain().await;
+    assert_eq!(
+        s.open_orders().await,
+        [
+            order("lidarr", "submitted", 3),
+            order("wishlist", "submitted", 1)
+        ]
+    );
+    assert_eq!(l.lidarr.state().writes, vec![], "nothing new for Lidarr");
+    assert_eq!(s.offer().await["albums"], 1);
+    s.move_all().await;
+    assert!(!l.monitored(OK_COMPUTER));
+    let mut orders = s.open_orders().await;
+    orders.sort();
+    assert_eq!(
+        orders,
+        [
+            order("wishlist", "submitted", 1),
+            order("wishlist", "submitted", 3)
+        ]
+    );
+}
+
+/// A request that waits for an admin says where it leads: to Lidarr, which
+/// has the album open, and not to the admin's own services.
+#[tokio::test]
+async fn a_waiting_request_names_the_order_it_joins() {
+    let s = without_source().await;
+    let (_lidarr, server) = fake_lidarr().await;
+    let id = s.add_lidarr(&server.uri()).await;
+    s.lidarr_as_source(id).await;
+    let olga = s.olga("approval").await;
+    let waits = s.request(&olga, &[OK_COMPUTER, MOON_SHAPED_POOL]).await;
+    s.listed(&s.noah, OK_COMPUTER).await;
+    s.use_wishlist().await;
+    let request = waits.body["request"]["id"].as_i64().unwrap();
+    let res = s
+        .admin(get(&format!("/api/v1/admin/requests/{request}")))
+        .await;
+    let leads = |title: &str| {
+        let items = res.body["request"]["items"].as_array().unwrap();
+        let item = items.iter().find(|i| i["album"]["title"] == title).unwrap();
+        (
+            item["journey"]["wishlist"].clone(),
+            item["whereabouts"]["station"].clone(),
+        )
+    };
+    assert_eq!(leads("OK Computer"), (Value::Null, Value::Null));
+    assert_eq!(
+        leads("A Moon Shaped Pool"),
+        (json!(true), json!("waiting_for_approval"))
+    );
+    s.approve(request, olga.id).await;
+    s.m.env.drain().await;
+    assert_eq!(
+        s.open_orders().await,
+        [
+            order("lidarr", "submitted", 2),
+            order("wishlist", "submitted", 1)
+        ]
+    );
+}
+
+/// The other way round: the album is wanted at Starr, whose services may be
+/// loading it, and music uses Lidarr again.
+#[tokio::test]
+async fn back_at_lidarr_a_new_request_joins_what_starr_has_open() {
+    let s = interface::setup().await;
+    let (_, key) = s.new_service("Fetcher", "adapter").await;
+    s.listed(&s.noah, OK_COMPUTER).await;
+    let id = s.order("OK Computer").await;
+    assert_eq!(interface::ids(&s.wanted(&key, None).await), [id]);
+    let (lidarr, server) = fake_lidarr().await;
+    let lidarr_id = s.add_lidarr(&server.uri()).await;
+    s.lidarr_as_source(lidarr_id).await;
+    let olga = s.olga("approval").await;
+    s.listed(&olga, OK_COMPUTER).await;
+    assert_eq!(
+        lidarr.state().writes_to("POST", "/api/v1/album"),
+        Vec::<Value>::new()
+    );
+    assert_eq!(s.open_orders().await, [order("wishlist", "submitted", 2)]);
+    s.move_all().await;
+    assert_eq!(lidarr.state().writes_to("POST", "/api/v1/album").len(), 1);
+    assert_eq!(s.open_orders().await, [order("lidarr", "submitted", 2)]);
+}
+
 /// Asked for once more after the switch and before the move: Lidarr still
 /// has the files.
 #[tokio::test]
@@ -357,7 +542,7 @@ async fn files_the_admin_does_not_want_are_not_in_place_again() {
                     json!([{ "category": "music", "enabled": true, "requestMode": "auto" }]),
                 )
                 .await;
-                s.listed(&olga, OK_COMPUTER).await;
+                s.listed_beside(&olga, OK_COMPUTER).await;
             } else {
                 s.move_all().await;
             }
@@ -432,7 +617,7 @@ async fn a_start_over_without_files_refuses_none() {
         json!([{ "category": "music", "enabled": true, "requestMode": "auto" }]),
     )
     .await;
-    s.listed(&olga, OK_COMPUTER).await;
+    s.listed_beside(&olga, OK_COMPUTER).await;
     let order = s.order("OK Computer").await;
     let path = format!("/api/v1/admin/acquisitions/{order}/retry");
     let res = s.admin(post(&path, json!({}))).await;
@@ -976,13 +1161,13 @@ async fn cancelling_during_the_move_ends_only_that_request() {
     );
 }
 
-/// Someone asked for the album after the switch, so it stands on the list
-/// already: the move brings both orders together.
+/// Someone asked for the album while its order at Lidarr had failed, so it
+/// stands on the list already: the move brings both orders together.
 #[tokio::test]
 async fn an_album_wanted_at_both_ends_up_once_on_the_list() {
     let l = at_lidarr(&[]).await;
     let s = &l.s;
-    s.listed(&s.noah, OK_COMPUTER).await;
+    s.listed_beside(&s.noah, OK_COMPUTER).await;
     assert_eq!(s.wishlist().await.len(), 1);
     assert_eq!(s.move_all().await["albums"], 0);
     let list = s.wishlist().await;

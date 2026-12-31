@@ -330,8 +330,7 @@ pub(crate) fn item_journey(
         source: acquisition.and_then(|a| a.service_name.as_deref()),
         library: acquisition.and_then(|a| a.library_name.as_deref()),
         direct: request.category == Category::Podcasts,
-        // Not approved yet: where it would go now.
-        wishlist: acquisition.map_or(request.wishlist, |a| a.wishlist),
+        wishlist: item.wishlist,
         adapters: request.adapters,
     })
     .into()
@@ -489,6 +488,7 @@ mod tests {
             decided_at,
             ended_at: None,
             acquisition: None,
+            wishlist: false,
             over_quota: None,
         }
     }

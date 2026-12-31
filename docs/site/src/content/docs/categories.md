@@ -19,7 +19,7 @@ You find them under **Media stack → Categories**, with a tab for each one. The
 
 [Services and versions](/services/#what-each-category-needs) lists which service fits which category. Audiobooks have only **Open in**: they can't be requested, but Starr manages who sees them.
 
-If a category has several catalogs, members see the one marked **Default**, or for music the one with priority 1. There is only one source. **Switch** sends new requests to another one; open requests finish where they started. **From 0.17.0** music also works [without Lidarr](/music-without-lidarr/), with Starr as the source. It has no settings in a tab **Source**.
+If a category has several catalogs, members see the one marked **Default**, or for music the one with priority 1. There is only one source. **Switch** sends new requests to another one; open requests finish where they started, and a new request for the same title joins them there. If the former source no longer works, remove it under **Media stack → Services**: its open requests fail, and **Submit again** sends them to the new one. **From 0.17.0** music also works [without Lidarr](/music-without-lidarr/), with Starr as the source. It has no settings in a tab **Source**.
 
 ## Offer a category to members
 

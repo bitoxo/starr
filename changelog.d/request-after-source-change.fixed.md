@@ -1,0 +1,1 @@
+- **Changing a source**: a new request for a title still open at the former source joins it there. The title is no longer loaded twice.
