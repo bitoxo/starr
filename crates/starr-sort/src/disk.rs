@@ -200,6 +200,8 @@ impl Disk {
             self.step()?;
             io::copy(&mut open_below(root, below)?.0, &mut copy)?;
             copy.sync_all()?;
+            // While it is open, a network share may still set its time.
+            drop(copy);
             self.rename_new(&part, to)
         })();
         if let Err(err) = copy {
@@ -341,6 +343,12 @@ fn last_change(stat: &Stat) -> i64 {
 pub fn is_moved(now: &str, then: &str) -> bool {
     let kept = |stamp: &str| stamp.rsplit_once('-').map(|(kept, _)| kept.to_owned());
     kept(now) == kept(then)
+}
+
+/// Whether files with these stamps have the same size.
+pub fn is_as_large(now: &str, then: &str) -> bool {
+    let size = |stamp: &str| stamp.split_once('-').map(|(size, _)| size.to_owned());
+    size(now) == size(then)
 }
 
 fn same_content(a: &Path, b: &Path) -> io::Result<bool> {

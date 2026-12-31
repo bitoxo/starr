@@ -40,14 +40,16 @@ fn is_other_audio(path: &str) -> bool {
 /// Where the album is, or where it will be.
 pub fn find(music: &Path, tagger: &Tagger, album: &Album) -> Result<Shelf, Problem> {
     let artist = artist_folder(&credit_line(&album.artists), album.is_compilation());
-    let artist = same_name(folders(music)?, &artist)
+    let at = |err: io::Error, path: &Path| Problem::from(err).at(path);
+    let all = folders(music).map_err(|err| at(err, music))?;
+    let artist = same_name(all, &artist)
         .map(|found| real(&found.0, &found))
         .transpose()?
         .unwrap_or(artist);
     let inside = match folders(&music.join(&artist)) {
         Ok(inside) => inside,
         Err(err) if err.kind() == ErrorKind::NotFound => Vec::new(),
-        Err(err) => return Err(err.into()),
+        Err(err) => return Err(at(err, &music.join(&artist))),
     };
     let year = album.first_release.map(crate::album::ReleaseDate::year);
     let name = album_folder(&album.title, year, None);
@@ -167,7 +169,7 @@ fn look(music: &Path, tagger: &Tagger, folder: &str, album: Uuid) -> Result<Look
         ListError::TooMuch => Problem::NameTaken {
             path: folder.to_owned(),
         },
-        ListError::Io(err) => err.into(),
+        ListError::Io(err) => Problem::from(err).at(&path),
     })?;
     let mut shelf = Shelf {
         folder: folder.to_owned(),
@@ -176,7 +178,8 @@ fn look(music: &Path, tagger: &Tagger, folder: &str, album: Uuid) -> Result<Look
     };
     let mut others = 0;
     for entry in listing.files.iter().filter(|file| is_audio(&file.path)) {
-        let (file, _) = disk::open_below(&path, &entry.path)?;
+        let (file, _) = disk::open_below(&path, &entry.path)
+            .map_err(|err| Problem::from(err).at(&path.join(&entry.path)))?;
         let facts = match tagger.read(file) {
             Ok(facts) => Some(facts),
             Err(ChildError::Failed(detail)) => return Err(Problem::Tagger { detail }),

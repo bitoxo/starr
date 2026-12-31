@@ -219,11 +219,11 @@ pub fn sort(
 /// not moved a file yet is given up. Files can be missing
 /// from the music folder until then, so it must not wait for the next
 /// [`sort`]. Says why if something cannot be finished.
-pub fn resume(folders: &Folders, today: NaiveDate) -> Result<(), Problem> {
+pub fn resume(folders: &Folders, tagger: &Tagger, today: NaiveDate) -> Result<(), Problem> {
     let workshop = folders.music.join(WORKSHOP);
     check(folders)?;
     let _lock = lock(&workshop)?;
-    let stuck = recover(&Disk::real(), &workshop, folders, today)?;
+    let stuck = recover(&Disk::real(), &workshop, folders, tagger, today)?;
     stuck
         .into_iter()
         .next()
@@ -351,7 +351,7 @@ fn sort_on(
     check_set_up(&workshop)?;
     check_apart(folders)?;
     let _lock = lock(&workshop)?;
-    let stuck = recover(disk, &workshop, folders, today)?;
+    let stuck = recover(disk, &workshop, folders, tagger, today)?;
     // By the album: half of its files moved, its folder may not be found.
     if let Some((_, problem)) = stuck.iter().find(|(id, _)| *id == order.album.id) {
         return Err(problem.clone());
@@ -437,7 +437,7 @@ fn sort_on(
     };
     let last_look = || delivery.last_look(&plan, &old, &listing, tagger, still);
     match run.prepare(&plan, old.clone(), &delivery, cover, seen, &last_look) {
-        Ok(journal) => commit(disk, folders, &run.folder, journal, today, false),
+        Ok(journal) => commit(disk, folders, tagger, &run.folder, journal, today, false),
         Err(problem) => {
             // The journal may be there although writing it reported an error.
             let _ = clear_run(disk, &run.folder);
@@ -670,7 +670,7 @@ impl Delivery<'_> {
         let mut plan = self.plan(true, self.cover)?;
         let (music, album) = (&self.folders.music, self.order.album.id);
         let note = note::read(music, album)?;
-        if note.is_none() && note::is_there(music, album)? {
+        if note.is_none() && note::has_note(music, album)? {
             return Ok(Err(WhyKept::Unsure));
         }
         if let Some(why) = old.why_not(&plan.files, note.as_ref(), stamps) {
@@ -1145,7 +1145,7 @@ impl Run<'_> {
         self.at().write_file(&path, bytes)?;
         Ok(Placed {
             name,
-            stamp: disk::stamp_of(&File::open(&path)?)?,
+            stamp: self.at().settle(&path)?,
             audio: Some(note::sum(bytes)),
             own: false,
             came: None,
@@ -1207,10 +1207,9 @@ impl Workplace<'_> {
         let sum = tagger
             .write(file, tags, picture, &order)
             .map_err(|err| self.full_or(failed(err)))?;
-        let file = File::open(copy)?;
-        file.sync_all()?;
-        let stamp = disk::stamp_of(&file)?;
-        let now = tagger.read(file).map_err(failed)?;
+        File::open(copy)?.sync_all()?;
+        let stamp = self.settle(copy)?;
+        let now = tagger.read(File::open(copy)?).map_err(failed)?;
         if now.tags != *tags
             || now.sound != source.facts.sound
             || cover.is_some_and(|(_, size)| now.cover != Some(size))
@@ -1218,6 +1217,17 @@ impl Workplace<'_> {
             return Err(tagging("read back differently".to_owned()));
         }
         Ok((stamp, sum))
+    }
+
+    /// The stamp of a file Starr has written and closed. The Linux client of
+    /// an SMB share closes files up to a second later, and only then the
+    /// server sets their time; a rename makes it do so at once.
+    pub fn settle(&self, path: &Path) -> io::Result<String> {
+        let aside = self.run.join("settling");
+        self.disk.step()?;
+        fs::rename(path, &aside)?;
+        fs::rename(&aside, path)?;
+        disk::stamp_of(&File::open(path)?)
     }
 
     /// Is there room, and can files be moved to where they belong? Better
@@ -1233,13 +1243,14 @@ impl Workplace<'_> {
         };
         enough(&self.folders.music, new)?;
         self.disk.step()?;
-        fs::create_dir(self.run)?;
+        fs::create_dir(self.run)
+            .map_err(|err| Problem::from(err).at(&self.folders.music.join(WORKSHOP)))?;
 
         // The nearest folder that is there: the album, the artist, or all
         // music.
         let target = self.folders.music.join(album);
         let mut nearest = target.as_path();
-        while !is_there(nearest)? {
+        while !is_there(nearest).map_err(|err| Problem::from(err).at(nearest))? {
             nearest = nearest
                 .parent()
                 .ok_or_else(|| io::Error::from(ErrorKind::NotFound))?;
@@ -1256,12 +1267,15 @@ impl Workplace<'_> {
         for folder in from {
             let (here, there) = (self.run.join("probe"), folder.join(PROBE));
             self.write_file(&here, b"")?;
-            self.remove_probe(&there)?;
-            self.disk.rename_new(&here, &there)?;
+            self.remove_probe(&there)
+                .and_then(|()| self.disk.rename_new(&here, &there))
+                .map_err(|err| Problem::from(err).at(&folder))?;
             let result = if replaced.is_empty() {
                 Ok(false)
             } else {
-                self.check_bin(&there, album, replaced)
+                let bin = self.folders.bin.join(BIN);
+                let result = self.check_bin(&there, album, replaced);
+                result.map_err(|problem| problem.at(&bin))
             };
             self.remove_probe(&there)?;
             apart |= result?;
@@ -1342,6 +1356,7 @@ pub(crate) fn recover(
     disk: &Disk,
     workshop: &Path,
     folders: &Folders,
+    tagger: &Tagger,
     today: NaiveDate,
 ) -> Result<Vec<(Uuid, Problem)>, Problem> {
     let mut stuck = Vec::new();
@@ -1367,7 +1382,7 @@ pub(crate) fn recover(
         // Starr makes no links.
         let linked = fs::symlink_metadata(run.join(STAGED)).is_ok_and(|found| found.is_symlink());
         if let Some(swap) = text.as_deref().filter(|_| !linked).and_then(Swap::read) {
-            stuck.extend(swap::recover(disk, folders, &run, &swap, today)?);
+            stuck.extend(swap::recover(disk, folders, tagger, &run, &swap, today)?);
             continue;
         }
         let Some(journal) = journal.filter(|_| !linked) else {
@@ -1398,7 +1413,7 @@ pub(crate) fn recover(
                 }
             }
         }
-        if let Err(problem) = commit(disk, folders, &run, journal, today, true)
+        if let Err(problem) = commit(disk, folders, tagger, &run, journal, today, true)
             // Without the journal it was given up, and the delivery is where
             // it was.
             && is_there(&run.join(JOURNAL))?
@@ -1444,6 +1459,13 @@ pub(crate) fn has_begun(folders: &Folders, run: &Path, leaving: &Leaving) -> io:
         }
     }
     Ok(false)
+}
+
+/// The kind of an error of the disk, whose message can name a path; what
+/// another part of Starr said, in full.
+pub(crate) fn detail(err: &io::Error) -> String {
+    err.get_ref()
+        .map_or_else(|| err.kind().to_string(), ToString::to_string)
 }
 
 /// The journal goes first: without it, whatever is left is only rubbish. A
@@ -1510,6 +1532,7 @@ impl Journal {
 fn commit(
     disk: &Disk,
     folders: &Folders,
+    tagger: &Tagger,
     run: &Path,
     mut journal: Journal,
     today: NaiveDate,
@@ -1519,7 +1542,7 @@ fn commit(
     let target = folders.music.join(&folder);
     let unfinished = |err: io::Error| Problem::Unfinished {
         folder: folder.clone(),
-        detail: err.kind().to_string(),
+        detail: detail(&err),
     };
 
     // Afterwards, a new file may have the name of an old one: once is enough.
@@ -1564,7 +1587,7 @@ fn commit(
     }
     if journal.files.iter().all(|file| file.source.is_none()) {
         if !journal.result.replaced.is_empty() {
-            note_sorted(disk, folders, &journal).map_err(unfinished)?;
+            note_sorted(disk, folders, tagger, run, &journal).map_err(unfinished)?;
         }
         clear_run(disk, run).map_err(unfinished)?;
         let detail = if journal.result.replaced.is_empty() {
@@ -1579,7 +1602,7 @@ fn commit(
     for folder in target.ancestors().take(2) {
         disk.sync_folder(folder).map_err(unfinished)?;
     }
-    note_sorted(disk, folders, &journal).map_err(unfinished)?;
+    note_sorted(disk, folders, tagger, run, &journal).map_err(unfinished)?;
     journal.result.left = clear_delivery(disk, &folders.incoming, &journal);
     remember(disk, run, &journal).map_err(unfinished)?;
     clear_run(disk, run).map_err(unfinished)?;
@@ -1588,7 +1611,13 @@ fn commit(
 
 /// Keeps what this run put into the folder and what went to the bin for it,
 /// so that an admin can take it back.
-fn note_sorted(disk: &Disk, folders: &Folders, journal: &Journal) -> io::Result<()> {
+fn note_sorted(
+    disk: &Disk,
+    folders: &Folders,
+    tagger: &Tagger,
+    run: &Path,
+    journal: &Journal,
+) -> io::Result<()> {
     let Some((number, files)) = &journal.note else {
         return Ok(());
     };
@@ -1597,7 +1626,7 @@ fn note_sorted(disk: &Disk, folders: &Folders, journal: &Journal) -> io::Result<
         return Ok(());
     }
     let folder = &journal.result.folder;
-    let new = note::in_place(folders, folder, files)?;
+    let new = note::in_place(folders, tagger, run, folder, files)?;
     let mut gone = Vec::new();
     for old in &journal.result.replaced {
         let Some(mut found) = note::in_bin(folders, &journal.bin, folder, old)? else {
@@ -1698,7 +1727,7 @@ fn stamps<'a>(
                 Err(err) if err.kind() == ErrorKind::NotFound => {
                     Err(Problem::StillWriting { path })
                 }
-                Err(err) => Err(err.into()),
+                Err(err) => Err(Problem::from(err).at(&folders.music.join(&path))),
             }
         })
         .collect()

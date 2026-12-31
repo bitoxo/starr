@@ -2,6 +2,7 @@
 //! them has the words, in the reader's language.
 
 use std::io;
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -279,6 +280,9 @@ pub enum Problem {
     Unfinished { folder: String, detail: String },
     #[error("disk error: {detail}")]
     Disk { detail: String },
+    /// The same, of a folder or file outside of the delivery.
+    #[error("disk error at {path}: {detail}")]
+    DiskAt { path: String, detail: String },
 }
 
 impl From<io::Error> for Problem {
@@ -359,6 +363,17 @@ impl Sorted {
 }
 
 impl Problem {
+    /// Says where the disk failed.
+    pub(crate) fn at(self, path: &Path) -> Self {
+        match self {
+            Self::Disk { detail } => Self::DiskAt {
+                path: path.display().to_string(),
+                detail,
+            },
+            other => other,
+        }
+    }
+
     /// Where the way out goes, if replacing the old files is one.
     pub(crate) fn replacement(&mut self) -> Option<&mut Option<Box<Replacement>>> {
         match self {
@@ -424,7 +439,9 @@ impl Problem {
                 **album = album.clone().shown();
                 show(&mut kept.old);
             }
-            Self::StillWriting { path } | Self::NameTaken { path } => *path = shown(path),
+            Self::StillWriting { path } | Self::NameTaken { path } | Self::DiskAt { path, .. } => {
+                *path = shown(path);
+            }
             Self::Tagging { path, detail } => {
                 (*path, *detail) = (shown(path), shown(detail));
             }

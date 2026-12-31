@@ -177,6 +177,10 @@ fn no_fault_of_it(problem: &Problem) -> Verdict {
             false,
         ),
         Problem::Disk { detail } => trouble(format!("The disk reports: {detail}"), false),
+        Problem::DiskAt { path, detail } => {
+            let path = end(path, MOST_OF_A_PATH);
+            trouble(format!("The disk reports for {path}: {detail}"), false)
+        }
         // Of the order, and handled above.
         problem => trouble(problem.to_string(), false),
     }
@@ -478,6 +482,14 @@ mod tests {
             detail: "killed".to_owned(),
         };
         assert_eq!(code(failed, true), ("trouble", None));
+        let shut = Problem::DiskAt {
+            path: "/music/The Band/The Album".to_owned(),
+            detail: "permission denied".to_owned(),
+        };
+        let line = "The disk reports for /music/The Band/The Album: permission denied";
+        let (line, all) = (line.to_owned(), false);
+        let told = verdict(&Err(shut), Asked::default());
+        assert_eq!(told, Verdict::Trouble { line, all });
     }
 
     #[test]

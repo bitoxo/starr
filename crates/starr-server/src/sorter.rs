@@ -732,8 +732,8 @@ impl Sorter {
         if !left.may_be || left.not_before.is_some_and(|at| Instant::now() < at) {
             return;
         }
-        let folders = self.folders.clone();
-        let done = off_thread(move || Ok(starr_sort::resume(&folders, today()))).await;
+        let (folders, tagger) = (self.folders.clone(), self.tagger.clone());
+        let done = off_thread(move || Ok(starr_sort::resume(&folders, &tagger, today()))).await;
         match done {
             Ok(Ok(())) => (left.may_be, left.trouble, left.tries) = (false, None, 0),
             Ok(Err(Problem::Unfinished { folder, detail })) => {
@@ -1579,7 +1579,7 @@ impl Sorter {
                 open.troubled(if all {
                     line
                 } else {
-                    format!("incoming/{place}: {line}")
+                    format!("{line} (delivery: incoming/{place})")
                 });
                 if all {
                     return Ok(Go::Stop);

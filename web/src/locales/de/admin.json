@@ -1740,8 +1740,8 @@
     },
     "refused": {
       "text": "Das ging nicht: {{why}} Keine Datei wurde verschoben.",
-      "changed": "Jemand hat die Dateien seither geändert oder verschoben.",
-      "gone": "Die Dateien sind nicht mehr, wo sie waren.",
+      "changed": "Die Dateien sind nicht mehr so, wie Starr sie sich gemerkt hat. Vielleicht hat jemand sie geändert oder verschoben.",
+      "gone": "Starr findet keine Dateien, die sicher die richtigen sind.",
       "name_taken": "Eine andere Datei im Ordner heisst wie eine von ihnen.",
       "own_files": "Im Ordner des Albums liegt Musik, die nicht von Starr stammt.",
       "no_editions": "MusicBrainz hat keine Ausgabe dieses Albums mit Tracks.",

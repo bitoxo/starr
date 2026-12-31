@@ -9,14 +9,14 @@
 
 use std::collections::HashSet;
 use std::fs::{self, File};
-use std::io::{self, ErrorKind, Read};
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::child::{ChildError, Tagger};
+use crate::child::Tagger;
 use crate::clues::{AudioFile, Clues};
 use crate::disk::{self, Disk, ListError};
 use crate::library::is_audio;
@@ -24,8 +24,8 @@ use crate::names::key;
 use crate::note::{self, Aside, Binned, Corrected, InBin, Last, Note, Placed};
 use crate::report::Problem;
 use crate::run::{
-    BIN, BIN_DONE, Folders, Leaving, Lock, MAX_COVER, STAGED, WORKSHOP, Workplace, check,
-    clear_run, has_begun, is_there, lock, note_kept, to_bin,
+    BIN, BIN_DONE, Folders, Leaving, Lock, STAGED, WORKSHOP, Workplace, check, clear_run, detail,
+    has_begun, is_there, lock, note_kept, to_bin,
 };
 
 /// What an admin said.
@@ -175,7 +175,15 @@ pub(crate) fn correct_on(
     still: &dyn Fn() -> bool,
 ) -> Result<Corrected, Uncorrected> {
     let Correction { album, run, .. } = correction;
-    let (_lock, note) = match open(disk, folders, album, run, Some(correction.task), today)? {
+    let (_lock, note) = match open(
+        disk,
+        folders,
+        tagger,
+        album,
+        run,
+        Some(correction.task),
+        today,
+    )? {
         Opened::Note(lock, note) => (lock, *note),
         Opened::Done(corrected) => return Ok(corrected),
     };
@@ -196,6 +204,7 @@ pub(crate) enum Opened {
 pub(crate) fn open(
     disk: &Disk,
     folders: &Folders,
+    tagger: &Tagger,
     album: Uuid,
     run: Uuid,
     task: Option<Uuid>,
@@ -204,7 +213,7 @@ pub(crate) fn open(
     let workshop = folders.music.join(WORKSHOP);
     check(folders)?;
     let lock = lock(&workshop)?;
-    let stuck = crate::run::recover(disk, &workshop, folders, today)?;
+    let stuck = crate::run::recover(disk, &workshop, folders, tagger, today)?;
     if let Some((_, problem)) = stuck.into_iter().find(|(id, _)| *id == album) {
         return Err(problem.into());
     }
@@ -255,7 +264,7 @@ impl Job<'_> {
             note,
         };
         match prepare(&job) {
-            Ok(swap) => finish(disk, folders, &run, &swap, today, false),
+            Ok(swap) => finish(disk, folders, tagger, &run, &swap, today, false),
             Err(err) => {
                 // The journal may be there although writing it reported an
                 // error.
@@ -312,6 +321,14 @@ impl Job<'_> {
         let mut returning = Vec::new();
         for file in back {
             returning.push(self.copy(file)?);
+        }
+        // All folders of the copies, up to the one that holds them all.
+        let staged = self.at.run.join(STAGED);
+        let paths: Vec<PathBuf> = returning.iter().map(|f| staged.join(&f.name)).collect();
+        let above = paths.iter().flat_map(|path| path.ancestors().skip(1));
+        let folders: HashSet<&Path> = above.filter(|path| path.starts_with(&staged)).collect();
+        for folder in folders {
+            self.at.disk.sync_folder(folder)?;
         }
         let mut swap = Swap {
             task: Task::Returns(task),
@@ -413,16 +430,7 @@ impl Job<'_> {
 
     /// `None` for a file nobody can read.
     pub fn sum(&self, name: &str, file: File) -> Result<Option<String>, Uncorrected> {
-        if !is_audio(name) {
-            let mut bytes = Vec::new();
-            file.take(MAX_COVER as u64 + 1).read_to_end(&mut bytes)?;
-            return Ok((bytes.len() <= MAX_COVER).then(|| note::sum(&bytes)));
-        }
-        match self.tagger.sum(file) {
-            Ok(sum) => Ok(Some(sum)),
-            Err(ChildError::Failed(detail)) => Err(Problem::Tagger { detail }.into()),
-            Err(_) => Ok(None),
-        }
+        Ok(note::sum_of(self.tagger, name, file)?)
     }
 
     /// Files of the note are gone. Nothing is lost by that; but if there is
@@ -519,6 +527,7 @@ impl Job<'_> {
         let mut to = File::create_new(&staged)?;
         io::copy(&mut from, &mut to)?;
         to.sync_all()?;
+        drop(to);
         if disk::stamp_of(&from)? != stamp {
             return Err(Uncorrected::Refused(Refused::Changed));
         }
@@ -528,7 +537,7 @@ impl Job<'_> {
         };
         Ok(Placed {
             name: name.clone(),
-            stamp: disk::stamp_of(&to)?,
+            stamp: self.at.settle(&staged)?,
             audio,
             own: file.was.own,
             came: file.was.came.clone(),
@@ -542,6 +551,7 @@ impl Job<'_> {
 pub(crate) fn recover(
     disk: &Disk,
     folders: &Folders,
+    tagger: &Tagger,
     run: &Path,
     swap: &Swap,
     today: NaiveDate,
@@ -561,10 +571,12 @@ pub(crate) fn recover(
         clear_run(disk, run)?;
         return Ok(None);
     }
-    Ok(match finish(disk, folders, run, swap, today, true) {
-        Err(Uncorrected::Problem(problem)) => Some((swap.album, problem)),
-        _ => None,
-    })
+    Ok(
+        match finish(disk, folders, tagger, run, swap, today, true) {
+            Err(Uncorrected::Problem(problem)) => Some((swap.album, problem)),
+            _ => None,
+        },
+    )
 }
 
 impl Swap {
@@ -582,6 +594,7 @@ impl Swap {
 fn finish(
     disk: &Disk,
     folders: &Folders,
+    tagger: &Tagger,
     run: &Path,
     swap: &Swap,
     today: NaiveDate,
@@ -589,7 +602,7 @@ fn finish(
 ) -> Result<Corrected, Uncorrected> {
     let unfinished = |err: io::Error| Problem::Unfinished {
         folder: swap.folder.clone(),
-        detail: err.kind().to_string(),
+        detail: detail(&err),
     };
     let names = swap.names();
     let bin_done = run.join(BIN_DONE);
@@ -612,7 +625,7 @@ fn finish(
         return Err(Uncorrected::Refused(Refused::Changed));
     };
     place(disk, folders, run, swap).map_err(unfinished)?;
-    let corrected = take_note(disk, folders, swap, stayed).map_err(unfinished)?;
+    let corrected = take_note(disk, folders, tagger, run, swap, stayed).map_err(unfinished)?;
     clear_run(disk, run).map_err(unfinished)?;
     Ok(corrected)
 }
@@ -659,6 +672,8 @@ fn place(disk: &Disk, folders: &Folders, run: &Path, swap: &Swap) -> io::Result<
 fn take_note(
     disk: &Disk,
     folders: &Folders,
+    tagger: &Tagger,
+    run: &Path,
     swap: &Swap,
     mut kept: Vec<String>,
 ) -> io::Result<Corrected> {
@@ -668,7 +683,7 @@ fn take_note(
     {
         return Ok(last.corrected);
     }
-    let returned = note::in_place(folders, &swap.folder, &swap.returning)?;
+    let returned = note::in_place(folders, tagger, run, &swap.folder, &swap.returning)?;
     let mut gone = Vec::new();
     for file in swap.leaving.iter().filter(|f| !kept.contains(&f.name)) {
         if let Some(found) = note::in_bin(folders, &swap.bin, &swap.folder, &file.name)? {

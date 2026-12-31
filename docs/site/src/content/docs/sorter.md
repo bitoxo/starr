@@ -284,8 +284,8 @@ The sorter can also take a delivery it sent back, or set aside because [your old
 | `acquisitions.correction_open` | It hasn't done yet what you said before. |
 | `acquisitions.nothing_to_put_back` | Nothing is in the bin for it, or not for much longer. |
 | `acquisitions.cannot_take` | The delivery is too old, or nothing of it fits, or it isn't complete and your old files are. |
-| `changed` | Somebody changed or moved one of the files since the sorter put it there. |
-| `gone` | The files are no longer where they were. |
+| `changed` | The files are not as the sorter noted them. Somebody may have changed or moved one of them. |
+| `gone` | The sorter finds no files that are surely the right ones: they are gone from the bin, or it doesn't know those in the folder as its own. |
 | `name_taken` | Another file in the album's folder has the name of one that would return. |
 
 ### It is another edition
