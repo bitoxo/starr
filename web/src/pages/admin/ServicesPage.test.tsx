@@ -441,3 +441,32 @@ describe('Services: what is known about each', () => {
     }
   })
 })
+
+it('keeps what the library check says while the connection is checked', async () => {
+  const server = { ...SONARR, id: 7, adapterType: 'navidrome', name: 'Navidrome' }
+  const consumer = { id: 1, serviceId: 7, serviceName: 'Navidrome', libraries: [] }
+  api.GET.mockImplementation((path: string) => {
+    if (path === '/api/v1/services') return Promise.resolve(ok([server]))
+    if (path === '/api/v1/admin/attention')
+      return Promise.resolve(ok({ wishlist: true, items: [] }))
+    if (path === '/api/v1/categories') {
+      return Promise.resolve(ok([{ category: 'music', consumers: [consumer] }]))
+    }
+    if (path === '/api/v1/runs') {
+      const failed = { id: 1, state: 'failed', finishedAt: '2026-11-05T12:00:00Z' }
+      return Promise.resolve(ok({ runs: [failed, { id: 2, state: 'running' }] }))
+    }
+    if (path === '/api/v1/runs/{id}') return Promise.resolve(ok({ report: { items: [] } }))
+    return Promise.resolve(ok([]))
+  })
+  let job = 0
+  api.POST.mockImplementation(() => Promise.resolve(ok({ jobId: ++job })))
+  renderWithProviders(<ServicesPage />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Check library: Navidrome' }))
+  const said = "Navidrome couldn't be read completely."
+  expect(await screen.findByText(said)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /^Check now.*Navidrome/ }))
+  await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(2))
+  expect(await screen.findByText('Checking')).toBeTruthy()
+  expect(screen.getByText(said)).toBeTruthy()
+})

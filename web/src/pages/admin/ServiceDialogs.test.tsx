@@ -383,10 +383,10 @@ describe('Removing a service with open requests', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
-  it('says to choose the wishlist before while Lidarr is still the source', async () => {
+  it('says to choose Starr before while Lidarr is still the source', async () => {
     serve([{ category: 'music', requests: 1, waiting: 1, underWay: 0 }], 'lidarr')
     removing('Lidarr')
-    expect(await screen.findByText(/choose it as the source, then move them/)).toBeTruthy()
+    expect(await screen.findByText(/choose “Starr” as the source, then move them/)).toBeTruthy()
     // Its block “Open albums” could still offer the way back to Lidarr.
     expect(
       screen.getByRole('link', { name: 'Go to the Music category' }).getAttribute('href'),
@@ -406,7 +406,7 @@ describe('Removing a service with open requests', () => {
     removing('Whisparr')
     expect(await screen.findByText(/Private: 2 requests are still open at Whisparr/)).toBeTruthy()
     expect(screen.getByText(/submit failed requests again/)).toBeTruthy()
-    expect(screen.queryByText(/wishlist/)).toBeNull()
+    expect(screen.queryByText(/take over/)).toBeNull()
     expect(remove()).toHaveProperty('disabled', true)
   })
 

@@ -72,7 +72,7 @@ pub(super) async fn run(
         per_title(tally, targets, async |tally: &mut Tally| {
             let Some(target) = &target else {
                 let units: Vec<&StopUnit> = group.iter().map(|u| &u.unit).collect();
-                let reason = "the wishlist has no music server";
+                let reason = "music has no server to listen in";
                 return stay(ctx, &units, CODE_NO_MUSIC_SERVER, reason, tally).await;
             };
             move_title(ctx, openers, &group, target, &mut silent, tally).await
@@ -100,7 +100,7 @@ async fn stay(
             unit.target(),
             ItemOutcome::Failed,
             Some(code),
-            format!("not moved to the wishlist: {reason}"),
+            format!("not moved to Starr: {reason}"),
         );
     }
     Ok(())
@@ -287,7 +287,7 @@ async fn record(
         let (reported, detail) = match outcome {
             Moved::Moved => {
                 tally.moved += 1;
-                (ItemOutcome::Succeeded, "moved to the wishlist")
+                (ItemOutcome::Succeeded, "moved to Starr")
             }
             Moved::Unwanted => (ItemOutcome::Skipped, "not moved: nobody wants it any more"),
             Moved::Stays => (

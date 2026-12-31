@@ -411,7 +411,8 @@ describe('Inbox', () => {
     }
     expect(row(failed).getByText('and 1 more')).toBeTruthy()
     expect(row(unknown).queryByText(/more$/)).toBeNull()
-    expect(document.querySelector('a[href*="wishlist"]')).toBeNull()
+    const all = row(unknown).getByRole('link', { name: 'Show music requests' })
+    expect(all.getAttribute('href')).toBe('/admin/requests?music=attention')
     const needs = screen.getByText('Second needs you')
     expect(row(needs).getByText('It says: “login expired”')).toBeTruthy()
     const silent = screen.getByText('Third no longer calls')

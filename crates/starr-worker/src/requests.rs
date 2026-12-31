@@ -1071,7 +1071,7 @@ async fn record_listed(
                 unit.target(),
                 ItemOutcome::Skipped,
                 None,
-                "cancelled meanwhile: not on the wishlist".to_owned(),
+                "cancelled meanwhile: not taken over".to_owned(),
             );
             continue;
         }
@@ -1083,12 +1083,12 @@ async fn record_listed(
             consume: presence.unit(None, unit.release_group),
         });
         let detail = if observed.state == AcquisitionState::Submitted {
-            "on the wishlist".to_owned()
+            "taken over by Starr".to_owned()
         } else {
             ctx.db
                 .record_observed(unit.acquisition_id, &observed, SUBMIT, now)
                 .await?;
-            format!("on the wishlist, {} already", observed.state.as_str())
+            format!("taken over by Starr, {} already", observed.state.as_str())
         };
         tally.push(unit.target(), ItemOutcome::Succeeded, None, detail);
     }
@@ -1463,7 +1463,7 @@ fn submit_report(tally: Tally) -> Result<Report, JobError> {
         stopped = format!("; stopped monitoring for {}", tally.stopped);
     }
     if tally.moved > 0 {
-        stopped = format!("{stopped}; moved {} to the wishlist", tally.moved);
+        stopped = format!("{stopped}; moved {} to Starr", tally.moved);
     }
     let expectation = if total == tally.skipped {
         Expectation::NotApplicable
@@ -2226,7 +2226,7 @@ pub(crate) async fn sync(ctx: &JobContext, openers: Openers<'_>) -> Result<Repor
     // Also while no service calls: one that is switched off must not keep
     // an album for ever. Nothing that was read depends on it.
     if let Err(err) = ctx.db.give_out_orders(Utc::now()).await {
-        tracing::warn!(error = %err, "giving out the wishlist failed");
+        tracing::warn!(error = %err, "giving the wanted albums to the services failed");
     }
     // Last, and in a tally of its own: "synced" stays what was read.
     let searches = search_again(ctx, openers, std::mem::take(&mut counts.searches_due)).await?;

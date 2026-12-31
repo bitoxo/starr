@@ -107,7 +107,9 @@ pub struct NotificationDto {
     title: String,
     year: Option<i64>,
     category: String,
-    /// The request it is about (request kinds, `approval_pending`).
+    /// The request it is about (request kinds, `approval_pending`, and
+    /// `acquisition_failed` with `wishlist`: the oldest still open for the
+    /// album).
     request_id: Option<i64>,
     /// The acquisition it is about (`acquisition_failed`, `import_blocked`).
     acquisition_id: Option<i64>,
@@ -133,8 +135,8 @@ pub struct NotificationDto {
     /// bell can say how it turned out. Absent when the request no longer
     /// exists and on member streams.
     request_state: Option<RequestStateDto>,
-    /// Admin stream, `acquisition_failed`: it is an album on the wishlist
-    /// (by now), not a download.
+    /// Admin stream, `acquisition_failed`: an album without a download
+    /// service (by now), so it is no download.
     wishlist: bool,
     /// `announcement`: what an admin wrote (its title is `title` as well).
     announcement: Option<AnnouncementTextDto>,
@@ -322,15 +324,13 @@ async fn page(
                     .then(|| n.payload.request_id.and_then(|id| states.get(&id)))
                     .flatten()
                     .map(|s| RequestStateDto::from(*s));
-                let wishlist = n
-                    .payload
-                    .acquisition_id
-                    .is_some_and(|id| listed.contains(&id));
+                let listed = n.payload.acquisition_id.and_then(|id| listed.get(&id));
                 let dto = NotificationDto::new(n, shown);
                 NotificationDto {
                     title: announcement.as_ref().map_or(dto.title, |a| a.title.clone()),
                     request_state,
-                    wishlist,
+                    wishlist: listed.is_some(),
+                    request_id: dto.request_id.or(listed.copied().flatten()),
                     announcement,
                     ..dto
                 }

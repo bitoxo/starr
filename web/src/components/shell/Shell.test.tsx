@@ -247,10 +247,10 @@ describe('sidebar', () => {
   })
 })
 
-describe('the wishlist in the admin navigation', () => {
-  const attention = (wishlist: boolean, albumNotes = false) => ({
+describe('the albums members miss in the admin navigation', () => {
+  const attention = (albumNotes: boolean) => ({
     total: 0,
-    wishlist,
+    wishlist: true,
     albumNotes,
     sections: { decide: 0, fix: 0, paused: 0, setup: 0 },
     items: [],
@@ -260,32 +260,21 @@ describe('the wishlist in the admin navigation', () => {
     return within(within(nav as HTMLElement).getByRole('group', { name: 'Requests' }))
   }
 
-  it('stands beside Downloads while music uses it', async () => {
+  it('are there once somebody noted one', async () => {
     serve(ADMIN, { '/api/v1/admin/attention': attention(true) })
-    renderWithProviders(<AppShell variant="admin" />, { path: '/admin/inbox' })
-    const group = await requests()
-    const link = await group.findByRole('link', { name: 'Wishlist' })
-    expect(link.getAttribute('href')).toBe('/admin/wishlist')
-    expect(group.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
-      '/admin/requests',
-      '/admin/downloads',
-      '/admin/wishlist',
-    ])
-  })
-
-  it('is followed by the albums members miss, once somebody noted one', async () => {
-    serve(ADMIN, { '/api/v1/admin/attention': attention(false, true) })
     renderWithProviders(<AppShell variant="admin" />, { path: '/admin/inbox' })
     const link = await (await requests()).findByRole('link', { name: 'Missing albums' })
     expect(link.getAttribute('href')).toBe('/admin/album-notes')
-    expect(screen.queryByRole('link', { name: 'Wishlist' })).toBeNull()
   })
 
-  it('is nowhere without it', async () => {
+  it('are nowhere before', async () => {
     serve(ADMIN, { '/api/v1/admin/attention': attention(false) })
     renderWithProviders(<AppShell variant="admin" />, { path: '/admin/inbox' })
-    await requests()
-    expect(screen.queryByRole('link', { name: 'Wishlist' })).toBeNull()
+    const group = await requests()
+    expect(group.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
+      '/admin/requests',
+      '/admin/downloads',
+    ])
   })
 })
 
@@ -539,9 +528,9 @@ describe('the pills on phones', () => {
 })
 
 describe('the sheet behind "More"', () => {
-  const attention = (wishlist: boolean, albumNotes: boolean) => ({
+  const attention = (albumNotes: boolean) => ({
     total: 3,
-    wishlist,
+    wishlist: true,
     albumNotes,
     sections: { decide: 3, fix: 0, paused: 0, setup: 0 },
     items: [],
@@ -558,13 +547,8 @@ describe('the sheet behind "More"', () => {
       ])
 
   it('has what the sidebar has, for every setup', async () => {
-    for (const [wishlist, albumNotes] of [
-      [false, false],
-      [true, false],
-      [false, true],
-      [true, true],
-    ] as const) {
-      serve(ADMIN, { '/api/v1/admin/attention': attention(wishlist, albumNotes) })
+    for (const albumNotes of [false, true]) {
+      serve(ADMIN, { '/api/v1/admin/attention': attention(albumNotes) })
       const { unmount } = renderWithProviders(<AppShell variant="admin" />, {
         path: '/admin/inbox',
       })
@@ -575,7 +559,6 @@ describe('the sheet behind "More"', () => {
         ).toBeTruthy(),
       )
       const wanted = entries(sidebar!)
-      expect(JSON.stringify(wanted).includes('/admin/wishlist')).toBe(wishlist)
       expect(JSON.stringify(wanted).includes('/admin/album-notes')).toBe(albumNotes)
       fireEvent.click(screen.getByRole('button', { name: 'More admin pages' }))
       const sheet = await screen.findByRole('dialog', { name: 'Administration' })

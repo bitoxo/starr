@@ -125,23 +125,15 @@ export function useRescanLibraries() {
   })
 }
 
-/**
- * Look on these servers now: each scans, where Starr may have it scan, and is read. How queueing
- * each went, in the same order.
- */
-export function useReadLibraries() {
+/** Look on this server now: it scans, where Starr may have it scan, and is read. */
+export function useReadLibrary() {
   return useMutation({
-    mutationFn: (serviceIds: number[]) =>
-      Promise.allSettled(
-        serviceIds.map(async (instanceId) => {
-          const data = await unwrap(
-            api.POST('/api/v1/services/{id}/library-check', {
-              params: { path: { id: instanceId } },
-            }),
-          )
-          return data.jobId
-        }),
-      ),
+    mutationFn: async (id: number) => {
+      const data = await unwrap(
+        api.POST('/api/v1/services/{id}/library-check', { params: { path: { id } } }),
+      )
+      return data.jobId
+    },
   })
 }
 

@@ -8,8 +8,8 @@ import {
   CircleXIcon,
   ClockIcon,
   DownloadIcon,
+  FolderInputIcon,
   HourglassIcon,
-  ListMusicIcon,
   ListOrderedIcon,
   type LucideIcon,
   OctagonXIcon,
@@ -55,7 +55,7 @@ export type StateKey =
   | 'approved'
   | 'queued'
   | 'held'
-  | 'onList'
+  | 'waitingForFiles'
   | 'searching'
   | 'downloading'
   | 'importing'
@@ -77,7 +77,7 @@ export const STATES: Record<StateKey, { tone: StateTone; icon: LucideIcon; outli
   approved: { tone: 'info', icon: CheckIcon },
   queued: { tone: 'info', icon: ListOrderedIcon },
   held: { tone: 'warn', icon: PauseIcon },
-  onList: { tone: 'info', icon: ListMusicIcon },
+  waitingForFiles: { tone: 'info', icon: FolderInputIcon },
   searching: { tone: 'info', icon: SearchIcon },
   downloading: { tone: 'info', icon: DownloadIcon },
   importing: { tone: 'info', icon: PackageIcon },
@@ -178,7 +178,7 @@ export function stepState(step: JourneyStep, journey: Journey, admin = false): S
     case 'approved_automatically':
       return { key: 'approved' }
     case 'listed':
-      return { key: 'onList' }
+      return { key: 'waitingForFiles' }
     case 'searching':
       return { key: 'searching' }
     case 'getting_it':
@@ -217,7 +217,7 @@ const PROGRESS: StateKey[] = [
   'requested',
   'awaitingApproval',
   'approved',
-  'onList',
+  'waitingForFiles',
   'searching',
   'downloading',
   'importing',
@@ -323,14 +323,14 @@ export function decisionOutcome(state: RequestState): StateKey | null {
   }
 }
 
-/** A request's state where no journey is at hand; `wishlist`: its albums stand on the wishlist. */
+/** A request's state where no journey is at hand; `byHand`: only the admin brings its albums. */
 export function requestState(
   state: RequestState,
   stage?: DownloadStage | null,
   arrivingIn?: string | null,
-  { wishlist = false } = {},
+  { byHand = false } = {},
 ): StateView {
-  if (state === 'submitted' && wishlist) return { key: 'onList' }
+  if (state === 'submitted' && byHand) return { key: 'waitingForFiles' }
   if (state === 'in_progress' && stage === 'importing') return { key: 'importing' }
   if (state === 'in_progress' && stage === 'arriving')
     return { key: 'arriving', library: arrivingIn }
@@ -353,60 +353,22 @@ export function acquisitionState(
   state: AcquisitionState,
   {
     held = false,
-    wishlist = false,
     stage,
     source,
     arrivingIn,
-    tracks,
   }: {
     held?: boolean
-    /** It stands on the wishlist: nothing searches for it. */
-    wishlist?: boolean
     stage?: DownloadStage | null
     source?: string | null
     arrivingIn?: string | null
-    /** Partly available: how many of the album's tracks are there. */
-    tracks?: components['schemas']['TracksThere'] | null
   } = {},
 ): StateView {
   if (held) return { key: 'held', source }
-  if (wishlist && (state === 'pending' || state === 'submitted')) return { key: 'onList' }
   if (state === 'downloading' && stage === 'importing') return { key: 'importing' }
   if (state === 'downloading' && stage === 'arriving') {
     return { key: 'arriving', library: arrivingIn }
   }
-  if (state === 'partially_available') return partlyThere(tracks)
   return { key: ACQUISITION[state] }
-}
-
-/**
- * What a service the admin runs reported about an album on the wishlist (admins); the same state as
- * the journey shows for it, except that an album no service can get is not "Searching" here.
- */
-export function reportState(report: components['schemas']['WishlistReport']): StateView {
-  switch (report.status) {
-    case 'accepted':
-    // Nobody looks for it now.
-    case 'unavailable':
-      return { key: 'onList' }
-    case 'searching':
-    case 'not_found':
-    // The adapter brings something else.
-    case 'returned':
-      return { key: 'searching' }
-    case 'downloading':
-      return { key: 'downloading', percent: report.progress }
-    case 'importing':
-      return { key: 'importing' }
-    case 'delivered':
-    case 'sorting':
-    case 'sorted':
-      return { key: 'arriving' }
-    case 'failed':
-    case 'unclear':
-    case 'rejected':
-      return { key: 'needsAttention' }
-  }
 }
 
 /** The state a notification reports, for its dot; null for kinds that are not a request state. */

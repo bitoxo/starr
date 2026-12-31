@@ -48,7 +48,7 @@ Look at a movie you have, as a member.
 
 ## How Starr recognizes a title
 
-By its IDs, not by its name (the one exception: [albums on the wishlist](/music-without-lidarr/#files-without-musicbrainz-tags), from 0.17.0):
+By its IDs, not by its name (the one exception: [open albums without Lidarr](/music-without-lidarr/#files-without-musicbrainz-tags), from 0.17.0):
 
 | | IDs Starr accepts |
 | --- | --- |

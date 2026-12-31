@@ -1,1 +1,1 @@
-- **Albums without MusicBrainz tags**: on the wishlist, Starr recognizes them when artist, title, year and tracks clearly agree. Otherwise it asks in the Inbox. You can undo every match.
+- **Albums without MusicBrainz tags**: without Lidarr, Starr recognizes open ones when artist, title, year and tracks clearly agree. Otherwise it asks in the Inbox. You can undo every match.

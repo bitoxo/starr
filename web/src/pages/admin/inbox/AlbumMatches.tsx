@@ -40,7 +40,7 @@ function AlbumSide({
             href={link}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={t('wishlist.musicbrainzLabel', { title: album.title })}
+            aria-label={t('albums.musicbrainzLabel', { title: album.title })}
             className={cn(
               'relative inline-flex max-w-full items-center gap-1.5 self-start rounded-control font-semibold break-words text-text underline decoration-text-3 underline-offset-4 transition-colors after:absolute after:inset-x-0 after:-inset-y-3 hover:decoration-text',
               mark('version'),
@@ -149,7 +149,7 @@ export function AlbumMatches({
                   />
                   <AlbumSide
                     label={t(`inbox.matches.${state}.listed`, {
-                      service: listed.service ?? t('wishlist.matched.removedServer'),
+                      service: listed.service ?? t('albums.matched.removedServer'),
                     })}
                     album={listed}
                     differs={differences}

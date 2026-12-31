@@ -207,6 +207,10 @@ async fn a_question_stays_while_the_sorter_tries_again() {
         "message": asked["message"], "findings": super::decisions::asks("later") });
     shop.takes(again, "open").await;
     assert_eq!(shop.s.questions().await[0]["since"], since);
+    // Requests says the same, not that all is well.
+    assert_eq!(shop.s.picked("attention").await.1, ["OK Computer"]);
+    let entry = shop.s.entry("OK Computer").await;
+    assert_eq!(entry["whereabouts"]["station"], "unclear", "{entry}");
 }
 
 /// The admin saw a question, and meanwhile the album came right.

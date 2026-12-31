@@ -7,7 +7,7 @@ description: Run Starr's sorter in a container of its own, so that delivered alb
 The sorter can change in any release until this page says otherwise. Have a backup of your music before you let any program write to it.
 :::
 
-With the [wishlist](/music-without-lidarr/), a [service you run](/own-service/) can bring albums. The sorter does the rest: it finds out which edition the files are, writes the tags, gives the files their names and puts the album into your music folder. Then Starr has your [music server scan](/music-without-lidarr/#scans-on-your-music-server) and sees the album there.
+If you have [music without Lidarr](/music-without-lidarr/), a [service you run](/own-service/) can bring albums. The sorter does the rest: it finds out which edition the files are, writes the tags, gives the files their names and puts the album into your music folder. Then Starr has your [music server scan](/music-without-lidarr/#scans-on-your-music-server) and sees the album there.
 
 It is the same image as Starr, started as `starr sort`. It has its own container, so the part of Starr that is open to your network can't touch your music.
 
@@ -15,7 +15,7 @@ It takes what your services deliver, and [files you put there yourself](#sort-fi
 
 ## Set it up
 
-You need the wishlist and three folders:
+You need [music without Lidarr](/music-without-lidarr/#set-it-up) and three folders:
 
 | Folder | In the container | What it is for |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ None of them may lie inside another.
 
 Starr has to run for this. If you begin with the example from step 2 and have no Starr yet, put your address into `STARR_PUBLIC_URL` and create the folders as its first lines say. Then start Starr alone with `docker compose up -d starr`, and set it up.
 
-Open **Media stack → Categories → Music**, tab **Services**. Under **Source**, in the card **Wishlist**, find **Sorter** and select **Set up the sorter**. Confirm with **Create key**, and with your password if Starr asks for it. Starr shows the key once. You can pause or remove the sorter in the same place, or give it a new key.
+Open **Media stack → Categories → Music**, tab **Services**. Under **Source**, in the card **Starr**, find **Sorter** and select **Set up the sorter**. Confirm with **Create key**, and with your password if Starr asks for it. Starr shows the key once. You can pause or remove the sorter in the same place, or give it a new key.
 
 Save the key in a file `sorter.key` beside your `compose.yaml`. The user the sorter runs as must be able to read it, and nobody else should.
 
@@ -97,7 +97,7 @@ If the files leave a choice, the sorter makes it by fixed rules. The same files 
 - **It isn't right:** a track is much too short or too long, the files name another artist or album, or say too little. Then they [go back to your service](#it-goes-back-to-your-service). If another service brings the same length for less than half of the tracks, the sorter believes the files and not MusicBrainz, unless they may be cut off. With M4A, Ogg Vorbis and Opus it can't tell that of a short file.
 - **You chose an edition for the album before:** that one counts more than any rule.
 
-Starr remembers each of these decisions with its reasons, and what the files were before they got their tags, also when the request has long ended. Open a request under **Requests**: each album says in a sentence what was decided last, **Why?** shows what came from which service and what it was compared with, and **History** has every step. An album that left no choice says nothing. In the list, a small pair of scales marks requests where Starr decided something that counts, the filter **Decided by Starr** shows only those, and the end of the Inbox says how many albums it was this week. None of it waits for you. With [Starr's API](/music-without-lidarr/#call-starrs-api), it is under `deliveries` in `GET /api/v1/admin/requests/<id>`. Members don't see any of it.
+Starr remembers each of these decisions with its reasons, and what the files were before they got their tags, also when the request has long ended. Open a request under **Requests**: each album says in a sentence what was decided last, **Why?** shows what came from which service and what it was compared with, and **History** has every step. An album that left no choice says nothing. In the list, a small pair of scales marks requests where Starr decided something that counts, the filter **Music** shows only those under **Decided by Starr**, and the end of the Inbox says how many albums it was this week. None of it waits for you. With [Starr's API](/music-without-lidarr/#call-starrs-api), it is under `deliveries` in `GET /api/v1/admin/requests/<id>`. Members don't see any of it.
 
 ### Old music in the way
 
@@ -128,7 +128,7 @@ Starr remembers which of these it was, and why, like [its other decisions](#how-
 
 ### How many tracks Starr expects
 
-After that Starr expects as many tracks as **this edition** has, not as many as the usual one: 10 of 10 are the whole album even if most releases have 11, and 13 of 18 are not. While the sorter says that tracks are missing, the album stays on the list, whatever else your music server shows. So bring the rest through the sorter too, or select **Mark arrived**.
+After that Starr expects as many tracks as **this edition** has, not as many as the usual one: 10 of 10 are the whole album even if most releases have 11, and 13 of 18 are not. While the sorter says that tracks are missing, the album stays open, whatever else your music server shows. So bring the rest through the sorter too, or select **Mark arrived**.
 
 You can stop or restart the sorter at any time. It finishes the album it works on, or does it again after the next start. If Starr doesn't answer, it keeps trying.
 
@@ -142,13 +142,13 @@ If an album is no longer wanted while a service loads it, or the service gives u
 - the album was first requested after you added this sorter,
 - and nothing in the folder has changed for a day.
 
-It never does this with your files in `incoming/own`. While the sorter is paused, everything stays. What it doesn't clear, you can delete yourself once the album is off the wishlist.
+It never does this with your files in `incoming/own`. While the sorter is paused, everything stays. What it doesn't clear, you can delete yourself once nobody waits for the album any more.
 
 ## Sort files of your own
 
-For an album on the wishlist you can bring the files yourself. They need no MusicBrainz tags, but names with number and title, such as `01 - Airbag.flac`.
+For any open album you can bring the files yourself. They need no MusicBrainz tags, but names with number and title, such as `01 - Airbag.flac`.
 
-1. Find the number of the album. If the album asks you something, **Use my files** in the **Inbox** or at the request names the folder. For any other album, **Requests → Wishlist → Export** saves a CSV file with the number in the last column, `order_id`.
+1. Open the request and select **Use my files** at the album. It names the folder, with the number of the album, and has the command for step 3 to copy. If the album asks you something, the **Inbox** has it too. For many albums at once, the [export](/music-without-lidarr/#work-through-open-albums) has the numbers in its last column, `order_id`.
 2. Make a folder with that number in `incoming/own`, for example `incoming/own/42`, and copy the files into it. The sorter's user must be allowed to write there.
 3. When all of them are there, make the mark:
 
@@ -156,7 +156,7 @@ For an album on the wishlist you can bring the files yourself. They need no Musi
    touch incoming/own/42/.done
    ```
 
-The sorter then takes the album over, even if one of your services has been asked for it. If a service is already loading the album, your folder waits until the files of both are there, and then yours count. If the album isn't on the wishlist, your folder stays as it is.
+The sorter then takes the album over, even if one of your services has been asked for it. If a service is already loading the album, your folder waits until the files of both are there, and then yours count. If nobody waits for the album, your folder stays as it is.
 
 If they turn out to be the wrong files, they stay where they are, and the **Inbox** asks you about the album. If you delete the folder `42`, the sorter takes what a service has delivered meanwhile; if there is nothing, your services get the album again after an hour. If the sorter was restarted in between, it no longer knows that, and the album waits for you. As long as the folder is there and marked, the sorter comes back to it, also after you started the album over.
 
@@ -170,7 +170,7 @@ A folder with any other name stays untouched, whatever is in it. Starr doesn't g
 docker logs starr-sort 2>&1 | grep -E "not named after an order|nothing to do for"
 ```
 
-The first kind isn't named after the number of an album. The second is finished, but the album isn't on the wishlist, or not with the sorter. The log names each folder once, ten to a line, and says how many new ones there are. With more than 100 of a kind, the others follow the next time. A restart begins again with the first. A folder with a number but without `.done` isn't named.
+The first kind isn't named after the number of an album. The second is finished, but nobody waits for the album, or it isn't with the sorter. The log names each folder once, ten to a line, and says how many new ones there are. With more than 100 of a kind, the others follow the next time. A restart begins again with the first. A folder with a number but without `.done` isn't named.
 
 ## What it never does
 
@@ -230,7 +230,7 @@ If you don't want what your services brought, select **Get it again**, or start 
 
 ### The files aren't right
 
-You can say so while the album is on the wishlist and also once it is there: open the request, select **Something wrong?** and then **Wrong album** or **Poor quality**. Before you confirm, the page says what happens to the files and what can't be brought back. It offers only what works for the album right now.
+You can say so while the album is open and also once it is there: open the request, select **Something wrong?** and then **Wrong album** or **Poor quality**. Before you confirm, the page says what happens to the files and what can't be brought back. It offers only what works for the album right now.
 
 A signed-in admin can also do it [with the API](/music-without-lidarr/#call-starrs-api). Begin with `GET /api/v1/admin/requests/<request>`: under `files` it has the `run` of the album's files. That word stands for the files as they are now, so nothing you say is ever done to others. For an album that was sorted before this version, there is no `run`: leave it out.
 

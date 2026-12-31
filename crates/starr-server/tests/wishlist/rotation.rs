@@ -1095,29 +1095,29 @@ async fn a_sorter_has_time_to_call_after_a_start_of_starr() {
     assert_eq!(s.own_items().await, [silent]);
 }
 
-/// What the Inbox counts, the page finds under "Needs attention".
+/// What the Inbox counts, Requests finds under "Needs attention".
 #[tokio::test]
 async fn the_list_marks_what_the_inbox_sends_the_admin_for() {
     let (s, order) = wanted().await;
     let first = s.adapter("First").await;
     let sorter = s.sorter().await;
-    let marked = async || s.entry("OK Computer").await["needsAttention"].clone();
-    assert_eq!(marked().await, false);
+    let marked = async || !s.picked("attention").await.0.is_empty();
+    assert!(!marked().await);
     s.says(&first, order, "failed").await;
-    assert_eq!(marked().await, true);
+    assert!(marked().await);
     s.says(&first, order, "delivered").await;
-    assert_eq!(marked().await, false);
+    assert!(!marked().await);
     for status in ["unclear", "rejected"] {
         let stuck = json!({ "status": status, "code": "no_editions" });
         s.reported(&sorter.key, order, stuck, "open").await;
         assert_eq!(s.questions().await.len(), 1, "{status}");
-        assert_eq!(marked().await, true, "{status}");
+        assert!(marked().await, "{status}");
     }
     // Arrived by the admin's word: nothing is left to do.
     assert_eq!(s.mark("OK Computer").await.status, StatusCode::NO_CONTENT);
     assert_eq!(s.own_items().await, NO_ITEMS);
     assert_eq!(s.questions().await, NO_ITEMS);
-    assert_eq!(marked().await, false);
+    assert!(!marked().await);
 }
 
 #[tokio::test]

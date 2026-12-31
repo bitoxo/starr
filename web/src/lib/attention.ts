@@ -12,6 +12,9 @@ import { decisionOutcome, type StateKey } from '@/lib/states'
 
 export const ATTENTION_KEY = ['admin', 'attention'] as const
 
+/** The requests with albums that are not there yet, where no download service gets them. */
+export const OPEN_MUSIC = '/admin/requests?music=open'
+
 /** The Inbox sections, in order. */
 export const SECTIONS: AttentionSection[] = ['decide', 'fix', 'paused', 'setup']
 
@@ -182,7 +185,9 @@ function bellLink(n: Notification, subject: string | null, open: boolean | null)
     return `/admin/requests?open=${n.requestId}`
   }
   if (isServiceKind(n.kind)) return '/admin/media/services'
-  if (n.wishlist) return '/admin/wishlist'
+  if (n.wishlist) {
+    return n.requestId != null ? `/admin/requests?open=${n.requestId}` : OPEN_MUSIC
+  }
   if (n.acquisitionId != null) return `/admin/downloads?open=${n.acquisitionId}`
   return '/admin/inbox'
 }

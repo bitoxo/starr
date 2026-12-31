@@ -1,6 +1,6 @@
 ---
 title: Leaving Lidarr
-description: Switch music from Lidarr to Starr's wishlist step by step, without failed requests, second downloads or forgotten artists.
+description: Switch music from Lidarr to Starr step by step, without failed requests, second downloads or forgotten artists.
 ---
 
 **From 0.17.0.** This page takes you from music with Lidarr to [music without it](/music-without-lidarr/). Take the steps in this order. Up to step 7 you can go back at any time, and Lidarr can run beside it as long as you like.
@@ -17,26 +17,26 @@ Starr [shows how far you are](#see-how-far-you-are).
 
 ## 1. Check your music server
 
-Under **Media stack → Categories → Music**, tab **Services**, your music server has to stand under **Open in**, with your music libraries. Without one, Starr can't tell that an album has arrived, and you can't choose the wishlist.
+Under **Media stack → Categories → Music**, tab **Services**, your music server has to stand under **Open in**, with your music libraries. Without one, Starr can't tell that an album has arrived, and you can't choose Starr as the source.
 
-While Lidarr still runs, let it [tag the files it has](/music/#6-let-lidarr-tag-the-files): use **Preview Retag** on each artist's page, because the setting alone does not reliably change files Lidarr already has. Then let your music server scan again. Lidarr doesn't write MusicBrainz IDs by default, and albums without them show as available only if they were on the wishlist and [Starr matched them](/music-without-lidarr/#files-without-musicbrainz-tags).
+While Lidarr still runs, let it [tag the files it has](/music/#6-let-lidarr-tag-the-files): use **Preview Retag** on each artist's page, because the setting alone does not reliably change files Lidarr already has. Then let your music server scan again. Lidarr doesn't write MusicBrainz IDs by default, and albums without them show as available only if they were open without Lidarr and [Starr matched them](/music-without-lidarr/#files-without-musicbrainz-tags).
 
 ## 2. Decide who brings the albums
 
-- **You do.** You need nothing else. **Requests → Wishlist** is your list, and you put the files where your music server looks for them.
+- **You do.** You need nothing else. **Requests**, with the filter **Music** on **All open albums**, shows what is wanted, and you put the files where your music server looks for them.
 - **A program of yours does.** [Connect it](/own-service/) after step 3, where its card appears. This is experimental.
 
 [Starr's sorter](/sorter/) can tag and sort the files in both cases. It is optional and experimental too.
 
-## 3. Switch to the wishlist
+## 3. Switch to Starr
 
-In the same tab, under **Source**, select **Use the wishlist**. New requests stand on the list from now on. Requests that are open at Lidarr stay there, and Lidarr goes on with them. Members notice nothing.
+In the same tab, under **Source**, select **Use Starr** in the card **Starr**. From now on Starr takes over newly approved albums. Requests that are open at Lidarr stay there, and Lidarr goes on with them. Members notice nothing.
 
 ## 4. Try it with one album
 
-Request an album, bring its files and select **Check now** on the wishlist.
+Request an album, bring its files and select **Check library** at your music server under **Media stack → Services**.
 
-**You see** the album leave the list, and whoever asked for it is told. If it stays, [find out why](/music-without-lidarr/#tag-your-files) before you go on.
+**You see** the request as available, and whoever asked for it is told. If it stays open, [find out why](/music-without-lidarr/#tag-your-files) before you go on.
 
 If you connect a program or the sorter only after this, repeat the step: **Try it with one album** in [the checklist](#see-how-far-you-are) is open again until an album has come that way.
 
@@ -44,8 +44,8 @@ If you connect a program or the sorter only after this, repeat the step: **Try i
 
 After the switch, the category shows the block **Open albums**. Select **Move … albums**. Starr first stops Lidarr from looking for them.
 
-- **Not found yet:** the album moves to the wishlist.
-- **Complete at Lidarr, but your music server doesn't show it**, usually because the files have no MusicBrainz tags: it moves too, and nobody loads it a second time. On the wishlist it waits for your music server. Starr [matches the files](/music-without-lidarr/#files-without-musicbrainz-tags) if it can, or asks you in the **Inbox**. Otherwise tag them, or select **Mark arrived**. If the files are gone, revoke the request: a new one is brought like any other album.
+- **Not found yet:** Starr takes the album over.
+- **Complete at Lidarr, but your music server doesn't show it**, usually because the files have no MusicBrainz tags: it moves too, and nobody loads it a second time. It then waits for your music server. Starr [matches the files](/music-without-lidarr/#files-without-musicbrainz-tags) if it can, or asks you in the **Inbox**. Otherwise tag them, or select **Mark arrived**. If the files are gone, revoke the request: a new one is brought like any other album.
 - **Loading, or only partly there:** the album stays with Lidarr. Wait until it is done and move again. If Lidarr doesn't monitor an album, Starr can't tell a part from the whole: turn its monitoring on there, then move again. If it never gets done, revoke the request, or see [If you remove Lidarr earlier](#if-you-remove-lidarr-earlier).
 - **Monitored in Lidarr, but not by Starr:** the album stays. Turn the monitoring off in Lidarr, then move again. Only an album that is complete there moves anyway.
 
@@ -85,13 +85,13 @@ Under **Media stack → Categories → Music**, tab **Services**, the block **Le
 
 ## Go back
 
-- **Before you removed Lidarr:** select **Use Lidarr** in the same place. Starr kept its settings. Then move the open albums in the block **Open albums**: Lidarr searches for them as for new requests. Albums that are partly there stay on the wishlist.
+- **Before you removed Lidarr:** select **Use Lidarr** in the same place. Starr kept its settings. Then move the open albums in the block **Open albums**: Lidarr searches for them as for new requests. Albums that are partly there stay with Starr.
 - **Afterwards:** [connect Lidarr again](/music/#2-connect-lidarr), choose it under **Source** and choose its profiles and folder again. Then move the albums as above.
 
 Artists that members follow since step 6 stay followed. Starr then requests their new albums at Lidarr.
 
 ## If you remove Lidarr earlier
 
-Requests still open there fail. The members who made them see that and usually get a message. You can repair it: while you use the wishlist, the block **Open albums** offers to move them. What Lidarr had completely is not loaded again.
+Requests still open there fail. The members who made them see that and usually get a message. You can repair it: while music uses Starr, the block **Open albums** offers to move them. What Lidarr had completely is not loaded again.
 
-This is also the way out for an album that never gets done at Lidarr. On the wishlist you can then select **Mark arrived**. But a program of yours that brings albums gets it like any other, so pause the program until you have marked it.
+This is also the way out for an album that never gets done at Lidarr. Once Starr has taken it over, you can select **Mark arrived** in the request. But a program of yours that brings albums gets it like any other, so pause the program until you have marked it.

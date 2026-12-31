@@ -71,7 +71,8 @@ pub enum AttentionKind {
     /// The sorter waits for an admin with the files of one album
     /// (`albumQuestion`). One item for each album.
     AlbumQuestion,
-    /// A download failed at the source (`acquisition`): submit it again.
+    /// A download failed at the source (`acquisition`): submit it again. An
+    /// album without a download service is named in `albums`, with its request.
     Failed,
     /// A download is stuck, e.g. its import is blocked (`acquisition`).
     Stuck,
@@ -310,7 +311,7 @@ pub struct AttentionItem {
     #[serde(skip_serializing_if = "Option::is_none")]
     own_service_role: Option<RoleDto>,
     /// The first five of the albums `count` stands for, the one that waits
-    /// longest first.
+    /// longest first; or the one the item is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     albums: Option<Vec<NamedAlbum>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -389,8 +390,8 @@ pub struct AdminAttention {
     /// no item and counts nowhere. Dismissed for good with `DELETE
     /// /api/v1/audio-analysis/hint`.
     sound_analysis_hint: bool,
-    /// There is a wishlist to show: it is the source of music, or albums
-    /// still wait on it after a switch. Nothing that needs an admin either.
+    /// Music goes without a download service, or albums from before a switch
+    /// still wait that way. Nothing that needs an admin either.
     wishlist: bool,
     /// Members noted albums they miss. Nothing that needs an admin either.
     album_notes: bool,
@@ -533,7 +534,14 @@ async fn downloads(
     // The same clock as the journeys, which say the same about each album.
     let now = Utc::now();
     let mut not_found: Vec<DateTime<Utc>> = Vec::new();
-    for a in state.db.list_acquisitions(None, None).await? {
+    let acquisitions = state.db.list_acquisitions(None, None).await?;
+    let failed: Vec<i64> = acquisitions
+        .iter()
+        .filter(|a| a.state == AcquisitionState::Failed)
+        .map(|a| a.id)
+        .collect();
+    let listed = state.db.on_wishlist(&failed).await?;
+    for a in acquisitions {
         if a.requests == 0 {
             continue;
         }
@@ -557,10 +565,14 @@ async fn downloads(
         } else {
             "stuck"
         };
+        let named = listed
+            .get(&a.id)
+            .map(|request| NamedAlbum::new(&a, *request));
         let dto = AcquisitionDto::new(a, adult);
         let mut item = AttentionItem::new(format!("{prefix}:{}", dto.id), kind, Some(since));
         item.redacted = dto.redacted;
         item.acquisition = Some(dto);
+        item.albums = named.map(|album| vec![album]);
         items.push(item);
     }
     if let Some(first) = not_found.iter().min() {
@@ -621,7 +633,7 @@ async fn album_questions(
     Ok(without_files)
 }
 
-/// What the services an admin runs left undone on the wishlist: each question
+/// What the services an admin runs left undone: each question
 /// about an album by itself, and once for all albums what a service needs or
 /// has a problem with, that it does not call any more, and files Starr does
 /// not recognise. Orders in `asked` are recognised but for an admin's word,

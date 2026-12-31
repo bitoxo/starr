@@ -70,7 +70,12 @@ export function AnswerDialog({
         {answer === 'take' ? (
           <Take {...form} />
         ) : answer === 'own' ? (
-          <OwnFiles {...asked} />
+          <OwnFiles
+            acquisitionId={asked.question.acquisitionId}
+            title={asked.question.title}
+            asked={asked.question.came === 'own' ? 'again' : 'first'}
+            onClose={asked.onClose}
+          />
         ) : (
           <Again {...form} searched={searched} />
         )}
@@ -412,11 +417,35 @@ function Again({ question, searched, onClose, onAnswered, onBusy }: Form & { sea
   )
 }
 
+interface Own {
+  acquisitionId: number
+  title: string
+  onClose: () => void
+}
+
+/** The way for the admin's own files while the sorter asks nothing about the album. */
+export function OwnFilesDialog({ open, ...own }: Own & { open: boolean }) {
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && own.onClose()}>
+      <DialogContent className="max-w-lg">
+        <OwnFiles {...own} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 /** Where the admin's own files go. Nothing is sent: the sorter finds them. */
-function OwnFiles({ question, onClose }: Asked) {
+function OwnFiles({
+  acquisitionId,
+  title,
+  asked,
+  onClose,
+}: Own & {
+  /** The sorter asks about the album; `again`: about files the admin brought. */
+  asked?: 'first' | 'again'
+}) {
   const { t } = useTranslation(['admin', 'common'])
-  const { acquisitionId, title } = question
-  const own = question.came === 'own'
+  const own = asked === 'again'
   const folder = ownFolder(acquisitionId)
   const mark = `touch ${folder}.done`
   const steps: { text: string; code: string; copy: string }[] = [
@@ -447,8 +476,14 @@ function OwnFiles({ question, onClose }: Asked) {
           ))}
         </ol>
         <EffectBox title={t('decisions.correct.consequences')}>
-          <li>{t(own ? 'decisions.asked.own.stillAsked' : 'decisions.asked.own.found')}</li>
-          <li>{t(own ? 'decisions.asked.own.untouched' : 'decisions.asked.own.instead')}</li>
+          {asked ? (
+            <>
+              <li>{t(own ? 'decisions.asked.own.stillAsked' : 'decisions.asked.own.found')}</li>
+              <li>{t(own ? 'decisions.asked.own.untouched' : 'decisions.asked.own.instead')}</li>
+            </>
+          ) : (
+            <li>{t('decisions.asked.own.finds')}</li>
+          )}
           <li>{t('decisions.asked.own.stays')}</li>
         </EffectBox>
         <SorterStopped />

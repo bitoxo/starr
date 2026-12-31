@@ -531,7 +531,7 @@
       "link": "Add it to MusicBrainz",
       "date": "Date",
       "copy": "Copy: {{what}}",
-      "adminWhy": "Only admins see this: Starr orders albums by their MusicBrainz ID. Without one, neither Lidarr nor the wishlist can take the album."
+      "adminWhy": "Only admins see this: Starr orders albums by their MusicBrainz ID. Without one, neither Lidarr nor your own services can get the album."
     }
   },
   "title": {
@@ -596,7 +596,7 @@
     "cancelLabel": "Cancel the request for {{title}}",
     "cancelTitle": "Cancel {{title}}?",
     "cancelDescription": "Starr stops asking for it. Nothing is deleted, and seasons already downloading stay. You can request it again later.",
-    "cancelDescription_wishlist": "Your request comes off the list. Nothing is deleted. You can request it again later.",
+    "cancelDescription_wishlist": "Nothing is deleted. You can request it again later.",
     "cancelKeep": "Keep it",
     "cancelConfirm": "Cancel request",
     "cancelled": "Request cancelled.",

@@ -1069,7 +1069,7 @@ pub async fn preview_removal(
     responses(
         (status = 204, description = "Removed"),
         (status = 404, body = ErrorBody, description = "`services.not_found`"),
-        (status = 409, body = ErrorBody, description = "`categories.wishlist_needs_music_server` (the last music server while music goes by the wishlist)"),
+        (status = 409, body = ErrorBody, description = "`categories.wishlist_needs_music_server` (the last music server while music has no download service)"),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
         (status = 500, body = ErrorBody),

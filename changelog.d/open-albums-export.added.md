@@ -1,0 +1,1 @@
+- **Export open albums**: save or copy them from Requests, one line per album. The CSV file has the number of each, which the music sorter uses for your own files.

@@ -139,7 +139,7 @@ describe('admin Requests on the DataTable', () => {
     toast.mockReset()
   })
 
-  it('says of each album of the wishlist what was decided, and whose step it was', async () => {
+  it('says of each album what was decided, and whose step it was', async () => {
     const journey = {
       ...NO_JOURNEY,
       wishlist: true,
@@ -184,7 +184,6 @@ describe('admin Requests on the DataTable', () => {
     expect(night?.textContent).toContain('It took the likeliest it knows: 2017, 12 tracks.')
     expect(other?.textContent).not.toContain('Why?')
     expect(sheet.queryByRole('heading', { name: 'Items' })).toBeNull()
-    expect(sheet.queryByRole('link', { name: /wishlist/i })).toBeNull()
     // Nov 2 belongs to the other album.
     expect(sheet.getByText(/Nov 2, 2026.*Day Bus/)).toBeTruthy()
     // Five steps are one below the other where there is no room.
@@ -244,17 +243,226 @@ describe('admin Requests on the DataTable', () => {
         params: { query: { decided } },
       })
     query('week')
-    const filter = screen.getByRole('combobox', { name: 'Decided by Starr' })
-    fireEvent.change(filter, { target: { value: 'any' } })
+    const filter = screen.getByRole('combobox', { name: 'Music' })
+    expect(filter).toHaveProperty('value', 'decided:week')
+    fireEvent.change(filter, { target: { value: 'decided:any' } })
     await waitFor(() => query('any'))
     expect(where()).toContain('decided=any')
-    // Still there with nothing set: only a page without the wishlist does not have it.
+    // Still there with nothing set: only a page without such music does not have it.
     fireEvent.change(filter, { target: { value: '' } })
     await waitFor(() => expect(where()).not.toContain('decided'))
-    expect(screen.queryByRole('combobox', { name: 'Decided by Starr' })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: 'Music' })).toBeNull()
   })
 
-  it('says why an album of the wishlist failed', async () => {
+  describe('music without a download service', () => {
+    const album = (
+      id: number,
+      title: string,
+      whereabouts: AdminRequestItem['whereabouts'],
+      patch: Partial<AdminRequestItem> = {},
+    ) =>
+      item(id, {
+        decision: 'approved',
+        state: 'submitted',
+        acquisitionId: id,
+        album: { id: `rg-${id}`, title },
+        journey: { ...NO_JOURNEY, wishlist: true },
+        whereabouts,
+        ...patch,
+      })
+    const artist = (id: number, name: string, ...items: AdminRequestItem[]) =>
+      request(id, name, { kind: 'artist', category: 'music', state: 'submitted', items })
+    const listed = (id: number, title: string, ...requests: number[]) => ({
+      id,
+      artist: 'Some Artist',
+      title,
+      primaryType: 'album',
+      secondaryTypes: [],
+      requests: requests.map((r) => ({ id: r })),
+    })
+    const serveMusic = (list: AdminRequest[], albums: object[] = [], services: object[] = []) => {
+      serve(list)
+      const others = api.GET.getMockImplementation() as (...a: unknown[]) => Promise<unknown>
+      api.GET.mockImplementation((path: string, init: unknown) =>
+        path === '/api/v1/admin/attention'
+          ? Promise.resolve(ok({ wishlist: true, items: [] }))
+          : path === '/api/v1/admin/wishlist'
+            ? Promise.resolve(ok(albums))
+            : path === '/api/v1/admin/acquisition-services'
+              ? Promise.resolve(ok(services))
+              : others(path, init),
+      )
+    }
+
+    it('is picked by how its albums are, on the server, one choice at a time', async () => {
+      serveMusic([artist(6, 'Some Artist', album(5, 'Night Bus', undefined))])
+      page('/admin/requests?decided=week')
+      const filter = await screen.findByRole('combobox', { name: 'Music' })
+      expect(
+        within(filter)
+          .getAllByRole('option')
+          .map((o) => o.textContent),
+      ).toEqual([
+        'All requests',
+        'All open albums',
+        'Nothing found',
+        'Needs attention',
+        'Not out yet',
+        'Marked by hand',
+        'Matched by Starr',
+        'Decided by Starr, last 7 days',
+        'Decided by Starr, any time',
+      ])
+      fireEvent.change(filter, { target: { value: 'music:not_found' } })
+      await waitFor(() =>
+        expect(api.GET).toHaveBeenCalledWith('/api/v1/admin/requests', {
+          params: { query: { music: 'not_found' } },
+        }),
+      )
+      expect(where()).toBe('/admin/requests?music=not_found')
+    })
+
+    it('says at the request what its chip leaves open', async () => {
+      const nextTryAt = new Date(Date.now() + 3 * 86_400_000 + 60_000).toISOString()
+      serveMusic([
+        artist(1, 'A', album(11, 'One', { station: 'not_found', nextTryAt })),
+        artist(2, 'B', album(12, 'Two', { station: 'unavailable', nextTryAt: day(1) })),
+        artist(3, 'C', album(13, 'Three', { station: 'not_out_yet' })),
+        artist(4, 'D', album(14, 'Four', { station: 'partly_there', nextTryAt })),
+        artist(
+          5,
+          'E',
+          album(15, 'Five', { station: 'not_found', nextTryAt }),
+          album(16, 'Six', { station: 'waiting_for_server', nextStep: 'check_server' }),
+        ),
+      ])
+      page('/admin/requests?music=open')
+      const row = async (name: string) =>
+        (await screen.findByRole('button', { name: `Open ${name}` })).closest('tr')?.textContent
+      expect(await row('A')).toContain('Nothing found · next try in 3 days')
+      expect(await row('B')).toContain('Not to be had · next try shortly')
+      expect(await row('C')).toContain('Not out yet')
+      expect(await row('D')).toContain('Next try in 3 days')
+      expect(await row('E')).toContain('Delivered, but not recognised')
+    })
+
+    it('says why one needs somebody', async () => {
+      const said = (step: string, status: string, detail?: string) => ({
+        ...NO_JOURNEY,
+        wishlist: true,
+        steps: [{ step, status: 'warning', reported: { status, at: day(1) }, detail }],
+      })
+      const stuck = (id: number, status: string, detail?: string) =>
+        album(id, 'One', undefined, {
+          journey: said('searching', status, detail) as unknown as AdminRequestItem['journey'],
+        })
+      serveMusic([
+        artist(1, 'A', stuck(11, 'failed', 'login expired')),
+        artist(2, 'B', stuck(12, 'failed')),
+        artist(3, 'C', stuck(13, 'unclear')),
+        artist(4, 'D', album(14, 'Four', { station: 'went_wrong' })),
+        artist(5, 'E', album(15, 'Five', { station: 'sorting' })),
+      ])
+      page('/admin/requests?music=attention')
+      const row = async (name: string) =>
+        (await screen.findByRole('button', { name: `Open ${name}` })).closest('tr')?.textContent
+      expect(await row('A')).toContain('login expired')
+      expect(await row('B')).toContain('Your service reports a problem.')
+      expect(await row('C')).toContain('The sorter needs your answer.')
+      expect(await row('D')).toContain('A problem was reported')
+      expect(await row('E')).toContain('The files are being tagged and sorted.')
+      expect(screen.queryByText(/Check it at the source/)).toBeNull()
+    })
+
+    it('exports what the search found', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      Object.assign(navigator, { clipboard: { writeText } })
+      const both = [album(11, 'Night Bus', undefined), album(12, 'Harbour', undefined)]
+      serveMusic(
+        [artist(1, 'Some Artist', ...both)],
+        [listed(11, 'Night Bus', 1), listed(12, 'Harbour', 1)],
+      )
+      const copied = async (query: string) => {
+        writeText.mockClear()
+        const view = page(`/admin/requests?music=open&q=${query}`)
+        const button = await screen.findByRole('button', { name: 'Export' })
+        await waitFor(() => expect(button).toHaveProperty('disabled', false))
+        fireEvent.keyDown(button, { key: 'Enter' })
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy as text' }))
+        await waitFor(() => expect(writeText).toHaveBeenCalledOnce())
+        view.unmount()
+        return (writeText.mock.calls[0][0] as string).trimEnd().split('\n').length
+      }
+      expect(await copied('night')).toBe(1)
+      expect(await copied('some')).toBe(2)
+    })
+
+    it('is found by the title of an album', async () => {
+      serveMusic([
+        artist(1, 'A', album(11, 'Night Bus', undefined)),
+        artist(2, 'B', album(12, 'Harbour', undefined)),
+      ])
+      page('/admin/requests?q=night')
+      expect(await screen.findByRole('button', { name: 'Open A' })).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'Open B' })).toBeNull()
+    })
+
+    it('copies what is shown, one line per album', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined)
+      Object.assign(navigator, { clipboard: { writeText } })
+      serveMusic(
+        [
+          artist(1, 'Some Artist', album(11, 'Night Bus', undefined)),
+          artist(2, 'Some Artist', album(11, 'Night Bus', undefined)),
+        ],
+        // The last one belongs to a request that is not shown.
+        [listed(11, 'Night Bus', 1, 2), listed(12, 'Harbour', 3)],
+      )
+      page('/admin/requests?music=open')
+      const button = await screen.findByRole('button', { name: 'Export' })
+      await waitFor(() => expect(button).toHaveProperty('disabled', false))
+      expect(api.GET).toHaveBeenCalledWith('/api/v1/admin/wishlist', {
+        params: { query: { music: 'open' } },
+      })
+      // Radix opens menus on pointer down or a key.
+      fireEvent.keyDown(button, { key: 'Enter' })
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy as text' }))
+      await waitFor(() => expect(writeText).toHaveBeenCalledOnce())
+      expect(writeText.mock.calls[0][0]).toBe('Some Artist – Night Bus (Album)\n')
+    })
+
+    it('exports a marked album whose requests have all ended', async () => {
+      const ended = album(11, 'Night Bus', undefined, { decision: 'revoked' })
+      serveMusic([artist(1, 'Some Artist', ended)], [listed(11, 'Night Bus')])
+      page('/admin/requests?music=by_hand')
+      const button = await screen.findByRole('button', { name: 'Export' })
+      await waitFor(() => expect(button).toHaveProperty('disabled', false))
+    })
+
+    it('has nothing to export without such a filter', async () => {
+      serveMusic([artist(1, 'A', album(11, 'Night Bus', undefined))])
+      page()
+      await screen.findByRole('combobox', { name: 'Music' })
+      expect(screen.queryByRole('button', { name: 'Export' })).toBeNull()
+    })
+
+    it('names the state for both only while nobody but the admin brings albums', async () => {
+      const state = async () =>
+        within(await screen.findByRole('combobox', { name: 'State' }))
+          .getAllByRole('option')
+          .map((o) => o.textContent)
+      serveMusic([])
+      const view = page()
+      await waitFor(async () => expect(await state()).toContain('Searching / Waiting for files'))
+      view.unmount()
+      serveMusic([], [], [{ id: 1, role: 'adapter', state: 'connected' }])
+      page()
+      await screen.findByRole('combobox', { name: 'Music' })
+      expect(await state()).toContain('Searching')
+    })
+  })
+
+  it('says why Starr could not take an album over', async () => {
     const failed = request(7, 'Some Artist', {
       kind: 'artist',
       category: 'music',
@@ -320,7 +528,7 @@ describe('admin Requests on the DataTable', () => {
         .map((b) => b.textContent?.replace(/\d{4}$/, ''))
     expect(titles()).toEqual(['Inception', 'Dune', 'Arrival'])
     expect(screen.getByText('3 entries')).toBeTruthy()
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search title or member' }), {
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search title, album or member' }), {
       target: { value: 'ben' },
     })
     expect(screen.getByText('1 of 3 entries')).toBeTruthy()
@@ -359,7 +567,7 @@ describe('admin Requests on the DataTable', () => {
       privateCategory: { unlocked: true, unlockedUntil: '2026-11-07T21:14:00Z' },
     })
     await screen.findByRole('table', { name: 'Requests' })
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search title or member' }), {
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search title, album or member' }), {
       target: { value: 'scene' },
     })
     expect(where()).not.toContain('q=')

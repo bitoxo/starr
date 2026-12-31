@@ -23,7 +23,7 @@ export function MarkArrivedDialog({
     if (!album) return
     try {
       await mark.mutateAsync(album.id)
-      toast(t('wishlist.arrived.done', { title: album.title }))
+      toast(t('albums.arrived.done', { title: album.title }))
     } catch (error) {
       toast.error(errorMessage(error))
     }
@@ -33,20 +33,20 @@ export function MarkArrivedDialog({
     <ConfirmDialog
       open={album !== null}
       onOpenChange={(open) => !open && onClose()}
-      title={t('wishlist.arrived.title', { title: album?.title })}
-      description={t('wishlist.arrived.text', { count: album?.requests.length ?? 1 })}
-      confirmLabel={t('wishlist.arrived.confirm')}
+      title={t('albums.arrived.title', { title: album?.title })}
+      description={t('albums.arrived.text', { count: album?.requests.length ?? 1 })}
+      confirmLabel={t('albums.arrived.confirm')}
       tone="primary"
       pending={mark.isPending}
       onConfirm={() => void run()}
     >
       <div className="flex flex-col gap-2 text-sm text-text-2">
-        <p>{t('wishlist.arrived.why')}</p>
+        <p>{t('albums.arrived.why')}</p>
         <ul className="flex list-disc flex-col gap-1 pl-5 marker:text-text-3">
-          <li>{t(partly ? 'wishlist.arrived.editionPartly' : 'wishlist.arrived.edition')}</li>
-          <li>{t('wishlist.arrived.tags')}</li>
+          <li>{t(partly ? 'albums.arrived.editionPartly' : 'albums.arrived.edition')}</li>
+          <li>{t('albums.arrived.tags')}</li>
         </ul>
-        <p>{t('wishlist.arrived.undo')}</p>
+        <p>{t('albums.arrived.undo')}</p>
         <AdminDocsLink topic="tagFiles" />
       </div>
     </ConfirmDialog>

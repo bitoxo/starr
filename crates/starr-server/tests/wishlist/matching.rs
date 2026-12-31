@@ -132,6 +132,8 @@ async fn a_clear_match_has_arrived_and_can_be_taken_back() {
         assert_eq!(s.times_told(who).await, 1);
     }
     assert_eq!(s.asked().await, Vec::<Value>::new());
+    assert_eq!(s.picked("matched").await.1, ["OK Computer"]);
+    assert_eq!(s.picked("by_hand").await.0, [] as [i64; 0]);
     let entry = s.entry("OK Computer").await;
     assert_eq!(entry["marked"]["by"], "Starr");
     assert_eq!(

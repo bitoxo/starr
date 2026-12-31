@@ -12,7 +12,7 @@ export const ADMIN_DOCS = {
   requestsClosed: '/categories/#requests-stay-closed',
   privateCategory: '/private-category/',
   nothingArrives: '/troubleshooting/#approved-but-nothing-arrives',
-  wishlist: '/music-without-lidarr/',
+  withoutLidarr: '/music-without-lidarr/',
   tagFiles: '/music-without-lidarr/#tag-your-files',
   ownService: '/own-service/',
   sorter: '/sorter/#set-it-up',

@@ -1,0 +1,2 @@
+- **Music without Lidarr**: approved albums stay open until your music server has them, from your own files or services. [How to set it up](https://bitoxo.github.io/starr/music-without-lidarr/).
+- **Open albums**: filter requests by them, mark albums as arrived by hand, and move open requests between Lidarr and Starr.

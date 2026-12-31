@@ -364,7 +364,7 @@ impl WantedOrder {
     }
 }
 
-/// EXPERIMENTAL. The albums of the wishlist that a service you run has:
+/// EXPERIMENTAL. The approved albums that a service you run has:
 /// with `since` those it got since that answer, without it all. An album is
 /// with one service at a time, and with an adapter until it reports
 /// `delivered`, `not_found` or `unavailable`, or nothing for 24 hours. A
@@ -753,7 +753,7 @@ fn spend_edition_reads(state: &AppState, service: i64, amount: usize) -> Result<
 }
 
 /// How far a service is with an album. Nothing here ends a request: the
-/// album stays on the wishlist until the music server has it.
+/// album stays wanted until the music server has it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = ReportStatus)]

@@ -19,7 +19,7 @@ export function MusicBrainzAlbum({ album }: { album: SuggestedAlbum }) {
         href={albumPage(album.id)}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={t('wishlist.musicbrainzLabel', { title: album.title })}
+        aria-label={t('albums.musicbrainzLabel', { title: album.title })}
         className="relative inline-flex items-center gap-1.5 self-start rounded-control font-semibold text-text underline decoration-text-3 underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3 transition-colors hover:decoration-text"
       >
         {album.title}

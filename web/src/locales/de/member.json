@@ -531,7 +531,7 @@
       "link": "Bei MusicBrainz eintragen",
       "date": "Datum",
       "copy": "Kopieren: {{what}}",
-      "adminWhy": "Das sehen nur Admins: Starr bestellt Alben über ihre MusicBrainz-ID. Ohne sie können weder Lidarr noch die Wunschliste das Album aufnehmen."
+      "adminWhy": "Das sehen nur Admins: Starr bestellt Alben über ihre MusicBrainz-ID. Ohne sie können weder Lidarr noch deine eigenen Dienste das Album besorgen."
     }
   },
   "title": {
@@ -596,7 +596,7 @@
     "cancelLabel": "Anfrage für {{title}} abbrechen",
     "cancelTitle": "Anfrage für {{title}} abbrechen?",
     "cancelDescription": "Starr fragt nicht mehr danach. Nichts wird gelöscht, und Staffeln, die schon heruntergeladen werden, bleiben. Du kannst es später noch einmal anfragen.",
-    "cancelDescription_wishlist": "Deine Anfrage kommt von der Liste. Nichts wird gelöscht. Du kannst es später noch einmal anfragen.",
+    "cancelDescription_wishlist": "Nichts wird gelöscht. Du kannst es später noch einmal anfragen.",
     "cancelKeep": "Behalten",
     "cancelConfirm": "Anfrage abbrechen",
     "cancelled": "Anfrage abgebrochen.",

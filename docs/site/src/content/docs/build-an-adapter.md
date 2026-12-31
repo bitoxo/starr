@@ -7,7 +7,7 @@ description: From nothing to a first delivered album in about 15 minutes, with a
 The interface may change between versions of Starr. Its version number, now `2`, says so: it goes up when something changes that an adapter relies on. Let yours stop when it reads another number, as the sample does, and look here for what is new.
 :::
 
-An adapter is a program of yours that gets the albums on Starr's [wishlist](/music-without-lidarr/) and delivers their files. Starr asks nothing of it but a few HTTP calls and one folder, so you can write it in any language.
+An adapter is a program of yours that gets the albums members want from Starr, for [music without Lidarr](/music-without-lidarr/), and delivers their files. Starr asks nothing of it but a few HTTP calls and one folder, so you can write it in any language.
 
 At the end of this page, a sample adapter has delivered an album from a folder on your computer, and you know which function to replace.
 
@@ -17,7 +17,7 @@ At the end of this page, a sample adapter has delivered an album from a folder o
 
 You need
 
-- Starr 0.17.0 or newer with the [wishlist set up](/music-without-lidarr/#set-up-the-wishlist),
+- Starr 0.17.0 or newer with [music without Lidarr set up](/music-without-lidarr/#set-it-up),
 - Python 3.9 or newer on the computer you try this on. `python3 --version` tells you,
 - one album as files that you may use, such as a CD you ripped.
 
@@ -52,7 +52,7 @@ Take the artist and the title of your own album instead, and copy its files into
 
 ## 4. Create a key
 
-1. In Starr, open **Media stack → Categories → Music**, tab **Services**. Under **Source**, in the card **Wishlist**, find **Services you run**.
+1. In Starr, open **Media stack → Categories → Music**, tab **Services**. Under **Source**, in the card **Starr**, find **Services you run**.
 2. Select **Add a service**, give it a name, and confirm.
 3. Save the key in a file `key.txt` in the folder `adapter`.
 
@@ -76,9 +76,9 @@ python3 adapter.py
 
 Request the album in Starr, and approve it if it waits for that. The sample looks at the list once a minute.
 
-**You see** the artist, the title and "delivered" in the terminal. In `incoming` is a folder named with a number, the `id` of the order. It holds the files and an empty file `.done`. In Starr, the album under **Requests → Wishlist** is waiting for your music server.
+**You see** the artist, the title and "delivered" in the terminal. In `incoming` is a folder named with a number, the `id` of the order. It holds the files and an empty file `.done`. In Starr, the request says that the album is waiting for your music server.
 
-**If it goes wrong:** "not found" means that the names of the two folders in `music` are not those in Starr. The sample finds only a folder with the same letters and digits: capitals, spaces and punctuation don't matter, everything else does. It doesn't find `OK Computer (Deluxe)` for "OK Computer", or `Bjork` for "Björk". Correct the names, then [start the album over](/music-without-lidarr/#call-starrs-api), or revoke it on the wishlist and request it again. By itself it comes back 1, 3, 7, 14 and 30 days after it was wanted, then every month.
+**If it goes wrong:** "not found" means that the names of the two folders in `music` are not those in Starr. The sample finds only a folder with the same letters and digits: capitals, spaces and punctuation don't matter, everything else does. It doesn't find `OK Computer (Deluxe)` for "OK Computer", or `Bjork` for "Björk". Correct the names, then [start the album over](/music-without-lidarr/#call-starrs-api), or revoke the request and request it again. By itself it comes back 1, 3, 7, 14 and 30 days after it was wanted, then every month.
 
 Stop the adapter with Ctrl+C.
 

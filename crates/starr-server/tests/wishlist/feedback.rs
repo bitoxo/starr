@@ -177,7 +177,12 @@ async fn delivered_albums_nobody_recognises_are_named_once() {
     assert!(item["since"].is_string());
     let entry = s.entry("OK Computer").await;
     assert_eq!(entry["notRecognised"], true);
-    assert_eq!(entry["needsAttention"], true);
+    assert!(
+        s.picked("attention")
+            .await
+            .1
+            .contains(&"OK Computer".to_owned())
+    );
     assert!(entry["deliveredAt"].is_string());
 
     // Nobody has looked since: nothing to say about them yet.

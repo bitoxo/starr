@@ -50,6 +50,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
+import { OPEN_MUSIC } from '@/lib/attention'
 import { formatDateTime, formatOrList } from '@/lib/format'
 import { KEEP_PLACE } from '@/lib/scrollPlaces'
 import { useUrlState } from '@/lib/urlState'
@@ -79,7 +80,7 @@ import { WritesControl } from './WritesControl'
 const SECTIONS = ['services', 'discover', 'source', 'quota', 'follows', 'mixes'] as const
 type Section = (typeof SECTIONS)[number]
 
-/** The wishlist as the source of music: built in, without a service behind it. */
+/** Starr itself as the source of music: built in, without a service behind it. */
 function onWishlist(settings: CategorySettings): boolean {
   return settings.source?.adapterType === 'wishlist'
 }
@@ -163,7 +164,7 @@ function CategoryPanel({ settings }: { settings: CategorySettings }) {
     (value) =>
       value === 'services' ||
       (value === 'discover' && Boolean(kind)) ||
-      // The wishlist has nothing to set.
+      // Starr has nothing to set as a source.
       (value === 'source' && settings.sourceFlow && !onWishlist(settings)) ||
       (value === 'quota' && settings.requestFlow) ||
       (value === 'follows' && defaultCatalog?.followCapPerWeek != null) ||
@@ -577,7 +578,7 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
   const serviceOf = (id: number) => services.find((s) => s.id === id)
   const sourceService = source ? serviceOf(source.serviceId) : undefined
   const wishlist = onWishlist(settings)
-  // The wishlist has no service name of its own to show.
+  // Starr is no service with a name to show.
   const sourceName = wishlist ? t('categories.wishlist.name') : (source?.serviceName ?? '')
   const context = wishlist ? 'wishlist' : undefined
   const removeSource = () =>
@@ -854,8 +855,8 @@ function RolesEditor({ settings }: { settings: CategorySettings }) {
 }
 
 /**
- * Where approved albums go: Lidarr fetches them, or they stand on the wishlist until the music
- * server has them and the admin gets the files. Each says in one sentence what it means.
+ * Where approved albums go: Lidarr fetches them, or Starr takes them over, and the admin's own
+ * services or the admin bring the files. Each says in one sentence what it means.
  */
 function MusicSource({
   settings,
@@ -865,7 +866,7 @@ function MusicSource({
   onRemove,
 }: {
   settings: CategorySettings
-  /** Lidarr as the source, or the way to set it; shown unless the wishlist is chosen. */
+  /** Lidarr as the source, or the way to set it; shown unless Starr is chosen. */
   lidarr: ReactNode
   hasLidarr: boolean
   onUseLidarr: () => void
@@ -908,12 +909,12 @@ function MusicSource({
           <p className="text-sm text-text-3">{t('categories.lidarr.missing')}</p>
         )}
       </SourceOption>
-      <SourceOption id="wishlist" name={name} text={t('categories.wishlist.text')} used={wishlist}>
-        <AdminDocsLink topic="wishlist" className="-mt-2" />
+      <SourceOption id="starr" name={name} text={t('categories.wishlist.text')} used={wishlist}>
+        <AdminDocsLink topic="withoutLidarr" className="-mt-2" />
         {wishlist ? (
           <div className="flex flex-wrap items-center gap-2">
             <Button asChild>
-              <Link to="/admin/wishlist">{t('categories.wishlist.open')}</Link>
+              <Link to={OPEN_MUSIC}>{t('categories.wishlist.open')}</Link>
             </Button>
             <Button
               variant="ghost"

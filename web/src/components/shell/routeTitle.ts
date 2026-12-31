@@ -18,7 +18,6 @@ const TITLES: [RegExp, string][] = [
   [/^\/admin\/inbox$/, 'nav.inbox'],
   [/^\/admin\/requests$/, 'nav.adminRequests'],
   [/^\/admin\/downloads$/, 'nav.downloads'],
-  [/^\/admin\/wishlist$/, 'nav.wishlist'],
   [/^\/admin\/album-notes$/, 'nav.albumNotes'],
   [/^\/admin\/people\/members(\/[^/]+)?$/, 'nav.members'],
   [/^\/admin\/people\/invitations$/, 'nav.invitations'],

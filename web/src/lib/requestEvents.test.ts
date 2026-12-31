@@ -4,7 +4,7 @@ import type { RequestEvent } from '@/api/requests'
 import de from '@/locales/de/admin.json'
 import en from '@/locales/en/admin.json'
 
-import { eventActor, eventDetail } from './requestEvents'
+import { eventActor, eventDetail, sourceName } from './requestEvents'
 
 const event = (detail: string | null, patch: Partial<RequestEvent> = {}): RequestEvent => ({
   at: '2026-11-01T12:00:00Z',
@@ -33,11 +33,11 @@ const STORED = [
   'acquisition retried',
   'acquisition restarted by a new approval',
   'monitoring switched on again',
-  'the move to the wishlist was called off',
-  '“Night Bus” moved from Lidarr to the wishlist',
-  '3 albums moved from Lidarr to the wishlist',
+  'the move to Starr was called off',
+  '“Night Bus” moved from Lidarr to Starr',
+  '3 albums moved from Starr to Lidarr',
   '“Night Bus” marked as arrived by hand',
-  '“Night Bus” put back on the wishlist',
+  '“Night Bus” is wanted again',
   '“Night Bus” is the wrong album, wanted again',
   '“Night Bus” is there with the files an admin put back',
   '“Night Bus” recognised on Server A without a MusicBrainz ID (“Night Bus” by X, 2017)',
@@ -70,9 +70,21 @@ describe('what Starr wrote into a history', () => {
     ])
   })
 
+  it('still knows the words of older rows', () => {
+    const same = (old: string, now: string) =>
+      expect(eventDetail(event(old))).toEqual(eventDetail(event(now)))
+    same('the move to the wishlist was called off', 'the move to Starr was called off')
+    same('“Night Bus” put back on the wishlist', '“Night Bus” is wanted again')
+    expect(['the wishlist', 'Lidarr', undefined].map(sourceName)).toEqual([
+      'Starr',
+      'Lidarr',
+      undefined,
+    ])
+  })
+
   it('takes the title out, also one with quotes', () => {
-    expect(eventDetail(event('“A “B” C” moved from Lidarr to the wishlist'))).toEqual([
-      { line: 'moved', values: { title: 'A “B” C', from: 'Lidarr', to: 'the wishlist' } },
+    expect(eventDetail(event('“A “B” C” moved from Lidarr to Starr'))).toEqual([
+      { line: 'moved', values: { title: 'A “B” C', from: 'Lidarr', to: 'Starr' } },
     ])
   })
 

@@ -59,6 +59,7 @@ use super::journey::{JourneyDto, acquisition_journey, item_journey, metadata_wai
 use super::notifications;
 use super::privacy;
 use super::stations::{AlbumWhereabouts, Stations};
+use super::wishlist::MusicShown;
 use crate::AppState;
 use crate::auth::{AdminSession, MemberSession, Session};
 use starr_worker::catalog::{Discography, DiscographyRead};
@@ -1870,7 +1871,15 @@ pub struct RequestQuery {
     /// itself (`decided` of the request).
     #[param(inline)]
     decided: Option<DecidedWhen>,
+    /// Only music without a download service, by how its albums are: requests
+    /// with at least one such album.
+    #[param(inline)]
+    music: Option<MusicShown>,
 }
+
+/// Open albums are what an admin works through, those waiting longest too: the
+/// usual limit would leave out just those.
+const MUSIC_AT_MOST: u32 = 5_000;
 
 #[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -2240,9 +2249,15 @@ pub async fn list_requests(
     State(state): State<AppState>,
     Query(query): Query<RequestQuery>,
 ) -> Result<Json<Vec<AdminRequest>>, ApiError> {
+    let among = match query.music {
+        Some(music) => Some(music.requests(&state).await?),
+        None => None,
+    };
     let requests = state
         .db
         .list_requests(RequestFilter {
+            limit: among.is_some().then_some(MUSIC_AT_MOST),
+            among: among.as_deref(),
             state: query.state.map(Into::into),
             category: query.category.map(Into::into),
             member_id: query.member_id,
@@ -2458,8 +2473,8 @@ pub struct AcquisitionQuery {
 }
 
 /// Every acquisition with its state and, when failed, the source's
-/// reason. Newest first. Albums on the wishlist are no downloads: see
-/// `/api/v1/admin/wishlist`.
+/// reason. Newest first. Albums without a download service are no downloads:
+/// see `/api/v1/admin/requests` with `music`.
 #[utoipa::path(get, path = "/api/v1/admin/acquisitions", tag = "requests",
     params(AcquisitionQuery),
     responses(

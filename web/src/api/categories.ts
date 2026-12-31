@@ -126,7 +126,7 @@ function useCategoryMutation<V>(call: (vars: V) => Promise<CategorySettings>) {
       )
       void client.invalidateQueries({ queryKey: SOURCE_MOVE })
       void client.invalidateQueries({ queryKey: LEAVING_LIDARR })
-      // Closed categories in the Inbox and the wishlist in the menu follow the settings.
+      // Closed categories in the Inbox and the filters of Requests follow the settings.
       void client.invalidateQueries({ queryKey: ATTENTION_KEY })
     },
   })
@@ -215,7 +215,7 @@ export function useSetSource(category: CategoryName) {
 }
 
 /**
- * Make the wishlist the source of music. In place of another source it answers `ConfirmRequired`
+ * Have Starr take music over itself, without Lidarr (the wishlist). In place of another source it answers `ConfirmRequired`
  * with the `effects`; send it again with `confirm` once the admin agreed.
  */
 export function useChooseWishlist() {

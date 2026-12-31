@@ -6,6 +6,7 @@ import { type LeavingLidarrState, type LeavingStep, useLeavingLidarr } from '@/a
 import { Details } from '@/components/Disclosure'
 import { StatusChip, type StatusTone } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
+import { OPEN_MUSIC } from '@/lib/attention'
 import { formatRelative } from '@/lib/format'
 import { OPEN_ALBUMS, SORTER } from '@/lib/services'
 
@@ -190,7 +191,7 @@ function Where({
       link = here('#open-in', t('leaving.steps.music_server.to'))
       break
     case 'adapters':
-      // Its block shows with the wishlist, or while there is one.
+      // Its block shows with Starr as the source, or while there is one.
       if (wishlist || state.adapters.length > 0) {
         link = here('#own-services', t('leaving.steps.adapters.to'))
       }
@@ -199,10 +200,10 @@ function Where({
       if (wishlist || state.sorter) link = here(SORTER.hash, t('leaving.steps.sorter.to'))
       break
     case 'wishlist':
-      link = here('#wishlist', t('leaving.steps.wishlist.to'))
+      link = here('#starr', t('leaving.steps.wishlist.to'))
       break
     case 'first_album':
-      link = <Link to="/admin/wishlist">{t('leaving.steps.first_album.to')}</Link>
+      link = <Link to={OPEN_MUSIC}>{t('leaving.steps.first_album.to')}</Link>
       break
     case 'open_albums':
       link = here(OPEN_ALBUMS.hash, t('leaving.steps.open_albums.to'))

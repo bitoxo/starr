@@ -1,1 +1,0 @@
-- **Wishlist**: Starr says within minutes when the music server can't be read or the sorter is stopped, and "Needs attention" shows every album that needs you.

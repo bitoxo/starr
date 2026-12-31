@@ -441,7 +441,7 @@ describe('JourneyStatusChip', () => {
   })
 })
 
-describe('an album on the wishlist', () => {
+describe('an album without a download service', () => {
   const steps = (live: Partial<Journey['steps'][number]>): Journey => ({
     library: 'Navidrome',
     source: 'Starr wishlist',
@@ -461,13 +461,13 @@ describe('an album on the wishlist', () => {
     return text
   }
 
-  it('says it is on the list, and claims no search, download or service', () => {
+  it('waits for files while only the admin brings them, and claims no search or download', () => {
     const member = card(steps({}), false)
-    expect(member).toContain("It's on the list. Starr tells you when it's there.")
+    expect(member).toContain("It's waiting for its files. Starr tells you when it's there.")
     const admin = card(steps({}), true)
-    expect(admin).toContain('On the wishlist until it is in Navidrome. You add the files yourself.')
+    expect(admin).toContain('Waiting for files until it is in Navidrome. You add them yourself.')
     for (const text of [member, admin]) {
-      expect(text).toContain('On the list')
+      expect(text).toContain('Waiting for files')
       expect(text).not.toMatch(/search|download|Starr wishlist|getting/i)
     }
   })
@@ -490,6 +490,10 @@ describe('an album on the wishlist', () => {
     expect(card(reported('searching', { note: 'not_found' }), false)).toContain(
       'Nothing has been found yet.',
     )
+    // True whoever looks for it, and nothing of a service.
+    const wanted = card(reported('searching', {}), false)
+    expect(wanted).toContain("It isn't there yet. Starr tells you as soon as it is.")
+    expect(wanted).not.toMatch(/release|service/i)
     const at = '2026-11-02T12:00:00Z'
     // Never sent to members; not shown to them even if it were.
     const stray = reported('downloading', { reported: { status: 'downloading', at } })
@@ -521,11 +525,15 @@ describe('an album on the wishlist', () => {
         { step, status },
       ],
     })
-    expect(card(at('approved', 'current'), true)).toContain('Approved, going on the wishlist.')
-    expect(card(at('approved', 'current'), false)).toContain('It goes on the list in a moment.')
-    expect(card(at('cancelled', 'ended'), true)).toContain('Cancelled and off the wishlist.')
+    expect(card(at('approved', 'current'), true)).toContain(
+      'Approved. Starr takes it over in a moment.',
+    )
+    expect(card(at('approved', 'current'), false)).toContain('It goes on in a moment.')
+    expect(card(at('cancelled', 'ended'), true)).toContain(
+      'Cancelled. Nobody looks for it any more.',
+    )
     expect(card(at('removed', 'ended'), true)).toContain('Gone from Navidrome: requestable again.')
-    expect(card(at('listed', 'failed'), true)).toContain('It could not go on the wishlist.')
+    expect(card(at('listed', 'failed'), true)).toContain('Starr could not take it over.')
   })
 })
 

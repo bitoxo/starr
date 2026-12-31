@@ -6,7 +6,7 @@
 //! creates the row when an admin chooses it, removes it with the choice
 //! once nothing refers to it, and every list of services leaves it out.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::SqliteConnection;
@@ -51,7 +51,6 @@ pub struct WishlistEntry {
     pub id: i64,
     pub artist: String,
     pub title: String,
-    pub poster_path: Option<String>,
     pub primary_type: Option<ReleaseType>,
     pub secondary_types: Vec<SecondaryType>,
     pub release_date: Option<NaiveDate>,
@@ -59,7 +58,6 @@ pub struct WishlistEntry {
     pub release_group: Option<Uuid>,
     /// `available` only for one marked by hand ([`Self::marked`]).
     pub state: AcquisitionState,
-    pub last_error: Option<String>,
     /// Marked as arrived by hand, while no music server is seen to have it.
     pub marked: Option<Marked>,
     /// With [`Self::marked`]: the album without a `MusicBrainz` ID on a
@@ -150,7 +148,11 @@ impl WishlistEntry {
                 .report
                 .as_ref()
                 .filter(|r| r.counts(now))
-                .map(|r| r.status),
+                // With a code, it only tries once more what it asks about.
+                .map(|r| match r.status {
+                    ReportStatus::Sorting if r.code.is_some() => ReportStatus::Unclear,
+                    status => status,
+                }),
             with_sorter: self.service.as_ref().is_some_and(|s| s.sorter),
             // What it began, it may finish.
             sorter_paused: self.service.as_ref().is_some_and(|s| s.sorter && s.paused)
@@ -177,9 +179,6 @@ pub struct WishlistRequest {
     pub member_id: i64,
     pub username: String,
     pub display_name: String,
-    /// Other albums the request still stands for, here or in the library:
-    /// revoking it ends them too.
-    pub other_albums: u32,
 }
 
 #[derive(sqlx::FromRow)]
@@ -187,14 +186,12 @@ struct EntryRow {
     id: i64,
     artist: String,
     title: String,
-    poster_path: Option<String>,
     primary_type: Option<String>,
     secondary_types: Option<String>,
     release_date: Option<String>,
     date_precision: Option<String>,
     release_group: Option<String>,
     state: String,
-    last_error: Option<String>,
     marked_by: Option<String>,
     marked_at: Option<DateTime<Utc>>,
     matched_unasked: Option<bool>,
@@ -334,13 +331,13 @@ impl Database {
     /// an admin marked as arrived and no music server is seen to have.
     pub async fn wishlist(&self) -> Result<Vec<WishlistEntry>, DbError> {
         let rows: Vec<EntryRow> = sqlx::query_as(concat!(
-            "SELECT a.id, coalesce(p.title, c.title) AS artist, c.title, c.poster_path,
+            "SELECT a.id, coalesce(p.title, c.title) AS artist, c.title,
                     json_extract(c.metadata, '$.primaryType') AS primary_type,
                     json_extract(c.metadata, '$.secondaryTypes') AS secondary_types,
                     json_extract(c.metadata, '$.releaseDate') AS release_date,
                     json_extract(c.metadata, '$.datePrecision') AS date_precision, ",
             mb_release_group_key!("c.id"),
-            " AS release_group, a.state, a.last_error,
+            " AS release_group, a.state,
                     iif(a.state = 'available', k.marked_by, NULL) AS marked_by,
                     iif(a.state = 'available', k.marked_at, NULL) AS marked_at,
                     m.decided_by IS NULL AS matched_unasked, v.name AS matched_on, ",
@@ -351,10 +348,7 @@ impl Database {
                      WHERE i.acquisition_id = a.id AND i.decision = 'approved'),
                              a.created_at) AS since,
                     (SELECT json_group_array(json_object('id', r.id, 'memberId', m.id,
-                                'username', m.username, 'displayName', m.display_name,
-                                'otherAlbums', (SELECT count(*) FROM request_item q
-                                    WHERE q.request_id = r.id AND q.id <> i.id
-                                      AND q.decision IN ('pending_approval', 'approved')))
+                                'username', m.username, 'displayName', m.display_name)
                                 ORDER BY r.created_at, r.id)
                      FROM request_item i JOIN request r ON r.id = i.request_id
                      JOIN member m ON m.id = r.member_id
@@ -390,26 +384,42 @@ impl Database {
         crate::readable(rows.into_iter().map(entry))
     }
 
-    /// Which of the acquisitions `ids` are for albums on the wishlist,
-    /// there from the start or moved there since.
-    pub async fn on_wishlist(&self, ids: &[i64]) -> Result<BTreeSet<i64>, DbError> {
+    /// The requests that stood for one of the acquisitions `ids`, whatever
+    /// became of them.
+    pub async fn requests_that_had(&self, ids: &[i64]) -> Result<Vec<i64>, DbError> {
         if ids.is_empty() {
-            return Ok(BTreeSet::new());
+            return Ok(Vec::new());
         }
-        let rows: Vec<(i64,)> = sqlx::query_as(
-            "SELECT a.id FROM acquisition a
+        Ok(sqlx::query_scalar(
+            "SELECT DISTINCT request_id FROM request_item
+             WHERE acquisition_id IN (SELECT value FROM json_each(?))",
+        )
+        .bind(serde_json::to_string(ids)?)
+        .fetch_all(self.pool())
+        .await?)
+    }
+
+    /// Which of the acquisitions `ids` are for albums on the wishlist,
+    /// there from the start or moved there since, each with the oldest open
+    /// request for it.
+    pub async fn on_wishlist(&self, ids: &[i64]) -> Result<BTreeMap<i64, Option<i64>>, DbError> {
+        if ids.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let rows: Vec<(i64, Option<i64>)> = sqlx::query_as(
+            "SELECT a.id, min(i.request_id) FROM acquisition a
+             JOIN acquisition l ON l.catalog_item_id = a.catalog_item_id
+                  AND (l.id = a.id OR (l.state <> 'cancelled' AND a.state = 'cancelled'))
+             JOIN service_instance s ON s.id = l.service_instance_id
+                  AND s.adapter_type = 'wishlist'
+             LEFT JOIN request_item i ON i.acquisition_id = l.id AND i.decision = 'approved'
              WHERE a.id IN (SELECT value FROM json_each(?))
-               AND EXISTS (SELECT 1 FROM acquisition l
-                           JOIN service_instance s ON s.id = l.service_instance_id
-                           WHERE l.catalog_item_id = a.catalog_item_id
-                             AND s.adapter_type = 'wishlist'
-                             AND (l.id = a.id OR (l.state <> 'cancelled'
-                                                  AND a.state = 'cancelled')))",
+             GROUP BY a.id",
         )
         .bind(serde_json::to_string(ids)?)
         .fetch_all(self.pool())
         .await?;
-        Ok(rows.into_iter().map(|(id,)| id).collect())
+        Ok(rows.into_iter().collect())
     }
 
     /// The albums of the artist whose album acquisition `id` is for, by
@@ -554,7 +564,6 @@ fn entry(row: EntryRow) -> Result<WishlistEntry, DbError> {
         id: row.id,
         artist: row.artist,
         title: row.title,
-        poster_path: row.poster_path,
         // A type a newer release stored is left out, not an error.
         primary_type: row
             .primary_type
@@ -570,7 +579,6 @@ fn entry(row: EntryRow) -> Result<WishlistEntry, DbError> {
             .unwrap_or_default(),
         release_group: mbid(row.release_group.as_deref()),
         state: acquisition_state(&row.state)?,
-        last_error: row.last_error,
         marked: row
             .marked_by
             .zip(row.marked_at)

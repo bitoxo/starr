@@ -6,6 +6,7 @@
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::Serialize;
 use starr_core::sorting::Candidate;
+use starr_db::requests::AcquisitionRecord;
 use starr_db::sorter_questions::{AskedAlbum, Came, NewestDecision};
 use starr_db::wishlist::WishlistEntry;
 use utoipa::ToSchema;
@@ -30,6 +31,21 @@ pub struct NamedAlbum {
     request_id: Option<i64>,
     artist: String,
     title: String,
+}
+
+impl NamedAlbum {
+    /// The album acquisition `a` is for, and the oldest open request for it.
+    pub(super) fn new(a: &AcquisitionRecord, request_id: Option<i64>) -> Self {
+        Self {
+            acquisition_id: a.id,
+            request_id,
+            artist: a.title.clone(),
+            title: a
+                .album
+                .as_ref()
+                .map_or_else(String::new, |album| album.title.clone()),
+        }
+    }
 }
 
 impl From<&WishlistEntry> for NamedAlbum {

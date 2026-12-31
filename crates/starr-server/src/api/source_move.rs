@@ -31,15 +31,15 @@ pub enum MoveTo {
 pub struct SourceMove {
     /// Absent while music has no source.
     to: Option<MoveTo>,
-    /// The service on the other side of the wishlist: where the albums
-    /// stand now, or go to. Absent when it was removed from Starr.
+    /// The service on the other side of Starr: where the albums stand
+    /// now, or go to. Absent when it was removed from Starr.
     service: Option<String>,
     /// Albums that would move.
     albums: u32,
     /// Albums that stay where they are: downloading, or partly there. One
     /// the service has every track of, but no music server shows, moves.
     staying: u32,
-    /// Albums the worker is moving to the wishlist now.
+    /// Albums Starr is taking over now.
     moving: u32,
     /// Everything the source needs to take them is set.
     ready: bool,
@@ -56,7 +56,7 @@ pub struct NotMovedAlbum {
     /// `in_progress` (it is loading there, or partly there), `writes_paused`,
     /// `not_ours` (monitored there, not switched on by Starr),
     /// `still_monitored`, `stop_unconfirmed` (the service did not answer to
-    /// the stop), `no_music_server` (none for the wishlist),
+    /// the stop), `no_music_server` (none members listen in),
     /// `no_natural_key`, or a code of a service that does not answer.
     code: String,
     /// The reason in the service's or Starr's words.
@@ -112,7 +112,7 @@ async fn offer(state: &AppState) -> Result<SourceMove, ApiError> {
 }
 
 /// The open albums an admin can move to the current source of music after a
-/// change between a service and the wishlist, and how the last move went.
+/// change between a service and Starr itself, and how the last move went.
 #[utoipa::path(get, path = "/api/v1/categories/{category}/source/move", tag = "categories",
     params(("category" = String, Path, description = "`music`")),
     responses(
@@ -132,11 +132,11 @@ pub async fn get_source_move(
     Ok(Json(offer(&state).await?))
 }
 
-/// Move the open albums to the current source of music. To the wishlist the
-/// worker moves them one artist at a time: it first stops what Starr
+/// Move the open albums to the current source of music. Starr takes
+/// them over one artist at a time: it first stops what Starr
 /// switched on in the service, and leaves an album where it is, with the
 /// reason in `notMoved`, when that does not work or the album is loading
-/// already. From the wishlist they are submitted like newly approved ones.
+/// already. Towards a service they are submitted like newly approved ones.
 /// Requests, quotas and follows stay as they are; members are not told.
 #[utoipa::path(post, path = "/api/v1/categories/{category}/source/move", tag = "categories",
     params(("category" = String, Path, description = "`music`")),

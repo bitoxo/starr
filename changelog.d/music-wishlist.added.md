@@ -1,2 +1,0 @@
-- **Music without Lidarr**: approved albums stand on a wishlist until your music server has them. [How to set it up](https://bitoxo.github.io/starr/music-without-lidarr/).
-- **Wishlist tools**: mark albums as arrived by hand, move open requests between Lidarr and the wishlist, and export the list.

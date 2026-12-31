@@ -104,15 +104,20 @@ describe('the admin bell', () => {
     expect(entries[2].link).toBe('/admin/requests?open=3')
   })
 
-  it('leads a resolved entry of a wishlist album to the wishlist, not to Downloads', () => {
+  it('leads a resolved entry of an album to its request, or to the open ones', () => {
     const list = [
+      note(3, 'acquisition_failed', { acquisitionId: 7, wishlist: true, requestId: 9 }),
       note(2, 'acquisition_failed', { acquisitionId: 5, wishlist: true }),
       note(1, 'acquisition_failed', { acquisitionId: 6 }),
     ]
     const links = (open: string[]) =>
       adminBellEntries(list, new Set(open), NOW).map((entry) => entry.link)
-    expect(links([])).toEqual(['/admin/wishlist', '/admin/downloads?open=6'])
-    expect(links(['failed:5'])[0]).toBe(inboxLink('failed:5'))
+    expect(links([])).toEqual([
+      '/admin/requests?open=9',
+      '/admin/requests?music=open',
+      '/admin/downloads?open=6',
+    ])
+    expect(links(['failed:5'])[1]).toBe(inboxLink('failed:5'))
   })
 
   it('does not call anything done before the attention list is known', () => {

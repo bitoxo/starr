@@ -325,6 +325,8 @@ pub struct RequestRecord {
     /// The category's source is the wishlist now: where a request still
     /// waiting for approval would go.
     pub wishlist: bool,
+    /// A service the admin runs brings albums (one that is not paused).
+    pub adapters: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub items: Vec<RequestItemRecord>,
@@ -333,8 +335,10 @@ pub struct RequestRecord {
 /// Filter for [`Database::list_requests`].
 #[allow(clippy::struct_excessive_bools)] // independent filters, all off by default
 #[derive(Debug, Clone, Copy, Default)]
-pub struct RequestFilter {
+pub struct RequestFilter<'a> {
     pub id: Option<i64>,
+    /// Only these requests.
+    pub among: Option<&'a [i64]>,
     pub member_id: Option<i64>,
     pub state: Option<RequestState>,
     pub category: Option<Category>,
@@ -1610,6 +1614,7 @@ struct RequestRow {
     follow_label: Option<String>,
     follow_label_id: Option<String>,
     wishlist: bool,
+    adapters: bool,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
 }
@@ -1937,6 +1942,8 @@ macro_rules! request_select {
                         JOIN service_instance ws ON ws.id = sr.service_instance_id
                         WHERE sr.category = r.category AND sr.kind = 'source'
                           AND ws.adapter_type = 'wishlist') AS wishlist,
+                EXISTS (SELECT 1 FROM acquisition_service
+                        WHERE role = 'adapter' AND paused_at IS NULL) AS adapters,
                 r.created_at, r.updated_at
          FROM request r
          JOIN member m ON m.id = r.member_id
@@ -1956,7 +1963,8 @@ macro_rules! request_select {
                     JOIN sorter_decision d ON d.acquisition_id = di.acquisition_id
                     WHERE di.request_id = r.id AND d.at >= ?11 AND d.kind IN ",
             decided_kinds!(),
-            "))"
+            "))
+           AND (?12 IS NULL OR r.id IN (SELECT value FROM json_each(?12)))"
         )
     };
 }
@@ -2656,8 +2664,9 @@ impl Database {
     /// [`RequestFilter::oldest_first`].
     pub async fn list_requests(
         &self,
-        filter: RequestFilter,
+        filter: RequestFilter<'_>,
     ) -> Result<Vec<RequestRecord>, DbError> {
+        let among = filter.among.map(serde_json::to_string).transpose()?;
         let sql: &'static str = if filter.oldest_first {
             concat!(request_select!(), " ORDER BY r.created_at, r.id LIMIT ?6")
         } else {
@@ -2678,6 +2687,7 @@ impl Database {
             .bind(filter.without_hidden)
             .bind(filter.without_category.map(Category::as_str))
             .bind(filter.decided_since.map(ts))
+            .bind(among)
             .fetch_all(self.pool())
             .await?;
         let ids: Vec<i64> = rows.iter().map(|r| r.id).collect();
@@ -2740,6 +2750,7 @@ impl Database {
                 follow_label: row.follow_label,
                 follow_label_id: mbid(row.follow_label_id.as_deref()),
                 wishlist: row.wishlist,
+                adapters: row.adapters,
                 created_at: row.created_at,
                 updated_at: row.updated_at,
             })

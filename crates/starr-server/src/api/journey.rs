@@ -137,8 +137,8 @@ pub struct JourneyStepDto {
     next_at: Option<DateTime<Utc>>,
     /// Admins only, with notes `not_found_yet` and `not_found`.
     not_found: Option<NotFoundDto>,
-    /// Admins only, on the wishlist: the service the admin runs that said so
-    /// last; `detail` is its text.
+    /// Admins only, music without a download service: the service the admin
+    /// runs that said so last; `detail` is its text.
     reported: Option<ReportedDto>,
     /// With note `partly_ready`: how many of the album's tracks are there;
     /// absent while that is not known.
@@ -182,9 +182,9 @@ pub struct JourneyDto {
     source: Option<String>,
     /// The media server(s) the title shows up in.
     library: Option<String>,
-    /// The album goes by the wishlist: it is never searched for or
-    /// downloaded, it stands on a list until the media server has it.
-    /// Absent otherwise.
+    /// Music without a download service: the album is wanted until the media
+    /// server has it. Step `listed`: it waits for files, as no service of
+    /// the admin's brings albums. Absent otherwise.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[schema(required = false)]
     wishlist: bool,
@@ -332,6 +332,7 @@ pub(crate) fn item_journey(
         direct: request.category == Category::Podcasts,
         // Not approved yet: where it would go now.
         wishlist: acquisition.map_or(request.wishlist, |a| a.wishlist),
+        adapters: request.adapters,
     })
     .into()
 }
@@ -363,6 +364,8 @@ pub(crate) fn acquisition_journey(a: &AcquisitionRecord) -> JourneyDto {
         library: a.library_name.as_deref(),
         direct: a.category == Category::Podcasts,
         wishlist: a.adapter_type.as_deref() == Some(WISHLIST),
+        // Only failed ones come here, and those say nothing of files.
+        adapters: false,
     })
     .into()
 }

@@ -176,7 +176,7 @@ async fn from_lidarr_to_the_wishlist_the_monitoring_stops_first() {
         .into_iter()
         .filter(|d| d.contains("moved"))
         .collect();
-    assert_eq!(moved, ["“OK Computer” moved from Lidarr to the wishlist"]);
+    assert_eq!(moved, ["“OK Computer” moved from Lidarr to Starr"]);
     // Nothing searches for it any more.
     s.sql("UPDATE acquisition SET submitted_at = '2025-01-01T00:00:00.000Z'")
         .await;
@@ -1149,7 +1149,7 @@ async fn a_request_reads_of_its_move_once() {
     assert_eq!(s.wishlist().await.len(), 2);
     let moved: Vec<String> = s.history(id).await;
     let moved: Vec<&String> = moved.iter().filter(|d| d.contains("moved")).collect();
-    assert_eq!(moved, ["2 albums moved from Lidarr to the wishlist"]);
+    assert_eq!(moved, ["2 albums moved from Lidarr to Starr"]);
 }
 
 /// The admin went back to Lidarr before the move ran: it is off.
@@ -1327,7 +1327,7 @@ async fn from_the_wishlist_to_lidarr_it_is_a_fresh_submission() {
         .into_iter()
         .filter(|d| d.contains("moved"))
         .collect();
-    assert_eq!(moved, ["“OK Computer” moved from the wishlist to Lidarr"]);
+    assert_eq!(moved, ["“OK Computer” moved from Starr to Lidarr"]);
     // The repeated search counts from now.
     assert_eq!(
         s.count(

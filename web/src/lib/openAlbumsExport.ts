@@ -1,10 +1,10 @@
-import type { WishlistAlbum } from '@/api/requests'
+import type { AdminRequest, WishlistAlbum } from '@/api/requests'
 
 import { formatNumber } from './format'
 
 /*
- * The wishlist as a file: what the page shows, without the members who asked. Built here because
- * the page has everything already.
+ * Open albums as a file, one line each, without the members who asked. Built here because the page
+ * has everything already.
  */
 
 type Exported = Pick<
@@ -57,7 +57,7 @@ function csvSeparator(): string {
 }
 
 /** Starts with a byte order mark: without it Excel misreads everything but plain Latin letters. */
-export function wishlistCsv(albums: readonly Exported[]): string {
+export function albumsCsv(albums: readonly Exported[]): string {
   const separator = csvSeparator()
   const rows = albums.map((a) => [
     a.artist,
@@ -72,7 +72,7 @@ export function wishlistCsv(albums: readonly Exported[]): string {
 }
 
 /** One album per line; `types` names its release types in the admin's language. */
-export function wishlistText(
+export function albumsText(
   albums: readonly Exported[],
   types: (album: Exported) => string,
 ): string {
@@ -94,3 +94,10 @@ export function saveFile(name: string, type: string, content: string) {
   link.click()
   URL.revokeObjectURL(url)
 }
+
+export const contains = (text: string, query: string) =>
+  text.toLowerCase().includes(query.trim().toLowerCase())
+
+/** Whether the search finds a request by its title or member, so all of it. */
+export const named = (r: AdminRequest, query: string) =>
+  [r.title, r.member.displayName, r.member.username].some((v) => contains(v, query))

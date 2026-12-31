@@ -1,35 +1,35 @@
 ---
 title: Music without Lidarr
-description: Keep approved albums on a wishlist, add your own files, and let members note albums that can't be requested yet.
+description: Let Starr look after approved albums, add your own files, and let members note albums that can't be requested yet.
 ---
 
-**From 0.17.0.** If you buy or rip your music yourself, use Starr's wishlist instead of Lidarr. Members request and you approve as usual. An approved album then stands on a list until your music server has it. Starr searches for nothing and downloads nothing: you add your own files, or [a program of yours](#let-a-program-get-the-albums) does.
+**From 0.17.0.** If you buy or rip your music yourself, choose Starr instead of Lidarr as the source. Members request and you approve as usual. An approved request then stays open until your music server has the album. Starr searches for nothing and downloads nothing: you add your own files, or [a program of yours](#let-a-program-get-the-albums) does.
 
-## Set up the wishlist
+## Set it up
 
 You need a music server that Starr supports: Navidrome, Jellyfin or Emby. Starr sees there when an album has arrived.
 
 1. Connect MusicBrainz and your music server, as in [steps 1 and 3 of the music guide](/music/#1-connect-musicbrainz).
 2. Open **Media stack → Categories → Music**. In the tab **Services**, choose MusicBrainz under **Catalog** and select **Add**, unless it stands there already.
 3. Check that the music server stands under **Open in** with your music libraries. If not, add it there and select **Choose libraries**.
-4. Under **Source**, in the card **Wishlist**, select **Use the wishlist**. It needs no quality profile and no folder.
+4. Under **Source**, in the card **Starr**, select **Use Starr**. It needs no quality profile and no folder.
 5. In the tab **Discover**, select **Save and turn on Discover**, if you haven't done so before.
 6. Turn on **Offer Music to members** at the top.
 
-**You see** "Discover ready", and **Wishlist** in the admin menu under **Requests**.
+**You see** "Discover ready", and **In use** in the card **Starr**.
 
-**If it goes wrong:** while **Use the wishlist** can't be selected, no music server stands under **Open in**.
+**If it goes wrong:** while **Use Starr** can't be selected, no music server stands under **Open in**.
 
-## Work through the list
+## Work through open albums
 
-**Requests → Wishlist** shows each approved album with its release date, who asked for it and a link to MusicBrainz. You can filter by **Released** and **Not out yet**. Filters for albums that need you, such as **Needs attention**, appear while there are any.
+**Requests** has a filter **Music**. **All open albums** shows what still waits for your music server; **Nothing found**, **Needs attention** and **Not out yet** narrow it down. Open a request to see each album with its link to MusicBrainz, what a service or the sorter said about it, and when your services look again.
 
 1. Tag the files of the album (see below) and put them where your music server looks for music. Or let [Starr's sorter](/sorter/#sort-files-of-your-own) do both.
-2. Select **Check now**: Starr has your music server scan for new music and reads its albums after that. Beside the button you see when it last read them. If the server can't be read or doesn't scan, the page says why.
+2. Under **Media stack → Services**, select **Check library** at your music server: Starr has it scan for new music and reads its albums after that. Above the button you see when it last read them. If the server can't be read or doesn't scan, it says why there.
 
-Starr has a server scan at most every 5 minutes. If you select **Check now** again before that, Starr reads the albums as they are, and the scan follows. Without **Check now** Starr reads your libraries every hour, and finds what the server has scanned by itself.
+Starr has a server scan at most every 5 minutes. If you select **Check library** again before that, Starr reads the albums as they are, and the scan follows. Without it Starr reads your libraries every hour, and finds what the server has scanned by itself.
 
-**You see** the album leave the list; whoever asked for the album is told. If only some of the tracks are there, the album stays on the list and shows how many, for example "11 of 12 tracks". Starr expects as many tracks as most releases of the album have at MusicBrainz, or, if [Starr's sorter](/sorter/#what-it-does-with-an-album) sorted it, as many as that edition has.
+**You see** the request as available; whoever asked for the album is told. If only some of the tracks are there, the album stays open and shows how many, for example "11 of 12 tracks". Starr expects as many tracks as most releases of the album have at MusicBrainz, or, if [Starr's sorter](/sorter/#what-it-does-with-an-album) sorted it, as many as that edition has.
 
 ### Scans on your music server
 
@@ -40,45 +40,45 @@ Starr also starts a scan when [the sorter](/sorter/) has sorted an album, or [a 
 
 If the server has scanned and doesn't show the album, the album is marked as not recognized at once. If it can't be asked to scan, Starr tries again for a day, and the album is marked after an hour as long as Starr doesn't find it.
 
-**To turn this off,** open the music server under **Media stack → Services** and switch off **Scan for new albums**. There are no scans either while writes to the server are paused; in Navidrome that is also what pausing the playlists does. Then start them there yourself; **Check now** only reads.
+**To turn this off,** open the music server under **Media stack → Services** and switch off **Scan for new albums**. There are no scans either while writes to the server are paused; in Navidrome that is also what pausing the playlists does. Then start them there yourself; **Check library** only reads.
 
-**Export** saves the albums the page shows as a CSV or text file, or copies them. It doesn't include the names of members.
+**Export**, in **Requests** once you filter by open albums, saves the albums of the requests shown as a CSV or text file, one line for each, or copies them. It doesn't include the names of members.
 
-**Revoke** takes an album off the list and needs a reason, which the member sees. It ends the whole request, and the member's next request for the album needs your approval. Starr deletes no files. If one of your services was loading the album, half of it can be left in its folder. [The sorter usually clears it](/sorter/#what-your-services-leave-behind); without the sorter it stays until you delete it.
+**Revoke** ends the whole request and needs a reason, which the member sees. If several members asked for an album, Starr looks for it until you have revoked all their requests; you can select several at once. A member's next request for the album needs your approval. Starr deletes no files. If one of your services was loading the album, half of it can be left in its folder. [The sorter usually clears it](/sorter/#what-your-services-leave-behind); without the sorter it stays until you delete it.
 
 ## Tag your files
 
 Starr recognizes an album for certain by its **MusicBrainz release group ID**. A tagger that uses MusicBrainz, such as [MusicBrainz Picard](https://picard.musicbrainz.org/), writes it into the files.
 
-If an album is on your music server and still on the list, it is usually one of these:
+If an album is on your music server and its request still open, it is usually one of these:
 
 - **The files have no MusicBrainz tags**, and it isn't clear that they are this album (see below). Answer the question in the **Inbox**, or tag them and scan again.
-- **The music server hasn't scanned the files yet.** Select **Check now**. If you [turned the scans off](#scans-on-your-music-server), start one there first.
-- **It is an edition with fewer tracks** than most releases of the album have, and Starr's sorter didn't sort it. Select **Mark arrived** on the wishlist or in the request.
+- **The music server hasn't scanned the files yet.** Select **Check library**. If you [turned the scans off](#scans-on-your-music-server), start one there first.
+- **It is an edition with fewer tracks** than most releases of the album have, and Starr's sorter didn't sort it. Select **Mark arrived** in the request.
 
-After **Mark arrived** the album counts as available until you take that back, and whoever asked for it is told. The filter **By hand** shows these albums. **Put back on the list** takes it back, as long as Starr doesn't recognize the album.
+After **Mark arrived** the album counts as available until you take that back, and whoever asked for it is told. The filter **Marked by hand** shows these albums. **Take back** undoes it, as long as Starr doesn't recognize the album.
 
 ### Files without MusicBrainz tags
 
-For an album on the wishlist, Starr also looks at the albums on your music server that have no such ID:
+For an album that is open without Lidarr, Starr also looks at the albums on your music server that have no such ID:
 
-- **It is clear:** artist, title, year and number of tracks agree, and exactly one album and one request fit. The album counts as arrived, and whoever asked for it is told. The filter **Matched** shows these albums. **Undo** puts the album back on the list, and Starr doesn't match the two again.
+- **It is clear:** artist, title, year and number of tracks agree, and exactly one album and one request fit. The album counts as arrived, and whoever asked for it is told. The filter **Matched by Starr** shows these albums. After **Undo** the album is wanted again, and Starr doesn't match the two again.
 - **It is not clear:** artist and title agree, but the version, year or number of tracks differs or is unknown, or several albums fit. The **Inbox** then shows both sides, and you say whether it is the album. Many music servers show the year of the edition you have, not that of the first release, so remasters often end up here.
 
 If such an album disappears from your music server, Starr looks for it again. If it finds nothing, it asks you in the **Inbox**; until you answer, the album stays available. Once the files carry the ID, Starr goes by that.
 
-This works only for albums on the wishlist. Albums nobody asked for still need the ID.
+This works only for these albums. Albums nobody asked for still need the ID.
 
-## Switch between Lidarr and the wishlist
+## Switch between Lidarr and Starr
 
-You can switch at any time, in the same place: **Use the wishlist** or **Use Lidarr**. Starr keeps the settings for Lidarr. Members are not told, and their requests and quotas stay as they are.
+You can switch at any time, in the same place: **Use Starr** or **Use Lidarr**. Starr keeps the settings for Lidarr. Members are not told, and their requests and quotas stay as they are.
 
 Open requests stay with the source they started with; only later ones go to the other. To take them along, select **Move … albums** in the block **Open albums**, which appears after switching:
 
-- **To the wishlist:** Starr first stops Lidarr from looking for the album. An album stays with Lidarr if it is loading there, is only partly there, or is monitored without Starr having switched that on. An album that is complete there but that your music server doesn't show moves too, and nobody loads it again. While writing to Lidarr is paused, albums Starr has to stop there first stay too.
-- **To Lidarr:** choose quality profile, metadata profile and root folder first. Albums that are partly there stay on the wishlist.
+- **To Starr:** Starr first stops Lidarr from looking for the album. An album stays with Lidarr if it is loading there, is only partly there, or is monitored without Starr having switched that on. An album that is complete there but that your music server doesn't show moves too, and nobody loads it again. While writing to Lidarr is paused, albums Starr has to stop there first stay too.
+- **To Lidarr:** choose quality profile, metadata profile and root folder first. Albums that are partly there stay with Starr.
 
-While you use the wishlist, you can't remove the last music server from the category.
+While music uses Starr, you can't remove the last music server from the category.
 
 ## Leave Lidarr for good
 
@@ -146,7 +146,7 @@ printf '{"pendingToken":"%s","code":"%s"}' "$(ask pendingToken)" "$(ask Code)" |
 
 ### The calls
 
-Put your own number in place of `42`, the album: the last column of the [export](#work-through-the-list). `200`, `201` and `204` mean that it worked, `202` that Starr does it in the background.
+Put your own number in place of `42`, the album: the last column of the [export](#work-through-open-albums). `200`, `201` and `204` mean that it worked, `202` that Starr does it in the background.
 
 **What the sorter asks,** as described in [Choose the edition](/sorter/#choose-the-edition) and [Replace old files](/sorter/#replace-old-files). Read the question, then give one of the two answers. `question` is the `id` of the question, `edition` the `id` of the edition you choose:
 

@@ -98,7 +98,7 @@ use crate::AppState;
         (name = "categories", description = "Categories, their service roles and settings"),
         (name = "catalog", description = "Catalog reference data and previews; source lists"),
         (name = "requests", description = "Requests, approvals and acquisitions"),
-        (name = "acquisition", description = "EXPERIMENTAL. For the services you run: read the albums of the wishlist they have and report how far they are, each with its own key; and these services for admins"),
+        (name = "acquisition", description = "EXPERIMENTAL. For the services you run: read the approved albums they have and report how far they are, each with its own key; and these services for admins"),
         (name = "album notes", description = "Albums members miss that MusicBrainz does not have yet"),
         (name = "admin", description = "What needs an admin: the Inbox's attention model"),
         (name = "discover", description = "Browsing, search and title details for members"),

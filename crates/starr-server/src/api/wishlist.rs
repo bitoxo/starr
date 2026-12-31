@@ -1,20 +1,21 @@
 //! The wishlist (admins): approved albums that wait for the music server
-//! to have them, when the admin gets music without a download service.
-//! Choosing it is part of the music category (`…/source/wishlist`).
+//! to have them, when music has no download service. Nobody reads that word:
+//! the web shows these albums as requests, picked by [`MusicShown`]. Choosing
+//! it is part of the music category (`…/source/wishlist`).
 
 use axum::Json;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
-use serde::Serialize;
-use starr_core::service_report::{LibraryLook, ServiceReport};
+use serde::{Deserialize, Serialize};
+use starr_core::service_report::{LibraryLook, ReportStatus, ServiceReport};
 use starr_db::requests::by_hand::{Marked, Unmarked};
 use starr_db::wishlist::WishlistEntry;
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 
 use super::acquisition::ReportStatusDto;
 use super::album_matches::MatchedAlbum;
-use super::catalog::{ReleaseTypeDto, SecondaryTypeDto, file_name};
+use super::catalog::{ReleaseTypeDto, SecondaryTypeDto};
 use super::common::audit;
 use super::discover::DatePrecisionDto;
 use super::error::{ApiError, ErrorBody};
@@ -24,15 +25,13 @@ use super::stations::{AlbumWhereabouts, StationFacts};
 use crate::AppState;
 use crate::auth::AdminSession;
 
-/// An album on the wishlist.
+/// An approved album without a download service.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WishlistAlbum {
     id: i64,
     artist: String,
     title: String,
-    /// Reference for `/api/v1/images/caa/{size}/{ref}`.
-    cover: Option<String>,
     primary_type: Option<ReleaseTypeDto>,
     secondary_types: Vec<SecondaryTypeDto>,
     release_date: Option<NaiveDate>,
@@ -41,12 +40,10 @@ pub struct WishlistAlbum {
     release_date_precision: Option<DatePrecisionDto>,
     /// `false` only when it is known to come out later.
     released: bool,
-    /// `pending`, `submitted` (on the list), `partially_available` (the
+    /// `pending`, `submitted` (wanted), `partially_available` (the
     /// music server has some of its tracks), `failed`, or `available` for
     /// one marked as arrived (`marked`).
     state: AcquisitionStateDto,
-    /// Failed: why it could not be put on the list.
-    last_error: Option<String>,
     /// Marked as arrived by an admin; Starr does not recognise it on the
     /// music server.
     marked: Option<MarkedDto>,
@@ -54,8 +51,6 @@ pub struct WishlistAlbum {
     /// `MusicBrainz` ID. Taking the mark back (`DELETE …/arrived`) also says
     /// that it is another album.
     matched: Option<MatchedAlbum>,
-    /// When the first request for it was approved.
-    since: DateTime<Utc>,
     /// The open requests for it, oldest first; what `POST
     /// /api/v1/admin/requests/revoke` takes to withdraw it.
     requests: Vec<WishlistRequestDto>,
@@ -80,10 +75,6 @@ pub struct WishlistAlbum {
     /// these were in place and Starr read the libraries since; absent where
     /// it does not know that.
     scanned_at: Option<DateTime<Utc>>,
-    /// It goes on only if an admin does something: it could not be put on
-    /// the list, `report` is `failed`, `unclear` or `rejected`, or
-    /// `not_recognised`. Every album the Inbox sends the admin for is one.
-    needs_attention: bool,
     /// Its release-group ID at `MusicBrainz`.
     release_group: Option<String>,
     /// The album at `MusicBrainz`; absent when it is not known there.
@@ -127,16 +118,85 @@ pub struct MarkedDto {
     at: DateTime<Utc>,
 }
 
-/// An open request for an album on the wishlist.
+/// An open request for such an album.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = WishlistRequest)]
 pub struct WishlistRequestDto {
     id: i64,
     member: RequestOwner,
-    /// Other albums the request still stands for (waiting, on the list or
-    /// in the library): withdrawing the request ends them too.
-    other_albums: u32,
+}
+
+/// Which albums without a download service are asked for.
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MusicShown {
+    /// Wanted, and not (all) there.
+    Open,
+    /// No service found it, or can get it, so far.
+    NotFound,
+    /// It goes on only if an admin does something: Starr could not take it
+    /// over, `report` is `failed`, `unclear` or `rejected`, or
+    /// `notRecognised`. Every album the Inbox sends the admin for is one.
+    Attention,
+    /// Open, and known to come out later.
+    Upcoming,
+    /// There because an admin said so (`marked`).
+    ByHand,
+    /// There because Starr matched it with an album that has no `MusicBrainz`
+    /// ID (`matched.automatic`).
+    Matched,
+}
+
+impl MusicShown {
+    fn shows(self, e: &WishlistEntry, look: LibraryLook, now: DateTime<Utc>) -> bool {
+        let matched = e.matched.as_ref().is_some_and(|m| m.automatic);
+        match self {
+            Self::Matched => e.marked.is_some() && matched,
+            Self::ByHand => e.marked.is_some() && !matched,
+            _ if e.marked.is_some() => false,
+            Self::Open => true,
+            Self::NotFound => {
+                // Delivered before says more, and is what needs doing.
+                !e.not_recognised(look, now)
+                    && e.report.as_ref().is_some_and(|r| {
+                        r.counts(now)
+                            && matches!(
+                                r.status,
+                                ReportStatus::NotFound | ReportStatus::Unavailable
+                            )
+                    })
+            }
+            Self::Attention => e.needs_attention(look, now),
+            Self::Upcoming => !released(e.release_date, now),
+        }
+    }
+
+    /// The requests with such an album; for one that is there by a word
+    /// though nobody asks for it any more, those that did: the word can only
+    /// be taken back there.
+    pub(super) async fn requests(self, state: &AppState) -> Result<Vec<i64>, ApiError> {
+        let now = state.clock.now();
+        let look = state.db.music_look().await?;
+        let albums = state.db.wishlist().await?;
+        let shown = || albums.iter().filter(|e| self.shows(e, look, now));
+        let left: Vec<i64> = shown()
+            .filter(|e| e.requests.is_empty())
+            .map(|e| e.id)
+            .collect();
+        let mut ids = state.db.requests_that_had(&left).await?;
+        ids.extend(shown().flat_map(|e| e.requests.iter().map(|r| r.id)));
+        Ok(ids)
+    }
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase")]
+#[into_params(parameter_in = Query, rename_all = "camelCase")]
+pub struct WishlistQuery {
+    /// Only these; without it all of them.
+    #[param(inline)]
+    music: Option<MusicShown>,
 }
 
 /// `false` only for an album known to come out later.
@@ -158,28 +218,23 @@ impl WishlistAlbum {
                 .delivered_at
                 .filter(|at| look.scanned_since(*at))
                 .and(look.scanned_at),
-            needs_attention: e.needs_attention(look, now),
             delivered_at: e.delivered_at,
             id: e.id,
             artist: e.artist,
             title: e.title,
-            cover: file_name(e.poster_path),
             primary_type: e.primary_type.map(Into::into),
             secondary_types: e.secondary_types.into_iter().map(Into::into).collect(),
             release_date: e.release_date,
             release_date_precision: DatePrecisionDto::of(e.date_precision),
             released: released(e.release_date, now),
             state: e.state.into(),
-            last_error: e.last_error,
             matched: e.matched.map(Into::into),
             marked: e.marked.map(|m| MarkedDto { by: m.by, at: m.at }),
-            since: e.since,
             requests: e
                 .requests
                 .into_iter()
                 .map(|r| WishlistRequestDto {
                     id: r.id,
-                    other_albums: r.other_albums,
                     member: RequestOwner {
                         id: r.member_id,
                         username: r.username,
@@ -199,11 +254,12 @@ impl WishlistAlbum {
 }
 
 /// The albums members wait for that the music server does not have (all
-/// of) yet, those waiting longest first. Empty while music has another
-/// source, except for albums that were on the list before: they stay until
-/// they arrive or are withdrawn. Albums an admin marked as arrived are
+/// of) yet, those waiting longest first. Empty while a download service gets
+/// music, except for albums from before: they stay until they arrive or are
+/// withdrawn. Albums an admin marked as arrived are
 /// listed too, as `available`, until Starr recognises them.
 #[utoipa::path(get, path = "/api/v1/admin/wishlist", tag = "requests",
+    params(WishlistQuery),
     responses(
         (status = 200, body = Vec<WishlistAlbum>),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
@@ -213,6 +269,7 @@ impl WishlistAlbum {
 pub async fn list_wishlist(
     _admin: AdminSession,
     State(state): State<AppState>,
+    Query(query): Query<WishlistQuery>,
 ) -> Result<Json<Vec<WishlistAlbum>>, ApiError> {
     let now = state.clock.now();
     let facts = StationFacts::read(&state).await?;
@@ -223,6 +280,7 @@ pub async fn list_wishlist(
             .wishlist()
             .await?
             .into_iter()
+            .filter(|e| query.music.is_none_or(|music| music.shows(e, look, now)))
             .map(|e| {
                 let whereabouts = facts.of(&e);
                 WishlistAlbum::new(e, whereabouts, look, now)
@@ -237,10 +295,10 @@ pub async fn list_wishlist(
 /// the music server, and its members are told once. If it has arrived, but a
 /// service looks for better files, that ends.
 #[utoipa::path(post, path = "/api/v1/admin/wishlist/{id}/arrived", tag = "requests",
-    params(("id" = i64, Path, description = "Id of an album on the wishlist")),
+    params(("id" = i64, Path, description = "`acquisitionId` of the album in its request")),
     responses(
         (status = 204, description = "Available"),
-        (status = 404, description = "`wishlist.not_listed` (not on the wishlist, or arrived already)", body = ErrorBody),
+        (status = 404, description = "`wishlist.not_listed` (it has a download service, or arrived already)", body = ErrorBody),
         (status = 409, description = "`acquisitions.correction_open` (the sorter is about to move its files)", body = ErrorBody),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),
         (status = 403, description = "`auth.forbidden` (not an admin)", body = ErrorBody),
@@ -263,13 +321,13 @@ pub async fn mark_arrived(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Take the mark of an album back: it stands on the wishlist again. Nobody
+/// Take the mark of an album back: it is wanted again. Nobody
 /// is told. Not once Starr recognises it on the music server. An album it was
 /// matched with is not matched with it again.
 #[utoipa::path(delete, path = "/api/v1/admin/wishlist/{id}/arrived", tag = "requests",
     params(("id" = i64, Path, description = "Id of an album marked as arrived")),
     responses(
-        (status = 204, description = "On the wishlist again"),
+        (status = 204, description = "Wanted again"),
         (status = 404, description = "`wishlist.not_marked`", body = ErrorBody),
         (status = 409, description = "`wishlist.recognised` (the music server has it)", body = ErrorBody),
         (status = 401, description = "`auth.unauthenticated`", body = ErrorBody),

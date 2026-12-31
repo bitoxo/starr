@@ -48,7 +48,7 @@ A mirror replaces only MusicBrainz. The others stay public and keep their limits
 
 - **MusicBrainz** (`musicbrainz.org`, or your mirror)
   - When somebody asks: search, albums, artists and labels, and songs unless Deezer finds them. Also the names of artists a member plays often, when the member has Starr look them up.
-  - In the background: genre lanes, followed artists and labels. **From 0.17.0** also albums members noted as missing, and how many tracks an album on the wishlist has.
+  - In the background: genre lanes, followed artists and labels. **From 0.17.0** also albums members noted as missing, and how many tracks an open album has, if you have music without Lidarr.
 - **ListenBrainz** (`api.listenbrainz.org`, `labs.api.listenbrainz.org`): trending and popular albums, fresh releases, play counts, similar artists, and the order of genre lanes and album searches. It gets MusicBrainz IDs only, never the search text.
 - **Cover Art Archive** (`coverartarchive.org`, `archive.org` and its storage hosts): album covers. Those of Discover's music lanes are also fetched ahead of time.
 - **Deezer**, only if you add it (`api.deezer.com`, `cdn-images.dzcdn.net`)

@@ -18,9 +18,10 @@ import { ActionButton } from '@/components/ActionButton'
 import { RequestStateChip } from '@/components/RequestStatus'
 import { Button } from '@/components/ui/button'
 import { type AlbumStory, choices, hasChoice, isWanted } from '@/lib/albumStory'
-import { formatDay, formatRelative } from '@/lib/format'
+import { formatDateTime, formatDay, formatRelative } from '@/lib/format'
 
 import { MarkArrivedDialog } from '../MarkArrivedDialog'
+import { OwnFilesDialog } from './AnswerDialog'
 import { AskedAnswers } from './AskedAlbum'
 import { type CorrectableAlbum, CorrectAlbumDialog } from './CorrectAlbumDialog'
 import { ListedNotes } from './ListedNotes'
@@ -45,7 +46,7 @@ export function AlbumDecisions({
   acquisitionId: number
   album: { id: string; title: string }
   item: AdminRequestItem
-  /** The album on the list; absent once it has arrived by itself. */
+  /** The album while it is open; absent once it has arrived by itself. */
   listed?: WishlistAlbum
   /** What a service or the sorter said last. */
   report?: WishlistReport
@@ -58,11 +59,13 @@ export function AlbumDecisions({
   const { t } = useTranslation(['admin', 'common'])
   const services = useAcquisitionServices()
   const sorter = services.data?.find((s) => s.role === 'sorter')
-  const [layer, setLayer] = useState<'correct' | 'putBack' | 'arrived' | null>(null)
+  const [layer, setLayer] = useState<'correct' | 'putBack' | 'arrived' | 'own' | null>(null)
   // What the admin saw on opening: a word is on those files, never on newer ones.
   const [seen, setSeen] = useState<CorrectableAlbum | null>(null)
   const drop = useDropAttentionItems()
   const { title } = album
+  // An ended request says nothing of what others still wait for.
+  const wanted = isWanted(item)
   const can = choices(
     story,
     item,
@@ -105,14 +108,15 @@ export function AlbumDecisions({
         report={report}
         asked={asked}
         sorter={sorter}
-        searched={isWanted(item) && item.state !== 'available'}
+        searched={wanted && item.state !== 'available'}
       />
       <Searching
         id={acquisitionId}
         story={story}
         canStop={item.state === 'available' && !pending}
       />
-      <NextTry item={item} />
+      <NextTry item={item} report={listed?.report} />
+      {listed && wanted && <ServiceSaid album={listed} item={item} />}
       {listed && <ListedNotes album={listed} />}
       {can.wait === 'atWork' && story.headline && !asked && (
         <p className="text-sm text-text-2">{t('decisions.pending.atWork')}</p>
@@ -149,24 +153,37 @@ export function AlbumDecisions({
             </span>
           </span>
         )}
-        {listed && !listed.marked && !pending && (
+        {/* Asked, the answers have it where files of the admin can help. */}
+        {listed && wanted && !listed.marked && sorter && !asked && !pending && (
           <Button
             size="sm"
-            aria-label={t('wishlist.arrived.label', { title })}
-            onClick={() => setLayer('arrived')}
+            aria-label={t('decisions.asked.label', {
+              answer: t('decisions.asked.own.action'),
+              title,
+            })}
+            onClick={() => setLayer('own')}
           >
-            {t('wishlist.arrived.action')}
+            {t('decisions.asked.own.action')}
           </Button>
         )}
-        {listed?.marked && !pending && <PutOnList album={listed} />}
+        {listed && wanted && !listed.marked && !pending && (
+          <Button
+            size="sm"
+            aria-label={t('albums.arrived.label', { title })}
+            onClick={() => setLayer('arrived')}
+          >
+            {t('albums.arrived.action')}
+          </Button>
+        )}
+        {listed?.marked && !pending && <TakeBack album={listed} />}
         <Button asChild size="sm" variant="ghost" className="-ml-1">
           <a
             href={`https://musicbrainz.org/release-group/${album.id}`}
             target="_blank"
             rel="noreferrer"
-            aria-label={t('wishlist.musicbrainzLabel', { title })}
+            aria-label={t('albums.musicbrainzLabel', { title })}
           >
-            {t('wishlist.musicbrainz')}
+            {t('albums.musicbrainz')}
             <ExternalLinkIcon aria-hidden />
           </a>
         </Button>
@@ -188,6 +205,12 @@ export function AlbumDecisions({
           />
         </>
       )}
+      <OwnFilesDialog
+        acquisitionId={acquisitionId}
+        title={title}
+        open={layer === 'own'}
+        onClose={close}
+      />
       <MarkArrivedDialog album={layer === 'arrived' ? (listed ?? null) : null} onClose={close} />
     </div>
   )
@@ -232,16 +255,62 @@ function Searching({
   )
 }
 
+const MISSED = ['not_found', 'unavailable']
+const BY_A_SERVICE = [
+  ...MISSED,
+  'accepted',
+  'searching',
+  'downloading',
+  'importing',
+  'delivered',
+  'failed',
+]
+
+/**
+ * What a service brings, where the journey says something else, as of an album that is partly
+ * there. What the sorter says is above, and when they look again in `NextTry`.
+ */
+function ServiceSaid({
+  album: { report, marked },
+  item: { journey, whereabouts },
+}: {
+  album: WishlistAlbum
+  item: AdminRequestItem
+}) {
+  const { t } = useTranslation()
+  if (!report || marked || !BY_A_SERVICE.includes(report.status)) return null
+  if (journey.steps.some((s) => s.reported)) return null
+  const library = journey.library ?? t('downloadStage.someLibrary')
+  return (
+    <div className="flex flex-col gap-1 text-sm break-words text-text-2">
+      {!(MISSED.includes(report.status) && whereabouts?.nextTryAt) && (
+        <p>{t(`journey.reported.${report.status}`, { library })}</p>
+      )}
+      {report.message && <p>{report.message}</p>}
+      <time dateTime={report.at} className="text-text-3">
+        {t('journey.reported.at', { when: formatDateTime(report.at) })}
+      </time>
+    </div>
+  )
+}
+
 const isAhead = (iso: string) => new Date(iso).getTime() > Date.now()
 
-/** Nobody had it: when they look again. */
-function NextTry({ item: { whereabouts } }: { item: AdminRequestItem }) {
+/** Nobody had it, or not the rest of it: when they look again. */
+function NextTry({
+  item: { whereabouts },
+  report,
+}: {
+  item: AdminRequestItem
+  report?: WishlistReport | null
+}) {
   const { t } = useTranslation('admin')
   const { station, nextTryAt } = whereabouts ?? {}
-  if ((station !== 'not_found' && station !== 'unavailable') || !nextTryAt) return null
+  const said = station === 'partly_there' ? report?.status : station
+  if ((said !== 'not_found' && said !== 'unavailable') || !nextTryAt) return null
   return (
     <p className="text-sm text-text-2">
-      {t(`decisions.nextTry.${station}`, {
+      {t(`decisions.nextTry.${said}`, {
         when: isAhead(nextTryAt) ? formatRelative(nextTryAt) : t('decisions.nextTry.soon'),
       })}
     </p>
@@ -249,28 +318,29 @@ function NextTry({ item: { whereabouts } }: { item: AdminRequestItem }) {
 }
 
 /** Take back that an album is there: Starr's own match, or an admin's word. */
-function PutOnList({ album }: { album: WishlistAlbum }) {
+function TakeBack({ album }: { album: WishlistAlbum }) {
   const { t } = useTranslation('admin')
   const errorMessage = useApiErrorMessage()
   const unmark = useUnmarkArrived()
   const { title } = album
   const matched = album.matched?.automatic
+  // The button is gone before all requests are read again, and a callback of `mutate` with it.
+  const takeBack = async () => {
+    try {
+      await unmark.mutateAsync(album.id)
+      toast(t(album.requests.length > 0 ? 'albums.takenBack' : 'albums.takenBackGone', { title }))
+    } catch (error) {
+      toast.error(errorMessage(error))
+    }
+  }
   return (
     <ActionButton
       size="sm"
       busy={unmark.isPending}
-      aria-label={t(matched ? 'wishlist.matched.undoLabel' : 'wishlist.putBackLabel', { title })}
-      onClick={() =>
-        unmark.mutate(album.id, {
-          onSuccess: () =>
-            toast(
-              t(album.requests.length > 0 ? 'wishlist.backDone' : 'wishlist.backGone', { title }),
-            ),
-          onError: (e) => toast.error(errorMessage(e)),
-        })
-      }
+      aria-label={t(matched ? 'albums.matched.undoLabel' : 'albums.takeBackLabel', { title })}
+      onClick={() => void takeBack()}
     >
-      {t(matched ? 'wishlist.matched.undo' : 'wishlist.putBack')}
+      {t(matched ? 'albums.matched.undo' : 'albums.takeBack')}
     </ActionButton>
   )
 }

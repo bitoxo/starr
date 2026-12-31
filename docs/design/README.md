@@ -214,7 +214,7 @@ Covers keep their category formats. These shapes never take a category color.
 
 | State | Line ahead of the live dot | Motion |
 |---|---|---|
-| Waiting for approval, approved, on the wishlist | pale | none |
+| Waiting for approval, approved, waiting for files | pale | none |
 | Searching, arriving | pale | pulse on the dot |
 | Downloading | filled to the real percentage, which the text says too; without one pale | pulse, a bead flowing in the filled part; without a percentage the pulse alone |
 | Importing | full, `info` | pulse, bead |
