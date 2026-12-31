@@ -94,7 +94,7 @@ pub struct SorterOrders {
     /// and those nobody has files for or loads any.
     pub open: Vec<i64>,
     /// An adapter loaded them, and nobody has them now: what lies there
-    /// is left over.
+    /// is left over. Or an admin sent back what the sorter had.
     pub abandoned: Vec<i64>,
 }
 
@@ -388,7 +388,14 @@ impl Database {
                 }
             }
         }
-        if news && !has_it {
+        // Of an album that is there, only the delivery and what the folder
+        // holds say that files were moved, and a sorter need not tell either.
+        let is_silent = caller.role == ServiceRole::Sorter
+            && report.status == ReportStatus::Sorted
+            && (word.holds.is_none() || word.delivered.is_none())
+            && !kept_old(&word.decisions)
+            && row.is_some_and(|(is_there, _)| is_there);
+        if (news && !has_it) || (is_silent && has_it) {
             want_scans(&mut tx, report.at).await?;
         }
         if has_it || news {
@@ -524,7 +531,10 @@ async fn rests_after_silence(
 /// - No adapter said that it loads. Then the files may be the admin's, or
 ///   from another installation.
 /// - A sorter had it. Then this is what it left there on purpose, or files
-///   the admin was asked about and may have changed.
+///   the admin was asked about and may have changed. Unless the admin sent
+///   them back and nobody wants the album, so that no service gets the folder
+///   again. What went back before and was taken out once more stays: the admin
+///   may take it again, and the sorter looks for it there.
 /// - It is older than the sorter. An adapter may have delivered it when there
 ///   was none, and the incoming folder may have been the library.
 /// - It rests, but an adapter that only said nothing may still go on with it
@@ -532,14 +542,25 @@ async fn rests_after_silence(
 async fn abandoned(conn: &mut SqliteConnection, caller: Caller) -> Result<Vec<i64>, DbError> {
     let ids = sqlx::query_scalar(concat!(
         "SELECT a.id FROM acquisition a
+         JOIN acquisition_service me ON me.id = ?1
          WHERE NOT ?2 AND a.state <> 'pending'
-           AND a.created_at >= (SELECT created_at FROM acquisition_service WHERE id = ?1)
-           AND EXISTS (SELECT 1 FROM acquisition_had h
-                       WHERE h.acquisition_id = a.id AND h.loaded)
-           AND NOT EXISTS (SELECT 1 FROM acquisition_had h
-                           JOIN acquisition_service s ON s.id = h.service_id AND s.role = 'sorter'
-                           WHERE h.acquisition_id = a.id)
-           AND NOT EXISTS (SELECT 1 FROM acquisition_offer o
+           AND (a.created_at >= me.created_at
+                AND EXISTS (SELECT 1 FROM acquisition_had h
+                            WHERE h.acquisition_id = a.id AND h.loaded)
+                AND NOT EXISTS (SELECT 1 FROM acquisition_had h
+                                JOIN acquisition_service s ON s.id = h.service_id
+                                     AND s.role = 'sorter'
+                                WHERE h.acquisition_id = a.id)
+                OR EXISTS (SELECT 1 FROM sorter_delivery v
+                           JOIN acquisition_sorting q ON q.acquisition_id = v.acquisition_id
+                                AND q.delivery = v.delivery
+                           WHERE v.acquisition_id = a.id AND v.refused = 'wrong'
+                             AND q.revived IS NULL AND v.place IS NULL
+                             AND v.service IS NOT NULL
+                             AND v.at >= me.created_at)
+                   AND a.id NOT IN ",
+        wanted_ids!(),
+        ") AND NOT EXISTS (SELECT 1 FROM acquisition_offer o
                            WHERE o.acquisition_id = a.id AND o.rest_until IS NULL)
            AND (NOT EXISTS (SELECT 1 FROM acquisition_pass p
                             WHERE p.acquisition_id = a.id AND p.how = 'silent')

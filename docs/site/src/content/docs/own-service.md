@@ -377,7 +377,7 @@ If old files are in the way, `oldFiles` in the order leaves it to the sorter wha
 
 If old files stay because they are a whole edition, report `sorted` with that edition as `album`, `kept_old`, and `delivered` with `audio` for every file. Nobody fetches the album any more then. Set the files aside before you report it, and put them back if Starr answers `withdrawn` or 422. `reason` is one of `incomplete`, `other_tracks`, `worse`, `no_better`, `unsure`, `members_lose` and `not_allowed`.
 
-`GET /api/v1/acquisition/open` tells a sorter which folders it may touch. `ids` are the orders for which it may start on files the admin put there. `abandoned` are those that an adapter loaded, that no sorter had and that nobody has now, so that what they left can be put away. Do that only after a day without a change, and ask again right before.
+`GET /api/v1/acquisition/open` tells a sorter which folders it may touch. `ids` are the orders for which it may start on files the admin put there. `abandoned` are those that an adapter loaded, that no sorter had and that nobody has now, so that what they left can be put away. So are those whose files an admin sent back, if nobody waits for the album any more. Do that only after a day without a change, and ask again right before.
 
 With `unclear`, `findings` say what the admin can decide:
 

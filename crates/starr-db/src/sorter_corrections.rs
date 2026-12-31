@@ -1320,7 +1320,8 @@ pub(crate) async fn keep_holds(
     store(conn, id, holds).await?;
     if holds.replaced {
         sqlx::query(
-            "UPDATE acquisition_sorting SET bin = json_set(bin, '$.replacedAt', ?)
+            "UPDATE acquisition_sorting SET
+                 bin = json_set(coalesce(bin, '{}'), '$.replacedAt', ?)
              WHERE acquisition_id = ?",
         )
         .bind(ts(now))
@@ -1345,7 +1346,8 @@ async fn store(conn: &mut SqliteConnection, id: i64, holds: &Holds) -> Result<()
         "INSERT INTO acquisition_sorting (acquisition_id, delivery, run, bin) VALUES (?1, 0, ?2, ?3)
          ON CONFLICT (acquisition_id) DO UPDATE SET run = excluded.run,
              bin = iif(bin ->> '$.replacedAt' IS NULL, excluded.bin,
-                       json_set(excluded.bin, '$.replacedAt', bin ->> '$.replacedAt'))",
+                       json_set(coalesce(excluded.bin, '{}'), '$.replacedAt',
+                                bin ->> '$.replacedAt'))",
     )
     .bind(id)
     .bind(holds.run.to_string())

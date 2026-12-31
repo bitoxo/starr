@@ -186,6 +186,12 @@ impl Shop {
             .await;
     }
 
+    /// The sorter looks for what services left at its start.
+    pub async fn restarted(&mut self) {
+        self.sorter = start(&self.settings);
+        self.rounds().await;
+    }
+
     /// Everything decided about its deliveries, in order, as an admin reads
     /// it at the request.
     pub async fn decisions(&self) -> Value {
@@ -423,9 +429,7 @@ async fn half_an_album_of_a_withdrawn_order_is_set_aside() {
     shop.s
         .sql("UPDATE acquisition SET state = 'cancelled'")
         .await;
-    // It looks at the start and twice a day.
-    shop.sorter = start(&shop.settings);
-    shop.rounds().await;
+    shop.restarted().await;
     assert!(!folder.exists());
     let aside = fs::read_dir(shop.folders.incoming.join(".starr-returned")).unwrap();
     let aside: Vec<_> = aside.map(|entry| entry.unwrap().path()).collect();

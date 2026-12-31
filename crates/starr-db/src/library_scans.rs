@@ -124,7 +124,8 @@ macro_rules! new_files {
             " AS at FROM acquisition a JOIN service_instance s ON s.id = a.service_instance_id
                WHERE ",
             on_the_list!(),
-            " UNION ALL SELECT m.at FROM sorter_delivery m WHERE m.place = 'music'
+            " UNION ALL SELECT m.at FROM sorter_delivery m
+               WHERE m.place = 'music' AND m.at >= ?1
               UNION ALL SELECT h.brought_at FROM acquisition_had h
                JOIN acquisition a ON a.id = h.acquisition_id
                     AND a.state IN ('available', 'cancelled')
@@ -135,21 +136,17 @@ macro_rules! new_files {
     };
 }
 
-impl Database {
-    /// The servers the music category watches in, with their scans; none while
-    /// music comes from another source than the wishlist, which has its own way
-    /// to tell the servers.
-    pub async fn server_scans(&self, now: DateTime<Utc>) -> Result<Vec<ServerScan>, DbError> {
-        let rows: Vec<Row> = sqlx::query_as(concat!(
-            "SELECT v.id AS service_id, v.name, v.adapter_type, r.settings,
+/// The schedule asks every few seconds.
+const SERVER_SCANS: &str = concat!(
+    "SELECT v.id AS service_id, v.name, v.adapter_type, r.settings,
                     coalesce(l.off, 0) AS off, v.writes_paused_at IS NOT NULL AS writes_paused,
                     l.wanted_at, l.asked_at, coalesce(l.under_way, 0) AS under_way,
                     coalesce(l.seen, 0) AS seen, l.look_at, l.settled_at, l.covered_at,
                     coalesce(l.epoch, 0) AS epoch, l.error, ",
-            new_files!("min"),
-            " AS first_at, ",
-            new_files!("max"),
-            " AS last_at
+    new_files!("min"),
+    " AS first_at, ",
+    new_files!("max"),
+    " AS last_at
              FROM service_role r
              JOIN service_instance v ON v.id = r.service_instance_id
              LEFT JOIN library_scan l ON l.service_instance_id = v.id
@@ -159,10 +156,17 @@ impl Database {
                            WHERE sr.kind = 'source' AND sr.category = 'music'
                              AND si.adapter_type = 'wishlist')
              ORDER BY v.id"
-        ))
-        .bind(ts(now - TRIED_FOR))
-        .fetch_all(self.pool())
-        .await?;
+);
+
+impl Database {
+    /// The servers the music category watches in, with their scans; none while
+    /// music comes from another source than the wishlist, which has its own way
+    /// to tell the servers.
+    pub async fn server_scans(&self, now: DateTime<Utc>) -> Result<Vec<ServerScan>, DbError> {
+        let rows: Vec<Row> = sqlx::query_as(SERVER_SCANS)
+            .bind(ts(now - TRIED_FOR))
+            .fetch_all(self.pool())
+            .await?;
         rows.into_iter().map(TryInto::try_into).collect()
     }
 
@@ -312,4 +316,25 @@ pub(crate) async fn retry_scans(conn: &mut SqliteConnection, id: i64) -> Result<
     .execute(conn)
     .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plays::tests::plan;
+
+    /// `sorter_delivery` keeps every delivery there ever was.
+    #[tokio::test]
+    async fn looking_for_new_files_reads_no_old_deliveries() {
+        let db = Database::open_in_memory().await.unwrap();
+        let plan = plan(&db, SERVER_SCANS).await;
+        let looks: Vec<_> = plan.lines().filter(|line| line.contains(" m ")).collect();
+        assert_eq!(looks.len(), 2, "{plan}");
+        for look in looks {
+            assert_eq!(
+                look, "SEARCH m USING COVERING INDEX sorter_delivery_in_music (at>?)",
+                "{plan}"
+            );
+        }
+    }
 }

@@ -984,9 +984,9 @@ async fn an_order_nobody_loaded_is_not_abandoned() {
 }
 
 /// What a sorter had is not left over: it left it there on purpose, or the
-/// admin was asked about it.
+/// admin was asked about it and sent nothing back.
 #[tokio::test]
-async fn what_a_sorter_had_is_never_abandoned() {
+async fn what_a_sorter_had_is_not_abandoned_by_itself() {
     for status in ["", "sorting", "unclear", "rejected", "sorted"] {
         let s = interface::setup().await;
         let first = s.adapter("First").await;

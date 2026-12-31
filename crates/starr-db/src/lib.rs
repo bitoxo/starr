@@ -179,7 +179,11 @@ macro_rules! is_wrong_there {
 ///   (`files_since`; the first look at an album is no change);
 /// - an hour has passed and the list was read since: the server takes no
 ///   scans from Starr, or its clock says nothing. A scan of Starr's that is
-///   still under way is waited for, a day at most.
+///   still under way is waited for, but none a day later.
+///
+/// A time more than ten minutes ahead says nothing: Starr's clock was wrong.
+/// Less than that, web and worker can differ. When the clock gets there, an
+/// album that is not available by then waits the usual hour after all.
 ///
 /// An album that is available stays so, and of an order that was cancelled
 /// nobody waits for anything.
@@ -197,7 +201,8 @@ macro_rules! is_replaced_there {
                        AND rk.value = substr(",
             $row,
             ".natural_key, 12)
-                       AND rq.bin ->> '$.replacedAt' IS NOT NULL
+                       AND rq.bin ->> '$.replacedAt'
+                           <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+10 minutes')
                        AND NOT (rs.covered_at > rq.bin ->> '$.replacedAt'
                                 AND ",
             $row,
@@ -215,8 +220,9 @@ macro_rules! is_replaced_there {
                             OR ",
             $row,
             ".last_seen <= rq.bin ->> '$.replacedAt'
-                            OR coalesce(rs.under_way AND rs.asked_at
-                                > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day'), 0)))"
+                            OR coalesce(rs.under_way
+                                AND min(rs.asked_at, rq.bin ->> '$.replacedAt')
+                                    > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day'), 0)))"
         )
     };
 }

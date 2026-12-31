@@ -709,3 +709,183 @@ async fn other_files_at_the_server_end_the_wait_without_a_scan() {
     assert_eq!(shop.at_noah().await, "available");
     assert_eq!(shop.s.started(), 0);
 }
+
+/// Starr's clock was ahead when the files were replaced: nobody waits until it
+/// is that late.
+#[tokio::test]
+async fn files_replaced_in_the_future_are_waited_for_no_longer() {
+    let mut shop = shop(1).await;
+    shop.replaced().await;
+    // Two hosts need not agree to the minute.
+    shop.moved_ago(TimeDelta::minutes(-5)).await;
+    shop.s.scan(&[(OK_COMPUTER, 40)]).await;
+    assert_eq!(shop.at_noah().await, "submitted");
+    shop.moved_ago(TimeDelta::minutes(-30)).await;
+    shop.s.scan(&[]).await;
+    assert_eq!(shop.at_noah().await, "available");
+}
+
+/// Nor is the admin asked about a clear match then.
+#[tokio::test]
+async fn files_replaced_in_the_future_make_a_match_no_question() {
+    for (ahead, asked, state) in [(5, 1, "submitted"), (30, 0, "available")] {
+        let mut shop = shop(1).await;
+        shop.replaced().await;
+        shop.moved_ago(TimeDelta::minutes(-ahead)).await;
+        shop.s.put_on_server(&[Untagged {
+            tracks: 5,
+            ..super::matching::CLEAR
+        }]);
+        shop.s.read(1).await;
+        assert_eq!(shop.s.asked().await.len(), asked, "{ahead}");
+        assert_eq!(shop.at_noah().await, state, "{ahead}");
+    }
+}
+
+/// Scans that prove nothing do not take away, days later, what is there.
+#[tokio::test]
+async fn a_scan_long_after_the_files_were_replaced_is_not_waited_for() {
+    let mut shop = shop(1).await;
+    shop.replaced().await;
+    for (hours, state) in [(23, "submitted"), (25, "partially_available")] {
+        shop.moved_ago(TimeDelta::hours(hours)).await;
+        shop.s
+            .sql(
+                "INSERT INTO library_scan (service_instance_id, under_way, asked_at, look_at)
+                 SELECT id, 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 hour'),
+                        '2999-01-01T00:00:00.000Z'
+                 FROM service_instance WHERE adapter_type = 'navidrome'
+                 ON CONFLICT DO UPDATE SET under_way = 1, asked_at = excluded.asked_at,
+                     look_at = excluded.look_at",
+            )
+            .await;
+        shop.s.scan(&[(OK_COMPUTER, 3)]).await;
+        assert_eq!(shop.at_noah().await, state, "{hours}");
+    }
+}
+
+/// A sorter need not say what it can take back.
+#[tokio::test]
+async fn a_sorter_that_says_little_gets_a_scan_for_an_album_that_is_there() {
+    let holds = json!({ "run": "00000000-0000-4000-8000-000000000009", "bin": null });
+    for (kept, holds) in [(false, json!(null)), (false, holds), (true, json!(null))] {
+        let mut shop = shop(2).await;
+        shop.has_it_already(true).await;
+        shop.deliver(4, second).await;
+        shop.s.scan(&[(OK_COMPUTER, 40)]).await;
+        assert_eq!(shop.at_noah().await, "available");
+        assert!(!shop.s.scan_is_due().await);
+        let edition = |id: &str| json!({ "id": id, "date": null, "tracks": 4, "fit": 4 });
+        let old = json!([{ "kind": "kept_old", "files": 4, "edition": edition(SECOND),
+                           "others": [edition(FIRST)], "reason": "worse",
+                           "old": { "count": 1, "first": ["x.flac"] } }]);
+        let mut sorted = json!({ "status": "sorted", "delivery": 1, "holds": holds });
+        if kept {
+            sorted["decisions"] = old;
+        }
+        let res = shop.s.report(&shop.key, shop.order, sorted).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        assert_eq!(shop.s.scan_is_due().await, !kept);
+        assert_eq!(shop.at_noah().await, "available");
+    }
+}
+
+/// The old files are gone for good, and are waited out like those in the bin.
+#[tokio::test]
+async fn old_files_that_went_past_the_bin_are_no_more_there_than_others() {
+    let shop = shop(1).await;
+    shop.deliver(4, super::sorting::right).await;
+    for (run, replaced) in [(1, true), (2, false)] {
+        let run = format!("00000000-0000-4000-8000-{run:012}");
+        let holds = json!({ "run": run, "replaced": replaced, "bin": null });
+        let sorted = json!({ "status": "sorted", "delivery": 1, "holds": holds });
+        shop.s.reported(&shop.key, shop.order, sorted, "open").await;
+        shop.s.scan(&[(OK_COMPUTER, 40)]).await;
+        assert_eq!(shop.at_noah().await, "submitted", "{replaced}");
+    }
+}
+
+/// The admin sends back what the sorter asks about, for an album that is
+/// there: no service gets the folder again, so the sorter puts it away.
+#[tokio::test]
+async fn what_an_admin_sends_back_for_an_album_that_is_there_is_put_away() {
+    let mut shop = shop(2).await;
+    let before = shop.has_it_already(false).await;
+    shop.deliver(4, second).await;
+    shop.s
+        .sql("UPDATE acquisition_sorting SET refused_at = '2999-01-01T00:00:00.000Z'")
+        .await;
+    shop.s.scan(&[(OK_COMPUTER, 40)]).await;
+    shop.s.m.env.app.clock.advance(TimeDelta::hours(1));
+    shop.rounds().await;
+    let asked = shop.asked().await;
+    assert_eq!(asked["available"], true, "{asked}");
+    assert_eq!(asked["searching"], false, "{asked}");
+    // Not while it is a question.
+    shop.restarted().await;
+    assert!(shop.incoming().exists());
+    shop.says_ok("wrong-album", json!({ "delivery": asked["delivery"] }))
+        .await;
+    shop.not_asked().await;
+    shop.restarted().await;
+    assert!(!shop.incoming().exists());
+    assert_eq!(shop.aside().len(), 1);
+    assert_eq!(shop.content(), before);
+    assert_eq!(shop.at_noah().await, "available");
+}
+
+/// The admin may take it once more, and the sorter then looks for it there.
+#[tokio::test]
+async fn a_delivery_taken_after_all_and_sent_back_is_not_put_away() {
+    let mut shop = shop(2).await;
+    shop.has_it_already(false).await;
+    shop.deliver(4, second).await;
+    shop.rounds().await;
+    shop.s.scan(&[(OK_COMPUTER, 40)]).await;
+    assert_eq!(shop.at_noah().await, "available");
+    let delivery = shop.deliveries().await[0]["delivery"].clone();
+    shop.says_ok("put-back", json!({ "delivery": delivery }))
+        .await;
+    shop.rounds().await;
+    let card = shop.asked().await;
+    assert!(shop.incoming().exists());
+    shop.says_ok("wrong-album", json!({ "delivery": card["delivery"] }))
+        .await;
+    shop.restarted().await;
+    assert!(shop.incoming().exists());
+}
+
+/// Once the admin sent the files back, only what nobody has or wants is left
+/// over.
+#[tokio::test]
+async fn files_sent_back_for_an_album_somebody_wants_are_not_left_over() {
+    let mut shop = shop(1).await;
+    shop.unknown_files();
+    shop.deliver(4, super::sorting::right).await;
+    shop.rounds().await;
+    let asked = shop.asked().await;
+    let left = async |shop: &Shop| {
+        let open = get("/api/v1/acquisition/open");
+        let res = shop.s.send(as_service(open, &shop.key)).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        res.body["abandoned"].clone()
+    };
+    shop.says_ok("wrong-album", json!({ "delivery": asked["delivery"] }))
+        .await;
+    assert_eq!(left(&shop).await, json!([]), "a service has it again");
+    shop.s
+        .sql("UPDATE acquisition SET state = 'cancelled'")
+        .await;
+    assert_eq!(left(&shop).await, json!([shop.order]));
+    shop.s
+        .sql("UPDATE acquisition_service SET paused_at = '2026-01-01T00:00:00.000Z' WHERE role = 'sorter'")
+        .await;
+    assert_eq!(left(&shop).await, json!([]), "paused");
+    shop.s
+        .sql("UPDATE acquisition_service SET paused_at = NULL")
+        .await;
+    shop.s
+        .sql("UPDATE acquisition SET state = 'submitted'")
+        .await;
+    assert_eq!(left(&shop).await, json!([]), "wanted again");
+}

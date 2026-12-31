@@ -200,8 +200,9 @@ macro_rules! ordered_columns {
             ") AND NOT EXISTS (SELECT 1 FROM acquisition_sorting q
                               WHERE q.acquisition_id = a.id
                                 AND (q.wrong_since IS NOT NULL
-                                     OR q.bin ->> '$.replacedAt'
-                                            > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 hour')
+                                     OR q.bin ->> '$.replacedAt' BETWEEN
+                                            strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 hour')
+                                            AND strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+10 minutes')
                                         AND NOT EXISTS (
                                             SELECT 1 FROM library_scan l
                                             WHERE l.covered_at > q.bin ->> '$.replacedAt')))

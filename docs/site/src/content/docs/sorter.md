@@ -144,6 +144,8 @@ If an album is no longer wanted while a service loads it, or the service gives u
 - the album was first requested after you added this sorter,
 - and nothing in the folder has changed for a day.
 
+If you sent back what the sorter asked you about, and nobody waits for the album any more, no service gets the folder again. Then it goes the same way, also after a day without a change. Only files you had [taken after all](#take-it-back) stay.
+
 It never does this with your files in `incoming/own`. While the sorter is paused, everything stays. What it doesn't clear, you can delete yourself once nobody waits for the album any more.
 
 ## Sort files of your own
