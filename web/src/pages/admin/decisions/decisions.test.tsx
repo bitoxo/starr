@@ -1,8 +1,9 @@
+import { useQuery } from '@tanstack/react-query'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
-import type { AdminRequestItem, WishlistAlbum } from '@/api/requests'
+import { type AdminRequestItem, REQUESTS, type WishlistAlbum } from '@/api/requests'
 import type {
   AlbumCorrection,
   SorterDecision,
@@ -520,6 +521,23 @@ describe('another edition', () => {
     )
   })
 
+  it('says that the edition is taken, also when the dialog was closed meanwhile', async () => {
+    api.POST.mockImplementation(
+      () => new Promise((done) => setTimeout(() => done(ok({}, 202)), 50)),
+    )
+    editions = [known]
+    await open()
+    fireEvent.click((await screen.findAllByRole('radio'))[1] as HTMLElement)
+    fireEvent.click(screen.getByRole('button', { name: 'Choose this edition' }))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        i18n.t('admin:decisions.editions.done', { title: 'Night Bus' }),
+      ),
+    )
+  })
+
   it('asks anew when the answer was about other files', async () => {
     api.POST.mockResolvedValue(ok({}, 202))
     editions = [{ ...known, run: 'r0' }, answer('asked')]
@@ -613,6 +631,58 @@ describe('beside it', () => {
     expect(screen.getByText('Recognised as “Night Bus (Live)” on Server A')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Undo the match for Night Bus' }))
     await waitFor(() => expect(api.DELETE).toHaveBeenCalled())
+  })
+})
+
+describe('a button that is gone once the requests are read again', () => {
+  /** What is shown before the answer, and what the server says after it. */
+  function AsRead({ states }: { states: Given[] }) {
+    const { data } = useQuery({
+      queryKey: [...REQUESTS, 'as-read'],
+      queryFn: () => Promise.resolve(states.length > 1 ? states.shift()! : states[0]!),
+    })
+    // The list beside it takes longer: the button is gone before all is read.
+    useQuery({
+      queryKey: [...REQUESTS, 'slower'],
+      queryFn: () => new Promise((done) => setTimeout(() => done(1), 100)),
+    })
+    return data ? ui(data) : null
+  }
+  const press = async (name: string, before: Given, after: Given) => {
+    renderWithProviders(<AsRead states={[before, after]} />)
+    fireEvent.click(await screen.findByRole('button', { name }))
+    await waitFor(() => expect(screen.queryByRole('button', { name })).toBeNull())
+  }
+  const open = { item: { state: 'approved' as const }, listed: {} }
+  const marked = { by: 'Starr', at: day(2) }
+
+  it('still says that the album is wanted again', async () => {
+    api.DELETE.mockResolvedValue(ok({}))
+    await press('Take back that Night Bus has arrived', { listed: { marked } }, open)
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('“Night Bus” is wanted again.'))
+  })
+
+  it('still says so when a match is undone', async () => {
+    api.DELETE.mockResolvedValue(ok({}))
+    const matched = { title: 'Night Bus (Live)', service: 'Server A', automatic: true }
+    const listed = { marked, matched } as Partial<WishlistAlbum>
+    await press('Undo the match for Night Bus', { listed }, open)
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('“Night Bus” is wanted again.'))
+  })
+
+  it('still says why it could not be taken back', async () => {
+    api.DELETE.mockResolvedValue(fail('acquisitions.outdated', 409))
+    await press('Take back that Night Bus has arrived', { listed: { marked } }, open)
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+  })
+
+  it('still says that better files are no longer looked for', async () => {
+    api.POST.mockResolvedValue(ok({}))
+    const corrections = [correction('poor', day(2), { state: 'open' })]
+    await press(i18n.t('admin:decisions.searching.stop'), { corrections }, {})
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(i18n.t('admin:decisions.searching.stopped')),
+    )
   })
 })
 

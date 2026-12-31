@@ -664,7 +664,7 @@
       "failed": "Dein Dienst meldet ein Problem. Das Album wird weiter gesucht.",
       "sorting": "Die Dateien werden getaggt und einsortiert.",
       "sorted": "Die Dateien sind einsortiert. Angekommen ist es, sobald es in {{library}} ist.",
-      "unclear": "Es ist nicht klar, welches Album oder welche Ausgabe die Dateien sind.",
+      "unclear": "Der Sortierer braucht deine Antwort.",
       "rejected": "Die Dateien lassen sich nicht einsortieren.",
       "returned": "Die Dateien gingen zurück an den Dienst, der sie gebracht hat.",
       "at": "Gemeldet am {{when}}."

@@ -324,20 +324,21 @@ function TakeBack({ album }: { album: WishlistAlbum }) {
   const unmark = useUnmarkArrived()
   const { title } = album
   const matched = album.matched?.automatic
+  // The button is gone before all requests are read again, and a callback of `mutate` with it.
+  const takeBack = async () => {
+    try {
+      await unmark.mutateAsync(album.id)
+      toast(t(album.requests.length > 0 ? 'albums.takenBack' : 'albums.takenBackGone', { title }))
+    } catch (error) {
+      toast.error(errorMessage(error))
+    }
+  }
   return (
     <ActionButton
       size="sm"
       busy={unmark.isPending}
       aria-label={t(matched ? 'albums.matched.undoLabel' : 'albums.takeBackLabel', { title })}
-      onClick={() =>
-        unmark.mutate(album.id, {
-          onSuccess: () =>
-            toast(
-              t(album.requests.length > 0 ? 'albums.takenBack' : 'albums.takenBackGone', { title }),
-            ),
-          onError: (e) => toast.error(errorMessage(e)),
-        })
-      }
+      onClick={() => void takeBack()}
     >
       {t(matched ? 'albums.matched.undo' : 'albums.takeBack')}
     </ActionButton>

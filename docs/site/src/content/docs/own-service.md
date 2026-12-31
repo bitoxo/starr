@@ -20,7 +20,7 @@ What you add to your library, and whether you may, is up to you.
 
 1. Open **Media stack → Categories → Music**, tab **Services**. Under **Source**, in the card **Starr**, find **Services you run**.
 2. Select **Add a service**, give it a name, and confirm with your admin password, and with a code if two-step verification is on.
-3. Copy the key and the **Address of the list** into your service.
+3. Copy both, the key and the **Address for your service**, into it.
 
 Starr shows the key once and stores only its hash. **New key** in the menu of a service makes the old one stop at once.
 

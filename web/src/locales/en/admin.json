@@ -1375,7 +1375,7 @@
       "key": "Key",
       "copyKey": "Copy the key",
       "once": "Starr shows it only now. Lost it? Create a new one.",
-      "address": "Address of the list",
+      "address": "Address for your service",
       "copyAddress": "Copy the address",
       "addressHint": "If your service reaches Starr another way, change the part before /api.",
       "done": "Done"

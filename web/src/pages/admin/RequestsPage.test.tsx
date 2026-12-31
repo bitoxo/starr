@@ -368,7 +368,7 @@ describe('admin Requests on the DataTable', () => {
         (await screen.findByRole('button', { name: `Open ${name}` })).closest('tr')?.textContent
       expect(await row('A')).toContain('login expired')
       expect(await row('B')).toContain('Your service reports a problem.')
-      expect(await row('C')).toContain('It is not clear which album or edition')
+      expect(await row('C')).toContain('The sorter needs your answer.')
       expect(await row('D')).toContain('A problem was reported')
       expect(await row('E')).toContain('The files are being tagged and sorted.')
       expect(screen.queryByText(/Check it at the source/)).toBeNull()

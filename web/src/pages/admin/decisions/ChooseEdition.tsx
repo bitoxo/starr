@@ -74,20 +74,17 @@ export function ChooseEdition({
   const failed = error && errorMessage(error)
   const looking = !failed && state !== 'known' && state !== 'refused'
 
-  const confirm = () => {
+  const confirm = async () => {
     if (!option || choose.isPending) return
-    choose.mutate(
-      { id, run, edition: option.edition.id },
-      {
-        onSuccess: () => {
-          toast(t('decisions.editions.done', { title }))
-          onDone()
-        },
-        onError: (e) => {
-          if (errorCode(e) === 'acquisitions.edition_not_offered') setChosen(null)
-        },
-      },
-    )
+    try {
+      await choose.mutateAsync({ id, run, edition: option.edition.id })
+    } catch (e) {
+      if (errorCode(e) === 'acquisitions.edition_not_offered') setChosen(null)
+      return
+    }
+    // Also when the dialog was closed meanwhile.
+    toast(t('decisions.editions.done', { title }))
+    onDone()
   }
 
   return (
@@ -96,7 +93,7 @@ export function ChooseEdition({
       className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault()
-        confirm()
+        void confirm()
       }}
     >
       <DialogHeader>

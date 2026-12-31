@@ -1375,7 +1375,7 @@
       "key": "Schlüssel",
       "copyKey": "Schlüssel kopieren",
       "once": "Starr zeigt ihn nur jetzt. Verloren? Dann erstelle einen neuen.",
-      "address": "Adresse der Liste",
+      "address": "Adresse für deinen Dienst",
       "copyAddress": "Adresse kopieren",
       "addressHint": "Wenn dein Dienst Starr anders erreicht, ändere den Teil vor /api.",
       "done": "Fertig"
