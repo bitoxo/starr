@@ -596,6 +596,11 @@
       "ready_music": "Bereit zum Anhören.",
       "ready_partly_music": "Einige Tracks sind bereit zum Anhören, weitere folgen.",
       "ready_music_in": "Bereit zum Anhören in {{library}}.",
+      "byWord": {
+        "marked": "Ein Admin sagt, dass es da ist.",
+        "matched": "Bereit zum Anhören in {{library}}.",
+        "gone": "Es war in {{library}}, wird dort aber gerade nicht gefunden."
+      },
       "ready_partly_music_in": "Einige Tracks sind bereit zum Anhören in {{library}}, weitere folgen.",
       "declined": "Ein Admin hat diese Anfrage abgelehnt.",
       "withdrawn": "Du hast diese Anfrage zurückgezogen.",
@@ -630,6 +635,11 @@
       "ready_music": "Alle Tracks sind in {{source}}.",
       "ready_partly_music": "Einige Tracks sind in {{source}}.",
       "ready_music_in": "Alle Tracks sind in {{library}}.",
+      "byWord": {
+        "marked": "Laut einem Admin ist es da. Starr erkennt es in {{library}} nicht oder nicht ganz.",
+        "matched": "Verfügbar in {{library}}.",
+        "gone": "Es war in {{library}}, aber Starr findet es dort gerade nicht."
+      },
       "ready_partly_music_in": "Einige Tracks sind in {{library}}.",
       "declined": "Abgelehnt.",
       "withdrawn": "Vom Mitglied zurückgezogen.",

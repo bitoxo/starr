@@ -21,7 +21,9 @@ use uuid::Uuid;
 
 use crate::acquisition_interface::ReportRow;
 use crate::categories::{ServiceRole, keep_source_settings};
-use crate::requests::album_matches::{ListedRow, Matched, listed_columns};
+use crate::requests::album_matches::{
+    ListedRow, Matched, listed_columns, looked_for, open_match, wanted,
+};
 use crate::requests::{acquisition_state, mbid};
 use crate::{Database, DbError, ts};
 
@@ -63,6 +65,8 @@ pub struct WishlistEntry {
     /// With [`Self::marked`]: the album without a `MusicBrainz` ID on a
     /// music server it was matched with, if that is why.
     pub matched: Option<Matched>,
+    /// An admin has to say whether an album on a music server is this one.
+    pub match_asked: Option<MatchAsked>,
     /// When the first request still open for it was approved (for one
     /// nobody has a request for any more: when it was put on the list).
     pub since: DateTime<Utc>,
@@ -80,6 +84,17 @@ pub struct WishlistEntry {
     pub delivered_at: Option<DateTime<Utc>>,
     /// By the word of the sorter no track is missing.
     pub complete: bool,
+}
+
+/// What is asked about an album on a music server
+/// ([`Database::open_matches`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[sqlx(rename_all = "lowercase")]
+pub enum MatchAsked {
+    /// It may be this one.
+    Suggested,
+    /// It was, and the server lists it no longer.
+    Vanished,
 }
 
 /// One of the services an admin runs, by its name.
@@ -116,6 +131,9 @@ impl WishlistEntry {
     /// can name fewer: of a service that is paused or silent it says only that.
     #[must_use]
     pub fn needs_attention(&self, look: LibraryLook, now: DateTime<Utc>) -> bool {
+        if self.match_asked.is_some() {
+            return true;
+        }
         match self.state {
             AcquisitionState::Failed => true,
             // Marked as arrived by hand.
@@ -160,6 +178,7 @@ impl WishlistEntry {
             adapters,
             complete: self.complete,
             not_recognised: self.not_recognised(look, now),
+            match_asked: self.match_asked.is_some(),
         }
     }
 }
@@ -196,6 +215,7 @@ struct EntryRow {
     marked_at: Option<DateTime<Utc>>,
     matched_unasked: Option<bool>,
     matched_on: Option<String>,
+    match_asked: Option<MatchAsked>,
     #[sqlx(flatten)]
     listed: ListedRow,
     since: DateTime<Utc>,
@@ -340,7 +360,11 @@ impl Database {
             " AS release_group, a.state,
                     iif(a.state = 'available', k.marked_by, NULL) AS marked_by,
                     iif(a.state = 'available', k.marked_at, NULL) AS marked_at,
-                    m.decided_by IS NULL AS matched_unasked, v.name AS matched_on, ",
+                    m.decided_by IS NULL AS matched_unasked, v.name AS matched_on,
+                    (SELECT iif(m.vanished_at IS NULL, 'suggested', 'vanished')
+                     FROM server_album_match m WHERE m.catalog_item_id = c.id AND ",
+            open_match!(),
+            " ORDER BY m.vanished_at IS NULL, m.id LIMIT 1) AS match_asked, ",
             listed_columns!(),
             ",
                     coalesce((SELECT min(coalesce(i.decided_at, r.created_at))
@@ -588,6 +612,7 @@ fn entry(row: EntryRow) -> Result<WishlistEntry, DbError> {
             service: row.matched_on,
             album,
         }),
+        match_asked: row.match_asked,
         since: row.since,
         requests: serde_json::from_str(&row.requests)?,
         report: row.report.read(),

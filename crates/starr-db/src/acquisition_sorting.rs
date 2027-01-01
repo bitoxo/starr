@@ -16,8 +16,8 @@ use chrono::{DateTime, TimeDelta, Utc};
 use sqlx::SqliteConnection;
 use starr_core::service_report::{ReportStatus, ServiceReport};
 use starr_core::sorting::{
-    DecidedEdition, DecisionKind, Delivered, Findings, Holds, Replacement, SortedAlbum,
-    SorterDecision, kept_old,
+    DecidedEdition, DecisionKind, Delivered, Findings, Holds, MAX_FIRST_NAMES, Names, Replacement,
+    SortedAlbum, SorterDecision, kept_old,
 };
 use uuid::Uuid;
 
@@ -117,9 +117,13 @@ pub struct Sorting {
 }
 
 /// The admin's answer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Answer {
-    Edition(Uuid),
+    Edition {
+        id: Uuid,
+        /// When it came out, for the history: the question does not say it.
+        date: Option<String>,
+    },
     /// The old files named in the question go to the bin.
     Replace,
 }
@@ -202,12 +206,14 @@ impl Database {
         Ok(read(&mut conn, id).await?.map(Row::read))
     }
 
-    /// Give the sorter the admin's answer to `question` about order `id`.
+    /// Give the sorter the answer of the admin `by` to `question` about order
+    /// `id`, and keep it for the history.
     pub async fn answer_sorter(
         &self,
         id: i64,
         question: &str,
         answer: Answer,
+        by: &str,
         now: DateTime<Utc>,
     ) -> Result<Answered, DbError> {
         let mut tx = self.begin_write().await?;
@@ -218,17 +224,42 @@ impl Database {
         let Some((_, findings)) = found.question.filter(|(open, _)| open == question) else {
             return Ok(Answered::Outdated);
         };
-        let (edition, replacement) = match answer {
-            Answer::Edition(edition) => {
-                let offered = findings.candidates.iter().any(|c| c.edition == edition);
-                if !offered {
+        let (edition, replacement, decision) = match answer {
+            Answer::Edition { id, date } => {
+                let Some(chosen) = findings.candidates.iter().find(|c| c.edition == id) else {
                     return Ok(Answered::NotOffered);
-                }
-                (Some(edition), None)
+                };
+                let (tracks, fit) = (chosen.tracks, chosen.fit);
+                let decision = SorterDecision {
+                    edition: Some(DecidedEdition {
+                        id,
+                        date,
+                        tracks,
+                        fit,
+                    }),
+                    left: chosen.left.clone(),
+                    ..SorterDecision::new(DecisionKind::AdminChose, fit + chosen.left.count)
+                };
+                (Some(id), None, decision)
             }
             Answer::Replace => match findings.replacement {
                 // The question came up with the edition chosen before.
-                Some(replacement) => (found.edition, Some(replacement)),
+                Some(replacement) => {
+                    let decision = SorterDecision {
+                        old: Names {
+                            count: u32::try_from(replacement.files.len()).unwrap_or(u32::MAX),
+                            first: replacement
+                                .files
+                                .iter()
+                                .take(MAX_FIRST_NAMES)
+                                .cloned()
+                                .collect(),
+                        },
+                        // The question does not say how many came.
+                        ..SorterDecision::new(DecisionKind::AdminReplaced, 0)
+                    };
+                    (found.edition, Some(replacement), decision)
+                }
                 None => return Ok(Answered::NotOffered),
             },
         };
@@ -251,20 +282,12 @@ impl Database {
         .bind(id)
         .execute(&mut *tx)
         .await?;
-        if let Answer::Edition(chosen) = answer
-            && let Some(found) = findings.candidates.iter().find(|c| c.edition == chosen)
-        {
-            let decision = SorterDecision {
-                edition: Some(DecidedEdition {
-                    id: chosen,
-                    date: None,
-                    tracks: found.tracks,
-                    fit: found.fit,
-                }),
-                left: found.left.clone(),
-                ..SorterDecision::new(DecisionKind::AdminChose, found.fit + found.left.count)
-            };
-            keep_decision(&mut tx, id, &decision, now).await?;
+        let decision = SorterDecision {
+            by: Some(by.to_owned()),
+            ..decision
+        };
+        keep_decision(&mut tx, id, &decision, now).await?;
+        if decision.kind == DecisionKind::AdminChose {
             // The rules may see other files of it in another light now.
             forget_own_refusals(&mut tx, id).await?;
         }
@@ -425,7 +448,7 @@ pub(crate) async fn remember(
     }
     if !word.decisions.is_empty() {
         sqlx::query(
-            "DELETE FROM sorter_decision WHERE acquisition_id = ?1 AND kind <> 'admin_chose'
+            "DELETE FROM sorter_decision WHERE acquisition_id = ?1 AND kind NOT IN ('admin_chose', 'admin_replaced')
                  AND delivery = (SELECT delivery FROM acquisition_sorting
                                  WHERE acquisition_id = ?1)",
         )
@@ -541,6 +564,10 @@ pub(crate) async fn move_past(
          WHERE acquisition_id = ?1",
         "UPDATE sorter_decision SET acquisition_id = ?2, delivery = delivery + ?3
          WHERE acquisition_id = ?1",
+        // What was sent back stays told apart from what was there.
+        "UPDATE sorter_correction SET acquisition_id = ?2,
+             delivery = iif(kind = 'wrong', delivery + ?3, NULL),
+             state = iif(state = 'open', 'ended', state) WHERE acquisition_id = ?1",
     ] {
         sqlx::query(moved)
             .bind(from)
@@ -550,8 +577,6 @@ pub(crate) async fn move_past(
             .await?;
     }
     for moved in [
-        "UPDATE sorter_correction SET acquisition_id = ?2, delivery = NULL,
-             state = iif(state = 'open', 'ended', state) WHERE acquisition_id = ?1",
         // The sorter has one note for the album, whichever order it was.
         "INSERT INTO acquisition_sorting (acquisition_id, delivery, run, bin, kept_since, same_since)
          SELECT ?2, 0, run, bin, kept_since, same_since FROM acquisition_sorting

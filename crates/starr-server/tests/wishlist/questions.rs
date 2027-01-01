@@ -132,6 +132,12 @@ async fn old_files_in_the_way_are_asked_about_with_their_number() {
     let res = shop.wrong(delivery).await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     shop.not_asked().await;
+    // The history can say that it went back, and not that nothing moved.
+    let said = shop.detail().await["corrections"][0].clone();
+    assert_eq!(
+        (&said["kind"], &said["delivery"]),
+        (&json!("wrong"), &json!(delivery))
+    );
     assert!(shop.given_out().await);
     // Said again from a page that is still open: nobody asks any more.
     is_outdated(&shop.wrong(delivery).await);
@@ -393,6 +399,32 @@ async fn what_starr_decided_by_itself_is_marked_and_counted() {
     assert_eq!(shop.s.attention().await["decidedThisWeek"], Value::Null);
 }
 
+/// Who let old files go, and how many: said once, whatever the sorter says
+/// afterwards.
+#[tokio::test]
+async fn an_admins_word_on_old_files_stays_with_the_request() {
+    let mut shop = shop(1).await;
+    shop.unknown_files();
+    shop.deliver(4, right).await;
+    shop.rounds().await;
+    let res = shop.replace(&shop.question().await).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    let word = shop.decisions().await;
+    let all = word.as_array().unwrap();
+    assert_eq!(all.len(), 1, "{word}");
+    assert_eq!(all[0]["kind"], "admin_replaced");
+    assert_eq!(all[0]["by"], "root");
+    assert_eq!(all[0]["old"]["count"], 2);
+    assert_eq!(all[0]["old"]["first"].as_array().unwrap().len(), 2);
+    assert!(all[0]["at"].is_string());
+
+    shop.rounds().await;
+    assert_eq!(shop.album().len(), 4);
+    assert_eq!(shop.decisions().await, word);
+    let detail = shop.detail().await;
+    assert_eq!(detail["request"].get("decided"), None, "{detail}");
+}
+
 /// Nothing is marked that an admin said, or that simply fits.
 #[tokio::test]
 async fn an_album_that_fits_and_an_admins_word_are_no_decision() {
@@ -402,7 +434,11 @@ async fn an_album_that_fits_and_an_admins_word_are_no_decision() {
     let open = shop.question().await;
     shop.choose(&open, FIRST).await;
     shop.rounds().await;
-    assert_eq!(shop.decisions().await[0]["kind"], "admin_chose");
+    let chose = shop.decisions().await[0].clone();
+    assert_eq!(chose["kind"], "admin_chose");
+    assert_eq!(chose["by"], "root");
+    // Editions with as many tracks are told apart by it.
+    assert_eq!(chose["edition"]["date"], "1997-06-16", "{chose}");
     let detail = shop.detail().await;
     assert_eq!(detail["request"].get("decided"), None, "{detail}");
 }

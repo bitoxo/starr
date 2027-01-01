@@ -16,6 +16,7 @@ import {
   albumStory,
   type AlbumStory,
   choices,
+  isLookedFor,
   requestHistory,
   withoutSorterWords,
 } from './albumStory'
@@ -114,6 +115,26 @@ describe('the headline', () => {
     expect(albumStory(detail([before], [refused]), 5).refused).toBe(refused)
     const after = delivery(2, day(5), { decisions: [decision('several_editions', day(5))] })
     expect(albumStory(detail([before, after], [refused]), 5).refused).toBeNull()
+  })
+})
+
+describe('an album is looked for', () => {
+  const open = { state: 'in_progress', decision: 'approved' } as const
+  it.each([
+    [undefined, true],
+    ['not_found', true],
+    ['searching', true],
+    ['downloading', false],
+    ['delivered', false],
+    ['sorting', false],
+    ['unclear', false],
+    ['sorted', false],
+  ] as const)('with the report %s: %s', (status, looked) => {
+    expect(isLookedFor(open, status && { status })).toBe(looked)
+  })
+  it('not once it is there or nobody wants it', () => {
+    expect(isLookedFor(ITEM)).toBe(false)
+    expect(isLookedFor({ ...open, state: 'cancelled' })).toBe(false)
   })
 })
 
@@ -384,7 +405,7 @@ it('strikes nothing that holds, whatever happened in whatever order', () => {
     const told = corrections.map((c) => c.kind + c.id).join(' ')
     for (const [one, by] of story.takenBack) {
       strikes += 1
-      if ('by' in one) {
+      if ('id' in one) {
         const [then, undone] = [seen.get(one.id), seen.get(by.id)]
         expect(undone?.before, told).toEqual(then?.after)
         // All is as it was; what was taken into an empty folder went, whatever returned.

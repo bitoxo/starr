@@ -122,6 +122,11 @@ async fn wrong_files_go_and_do_not_come_again_until_they_are_put_back() {
     shop.rounds().await;
     assert_eq!(shop.album(), [""; 0]);
     assert_eq!(shop.said().await, json!([["wrong", "done", null]]));
+    // Said of the files in the folder, and of no delivery.
+    assert_eq!(
+        shop.detail().await["corrections"][0]["delivery"],
+        Value::Null
+    );
     assert_eq!(shop.at_noah().await, "submitted");
     let detail = shop.detail().await;
     assert_eq!(detail["corrections"][0]["by"], "root", "{detail}");

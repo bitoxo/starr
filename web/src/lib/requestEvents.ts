@@ -13,6 +13,9 @@ export type StarrsLine =
   | 'arrived'
   | 'artistOff'
   | 'attached'
+  | 'albumAgain'
+  | 'albumKept'
+  | 'albumRefused'
   | 'foundAlbum'
   | 'foundLabel'
   | 'foundNote'
@@ -65,6 +68,12 @@ const LINES: [RegExp, StarrsLine | null][] = [
   [/^“(?<title>.+)” is the wrong album, wanted again$/, 'wrongAlbum'],
   [/^“(?<title>.+)” is there with the files an admin put back$/, 'putBack'],
   [/^“(?<title>.+)” recognised on (?<server>.+) without a MusicBrainz ID \(.*\)$/, 'recognised'],
+  [
+    /^“(?<title>.+)” is not the album on (?<server>.+) \(“(?<found>.+?)”(?: by |, |\)).*$/,
+    'albumRefused',
+  ],
+  [/^“(?<title>.+)” is asked about again$/, 'albumAgain'],
+  [/^“(?<title>.+)” is still there, says an admin$/, 'albumKept'],
 ]
 
 export type EventPart = { line: StarrsLine; values: Record<string, string> } | { text: string }

@@ -17,7 +17,7 @@ import type { AlbumQuestion } from '@/api/sorting'
 import { ActionButton } from '@/components/ActionButton'
 import { RequestStateChip } from '@/components/RequestStatus'
 import { Button } from '@/components/ui/button'
-import { type AlbumStory, choices, hasChoice, isWanted } from '@/lib/albumStory'
+import { type AlbumStory, choices, hasChoice, isLookedFor, isWanted } from '@/lib/albumStory'
 import { formatDateTime, formatDay, formatRelative } from '@/lib/format'
 
 import { MarkArrivedDialog } from '../MarkArrivedDialog'
@@ -108,7 +108,7 @@ export function AlbumDecisions({
         report={report}
         asked={asked}
         sorter={sorter}
-        searched={wanted && item.state !== 'available'}
+        searched={isLookedFor(item, report)}
       />
       <Searching
         id={acquisitionId}
@@ -117,7 +117,7 @@ export function AlbumDecisions({
       />
       <NextTry item={item} report={listed?.report} />
       {listed && wanted && <ServiceSaid album={listed} item={item} />}
-      {listed && <ListedNotes album={listed} />}
+      {listed && <ListedNotes album={listed} wanted={wanted} />}
       {can.wait === 'atWork' && story.headline && !asked && (
         <p className="text-sm text-text-2">{t('decisions.pending.atWork')}</p>
       )}

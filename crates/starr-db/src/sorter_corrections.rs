@@ -260,7 +260,8 @@ impl Database {
         // question about others; and the other way round, those that are
         // there stay what they are.
         let asks = is_asked(&mut tx, id).await?;
-        if asked.is_some() && asked != brought_in_question(&mut tx, id).await? {
+        let brought = brought_in_question(&mut tx, id).await?;
+        if asked.is_some() && asked != brought {
             return Ok(Said::Outdated);
         }
         let of_question = asks && run.is_none();
@@ -297,7 +298,9 @@ impl Database {
         };
         let new = New {
             kind,
-            delivery: None,
+            // Said of what a service brought, that goes back, and not what is
+            // in the folder.
+            delivery: brought.filter(|_| of_question && fault == Fault::Wrong),
             run,
             edition: None,
             // That better ones are wanted is open until they are there.
@@ -765,7 +768,7 @@ impl Database {
                 .await?;
                 match kind {
                     Some(CorrectionKind::Edition) => {
-                        became(&mut tx, order, album.as_ref(), now).await?;
+                        became(&mut tx, order, album.as_ref(), &by, now).await?;
                         sqlx::query(
                             "UPDATE acquisition_sorting SET same_since =
                                  (SELECT max(id) FROM sorter_delivery WHERE acquisition_id = ?1)
@@ -778,7 +781,7 @@ impl Database {
                     Some(CorrectionKind::PutBack) => {
                         change_places(&mut tx, order, *returned > 0, was_same).await?;
                         if was_same {
-                            became(&mut tx, order, album.as_ref(), now).await?;
+                            became(&mut tx, order, album.as_ref(), &by, now).await?;
                             others_went(&mut tx, order).await?;
                         } else {
                             are_right(&mut tx, order, &by, now).await?;
@@ -913,18 +916,19 @@ async fn change_places(
     Ok(())
 }
 
-/// The files of order `id` are another edition now, as an admin wanted. That
+/// The files of order `id` are another edition now, as the admin `by` wanted. That
 /// is no other audio: the request stays as it is, and better files that are
 /// wanted still are.
 async fn became(
     conn: &mut SqliteConnection,
     id: i64,
     album: Option<&SortedAlbum>,
+    by: &str,
     now: DateTime<Utc>,
 ) -> Result<(), DbError> {
     keep_album(conn, id, album).await?;
     if let Some(album) = album {
-        chose(conn, id, album, now).await?;
+        chose(conn, id, album, by, now).await?;
     }
     sqlx::query("UPDATE acquisition_sorting SET kept_since = ? WHERE acquisition_id = ?")
         .bind(ts(now))
@@ -942,11 +946,12 @@ async fn became(
     Ok(())
 }
 
-/// An admin wants order `id` to be this edition: later deliveries, too.
+/// The admin `by` wants order `id` to be this edition: later deliveries, too.
 async fn chose(
     conn: &mut SqliteConnection,
     id: i64,
     album: &SortedAlbum,
+    by: &str,
     now: DateTime<Utc>,
 ) -> Result<(), DbError> {
     let fit = album.tracks.saturating_sub(album.missing.count);
@@ -957,6 +962,7 @@ async fn chose(
             tracks: album.tracks,
             fit,
         }),
+        by: Some(by.to_owned()),
         ..SorterDecision::new(DecisionKind::AdminChose, fit)
     };
     keep_decision(conn, id, &decision, now).await?;

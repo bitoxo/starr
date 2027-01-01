@@ -1618,7 +1618,8 @@
       "partly_next": "Next try {{when}}",
       "wentWrong": "A problem was reported",
       "notOut": "Not out yet",
-      "notRecognised": "Not recognised on your music server"
+      "notRecognised": "Not recognised on your music server",
+      "matchAsked": "Question in the Inbox"
     },
     "decided": {
       "label": "Decided by Starr: {{what}}",
@@ -1629,6 +1630,9 @@
       "returned": "files sent back"
     },
     "event": {
+      "albumAgain": "A no for “{{title}}” was taken back. Starr asks again.",
+      "albumKept": "“{{title}}” is still there, although the music server no longer shows it.",
+      "albumRefused": "The album on {{server}} is not the requested “{{title}}”.",
       "approvalUndone": "The approval was undone.",
       "arrived": "“{{title}}” was marked as arrived.",
       "artistOff": "{{source}} monitors the album, but not its artist, so it doesn't search for it.",
@@ -1660,6 +1664,7 @@
   "decisions": {
     "edition": "{{year}}, {{tracks}}",
     "aService": "a service",
+    "anAdmin": "An admin",
     "sentence": {
       "several_editions": "Several editions fit. Starr took the likeliest: {{edition}}.",
       "several_editions_unknown": "Starr doesn't know all editions. It took the likeliest it knows: {{edition}}.",
@@ -1695,7 +1700,9 @@
       "no_audio": "There was no music in what {{service}} brought. Starr sent it back.",
       "rejected_before": "{{service}} brought files again that were not wanted for this album before. Starr sent them back.",
       "not_better": "What {{service}} brought is no better than the files that are there. Starr sent it back.",
-      "admin_chose": "An admin chose the edition: {{edition}}."
+      "admin_chose": "{{by}} chose the edition: {{edition}}.",
+      "admin_replaced_one": "{{by}} allowed one old file to be replaced.",
+      "admin_replaced_other": "{{by}} allowed {{count}} old files to be replaced."
     },
     "fitsNow_one": "Starr sent one delivery back. What came after it fits.",
     "fitsNow_other": "Starr sent {{count}} deliveries back. What came after them fits.",
@@ -1724,7 +1731,8 @@
       "poor": "{{by}} asked for better files.",
       "put_back": "{{by}} put the files from before back.",
       "take": "{{by}} took a delivery that had been set aside.",
-      "edition": "{{by}} chose another edition."
+      "edition": "{{by}} chose another edition.",
+      "sent_back": "{{by}} sent the delivered files back."
     },
     "now": {
       "bin": "The files went to the bin.",
@@ -2863,6 +2871,11 @@
       "removedServer": "a removed music server",
       "undo": "Undo",
       "undoLabel": "Undo the match for {{title}}"
+    },
+    "matchAsked": {
+      "suggested": "There is an album without a MusicBrainz ID on your music server. Is it this one?",
+      "vanished": "Your music server doesn't show the album any more. Is it still there?",
+      "open": "Answer in the Inbox"
     },
     "notRecognised": "The files should have been there since {{when}}, but Starr doesn't recognise the album on your music server, or not all of it. Check the MusicBrainz tags, and that the server has scanned the files.",
     "notShown": "The files should have been there since {{when}}. Your music server has scanned since and doesn't show the album, or not all of it: check the MusicBrainz tags, and that the files are in a folder it scans.",

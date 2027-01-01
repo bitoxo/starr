@@ -303,6 +303,8 @@ pub enum DecisionKind {
     NotBetter,
     /// An admin said which edition it is. Never by the sorter.
     AdminChose,
+    /// An admin let the old files go for the new ones. Never by the sorter.
+    AdminReplaced,
 }
 
 impl DecisionKind {
@@ -327,7 +329,7 @@ impl DecisionKind {
             | Self::NoAudio
             | Self::RejectedBefore
             | Self::NotBetter => Some(ReportStatus::Returned),
-            Self::AdminChose => None,
+            Self::AdminChose | Self::AdminReplaced => None,
         }
     }
 }
@@ -367,6 +369,9 @@ pub struct SorterDecision {
     /// Why the old files stayed, as a word.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// The admin whose decision it is, if it is one and the name was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -417,6 +422,7 @@ impl SorterDecision {
             named_album: None,
             old: Names::default(),
             reason: None,
+            by: None,
         }
     }
 
@@ -603,13 +609,15 @@ mod tests {
     #[test]
     fn a_decision_belongs_to_its_report_and_can_be_shown() {
         type Change = fn(&mut SorterDecision);
-        use DecisionKind::{AdminChose, FilesLeft, OtherLength};
+        use DecisionKind::{AdminChose, AdminReplaced, FilesLeft, OtherLength};
         let check = |decision: SorterDecision, status| check_decisions(&[decision], status).is_ok();
         let of = |kind| SorterDecision::new(kind, 12);
         let (sorted, returned) = (ReportStatus::Sorted, ReportStatus::Returned);
         assert!(check(of(FilesLeft), sorted) && !check(of(FilesLeft), returned));
         assert!(check(of(OtherLength), returned) && !check(of(OtherLength), sorted));
-        assert!(!check(of(AdminChose), sorted) && !check(of(AdminChose), returned));
+        for admins in [AdminChose, AdminReplaced] {
+            assert!(!check(of(admins), sorted) && !check(of(admins), returned));
+        }
         let edition = |date: &str, fit| {
             Some(DecidedEdition {
                 id: Uuid::from_u128(1),

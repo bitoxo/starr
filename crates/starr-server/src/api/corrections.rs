@@ -739,6 +739,9 @@ pub struct AlbumCorrection {
     id: String,
     /// `wrong`, `poor`, `put_back`, `take` (`delivery`) or `edition`.
     kind: String,
+    /// With `take`: the one that was wanted after all. With `wrong`: it was
+    /// said of this one, about which the sorter asked, and it went back;
+    /// absent if it was said of the files in the folder.
     delivery: Option<i64>,
     /// With `edition`: the release ID of the one that was chosen.
     edition: Option<String>,

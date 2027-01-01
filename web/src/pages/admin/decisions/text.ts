@@ -62,6 +62,9 @@ const known = <K extends string>(all: readonly K[], code: string | null | undefi
 export const wordOf = (correction: AlbumCorrection): Word | undefined =>
   WORDS.find((word) => word === correction.kind)
 
+/** Said of what a service brought, and not of the files in the folder. */
+const sentBack = ({ kind, delivery }: AlbumCorrection) => kind === 'wrong' && delivery != null
+
 /** "2017, 12 tracks", as far as it is known. */
 export function editionLabel(edition: Pick<DecidedEdition, 'date' | 'tracks'>, t: T): string {
   const tracks = t('member:music.tracks', { count: edition.tracks })
@@ -76,6 +79,7 @@ function sentence(
   const { kind, edition } = decision
   const names = {
     service: delivery.service ?? t('decisions.aService'),
+    by: decision.by ?? t('decisions.anAdmin'),
     edition: edition ? editionLabel(edition, t) : '',
   }
   switch (kind) {
@@ -91,6 +95,8 @@ function sentence(
       return t('decisions.sentence.lengths_believed', { count: decision.lengths?.length ?? 0 })
     case 'replaced_old':
       return t('decisions.sentence.replaced_old', { count: decision.old?.count ?? 0 })
+    case 'admin_replaced':
+      return t('decisions.sentence.admin_replaced', { ...names, count: decision.old?.count ?? 0 })
     case 'kept_old':
       return [
         t(`decisions.sentence.kept_old.${known(KEPT, decision.reason)}`),
@@ -104,12 +110,15 @@ function sentence(
     case 'damaged':
       return t('decisions.sentence.damaged', { ...names, count: decision.damaged?.count || 1 })
     default:
-      return upperFirst(t(`decisions.sentence.${kind}`, names))
+      return t(`decisions.sentence.${kind}`, names)
   }
 }
 
-/** A sentence may begin with "a service". */
-const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+/** A sentence may begin with "a service"; the name of an admin stays as it is. */
+function decidedText(one: Decided, t: T): string {
+  const text = sentence(one, t)
+  return one.decision.by ? text : text.charAt(0).toUpperCase() + text.slice(1)
+}
 
 export function useDecisionText() {
   const { t } = useTranslation(['admin', 'common', 'member'])
@@ -117,6 +126,7 @@ export function useDecisionText() {
   const said = (correction: AlbumCorrection): string => {
     const word = wordOf(correction)
     if (!word) return ''
+    if (sentBack(correction)) return t('decisions.said.sent_back', { by: correction.by })
     // Not done, or not yet: it was only wanted.
     const wanted = correction.state !== 'done'
     return t(`decisions.${wanted ? 'wanted' : 'said'}.${word}`, { by: correction.by })
@@ -134,7 +144,7 @@ export function useDecisionText() {
     /** Why the sorter does not go on by itself. */
     asked,
     edition: (edition: Pick<DecidedEdition, 'date' | 'tracks'>) => editionLabel(edition, t),
-    decided: (one: Decided) => upperFirst(sentence(one, t)),
+    decided: (one: Decided) => decidedText(one, t),
     said,
     /** Files that could not be moved for it. */
     kept,
@@ -157,7 +167,7 @@ export function useDecisionText() {
         case 'question':
           return asked(headline.code)
         case 'decided':
-          return upperFirst(sentence(headline.decided, t))
+          return decidedText(headline.decided, t)
         case 'fitsNow':
           return t('decisions.fitsNow', { count: headline.sentBack })
         case 'corrected': {
@@ -168,7 +178,11 @@ export function useDecisionText() {
             said(correction),
             wrong && correction.movedAt && !stay && t('decisions.now.bin'),
             wrong && searched && t('decisions.now.wanted'),
-            wrong && searched && !correction.movedAt && t('decisions.now.untouched'),
+            wrong &&
+              searched &&
+              !correction.movedAt &&
+              !sentBack(correction) &&
+              t('decisions.now.untouched'),
             stay,
           ]
             .filter(Boolean)

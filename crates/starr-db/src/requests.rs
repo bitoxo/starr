@@ -23,6 +23,7 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, Utc};
 use sqlx::SqliteConnection;
 use starr_core::categories::{MinimumAvailability, is_private};
+use starr_core::journey::ByWord;
 use starr_core::members::{Category, RequestMode};
 use starr_core::quotas::{self as quota_rules, OverQuota, Quota};
 use starr_core::requests::{
@@ -261,6 +262,8 @@ pub struct AcquisitionBrief {
     pub report: Option<ServiceReport>,
     /// Partly available: how much of the album is there, if known.
     pub tracks: Option<TracksThere>,
+    /// On the wishlist, and available without a music server showing it.
+    pub by_word: Option<ByWord>,
 }
 
 /// The album a music request item asks for.
@@ -1763,6 +1766,23 @@ impl SearchRow {
     }
 }
 
+/// SQL: a [`ByWord`] for the order `a` at `s` of album `u`, or `NULL`.
+macro_rules! by_word {
+    () => {
+        concat!(
+            "(SELECT coalesce((SELECT iif(m.vanished_at IS NULL, 'matched', 'gone')
+                               FROM server_album_match m
+                               WHERE m.catalog_item_id = c.id AND m.state = 'confirmed'),
+                              'marked')
+              FROM catalog_item c JOIN album_match h ON h.catalog_item_id = c.id
+              WHERE c.id = u.id AND s.adapter_type = 'wishlist' AND a.state = 'available'
+                AND NOT ",
+            recognised!(),
+            ")"
+        )
+    };
+}
+
 #[derive(sqlx::FromRow)]
 struct ItemRow {
     id: i64,
@@ -1801,6 +1821,7 @@ struct ItemRow {
     report: ReportRow,
     tracks_have: Option<i64>,
     tracks_total: Option<i64>,
+    by_word: Option<String>,
     quota_used: Option<i64>,
     quota_limit: Option<i64>,
     quota_days: Option<i64>,
@@ -1841,6 +1862,11 @@ impl ItemRow {
                     search: self.search.read(state),
                     report: self.report.read(),
                     tracks: TracksThere::partly(self.tracks_have, self.tracks_total),
+                    by_word: self.by_word.map(|word| match word.as_str() {
+                        "matched" => ByWord::Matched,
+                        "gone" => ByWord::Gone,
+                        _ => ByWord::Marked,
+                    }),
                 })
             }
             _ => None,
@@ -2815,7 +2841,10 @@ impl Database {
             report_columns!(),
             ", ",
             tracks_columns!("u", "u.id"),
-            " FROM request_item i JOIN catalog_item u ON u.id = i.catalog_item_id
+            ", ",
+            by_word!(),
+            " AS by_word
+             FROM request_item i JOIN catalog_item u ON u.id = i.catalog_item_id
              LEFT JOIN acquisition a ON a.id = i.acquisition_id
              LEFT JOIN acquisition_offer offer ON offer.acquisition_id = a.id
              LEFT JOIN service_instance s ON s.id = a.service_instance_id

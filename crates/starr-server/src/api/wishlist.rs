@@ -10,11 +10,11 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use starr_core::service_report::{LibraryLook, ReportStatus, ServiceReport};
 use starr_db::requests::by_hand::{Marked, Unmarked};
-use starr_db::wishlist::WishlistEntry;
+use starr_db::wishlist::{MatchAsked, WishlistEntry};
 use utoipa::{IntoParams, ToSchema};
 
 use super::acquisition::ReportStatusDto;
-use super::album_matches::MatchedAlbum;
+use super::album_matches::{AlbumMatchState, MatchedAlbum};
 use super::catalog::{ReleaseTypeDto, SecondaryTypeDto};
 use super::common::audit;
 use super::discover::DatePrecisionDto;
@@ -71,6 +71,10 @@ pub struct WishlistAlbum {
     /// Starr does not know that, once it was delivered an hour ago or longer
     /// and a library was read since; the server may not have scanned.
     not_recognised: bool,
+    /// An admin has to say whether an album on a music server is this one,
+    /// or is still there: `albumMatches` of `GET /api/v1/admin/attention`
+    /// has the question.
+    match_asked: Option<AlbumMatchState>,
     /// When the music servers began to scan their files, if that was after
     /// these were in place and Starr read the libraries since; absent where
     /// it does not know that.
@@ -136,8 +140,8 @@ pub enum MusicShown {
     /// No service found it, or can get it, so far.
     NotFound,
     /// It goes on only if an admin does something: Starr could not take it
-    /// over, `report` is `failed`, `unclear` or `rejected`, or
-    /// `notRecognised`. Every album the Inbox sends the admin for is one.
+    /// over, `report` is `failed`, `unclear` or `rejected`, `notRecognised`,
+    /// or `matchAsked`. Every album the Inbox sends the admin for is one.
     Attention,
     /// Open, and known to come out later.
     Upcoming,
@@ -152,6 +156,7 @@ impl MusicShown {
     fn shows(self, e: &WishlistEntry, look: LibraryLook, now: DateTime<Utc>) -> bool {
         let matched = e.matched.as_ref().is_some_and(|m| m.automatic);
         match self {
+            Self::Attention => e.needs_attention(look, now),
             Self::Matched => e.marked.is_some() && matched,
             Self::ByHand => e.marked.is_some() && !matched,
             _ if e.marked.is_some() => false,
@@ -167,7 +172,6 @@ impl MusicShown {
                             )
                     })
             }
-            Self::Attention => e.needs_attention(look, now),
             Self::Upcoming => !released(e.release_date, now),
         }
     }
@@ -214,6 +218,10 @@ impl WishlistAlbum {
     ) -> Self {
         Self {
             not_recognised: e.not_recognised(look, now),
+            match_asked: e.match_asked.map(|asked| match asked {
+                MatchAsked::Suggested => AlbumMatchState::Suggested,
+                MatchAsked::Vanished => AlbumMatchState::Vanished,
+            }),
             scanned_at: e
                 .delivered_at
                 .filter(|at| look.scanned_since(*at))

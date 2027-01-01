@@ -44,6 +44,9 @@ pub struct SorterDelivery {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DatedDecision {
     at: DateTime<Utc>,
+    /// The admin's username, with `admin_chose` and `admin_replaced`; absent
+    /// if it was not kept.
+    by: Option<String>,
     #[serde(flatten)]
     decision: SorterDecisionDto,
 }
@@ -61,8 +64,9 @@ impl From<PastDelivery> for SorterDelivery {
             refused: past.refused,
             place: past.place,
             decisions: decisions
-                .map(|(decision, at)| DatedDecision {
+                .map(|(mut decision, at)| DatedDecision {
                     at,
+                    by: decision.by.take(),
                     decision: decision.into(),
                 })
                 .collect(),
@@ -83,7 +87,8 @@ impl From<PastDelivery> for SorterDelivery {
 /// `too_little`, `not_all_fit`, `wrong_album`, `damaged`, `no_audio`,
 /// `rejected_before` (the same files were not wanted for this album),
 /// `not_better` (better files than those there are wanted).
-/// `admin_chose` is an admin's word and never the sorter's.
+/// `admin_chose` (the edition) and `admin_replaced` (the old files could go for
+/// the new ones: `old`) are an admin's word (`by`) and never the sorter's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = SorterDecisionKind)]
@@ -106,6 +111,7 @@ pub enum DecisionKindDto {
     RejectedBefore,
     NotBetter,
     AdminChose,
+    AdminReplaced,
 }
 
 /// A decision and what it rests on. What does not belong to its kind is
@@ -269,6 +275,7 @@ impl From<DecisionKindDto> for DecisionKind {
             DecisionKindDto::RejectedBefore => Self::RejectedBefore,
             DecisionKindDto::NotBetter => Self::NotBetter,
             DecisionKindDto::AdminChose => Self::AdminChose,
+            DecisionKindDto::AdminReplaced => Self::AdminReplaced,
         }
     }
 }
@@ -294,6 +301,7 @@ impl From<DecisionKind> for DecisionKindDto {
             DecisionKind::RejectedBefore => Self::RejectedBefore,
             DecisionKind::NotBetter => Self::NotBetter,
             DecisionKind::AdminChose => Self::AdminChose,
+            DecisionKind::AdminReplaced => Self::AdminReplaced,
         }
     }
 }
@@ -466,6 +474,7 @@ impl From<SorterDecisionDto> for SorterDecision {
             named_album: decision.named_album,
             old: decision.old.into(),
             reason: decision.reason,
+            by: None,
         }
     }
 }

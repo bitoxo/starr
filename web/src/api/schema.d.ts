@@ -5488,7 +5488,12 @@ export interface components {
       /** @description Who said so. */
       by: string
       code?: string | null
-      /** Format: int64 */
+      /**
+       * Format: int64
+       * @description With `take`: the one that was wanted after all. With `wrong`: it was
+       *     said of this one, about which the sorter asked, and it went back;
+       *     absent if it was said of the files in the folder.
+       */
       delivery?: number | null
       /** @description With `edition`: the release ID of the one that was chosen. */
       edition?: string | null
@@ -5660,6 +5665,7 @@ export interface components {
       | 'bring_the_rest'
       | 'choose'
       | 'check_server'
+      | 'confirm_match'
       | 'resume_sorter'
       | 'try_again'
     /** @description The artist of an album, as `MusicBrainz` has them. */
@@ -6192,6 +6198,11 @@ export interface components {
       until?: string | null
     }
     /**
+     * @description Why it counts as there.
+     * @enum {string}
+     */
+    ByWord: 'marked' | 'matched' | 'gone'
+    /**
      * @description How the files in question got to the sorter.
      *
      *     `own`: an admin put them there. They stay where they are, so nobody can
@@ -6653,6 +6664,11 @@ export interface components {
     DatedDecision: components['schemas']['SorterDecision'] & {
       /** Format: date-time */
       at: string
+      /**
+       * @description The admin's username, with `admin_chose` and `admin_replaced`; absent
+       *     if it was not kept.
+       */
+      by?: string | null
     }
     /** @description What an admin decides. */
     DecideRequest: {
@@ -7382,6 +7398,7 @@ export interface components {
     }
     /** @description The steps behind a status chip, left to right. */
     JourneyDto: {
+      byWord?: components['schemas']['ByWord'] | null
       /** @description The media server(s) the title shows up in. */
       library?: string | null
       /** @description Admins only: the source instance's name. */
@@ -10741,7 +10758,8 @@ export interface components {
      *     `too_little`, `not_all_fit`, `wrong_album`, `damaged`, `no_audio`,
      *     `rejected_before` (the same files were not wanted for this album),
      *     `not_better` (better files than those there are wanted).
-     *     `admin_chose` is an admin's word and never the sorter's.
+     *     `admin_chose` (the edition) and `admin_replaced` (the old files could go for
+     *     the new ones: `old`) are an admin's word (`by`) and never the sorter's.
      * @enum {string}
      */
     SorterDecisionKind:
@@ -10763,6 +10781,7 @@ export interface components {
       | 'rejected_before'
       | 'not_better'
       | 'admin_chose'
+      | 'admin_replaced'
     /** @description A delivery as it came, and what was decided about it. */
     SorterDelivery: {
       /** Format: int64 */
@@ -11750,6 +11769,7 @@ export interface components {
       /** Format: int64 */
       id: number
       marked?: components['schemas']['WishlistMark'] | null
+      matchAsked?: components['schemas']['AlbumMatchState'] | null
       matched?: components['schemas']['MatchedAlbum'] | null
       /** @description The album at `MusicBrainz`; absent when it is not known there. */
       musicbrainzUrl?: string | null

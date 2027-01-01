@@ -113,6 +113,7 @@ async fn a_smaller_edition_marked_by_hand_is_there_for_good() {
     assert_eq!(entry["marked"]["by"], ADMIN);
     assert!(entry["marked"]["at"].is_string(), "{entry}");
     assert_eq!(entry["tracks"], Value::Null, "there, says the admin");
+    assert_eq!(s.by_word().await, "marked");
     assert_eq!(entry["requests"].as_array().unwrap().len(), 2);
     assert_eq!(
         s.count(
@@ -155,6 +156,7 @@ async fn a_smaller_edition_marked_by_hand_is_there_for_good() {
     s.age().await;
     s.run("acquisitions.sync").await;
     assert_eq!(s.wishlist().await, Vec::<Value>::new());
+    assert_eq!(s.by_word().await, Value::Null);
     for who in [&s.m.mia, &s.noah] {
         assert_eq!(s.my_requests(who).await[0]["state"], "available");
         assert_eq!(s.told(who, "request_available").await, 1);

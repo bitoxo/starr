@@ -456,6 +456,7 @@ async fn only_the_sorter_sees_and_says_any_of_it() {
     for (field, value) in [
         ("decisions", decided("other_length")),
         ("decisions", decided("admin_chose")),
+        ("decisions", decided("admin_replaced")),
         ("decisions", decided("no_such")),
         (
             "decisions",
@@ -560,7 +561,7 @@ async fn an_admin_reads_what_was_decided_and_what_had_come() {
     assert_eq!(
         decided,
         json!({
-            "at": null, "kind": "several_editions", "files": 3,
+            "at": null, "by": null, "kind": "several_editions", "files": 3,
             "edition": edition(FIRST, "1997-06-16"), "others": [edition(SECOND, "1997-07-01")],
             "allKnown": true, "left": { "count": 0, "first": [] },
             "damaged": { "count": 0, "first": [] }, "lengths": [], "doubles": [],

@@ -39,6 +39,8 @@ pub enum NextStep {
     Choose,
     /// The files are in place, and the music server does not show them.
     CheckServer,
+    /// Say whether an album on the music server is this one.
+    ConfirmMatch,
     /// The sorter has the files and is paused.
     ResumeSorter,
     TryAgain,
@@ -64,6 +66,9 @@ pub struct Whereabouts {
     /// The files are in place, the libraries were read since, and no music
     /// server shows any of it, or not all although it is `complete`.
     pub not_recognised: bool,
+    /// A music server has an album that may be this one, or had it: an admin
+    /// is asked.
+    pub match_asked: bool,
 }
 
 impl Whereabouts {
@@ -111,13 +116,15 @@ impl Whereabouts {
     pub fn next_step(&self, station: Station) -> Option<NextStep> {
         match station {
             Station::WaitingForApproval => Some(NextStep::Approve),
+            // What the files are, or what went wrong, comes before it.
+            Station::Unclear => Some(NextStep::Choose),
+            Station::WentWrong => Some(NextStep::TryAgain),
+            _ if self.match_asked => Some(NextStep::ConfirmMatch),
             Station::Wanted if !self.adapters => Some(NextStep::BringFiles),
             Station::NotFound | Station::Unavailable => Some(NextStep::BringFiles),
-            Station::Unclear => Some(NextStep::Choose),
             Station::WaitingForServer if self.not_recognised => Some(NextStep::CheckServer),
             Station::Sorting if self.sorter_paused => Some(NextStep::ResumeSorter),
             Station::PartlyThere => Some(NextStep::BringTheRest),
-            Station::WentWrong => Some(NextStep::TryAgain),
             Station::NotOutYet
             | Station::Wanted
             | Station::Fetching
@@ -144,6 +151,7 @@ mod tests {
         adapters: true,
         complete: false,
         not_recognised: false,
+        match_asked: false,
     };
 
     fn at(album: Whereabouts) -> (Option<Station>, Option<NextStep>) {
@@ -199,6 +207,46 @@ mod tests {
         };
         let check = Some(NextStep::CheckServer);
         assert_eq!(at(lost), (Some(Station::WaitingForServer), check));
+    }
+
+    #[test]
+    fn a_question_about_an_album_on_the_server_is_the_next_step() {
+        let asked = Whereabouts {
+            match_asked: true,
+            not_recognised: true,
+            ..ALBUM
+        };
+        let confirm = Some(NextStep::ConfirmMatch);
+        assert_eq!(at(asked), (Some(Station::Wanted), confirm));
+        for (state, report, station, next) in [
+            (
+                A::Submitted,
+                Some(R::Sorted),
+                Station::WaitingForServer,
+                confirm,
+            ),
+            (A::PartiallyAvailable, None, Station::PartlyThere, confirm),
+            (A::Available, None, Station::There, confirm),
+            (
+                A::Submitted,
+                Some(R::Unclear),
+                Station::Unclear,
+                Some(NextStep::Choose),
+            ),
+            (
+                A::Failed,
+                None,
+                Station::WentWrong,
+                Some(NextStep::TryAgain),
+            ),
+        ] {
+            let album = Whereabouts {
+                state,
+                report,
+                ..asked
+            };
+            assert_eq!(at(album), (Some(station), next), "{state:?} {report:?}");
+        }
     }
 
     #[test]

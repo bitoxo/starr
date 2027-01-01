@@ -337,6 +337,7 @@ describe('admin Requests on the DataTable', () => {
           album(15, 'Five', { station: 'not_found', nextTryAt }),
           album(16, 'Six', { station: 'waiting_for_server', nextStep: 'check_server' }),
         ),
+        artist(6, 'F', album(17, 'Seven', { station: 'wanted', nextStep: 'confirm_match' })),
       ])
       page('/admin/requests?music=open')
       const row = async (name: string) =>
@@ -346,6 +347,7 @@ describe('admin Requests on the DataTable', () => {
       expect(await row('C')).toContain('Not out yet')
       expect(await row('D')).toContain('Next try in 3 days')
       expect(await row('E')).toContain('Not recognised on your music server')
+      expect(await row('F')).toContain('Question in the Inbox')
     })
 
     it('says why one needs somebody', async () => {

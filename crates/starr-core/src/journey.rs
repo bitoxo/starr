@@ -188,6 +188,21 @@ pub struct Journey {
     pub library: Option<String>,
     /// See [`JourneyFacts::wishlist`].
     pub wishlist: bool,
+    /// See [`JourneyFacts::by_word`].
+    pub by_word: Option<ByWord>,
+}
+
+/// Why an album counts as there that no music server shows under its own ID.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ByWord {
+    /// An admin said so: where it is, and how much of it, Starr cannot see.
+    Marked,
+    /// A music server has an album that was matched with it. It can have other
+    /// tracks.
+    Matched,
+    /// That server lists the matched album no longer, and nobody has said yet
+    /// whether it is still there.
+    Gone,
 }
 
 /// What the request says about the item.
@@ -265,6 +280,8 @@ pub struct JourneyFacts<'a> {
     /// With `wishlist`: a service the admin runs brings albums. Members only
     /// see that it is searched for.
     pub adapters: bool,
+    /// With `wishlist`, once it is there.
+    pub by_word: Option<ByWord>,
 }
 
 impl JourneyFacts<'_> {
@@ -359,6 +376,7 @@ pub fn journey(facts: &JourneyFacts<'_>) -> Journey {
         source: facts.source.filter(|_| admin).map(str::to_owned),
         library,
         wishlist: facts.wishlist,
+        by_word: facts.by_word,
     }
 }
 
@@ -1011,6 +1029,7 @@ mod tests {
             direct: false,
             wishlist: false,
             adapters: false,
+            by_word: None,
         }
     }
 
