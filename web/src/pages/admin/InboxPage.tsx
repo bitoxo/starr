@@ -35,6 +35,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { bySection, inboxLink, nextAfter, SECTIONS } from '@/lib/attention'
 import { formatDateTime, formatTime } from '@/lib/format'
 import { albumTitles, onlyAlbum, useJourneyTitle } from '@/lib/journey'
+import { pressSubject } from '@/lib/pressGuard'
 import { focusElement } from '@/lib/returnFocus'
 import { commonMotion, type RowMotion, useRows } from '@/lib/rows'
 import { useUrlState } from '@/lib/urlState'
@@ -653,6 +654,7 @@ function DetailPanel({
   return (
     <section
       aria-labelledby="inbox-detail-heading"
+      {...pressSubject(item.id)}
       className={cn(
         'flex flex-col gap-4 rounded-panel border border-line bg-night-1 p-5 sm:p-6',
         narrow && 'mt-4',

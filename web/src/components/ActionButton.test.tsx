@@ -88,6 +88,11 @@ describe('ActionButton', () => {
     expect(submit).toHaveBeenCalledTimes(1)
   })
 
+  it('asks for one press of a double click, also before it shows as busy', () => {
+    render(<ActionButton {...props(false)}>Request</ActionButton>)
+    expect(button().matches('[data-one-press]')).toBe(true)
+  })
+
   it('is itself again after an error, and may be pressed again', () => {
     const onClick = vi.fn()
     const { rerender } = render(<ActionButton {...props(true, onClick)}>Request</ActionButton>)

@@ -853,6 +853,16 @@ function ApprovalActions({
   const [error, setError] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [missing, setMissing] = useState(false)
+  // The panel goes on with the next item: what was begun belongs to the one before. No `key`: an
+  // answer still under way would lose its result.
+  const [about, setAbout] = useState(request.id)
+  if (about !== request.id) {
+    setAbout(request.id)
+    setStep(null)
+    setError(null)
+    setReason('')
+    setMissing(false)
+  }
   const reasonRef = useRef<HTMLInputElement>(null)
   const firstRef = useRef<HTMLButtonElement>(null)
   const approveRef = useRef<HTMLButtonElement>(null)
