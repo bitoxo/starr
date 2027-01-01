@@ -23,7 +23,7 @@ it.each([
     await loadLanguage('de')
     await i18n.changeLanguage('de')
     const album = { releaseDate: `${year}-12-31`, releaseDatePrecision: precision } as WishlistAlbum
-    const { container } = renderWithProviders(<ListedNotes album={album} />)
+    const { container } = renderWithProviders(<ListedNotes album={album} wanted />)
     expect(container.textContent).toBe(text)
   },
 )
