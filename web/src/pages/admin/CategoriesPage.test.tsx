@@ -1140,9 +1140,65 @@ describe('how music gets its albums', () => {
       expect(block.getByRole('link', { name: 'Go to the sorter' }).getAttribute('href')).toBe(
         '/admin/media/services#sorter',
       )
-      expect(block.getByText(BESIDE)).toBeTruthy()
       expect(block.queryByText('Move open albums')).toBeNull()
+      // What is for later waits with the steps.
+      expect(block.queryByText(BESIDE)).toBeNull()
+      expect(block.queryByRole('link', { name: /^Leaving Lidarr step by step/ })).toBeNull()
+      await all()
+      expect(block.getByText(BESIDE)).toBeTruthy()
+      expect(block.getByRole('link', { name: /^Leaving Lidarr step by step/ })).toBeTruthy()
     })
+
+    it('says what to turn off in Lidarr when removing it is next, once', async () => {
+      serve(
+        WISHLIST_SOURCE,
+        state({ steps: steps('done', 'done', 'done', 'done', 'done', 'done', 'done', 'open') }),
+      )
+      renderCategories('music')
+      const block = await card()
+      expect(block.getByText(BESIDE)).toBeTruthy()
+      expect(block.getByRole('link', { name: /^Leaving Lidarr step by step/ })).toBeTruthy()
+      await all()
+      expect(block.getAllByText(BESIDE)).toHaveLength(1)
+    })
+
+    it.each(['', '#open-albums'])(
+      'has the open albums in their step only while another is next (%s)',
+      async (hash) => {
+        serve(
+          WISHLIST_SOURCE,
+          state({
+            steps: steps('done', 'done', 'done', 'done', 'open', 'open', 'open', 'blocked'),
+            openAlbums: [
+              { artist: 'B', title: 'Two', service: 'Lidarr', state: 'can_move', complete: false },
+            ],
+          }),
+        )
+        const others = api.GET.getMockImplementation()!
+        const offer = { to: 'wishlist', service: 'Lidarr', albums: 1, staying: 0, moving: 0 }
+        api.GET.mockImplementation((path: string) =>
+          path === '/api/v1/categories/{category}/source/move'
+            ? Promise.resolve(ok({ ...offer, ready: true, notMoved: [] }))
+            : others(path),
+        )
+        renderCategories(`music${hash}`)
+        expect((await card()).getByRole('heading', { level: 3 }).textContent).toBe(
+          'Try it with one album',
+        )
+        // A link to the block opens the steps.
+        if (!hash) {
+          await act(() => new Promise((done) => setTimeout(done, 20)))
+          expect(screen.queryByRole('button', { name: 'Move 1 album' })).toBeNull()
+          await all()
+        }
+        const list = within((await card()).getByRole('list'))
+        const button = await step(list, 'Move open albums').findByRole('button', {
+          name: 'Move 1 album',
+        })
+        expect(screen.getAllByRole('button', { name: 'Move 1 album' })).toEqual([button])
+        if (hash) await waitFor(() => expect(document.activeElement?.id).toBe('open-albums'))
+      },
+    )
 
     it('has all steps on demand, each with where it is done', async () => {
       const list = steps('done', 'open', 'open', 'done', 'done', 'open', 'open', 'blocked')
@@ -1162,7 +1218,7 @@ describe('how music gets its albums', () => {
       const href = (name: string) => step(found, name).getByRole('link').getAttribute('href')
       expect(step(found, 'Try it with one album').getByText(/^A – One arrived/)).toBeTruthy()
       expect(href('Service that brings albums')).toBe('/admin/media/services#own-services')
-      expect(href('Move open albums')).toMatch(/#open-albums$/)
+      expect(step(found, 'Move open albums').queryByRole('link')).toBeNull()
       expect(step(found, 'Take over the artists').getByText(/^3 artists/)).toBeTruthy()
       const last = step(found, 'Remove Lidarr')
       expect(last.getByText('Later')).toBeTruthy()
@@ -1242,8 +1298,49 @@ describe('how music gets its albums', () => {
       toggle.focus()
       answer('loading')
       await act(() => client.invalidateQueries())
+      await waitFor(() =>
+        expect(screen.getByRole('heading', { name: 'Take over the artists' })).toBeTruthy(),
+      )
+      // Nor do the steps open by themselves; once they are, the block is there.
+      const toggleSteps = (await card()).getByRole('button', { name: 'All steps' })
+      expect(toggleSteps.getAttribute('aria-expanded')).toBe('false')
+      await all()
       expect(await screen.findByRole('region', { name: 'Open albums' })).toBeTruthy()
       expect(document.activeElement).toBe(toggle)
+      // The other way round they stay open.
+      answer('can_move')
+      await act(() => client.invalidateQueries())
+      await waitFor(async () =>
+        expect((await card()).getByRole('heading', { level: 3 }).textContent).toBe(
+          'Move open albums',
+        ),
+      )
+      expect(document.activeElement).toBe(toggle)
+    })
+
+    it('keeps the steps open that a link opened when the next step changes', async () => {
+      const at = (first: 'open' | 'done') =>
+        serve(
+          WISHLIST_SOURCE,
+          state({
+            steps: steps('done', 'done', 'done', 'done', first, 'open', 'open', 'blocked'),
+            openAlbums: [
+              { artist: 'B', title: 'Two', service: 'Lidarr', state: 'can_move', complete: false },
+            ],
+          }),
+        )
+      at('open')
+      const { client } = renderCategories('music#open-albums')
+      const toggle = (await card()).getByRole('button', { name: 'All steps' })
+      expect(toggle.getAttribute('aria-expanded')).toBe('true')
+      at('done')
+      await act(() => client.invalidateQueries())
+      await waitFor(async () =>
+        expect((await card()).getByRole('heading', { level: 3 }).textContent).toBe(
+          'Move open albums',
+        ),
+      )
+      expect(toggle.getAttribute('aria-expanded')).toBe('true')
     })
 
     it('goes on with the artists while the open albums are still loading', async () => {

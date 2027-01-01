@@ -6,7 +6,6 @@ import { useCategories } from '@/api/categories'
 import { Button } from '@/components/ui/button'
 import { onWishlist } from '@/lib/services'
 
-import { AdminDocsLink } from './AdminDocsLink'
 import { OwnService } from './OwnService'
 import { Sorter } from './Sorter'
 
@@ -38,7 +37,6 @@ export function OwnMusic() {
             {t(wishlist ? 'ownMusic.text' : 'ownMusic.noSource')}
           </p>
         )}
-        {wishlist && <AdminDocsLink topic="withoutLidarr" className="mt-1" />}
       </header>
       {shown ? (
         <div className="divide-y divide-line border-t border-line">

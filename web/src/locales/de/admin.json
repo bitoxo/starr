@@ -403,7 +403,7 @@
   },
   "ownMusic": {
     "title": "Musik holen und einsortieren",
-    "text": "Starr führt nur die Liste der gesuchten Alben. Eigene Programme können sie besorgen, und der Sortierer taggt die Dateien und legt sie dorthin, wo dein Musikserver sie findet. Beides ist freiwillig: Ohne sie legst du fertig getaggte Dateien selbst dort ab.",
+    "text": "Starr führt die Liste der gesuchten Alben. Beides ist freiwillig: Was keins davon übernimmt, machst du von Hand.",
     "noSource": "Noch bringt niemand Alben. In den Musikeinstellungen wählst du, wer das tut: Lidarr, oder Starr mit eigenen Diensten.",
     "toSettings": "Musikeinstellungen öffnen"
   },
@@ -1217,7 +1217,7 @@
   "sorter": {
     "title": "Sortierer",
     "subject": "Der Sortierer",
-    "text": "Starrs eigener Teil für deine Dateien: Er taggt gelieferte Alben, benennt die Dateien und legt sie in deinen Musikordner.",
+    "text": "Taggt gelieferte Alben, benennt die Dateien und legt sie in deinen Musikordner.",
     "textLeft": "Der Sortierer macht noch die Alben fertig, die übrig sind.",
     "state": {
       "none": "Nicht eingerichtet",
@@ -1229,7 +1229,6 @@
       "unknown": "Nicht bekannt"
     },
     "now": {
-      "none": "Freiwillig. Ohne ihn taggst du die Dateien selbst und legst sie in den Musikordner, oder deine Dienste tun es.",
       "new": "Starte jetzt seinen Container. Gelieferte Alben warten, bis er läuft. Meldet er sich nicht, steht der Grund in der letzten Zeile seines Logs.",
       "silent": "Prüfe, ob sein Container läuft. Gelieferte Alben warten auf ihn. Wenn du ihn nicht mehr nutzt, entferne ihn.",
       "paused": "Gelieferte Alben warten, bis du ihn fortsetzt.",
@@ -1405,7 +1404,7 @@
   "ownService": {
     "title": "Dienste, die du betreibst",
     "experimental": "Experimentell",
-    "text": "Ein eigenes Programm kann die Alben besorgen, die Starr sucht, und melden, wie weit es ist. Jedes meldet sich mit einem eigenen Schlüssel an, der sonst nichts in Starr öffnet. Angekommen ist ein Album weiterhin erst, wenn dein Musikserver es hat.",
+    "text": "Ein eigenes Programm bringt die Alben und meldet, wie weit es ist.",
     "textLeft": "Diese Dienste bekommen noch die Alben, die übrig sind.",
     "unavailable": "Starr kann gerade nicht sagen, welche Dienste du betreibst.",
     "orderHint": "Jedes Album geht zuerst an den ersten Dienst. Findet er nichts oder meldet er sich 24\u00a0Stunden lang nicht dazu, bekommt es der nächste.",
@@ -1426,7 +1425,7 @@
     "more": "Mehr zu {{name}}",
     "pause": "Pausieren",
     "resume": "Fortsetzen",
-    "add": "Dienst hinzufügen",
+    "add": "Eigenen Dienst anbinden",
     "addText": "Gib ihm einen Namen, an dem du ihn erkennst. Danach bekommst du seinen Schlüssel.",
     "name": "Name",
     "create": "Schlüssel erstellen",

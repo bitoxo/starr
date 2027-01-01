@@ -41,8 +41,8 @@ type Section = (typeof SECTIONS)[number]
 export function MusicSettings({ settings }: { settings: CategorySettings }) {
   const { t } = useTranslation('admin')
   const wishlist = onWishlist(settings)
-  // On the way out of Lidarr the open albums have their place in that card while it is their turn.
-  const movedAbove = useLeaving()?.next.step.step === 'open_albums'
+  // On the way out of Lidarr the open albums are a step of that card.
+  const inCard = useLeaving() !== null
   const placeKnown = !useLeavingLidarr().isPending
   const { hash } = useLocation()
   // These blocks used to be here: an old link still finds them.
@@ -60,7 +60,7 @@ export function MusicSettings({ settings }: { settings: CategorySettings }) {
           {settings.source && !wishlist && (
             <p className="text-sm text-text-3">{t('categories.musicAvailability')}</p>
           )}
-          {placeKnown && !movedAbove && <MoveOpenAlbums />}
+          {placeKnown && !inCard && <MoveOpenAlbums />}
         </Question>
         <Question title={t('musicSettings.quality.title')} hint={t('musicSettings.quality.hint')}>
           {wishlist ? (

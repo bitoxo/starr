@@ -16,10 +16,10 @@ With [music without Lidarr](/music-without-lidarr/), approved albums wait until 
 
 What you add to your library, and whether you may, is up to you.
 
-## Add a service
+## Connect your own service
 
 1. Open **Services**. Under **Get and sort music**, find **Services you run**. It is there once Starr is the [source of music](/music-without-lidarr/#set-it-up).
-2. Select **Add a service**, give it a name, and confirm with your admin password, and with a code if two-step verification is on.
+2. Select **Connect your own service**, give it a name, and confirm with your admin password, and with a code if two-step verification is on.
 3. Copy both, the key and the **Address for your service**, into it.
 
 Starr shows the key once and stores only its hash. **New key** in the menu of a service makes the old one stop at once.

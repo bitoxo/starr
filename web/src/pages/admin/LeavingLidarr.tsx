@@ -1,7 +1,7 @@
 import { ChevronDownIcon } from 'lucide-react'
 import { type ReactNode, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 
 import { type LeavingLidarrState, type LeavingStep, useLeavingLidarr } from '@/api/leavingLidarr'
 import { Disclosure } from '@/components/Disclosure'
@@ -81,21 +81,36 @@ export function useLeaving(): Leaving | null {
 
 /** The way out of Lidarr: the next step with its button, and all of them on demand. */
 export function LeavingLidarr() {
-  const { t } = useTranslation('admin')
   const leaving = useLeaving()
+  return leaving && <Card leaving={leaving} />
+}
+
+function Card({ leaving }: { leaving: Leaving }) {
+  const { t } = useTranslation('admin')
+  const { state, next, done, left } = leaving
+  const name = next.step.step
   const id = useId()
-  const [all, setAll] = useState(false)
+  const { hash } = useLocation()
+  // A link to the open albums opens the steps they are in: on arrival, then it is up to the admin.
+  const [all, setAll] = useState(hash === OPEN_ALBUMS.hash && name !== 'open_albums')
   const [artists, setArtists] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const opener = useRef<HTMLElement | null>(null)
-  if (!leaving) return null
-  const { state, next, done, left } = leaving
   const openArtists = (button: HTMLElement) => {
     opener.current = button
     setArtists(true)
   }
-  const name = next.step.step
   const text = <StepText step={next.step} standing={next.standing} state={state} />
+  const turnOff = (
+    <div className="flex flex-col gap-1">
+      {state.lidarr.length > 0 && (
+        <p className="max-w-prose text-sm text-text-2">{t('leaving.beside')}</p>
+      )}
+      <AdminDocsLink topic="leaving" />
+    </div>
+  )
+  // Said with the step it is about, before that with all of them.
+  const removing = name === 'remove_lidarr'
   return (
     <section
       aria-labelledby={`${id}-title`}
@@ -123,10 +138,11 @@ export function LeavingLidarr() {
           )}
         </div>
         {name === 'open_albums' ? (
-          <MoveOpenAlbums step={text} />
+          <MoveOpenAlbums step={text} primary />
         ) : (
           <Where key={name} step={name} primary onArtists={openArtists} />
         )}
+        {removing && turnOff}
       </div>
       <div className="border-t border-line pt-3">
         <Button
@@ -146,6 +162,9 @@ export function LeavingLidarr() {
           <ol className="divide-y divide-line pt-1">
             {state.steps.map((step) => {
               const standing = standingOf(step, state)
+              const about = <StepText step={step} standing={standing} state={state} />
+              // Above while it is their turn, otherwise here: never twice.
+              const moving = step.step === 'open_albums' && name !== 'open_albums'
               return (
                 <li
                   key={step.step}
@@ -153,11 +172,13 @@ export function LeavingLidarr() {
                 >
                   <div className="min-w-0 flex-1">
                     <p className="font-medium text-text">{t(`leaving.steps.${step.step}.title`)}</p>
-                    <p className="max-w-prose text-sm break-words text-text-2">
-                      <StepText step={step} standing={standing} state={state} />
-                    </p>
+                    {moving ? (
+                      <MoveOpenAlbums step={about} />
+                    ) : (
+                      <p className="max-w-prose text-sm break-words text-text-2">{about}</p>
+                    )}
                   </div>
-                  {hasWhere(step.step, standing, state) && (
+                  {!moving && hasWhere(step.step, standing, state) && (
                     <Where step={step.step} onArtists={openArtists} />
                   )}
                   <StatusChip tone={TONE[standing]} className="max-sm:order-first">
@@ -167,11 +188,8 @@ export function LeavingLidarr() {
               )
             })}
           </ol>
+          {!removing && <div className="pt-2">{turnOff}</div>}
         </Disclosure>
-        {state.lidarr.length > 0 && (
-          <p className="mt-2 max-w-prose text-sm text-text-2">{t('leaving.beside')}</p>
-        )}
-        <AdminDocsLink topic="leaving" className="mt-1" />
       </div>
       <WatchedArtists
         lidarr={state.lidarr}

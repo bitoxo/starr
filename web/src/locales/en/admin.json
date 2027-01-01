@@ -403,7 +403,7 @@
   },
   "ownMusic": {
     "title": "Get and sort music",
-    "text": "Starr only keeps the list of wanted albums. Programs of your own can bring them, and the sorter tags the files and puts them where your music server looks. Both are optional: without them, put tagged files there yourself.",
+    "text": "Starr keeps the list of wanted albums. Both are optional: what neither does, you do by hand.",
     "noSource": "Nobody brings albums yet. In the music settings you choose who does: Lidarr, or Starr with services of your own.",
     "toSettings": "Open music settings"
   },
@@ -1217,7 +1217,7 @@
   "sorter": {
     "title": "Sorter",
     "subject": "The sorter",
-    "text": "Starr's own part for your files: it tags delivered albums, names the files and puts them into your music folder.",
+    "text": "Tags delivered albums, names the files and puts them into your music folder.",
     "textLeft": "The sorter still finishes the albums that are left.",
     "state": {
       "none": "Not set up",
@@ -1229,7 +1229,6 @@
       "unknown": "Not known"
     },
     "now": {
-      "none": "Optional. Without it, you or your services tag the files and put them into the music folder.",
       "new": "Now start its container. Delivered albums wait until it runs. If it doesn't call, the last line of its log says why.",
       "silent": "Check that its container is running. Delivered albums wait for it. If you don't use it any more, remove it.",
       "paused": "Delivered albums wait until you resume it.",
@@ -1405,7 +1404,7 @@
   "ownService": {
     "title": "Services you run",
     "experimental": "Experimental",
-    "text": "A program of your own can get the albums Starr wants and report how far it is. Each signs in with a key of its own, which opens nothing else in Starr. An album still arrives only when your music server has it.",
+    "text": "A program of your own brings the albums and reports how far it is.",
     "textLeft": "These services still get the albums that are left.",
     "unavailable": "Starr can't say right now which services you run.",
     "orderHint": "Each album goes to the first service. If it finds nothing or says nothing for 24 hours, the next one gets it.",
@@ -1426,7 +1425,7 @@
     "more": "More for {{name}}",
     "pause": "Pause",
     "resume": "Resume",
-    "add": "Add a service",
+    "add": "Connect your own service",
     "addText": "Give it a name you recognise it by. Then you get its key.",
     "name": "Name",
     "create": "Create key",

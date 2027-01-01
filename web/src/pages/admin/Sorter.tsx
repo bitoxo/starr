@@ -117,16 +117,18 @@ export function Sorter({ wishlist }: { wishlist: boolean }) {
           className="mt-1"
         />
       </div>
-      <div className="flex flex-col gap-0.5 text-sm break-words">
-        {state === 'attention' && sorter?.message && (
-          <p className="text-text">{t('inbox.ownFailed.says', { message: sorter.message })}</p>
-        )}
-        {/* Unknown: the services below say that nothing could be read. */}
-        {state !== 'connected' && state !== 'unknown' && (
-          <p className="max-w-prose text-text-2">{t(`sorter.now.${state}`)}</p>
-        )}
-        {facts && <p className="text-text-3">{facts.filter(Boolean).join(' · ')}</p>}
-      </div>
+      {state !== 'none' && (
+        <div className="flex flex-col gap-0.5 text-sm break-words">
+          {state === 'attention' && sorter?.message && (
+            <p className="text-text">{t('inbox.ownFailed.says', { message: sorter.message })}</p>
+          )}
+          {/* Unknown: the services below say that nothing could be read. */}
+          {state !== 'connected' && state !== 'unknown' && (
+            <p className="max-w-prose text-text-2">{t(`sorter.now.${state}`)}</p>
+          )}
+          {facts && <p className="text-text-3">{facts.filter(Boolean).join(' · ')}</p>}
+        </div>
+      )}
       {(state === 'new' || state === 'silent') && <dl>{address}</dl>}
       {state === 'none' && (
         <Button size="sm" className="self-start" onClick={() => setAsking('setUp')}>

@@ -35,9 +35,10 @@ function useReason() {
  * before, how many there are, and moving them. Shows nothing once none is left there.
  *
  * `step`: the text of the step it is on the way out of Lidarr (`LeavingLidarr`), which has the
- * frame and the title; shown as long as there is nothing to say about moving.
+ * frame and the title; shown as long as there is nothing to say about moving. `primary`: that step
+ * is the next one.
  */
-export function MoveOpenAlbums({ step }: { step?: ReactNode }) {
+export function MoveOpenAlbums({ step, primary }: { step?: ReactNode; primary?: boolean }) {
   const { t } = useTranslation('admin')
   const errorMessage = useApiErrorMessage()
   const reason = useReason()
@@ -124,7 +125,7 @@ export function MoveOpenAlbums({ step }: { step?: ReactNode }) {
         <>
           <ActionButton
             className="self-start"
-            variant={step ? 'primary' : undefined}
+            variant={primary ? 'primary' : undefined}
             busy={move.isPending}
             disabled={!ready}
             onClick={() => setAsking(true)}

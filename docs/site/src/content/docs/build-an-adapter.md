@@ -53,7 +53,7 @@ Take the artist and the title of your own album instead, and copy its files into
 ## 4. Create a key
 
 1. In Starr, open **Services**. Under **Get and sort music**, find **Services you run**. It is there once Starr is the [source of music](/music-without-lidarr/#set-it-up).
-2. Select **Add a service**, give it a name, and confirm.
+2. Select **Connect your own service**, give it a name, and confirm.
 3. Save the key in a file `key.txt` in the folder `adapter`.
 
 ## 5. Start the adapter

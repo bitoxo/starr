@@ -72,7 +72,7 @@ describe('Services: get and sort music', () => {
     api.POST.mockResolvedValue(ok({ id: 1, key: 'one-time-key' }))
     show()
     expect((await section()).queryByText(/acquisition\/wanted/)).toBeNull()
-    fireEvent.click((await section()).getByRole('button', { name: 'Add a service' }))
+    fireEvent.click((await section()).getByRole('button', { name: 'Connect your own service' }))
     const ask = within(await screen.findByRole('dialog'))
     fireEvent.click(ask.getByRole('button', { name: 'Create key' }))
     expect(api.POST).not.toHaveBeenCalled()
@@ -200,12 +200,14 @@ describe('Services: get and sort music', () => {
       expect(services.queryByText(/acquisition\/wanted/)).toBeNull()
     })
 
-    it('is optional, and set up here with a key shown once', async () => {
+    it('is set up here with a key shown once', async () => {
       serve(WISHLIST_SOURCE, [])
       api.POST.mockResolvedValue(ok({ id: 9, key: 'one-time-key' }))
       show()
       expect((await block()).getByText('Not set up')).toBeTruthy()
-      expect((await block()).getByText(/^Optional\./)).toBeTruthy()
+      // That both are optional is said once, above them.
+      expect(screen.getAllByText(/^Starr keeps the list.*Both are optional/)).toHaveLength(1)
+      expect(docsLinks().filter((page) => page.includes('lidarr'))).toEqual([])
       fireEvent.click((await block()).getByRole('button', { name: 'Set up the sorter' }))
       const ask = within(await screen.findByRole('alertdialog'))
       expect(ask.getByText(/delivered albums wait for the sorter/)).toBeTruthy()

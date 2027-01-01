@@ -42,7 +42,7 @@ If you connect a program or the sorter only after this, repeat the step: **Try i
 
 ## 5. Move the open albums
 
-After the switch, **Settings → Music** counts the open albums. Select **Move … albums** there. Starr first stops Lidarr from looking for them.
+After the switch, open **Settings → Music**. Under **All steps** in the card **Leave Lidarr**, or at its top once it is their turn, select **Move … albums**. Starr first stops Lidarr from looking for them.
 
 - **Not found yet:** Starr takes the album over.
 - **Complete at Lidarr, but your music server doesn't show it**, usually because the files have no MusicBrainz tags: it moves too, and nobody loads it a second time. It then waits for your music server. Starr [matches the files](/music-without-lidarr/#files-without-musicbrainz-tags) if it can, or asks you in the **Inbox**. Otherwise tag them, or select **Mark arrived**. If the files are gone, revoke the request: a new one is brought like any other album.
