@@ -1,13 +1,13 @@
 import { ExternalLinkIcon } from 'lucide-react'
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { type AdminAlbumNote, type SuggestedAlbum, useAlbumNoteAction } from '@/api/albumNotes'
-import { useApiErrorMessage } from '@/api/errors'
 import { ActionButton } from '@/components/ActionButton'
 import { useNoteDetails } from '@/components/albumNotes/facts'
 import { albumPage } from '@/lib/albumNotes'
+
+import { useActionError } from './inbox/useActionError'
 
 /** An album's name as a link to its page at MusicBrainz, with artist, type and date. */
 export function MusicBrainzAlbum({ album }: { album: SuggestedAlbum }) {
@@ -48,15 +48,14 @@ export function AlbumSuggestions({
 }) {
   const { t } = useTranslation('admin')
   const act = useAlbumNoteAction()
-  const errorMessage = useApiErrorMessage()
-  const [error, setError] = useState<string | null>(null)
+  const { error, clear, fail } = useActionError()
   // Which of the buttons is at work.
   const { variables: sent } = act
   const isConfirming = (id: string) => act.isPending && sent?.act === 'match' && sent.album === id
   const isRefusing = (id: string) => act.isPending && sent?.act === 'refuse' && sent.albumId === id
   const run = (album: SuggestedAlbum, confirm: boolean) => {
     if (act.isPending) return
-    setError(null)
+    clear()
     act
       .mutateAsync(
         confirm
@@ -68,7 +67,7 @@ export function AlbumSuggestions({
           toast(t(confirm ? 'albumNotes.matched' : 'albumNotes.refused', { title: album.title }))
           if (confirm || note.suggestions.length === 1) onSettled?.()
         },
-        (e: unknown) => setError(errorMessage(e)),
+        (e: unknown) => fail(e, album.title),
       )
   }
   return (

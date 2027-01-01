@@ -1,3 +1,4 @@
+import { useIsMutating } from '@tanstack/react-query'
 import {
   ArrowLeftIcon,
   CheckIcon,
@@ -6,7 +7,7 @@ import {
   RotateCwIcon,
   XIcon,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -46,6 +47,7 @@ import { useApprovalFeedback } from './approvals'
 import { Actions } from './inbox/Actions'
 import { ItemActions, ItemBody, ItemThumb, ItemWho, KindChip } from './inbox/InboxItem'
 import { itemTopic, useCategoryLabel, useItemTitle } from './inbox/items'
+import { useActionError } from './inbox/useActionError'
 import { ReasonDialog } from './ReasonDialog'
 
 /*
@@ -74,9 +76,25 @@ export default function InboxPage() {
   const heading = useRef<HTMLHeadingElement>(null)
   // Set by an action, used after the next render (no state: nothing to render for it).
   const pendingFocus = useRef<FocusTarget | null>(null)
+  // The next panel opens by itself while the admin is at something else.
+  const keepFocus = useRef(false)
   const items = attention.data?.items ?? []
-  const openItem = items.find((i) => i.id === open) ?? null
+  // The new list comes before the answer's feedback: until then the panel stays as it is. Any
+  // change under way counts, which at worst keeps a settled entry a moment longer.
+  const answering = useIsMutating() > 0
+  const listed = items.find((i) => i.id === open) ?? null
+  const [lastOpen, setLastOpen] = useState(listed)
+  if (listed && listed !== lastOpen) setLastOpen(listed)
+  const openItem = listed ?? (answering && lastOpen?.id === open ? lastOpen : null)
   const total = attention.data?.total ?? 0
+  // What is open when an answer comes in, not when it was given; `null`: another page.
+  const openNow = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    openNow.current = open
+    return () => {
+      openNow.current = null
+    }
+  })
 
   useEffect(() => {
     const focus = pendingFocus.current
@@ -98,20 +116,35 @@ export default function InboxPage() {
 
   /**
    * Items are done (one, or a bulk action's): out of the list at once, selection and focus move on
-   * past all of them.
+   * past all of them, unless the admin has opened something else meanwhile.
    */
   const resolvedMany = (ids: string[]) => {
     if (ids.length === 0) return
-    const gone = new Set(ids)
-    const from = gone.has(open) ? open : ids[0]
-    const next = nextAfter(items, from, gone)
-    drop(ids)
-    if (gone.has(open)) {
-      setOpen(next ?? '')
-      pendingFocus.current = next ? { kind: 'panel' } : { kind: 'heading' }
-    } else {
-      pendingFocus.current = next ? { kind: 'row', id: next } : { kind: 'heading' }
-    }
+    const left = drop(ids)
+    const opened = openNow.current
+    if (opened === null) return
+    const isOpen = ids.includes(opened)
+    const gone = new Set([
+      ...ids,
+      ...items.filter((i) => !left.some(({ id }) => id === i.id)).map(({ id }) => id),
+    ])
+    const next =
+      nextAfter(items, isOpen ? opened : ids[0], gone) ??
+      // What came in meanwhile.
+      left[0]?.id
+    // The focus moves on from what is done; anywhere else the admin has put it there.
+    const active = document.activeElement
+    const place = active?.closest<HTMLElement>('[data-item], [data-press-subject]')
+    const at = place?.dataset.item ?? place?.dataset.pressSubject
+    const moves =
+      !active ||
+      active === document.body ||
+      (at !== undefined && ids.includes(at)) ||
+      active.closest('[role="dialog"], [data-selection-bar]') !== null
+    if (isOpen) setOpen(next ?? '')
+    if (!moves) keepFocus.current = isOpen && next !== undefined
+    else if (!next) pendingFocus.current = { kind: 'heading' }
+    else pendingFocus.current = isOpen ? { kind: 'panel' } : { kind: 'row', id: next }
   }
   const resolved = (id: string) => resolvedMany([id])
 
@@ -192,7 +225,18 @@ export default function InboxPage() {
   }
 
   const panel = openItem && (
-    <DetailPanel item={openItem} narrow={!wide} onBack={closePanel} onResolved={resolved} />
+    <DetailPanel
+      // Nothing begun for one item carries over to the next.
+      key={openItem.id}
+      item={openItem}
+      narrow={!wide}
+      onOpened={(title) => {
+        if (!keepFocus.current) focusElement(title)
+        keepFocus.current = false
+      }}
+      onBack={closePanel}
+      onResolved={resolved}
+    />
   )
   const gone = open !== '' && !openItem
   const sections = (
@@ -464,14 +508,13 @@ function BulkBar({
   const wide = useMediaQuery(DESKTOP)
   const approve = useApproveRequests()
   const feedback = useApprovalFeedback()
-  const errorMessage = useApiErrorMessage()
-  const [error, setError] = useState<string | null>(null)
+  const { error, clear, fail } = useActionError()
   const [declining, setDeclining] = useState<AdminRequest[] | null>(null)
   const requests = items.flatMap((i) => (i.request ? [i.request] : []))
   const count = items.length
   const idOf = (requestId: number) => `approval:${requestId}`
   // The error belongs to the selection it came with.
-  if (error && count === 0) setError(null)
+  if (error && count === 0) clear()
   return (
     <>
       <SelectionBar
@@ -494,14 +537,14 @@ function BulkBar({
           variant="ghost"
           busy={approve.isPending}
           onClick={() => {
-            setError(null)
-            approve.mutate(requests.map(refOf), {
-              onSuccess: (result) => {
+            clear()
+            approve.mutateAsync(requests.map(refOf)).then(
+              (result) => {
                 onResolved([...result.decided, ...result.skipped].map(idOf))
                 feedback(requests, result)
               },
-              onError: (e) => setError(errorMessage(e)),
-            })
+              (e: unknown) => fail(e, null),
+            )
           }}
           icon={<CheckIcon aria-hidden className="text-ok" />}
         >
@@ -618,11 +661,14 @@ function ItemHeading({ item, title }: { item: AttentionItem; title: string }) {
 function DetailPanel({
   item,
   narrow,
+  onOpened,
   onBack,
   onResolved,
 }: {
   item: AttentionItem
   narrow: boolean
+  /** It is there, with its heading. */
+  onOpened: (heading: HTMLElement) => void
   onBack: () => void
   onResolved: (id: string) => void
 }) {
@@ -633,10 +679,11 @@ function DetailPanel({
   const ref = useRef<HTMLHeadingElement>(null)
   const request = item.request
   const topic = itemTopic(item)
-  // Opening moves focus to the panel's heading; another item opened replaces it.
+  // Once per entry: the panel is a new one for each.
+  const opened = useRef(onOpened)
   useEffect(() => {
-    if (ref.current) focusElement(ref.current)
-  }, [item.id])
+    if (ref.current) opened.current(ref.current)
+  }, [])
   const facts: [string, string][] = []
   if (request) {
     facts.push([t('inbox.who.requestedBy'), request.member.displayName])

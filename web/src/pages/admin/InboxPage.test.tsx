@@ -1,4 +1,6 @@
+import type { QueryClient } from '@tanstack/react-query'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { Link, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AlbumMatch } from '@/api/albumMatches'
@@ -15,6 +17,7 @@ import {
   matrixOf,
   navidrome,
 } from '@/test/accountWrites'
+import { ATTENTION_KEY } from '@/lib/attention'
 import { docsLinks } from '@/test/docs'
 import { expectFocusNotOnBody } from '@/test/focus'
 import { NO_JOURNEY, fail, ok, renderWithProviders } from '@/test/render'
@@ -921,6 +924,347 @@ describe('Inbox', () => {
     await screen.findByRole('heading', { name: 'Game of Thrones', level: 2 })
     expect(screen.queryByRole('textbox', { name: /Reason/ })).toBeNull()
     expect(screen.getByRole('button', { name: /^Approve Game of Thrones/ })).toBeTruthy()
+  })
+
+  describe('beside the list, when another entry opens', () => {
+    const SECOND: AttentionItem = {
+      ...CONFLICT,
+      id: 'conflict:2:9',
+      conflict: CONFLICT.conflict && { ...CONFLICT.conflict, memberId: 9, username: 'mia' },
+    }
+    const ARRIVAL = request(3, 7, 'Arrival', [])
+    const openRow = (title: string) =>
+      fireEvent.click(screen.getByRole('link', { name: `Open details of ${title}` }))
+    const panel = (title: string) => screen.findByRole('region', { name: title })
+
+    /** As in the app, the lists are read again before an answer's feedback; `after` comes last. */
+    function readsFirst({ client }: { client: QueryClient }, after: Promise<void>) {
+      client.getMutationCache().config.onSettled = async () => {
+        await client.invalidateQueries({ queryKey: ATTENTION_KEY })
+        await after
+      }
+    }
+
+    function later<T>() {
+      let resolve: (value: T) => void = () => {}
+      const promise = new Promise<T>((done) => {
+        resolve = done
+      })
+      return { promise, resolve }
+    }
+
+    beforeEach(() => {
+      setWidth(1440)
+      toast.error.mockReset()
+    })
+
+    it('does not take over the choice made for another account', async () => {
+      serve([CONFLICT, SECOND])
+      renderWithProviders(<InboxPage />, { path: '/admin/inbox?open=conflict%3A2%3A8' })
+      const first = await panel('Navidrome account for ben')
+      fireEvent.click(within(first).getByRole('radio', { name: /^No Navidrome account/ }))
+      openRow('Navidrome account for mia')
+      const second = await panel('Navidrome account for mia')
+      const link = within(second).getByRole('radio', { name: /^Link mia/ })
+      expect((link as HTMLInputElement).checked).toBe(true)
+    })
+
+    it('does not take over the category chosen for another library', async () => {
+      const library = (name: string) =>
+        ({
+          id: `library:${name}`,
+          kind: 'library_unmapped',
+          section: 'setup',
+          redacted: false,
+          library: {
+            serviceId: JELLYFIN,
+            serviceName: 'Jellyfin',
+            libraryId: name,
+            name,
+            content: 'series',
+          },
+        }) as AttentionItem
+      serve([library('Shows'), library('Anime')], { '/api/v1/categories': WATCHED })
+      renderWithProviders(<InboxPage />, { path: '/admin/inbox?open=library%3AShows' })
+      const select = async (name: RegExp) => {
+        await screen.findByRole('heading', { level: 2, name })
+        const detail = document.querySelector<HTMLElement>('[data-press-subject]')!
+        return (await within(detail).findByRole('combobox')) as HTMLSelectElement
+      }
+      const first = await select(/Shows/)
+      fireEvent.change(first, { target: { value: 'series' } })
+      expect(first.value).toBe('series')
+      fireEvent.click(screen.getByRole('link', { name: /^Open details of .*Anime/ }))
+      expect((await select(/Anime/)).value).toBe('')
+    })
+
+    it('stays with what was opened while an approval was under way', async () => {
+      const answer = later<unknown>()
+      api.POST.mockReturnValue(answer.promise)
+      const inbox = serve([approval(INCEPTION), approval(THRONES), approval(ARRIVAL)])
+      renderWithProviders(<InboxPage />, { path: '/admin/inbox?open=approval%3A1' })
+      const first = await panel('Inception')
+      fireEvent.click(within(first).getByRole('button', { name: 'Approve Inception' }))
+      // Not the next one: there the page would go by itself.
+      openRow('Arrival')
+      const second = await panel('Arrival')
+      fireEvent.click(within(second).getByRole('button', { name: /^Decline/ }))
+      const reason = within(second).getByRole('textbox', { name: /Reason/ })
+      fireEvent.change(reason, { target: { value: 'Not on this' } })
+      inbox.set([approval(THRONES), approval(ARRIVAL)])
+      await act(async () =>
+        answer.resolve(ok({ decided: [1], skipped: [], undoable: false, held: [] })),
+      )
+      await waitFor(() =>
+        expect(toast).toHaveBeenCalledWith('Approved: Inception', { id: undefined }),
+      )
+      expect(await panel('Arrival')).toBe(second)
+      expect((reason as HTMLInputElement).value).toBe('Not on this')
+      expect(document.activeElement).toBe(reason)
+    })
+
+    it('tells that a whole section was declined, even if the new list comes first', async () => {
+      const inbox = serve([approval(INCEPTION), CONFLICT])
+      api.POST.mockImplementation(() => {
+        inbox.set([CONFLICT])
+        return Promise.resolve(ok({ decided: [1], skipped: [], undoable: false, held: [] }))
+      })
+      const after = later<void>()
+      readsFirst(renderWithProviders(<InboxPage />, { path: '/admin/inbox' }), after.promise)
+      fireEvent.click(await screen.findByRole('checkbox', { name: /Inception/ }))
+      fireEvent.click(screen.getByRole('button', { name: /^Decline selected/ }))
+      fireEvent.change(screen.getByRole('textbox', { name: /Reason/ }), {
+        target: { value: 'Not on this server' },
+      })
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Decline/ }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      await act(async () => after.resolve())
+      await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+      expectFocusNotOnBody()
+    })
+
+    it.each(['the panel', 'a row'])(
+      'says in a toast what failed from %s because it was settled elsewhere, and moves on',
+      async (from) => {
+        const inbox = serve([approval(INCEPTION), approval(THRONES)])
+        api.POST.mockImplementation(() => {
+          inbox.set([approval(THRONES)])
+          return Promise.resolve(fail('requests.category_not_ready', 409))
+        })
+        const inPanel = from === 'the panel'
+        readsFirst(
+          renderWithProviders(<InboxPage />, {
+            path: inPanel ? '/admin/inbox?open=approval%3A1' : '/admin/inbox',
+          }),
+          Promise.resolve(),
+        )
+        const place = inPanel ? await panel('Inception') : await screen.findByRole('list')
+        const approve = within(place).getByRole('button', { name: 'Approve Inception' })
+        approve.focus()
+        fireEvent.click(approve)
+        await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+        expect(toast.error.mock.calls[0]?.[0]).toBe('Inception')
+        await waitFor(() => expect(document.querySelector('[data-item="approval:1"]')).toBeNull())
+        expectFocusNotOnBody()
+      },
+    )
+
+    it('says that a link did not run when its password question comes too late', async () => {
+      const answer = later<unknown>()
+      api.PUT.mockReturnValue(answer.promise)
+      serve([CONFLICT, SECOND])
+      renderWithProviders(<InboxPage />, { path: '/admin/inbox?open=conflict%3A2%3A8' })
+      const first = await panel('Navidrome account for ben')
+      fireEvent.click(within(first).getByRole('button', { name: 'Apply' }))
+      openRow('Navidrome account for mia')
+      await panel('Navidrome account for mia')
+      await act(async () => answer.resolve(fail('auth.elevation_required', 403)))
+      await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+      expect(toast.error.mock.calls[0]?.[0]).toBe('Navidrome account for ben')
+    })
+
+    it('leaves the focus where the admin writes, with the same entry open', async () => {
+      const answer = later<unknown>()
+      api.POST.mockReturnValue(answer.promise)
+      const inbox = serve([approval(INCEPTION), approval(THRONES), approval(ARRIVAL)])
+      renderWithProviders(<InboxPage />, { path: '/admin/inbox?open=approval%3A3' })
+      const open = await panel('Arrival')
+      fireEvent.click(screen.getByRole('button', { name: 'Approve Inception' }))
+      fireEvent.click(within(open).getByRole('button', { name: /^Decline/ }))
+      const reason = within(open).getByRole('textbox', { name: /Reason/ })
+      inbox.set([approval(THRONES), approval(ARRIVAL)])
+      await act(async () =>
+        answer.resolve(ok({ decided: [1], skipped: [], undoable: false, held: [] })),
+      )
+      await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(document.querySelector('[data-item="approval:1"]')).toBeNull())
+      expect(document.activeElement).toBe(reason)
+    })
+
+    it('goes on in the panel without taking the focus from another row', async () => {
+      const answer = later<unknown>()
+      api.POST.mockReturnValue(answer.promise)
+      const inbox = serve([approval(INCEPTION), approval(THRONES), approval(ARRIVAL)])
+      renderWithProviders(<InboxPage />, { path: '/admin/inbox?open=approval%3A1' })
+      const first = await panel('Inception')
+      fireEvent.click(within(first).getByRole('button', { name: 'Approve Inception' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Decline Arrival' }))
+      const reason = screen.getByRole('textbox', { name: /Reason/ })
+      inbox.set([approval(THRONES), approval(ARRIVAL)])
+      await act(async () =>
+        answer.resolve(ok({ decided: [1], skipped: [], undoable: false, held: [] })),
+      )
+      await panel('Game of Thrones')
+      expect(document.activeElement).toBe(reason)
+      // Only this once.
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      openRow('Arrival')
+      expect((await panel('Arrival')).contains(document.activeElement)).toBe(true)
+    })
+
+    it('moves the focus on after "Back to inbox" from an entry being answered', async () => {
+      setWidth(1024)
+      const answer = later<unknown>()
+      api.POST.mockReturnValue(answer.promise)
+      const inbox = serve([approval(INCEPTION), approval(THRONES)])
+      renderWithProviders(<InboxPage />, { path: '/admin/inbox?open=approval%3A1' })
+      const first = await panel('Inception')
+      fireEvent.click(within(first).getByRole('button', { name: 'Approve Inception' }))
+      fireEvent.click(within(first).getByRole('button', { name: 'Back to inbox' }))
+      inbox.set([approval(THRONES)])
+      await act(async () =>
+        answer.resolve(ok({ decided: [1], skipped: [], undoable: false, held: [] })),
+      )
+      await waitFor(() => expect(toast).toHaveBeenCalledTimes(1))
+      expect(document.activeElement?.closest('[data-item="approval:2"]')).not.toBeNull()
+    })
+
+    it('opens what came in meanwhile when nothing else is left', async () => {
+      const inbox = serve([approval(INCEPTION)])
+      api.POST.mockImplementation(() => {
+        inbox.set([approval(THRONES)])
+        return Promise.resolve(ok({ decided: [1], skipped: [], undoable: false, held: [] }))
+      })
+      readsFirst(
+        renderWithProviders(<InboxPage />, { path: '/admin/inbox?open=approval%3A1' }),
+        Promise.resolve(),
+      )
+      const first = await panel('Inception')
+      fireEvent.click(within(first).getByRole('button', { name: 'Approve Inception' }))
+      expect(await panel('Game of Thrones')).toBeTruthy()
+    })
+
+    it('keeps the decline dialog until the server has answered', async () => {
+      const answer = later<unknown>()
+      api.POST.mockReturnValue(answer.promise)
+      serve([approval(INCEPTION), approval(THRONES)])
+      renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+      fireEvent.click(await screen.findByRole('checkbox', { name: /Inception/ }))
+      fireEvent.click(screen.getByRole('button', { name: /^Decline selected/ }))
+      const dialog = screen.getByRole('dialog')
+      fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'No' } })
+      fireEvent.click(within(dialog).getByRole('button', { name: /^Decline/ }))
+      await waitFor(() => expect(api.POST).toHaveBeenCalled())
+      fireEvent.keyDown(dialog, { key: 'Escape' })
+      expect(screen.getByRole('dialog')).toBe(dialog)
+      await act(async () =>
+        answer.resolve(ok({ decided: [1], skipped: [], undoable: false, held: [] })),
+      )
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    })
+
+    it('passes over what was answered meanwhile', async () => {
+      const answers = [later<unknown>(), later<unknown>()] as const
+      api.POST.mockReturnValueOnce(answers[0].promise).mockReturnValueOnce(answers[1].promise)
+      const inbox = serve([approval(INCEPTION), approval(THRONES), approval(ARRIVAL)])
+      renderWithProviders(<InboxPage />, { path: '/admin/inbox?open=approval%3A1' })
+      const first = await panel('Inception')
+      fireEvent.click(within(first).getByRole('button', { name: 'Approve Inception' }))
+      fireEvent.click(screen.getByRole('button', { name: /^Approve Game of Thrones/ }))
+      inbox.set([approval(ARRIVAL)])
+      const decided = (id: number) => ok({ decided: [id], skipped: [], undoable: false, held: [] })
+      await act(async () => answers[1].resolve(decided(2)))
+      await act(async () => answers[0].resolve(decided(1)))
+      const next = await panel('Arrival')
+      await waitFor(() => expect(next.contains(document.activeElement)).toBe(true))
+    })
+
+    it('does not come back to the Inbox once the admin has left it', async () => {
+      const answer = later<unknown>()
+      api.POST.mockReturnValue(answer.promise)
+      serve([approval(INCEPTION), approval(THRONES)])
+      renderWithProviders(
+        <>
+          <Link to="/admin/requests">Away</Link>
+          <Routes>
+            <Route path="/admin/inbox" element={<InboxPage />} />
+            <Route path="*" element={<p>Elsewhere</p>} />
+          </Routes>
+        </>,
+        { path: '/admin/inbox?open=approval%3A1' },
+      )
+      const first = await panel('Inception')
+      fireEvent.click(within(first).getByRole('button', { name: 'Approve Inception' }))
+      fireEvent.click(screen.getByRole('link', { name: 'Away' }))
+      await act(async () =>
+        answer.resolve(ok({ decided: [1], skipped: [], undoable: false, held: [] })),
+      )
+      await waitFor(() =>
+        expect(toast).toHaveBeenCalledWith('Approved: Inception', { id: undefined }),
+      )
+      expect(screen.getByText('Elsewhere')).toBeTruthy()
+    })
+
+    it('says what failed by its name once another entry is open', async () => {
+      const answer = later<unknown>()
+      api.POST.mockReturnValue(answer.promise)
+      serve([approval(INCEPTION), approval(THRONES)])
+      renderWithProviders(<InboxPage />, { path: '/admin/inbox?open=approval%3A1' })
+      const first = await panel('Inception')
+      fireEvent.click(within(first).getByRole('button', { name: 'Approve Inception' }))
+      openRow('Game of Thrones')
+      await panel('Game of Thrones')
+      await act(async () => answer.resolve(fail('requests.category_not_ready', 409)))
+      await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+      expect(toast.error.mock.calls[0]?.[0]).toBe('Inception')
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    it.each(['the panel', 'a row'])(
+      'tells the outcome and moves on from %s, even if the new list comes first',
+      async (from) => {
+        const inbox = serve([approval(INCEPTION), approval(THRONES)])
+        api.POST.mockImplementation(() => {
+          inbox.set([approval(THRONES)])
+          return Promise.resolve(ok({ decided: [1], skipped: [], undoable: false, held: [] }))
+        })
+        const inPanel = from === 'the panel'
+        const after = later<void>()
+        readsFirst(
+          renderWithProviders(<InboxPage />, {
+            path: inPanel ? '/admin/inbox?open=approval%3A1' : '/admin/inbox',
+          }),
+          after.promise,
+        )
+        const place = inPanel ? await panel('Inception') : await screen.findByRole('list')
+        const approve = within(place).getByRole('button', { name: 'Approve Inception' })
+        approve.focus()
+        fireEvent.click(approve)
+        // The row is gone, and the answer still has not been told.
+        await waitFor(() => expect(document.querySelector('[data-item="approval:1"]')).toBeNull())
+        expect(screen.queryByText('Nothing waits for this any more.')).toBeNull()
+        expect(toast).not.toHaveBeenCalled()
+        await act(async () => after.resolve())
+        await waitFor(() =>
+          expect(toast).toHaveBeenCalledWith('Approved: Inception', { id: undefined }),
+        )
+        const next = inPanel
+          ? '#inbox-detail-heading'
+          : '[data-item="approval:2"] :is(button, input)'
+        expect(document.activeElement?.matches(next)).toBe(true)
+        if (inPanel) expect(await panel('Game of Thrones')).toBeTruthy()
+      },
+    )
   })
 
   it('says what helps with a request that failed', async () => {

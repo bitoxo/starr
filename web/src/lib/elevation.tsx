@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { useQueryClient } from '@tanstack/react-query'
 
@@ -77,11 +77,19 @@ export function useElevation(): {
   dialog: ReactNode
 } {
   const [pending, setPending] = useState<Pending | null>(null)
+  const here = useRef(false)
+  useEffect(() => {
+    here.current = true
+    return () => {
+      here.current = false
+    }
+  }, [])
   const run = async <T,>(action: () => Promise<T>): Promise<T> => {
     try {
       return await action()
     } catch (error) {
-      if (errorCode(error) !== 'auth.elevation_required') throw error
+      // Without the component nobody is asked: the caller says that it did not run.
+      if (errorCode(error) !== 'auth.elevation_required' || !here.current) throw error
       return new Promise<T>((resolve, reject) => {
         setPending({
           retry: async () => {

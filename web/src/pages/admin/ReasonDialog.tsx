@@ -25,6 +25,8 @@ import {
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 
+import { useActionError } from './inbox/useActionError'
+
 /**
  * Reject or revoke one or more requests with a reason the members read.
  */
@@ -43,6 +45,8 @@ export function ReasonDialog({
   const reject = action === 'reject' ? rejectRequests : revokeRequests
   const dialog = action === 'reject' ? 'needsYou.rejectDialog' : 'needsYou.revokeDialog'
   const errorMessage = useApiErrorMessage()
+  // While it is open the dialog says it itself.
+  const { fail } = useActionError()
   const [reason, setReason] = useState('')
   // Shown after a submit without a reason, until one is typed.
   const [missing, setMissing] = useState(false)
@@ -61,9 +65,11 @@ export function ReasonDialog({
     reject.reset()
     onDone(rejected)
   }
+  // Closed before the server said something, its answer would close the next one.
+  const cancel = () => !reject.isPending && close(false)
 
   return (
-    <Dialog open={requests !== null} onOpenChange={(open) => !open && close(false)}>
+    <Dialog open={requests !== null} onOpenChange={(open) => !open && cancel()}>
       <DialogContent className="max-w-lg">
         <form
           noValidate
@@ -78,12 +84,14 @@ export function ReasonDialog({
             }
             const body = { requests: requests.map(refOf), reason: trimmed }
             if (action === 'reject') {
-              rejectRequests.mutate(body, {
-                onSuccess: (result) => {
+              // Not `mutate` with callbacks: the Inbox may have lost the section, and they with it.
+              rejectRequests.mutateAsync(body).then(
+                (result) => {
                   toast(t('needsYou.rejected', { count: result.decided.length }))
                   close(true)
                 },
-              })
+                (e: unknown) => fail(e, null),
+              )
             } else {
               revokeRequests.mutate(body, {
                 onSuccess: (result) => {
@@ -146,7 +154,7 @@ export function ReasonDialog({
             </div>
           </DialogBody>
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => close(false)}>
+            <Button type="button" variant="ghost" disabled={reject.isPending} onClick={cancel}>
               {t('common:actions.cancel')}
             </Button>
             {/* Declining and revoking are destructive: a bad outline, never gold. */}

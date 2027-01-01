@@ -1,0 +1,1 @@
+- **Inbox**: a choice begun for one entry no longer carries over to the next, and the page stays on the entry you opened while an answer was under way.

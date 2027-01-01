@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/dialog'
 import { type Answer, onlyBack, ownFolder } from '@/lib/albumQuestion'
 
+import { useActionError } from '../inbox/useActionError'
 import { EditionFacts } from './ChooseEdition'
 import { Choice, EffectBox } from './parts'
 import { useServerNames } from './servers'
@@ -110,6 +111,8 @@ function Take({ question: asked, onClose, onAnswered, onBusy }: Form) {
   const sorting = useSortingQuestion(id)
   const edition = useTakeAsEdition()
   const replace = useReplaceOldFiles()
+  // While it is open the dialog says it itself.
+  const { fail } = useActionError()
   const [chosen, setChosen] = useState<string | null>(null)
   const question = sorting.data?.question
   const old = question?.replacement
@@ -122,19 +125,23 @@ function Take({ question: asked, onClose, onAnswered, onBusy }: Form) {
 
   const confirm = () => {
     if (!question || busy) return
-    const done = {
-      onSuccess: () => {
-        const fills = asked.available && asked.came === 'own' && !old
-        toast(t(`decisions.asked.take.${fills ? 'told' : 'done'}`, { title }))
-        onAnswered()
-      },
-      onSettled: () => onBusy(false),
-    }
+    const answer = old
+      ? replace.mutateAsync({ id, question: question.id })
+      : candidate &&
+        edition.mutateAsync({ id, question: question.id, edition: candidate.edition.id })
+    if (!answer) return
     onBusy(true)
-    if (old) replace.mutate({ id, question: question.id }, done)
-    else if (candidate) {
-      edition.mutate({ id, question: question.id, edition: candidate.edition.id }, done)
-    }
+    // Not `mutate` with callbacks: the card may be gone by then, and they with it.
+    void answer
+      .then(
+        () => {
+          const fills = asked.available && asked.came === 'own' && !old
+          toast(t(`decisions.asked.take.${fills ? 'told' : 'done'}`, { title }))
+          onAnswered()
+        },
+        (e: unknown) => fail(e, title),
+      )
+      .finally(() => onBusy(false))
   }
 
   return (
@@ -360,6 +367,8 @@ function Again({ question, searched, onClose, onAnswered, onBusy }: Form & { sea
   const { t } = useTranslation(['admin', 'common'])
   const { acquisitionId: id, title, delivery, available } = question
   const sendBack = useSendBack()
+  // While it is open the dialog says it itself.
+  const { fail } = useActionError()
   const next = available ? 'stillThere' : 'wantedAgain'
   const back = onlyBack(question)
   const word = back ? 'back' : 'again'
@@ -371,10 +380,10 @@ function Again({ question, searched, onClose, onAnswered, onBusy }: Form & { sea
         e.preventDefault()
         if (sendBack.isPending) return
         onBusy(true)
-        sendBack.mutate(
-          { id, delivery },
-          {
-            onSuccess: () => {
+        void sendBack
+          .mutateAsync({ id, delivery })
+          .then(
+            () => {
               toast(
                 t(`decisions.correct.${available || !searched ? 'question' : 'wrong'}.done`, {
                   title,
@@ -382,9 +391,9 @@ function Again({ question, searched, onClose, onAnswered, onBusy }: Form & { sea
               )
               onAnswered()
             },
-            onSettled: () => onBusy(false),
-          },
-        )
+            (e: unknown) => fail(e, title),
+          )
+          .finally(() => onBusy(false))
       }}
     >
       <DialogHeader>

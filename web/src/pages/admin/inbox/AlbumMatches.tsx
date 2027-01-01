@@ -1,5 +1,4 @@
 import { ExternalLinkIcon } from 'lucide-react'
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -8,6 +7,8 @@ import { useApiErrorMessage } from '@/api/errors'
 import { ActionButton } from '@/components/ActionButton'
 import { showUndoToast } from '@/lib/undo'
 import { cn } from '@/lib/utils'
+
+import { useActionError } from './useActionError'
 
 /** So many a row of the Inbox shows; its panel shows all. */
 const IN_ROW = 3
@@ -89,17 +90,17 @@ export function AlbumMatches({
   const { t } = useTranslation(['admin', 'member'])
   const decide = useDecideMatch()
   const errorMessage = useApiErrorMessage()
-  const [error, setError] = useState<string | null>(null)
+  const { error, clear, fail } = useActionError()
   const { variables: sent } = decide
   const shown = primary ? matches : matches.slice(0, IN_ROW)
 
   const run = async (match: AlbumMatch, decision: 'confirm' | 'refuse') => {
     if (decide.isPending) return
-    setError(null)
+    clear()
     try {
       await decide.mutateAsync({ id: match.id, decision })
     } catch (e) {
-      setError(errorMessage(e))
+      fail(e, match.ordered.title)
       return
     }
     const message = t(`inbox.matches.${match.state}.${decision}Done`, {
@@ -109,10 +110,9 @@ export function AlbumMatches({
       showUndoToast({
         message,
         onUndo: () =>
-          decide.mutate(
-            { id: match.id, decision: 'unrefuse' },
-            { onError: (e) => toast.error(errorMessage(e)) },
-          ),
+          void decide
+            .mutateAsync({ id: match.id, decision: 'unrefuse' })
+            .catch((e: unknown) => toast.error(errorMessage(e))),
       })
     } else {
       toast(message)
