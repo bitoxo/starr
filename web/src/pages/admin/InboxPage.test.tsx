@@ -909,6 +909,20 @@ describe('Inbox', () => {
     )
   })
 
+  it('starts anew in the panel with the next item, after declining the one before', async () => {
+    serve([approval(INCEPTION), approval(THRONES)])
+    api.POST.mockResolvedValue(ok({ decided: [1], skipped: [], undoable: false, held: [] }))
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox?open=approval%3A1' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Decline Inception' }))
+    fireEvent.change(screen.getByRole('textbox', { name: /Reason/ }), {
+      target: { value: 'Not on this server' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Decline request' }))
+    await screen.findByRole('heading', { name: 'Game of Thrones', level: 2 })
+    expect(screen.queryByRole('textbox', { name: /Reason/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /^Approve Game of Thrones/ })).toBeTruthy()
+  })
+
   it('says what helps with a request that failed', async () => {
     const failed = (patch: object): AttentionItem => ({
       id: 'failed:3',

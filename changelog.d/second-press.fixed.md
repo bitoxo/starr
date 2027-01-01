@@ -1,0 +1,1 @@
+- **Double click**: a double click in a list, such as "Approve" in the Inbox, no longer also acts on the next row that moves into its place. (#80)

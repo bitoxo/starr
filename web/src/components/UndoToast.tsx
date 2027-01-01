@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { ONE_PRESS } from '@/lib/pressGuard'
+
 /** How long an undo stays offered. */
 const UNDO_MS = 8000
 
@@ -54,6 +56,7 @@ export function UndoToast({
       <span className="min-w-0 flex-1">{message}</span>
       <button
         type="button"
+        {...ONE_PRESS}
         onClick={() => {
           onUndo()
           toast.dismiss(toastId)
