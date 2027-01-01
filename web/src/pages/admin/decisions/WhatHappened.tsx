@@ -30,7 +30,7 @@ export function WhatHappened({
   /** What it asks, if the admin can answer here. */
   asked?: AlbumQuestion
   sorter?: AcquisitionService
-  /** The album is wanted and not there. */
+  /** The album is wanted, and nobody has files of it. */
   searched: boolean
 }) {
   const { t } = useTranslation('admin')

@@ -238,7 +238,7 @@ pub async fn unrefuse_album_match(
 ) -> Result<StatusCode, ApiError> {
     let title = state
         .db
-        .unrefuse_match(id)
+        .unrefuse_match(id, admin_actor(&admin.0), state.clock.now())
         .await?
         .ok_or(ApiError::NotFound("album_matches.not_refused"))?;
     let action = "album_match.unrefuse";

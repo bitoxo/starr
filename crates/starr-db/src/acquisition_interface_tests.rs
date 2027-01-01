@@ -165,7 +165,9 @@ async fn what_was_said_of_a_joined_order_goes_along() {
     sqlx::query(
         "INSERT INTO sorter_correction (id, acquisition_id, kind, delivery, run, by_name, at, state)
          VALUES ('a', 2, 'put_back', NULL, ?1, 'admin', '2026-10-01T00:00:00.000Z', 'done'),
-                ('b', 2, 'take', 1, ?1, 'admin', '2026-10-02T00:00:00.000Z', 'open')",
+                ('b', 2, 'take', 1, ?1, 'admin', '2026-10-02T00:00:00.000Z', 'open'),
+                ('c', 2, 'wrong', 1, NULL, 'admin', '2026-10-03T00:00:00.000Z', 'done'),
+                ('d', 2, 'wrong', NULL, ?1, 'admin', '2026-10-04T00:00:00.000Z', 'done')",
     )
     .bind(&run)
     .execute(db.pool())
@@ -179,7 +181,16 @@ async fn what_was_said_of_a_joined_order_goes_along() {
         .iter()
         .map(|c| (c.id.as_str(), c.state.as_str(), c.delivery))
         .collect();
-    assert_eq!(said, [("a", "done", None), ("b", "ended", None)]);
+    // Sent back is still told apart from wrong in the folder.
+    assert_eq!(
+        said,
+        [
+            ("a", "done", None),
+            ("b", "ended", None),
+            ("c", "done", Some(0)),
+            ("d", "done", None)
+        ]
+    );
     let there = db.files_in_place(&[1]).await.unwrap();
     assert_eq!(there[0].run.to_string(), run);
     assert_eq!(there[0].bin.as_ref().unwrap().files.count, 1);

@@ -203,7 +203,10 @@ function AlbumView({ album }: { album: AlbumDetails }) {
     (!album.requestable
       ? t('music.notRequestable')
       : album.status === 'available' && album.openIn.length === 0
-        ? t('music.isAvailable')
+        ? // Where an admin has only said so, its own journey says as much as is known.
+          album.journeys.some(({ journey }) => journey.byWord && journey.byWord !== 'matched')
+          ? null
+          : t('music.isAvailable')
         : album.status === 'requested' && !album.requestedByMe && album.journeys.length === 0
           ? t('title.isRequestedByOthers')
           : null)

@@ -342,8 +342,10 @@ pub async fn choose_edition(
 ) -> Result<StatusCode, ApiError> {
     const NOT_OFFERED: ApiError = ApiError::Validation("sorting.edition_not_offered");
     let edition = Uuid::parse_str(&body.edition).map_err(|_| NOT_OFFERED)?;
-    let answer = Answer::Edition(edition);
-    let (title, _) = tell_sorter(&state, id, &body.question, answer, NOT_OFFERED).await?;
+    let date = edition_date(&state, id, edition).await?;
+    let answer = Answer::Edition { id: edition, date };
+    let by = &session.subject.username;
+    let (title, _) = tell_sorter(&state, id, &body.question, answer, by, NOT_OFFERED).await?;
     audit(
         &state,
         &session.subject,
@@ -383,7 +385,15 @@ pub async fn replace_files(
     Json(body): Json<ReplaceFiles>,
 ) -> Result<StatusCode, ApiError> {
     let none = ApiError::Conflict("sorting.nothing_to_replace");
-    let (title, old) = tell_sorter(&state, id, &body.question, Answer::Replace, none).await?;
+    let (title, old) = tell_sorter(
+        &state,
+        id,
+        &body.question,
+        Answer::Replace,
+        &session.subject.username,
+        none,
+    )
+    .await?;
     let old = old.map(|old| json!({ "folder": old.folder, "files": old.files.len() }));
     audit(
         &state,
@@ -396,17 +406,42 @@ pub async fn replace_files(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// How long an answer waits for the date of the edition. The dialog has read
+/// them, so mostly they are at hand.
+const DATE_WAIT: Duration = Duration::from_secs(2);
+
+/// When `edition` of the album came out, as far as it can be read now: the
+/// history names it by that.
+async fn edition_date(
+    state: &AppState,
+    id: i64,
+    edition: Uuid,
+) -> Result<Option<String>, ApiError> {
+    let album = state.db.sorting(id).await?.ok_or(NOT_FOUND)?.release_group;
+    let Ok(known) = tokio::time::timeout(DATE_WAIT, editions(state, album)).await else {
+        tracing::info!("the history does not say when the chosen edition came out: too slow");
+        return Ok(None);
+    };
+    let known = known.unwrap_or_default();
+    Ok(known.get(&edition).and_then(|e| e.date.clone()))
+}
+
 /// The album's title, and what is to be replaced.
 async fn tell_sorter(
     state: &AppState,
     id: i64,
     question: &str,
     answer: Answer,
+    by: &str,
     not_offered: ApiError,
 ) -> Result<(String, Option<Replacement>), ApiError> {
     let title = state.db.sorting(id).await?.ok_or(NOT_FOUND)?.title;
     let now = state.clock.now();
-    match state.db.answer_sorter(id, question, answer, now).await? {
+    match state
+        .db
+        .answer_sorter(id, question, answer, by, now)
+        .await?
+    {
         Answered::Taken(replacement) => Ok((title, replacement)),
         Answered::NotFound => Err(NOT_FOUND),
         Answered::Outdated => Err(ApiError::Conflict("sorting.outdated")),

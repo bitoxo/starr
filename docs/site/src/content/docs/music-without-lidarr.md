@@ -65,7 +65,7 @@ After **Mark arrived** the album counts as available until you take that back, a
 For an album that is open without Lidarr, Starr also looks at the albums on your music server that have no such ID:
 
 - **It is clear:** artist, title, year and number of tracks agree, and exactly one album and one request fit. The album counts as arrived, and whoever asked for it is told. The filter **Matched by Starr** shows these albums. After **Undo** the album is wanted again, and Starr doesn't match the two again.
-- **It is not clear:** artist and title agree, but the version, year or number of tracks differs or is unknown, or several albums fit. The **Inbox** then shows both sides, and you say whether it is the album. Many music servers show the year of the edition you have, not that of the first release, so remasters often end up here.
+- **It is not clear:** artist and title agree, but the version, year or number of tracks differs or is unknown, or several albums fit. The **Inbox** then shows both sides, and you say whether it is the album. The request leads there, and its **History** keeps your answer. Many music servers show the year of the edition you have, not that of the first release, so remasters often end up here.
 
 If such an album disappears from your music server, Starr looks for it again. If it finds nothing, it asks you in the **Inbox**; until you answer, the album stays available. Once the files carry the ID, Starr goes by that.
 

@@ -12,7 +12,7 @@ use starr_core::album_match::{ListedAlbum, OrderedAlbum};
 use uuid::Uuid;
 
 use super::by_hand::{self, Unmarked};
-use super::{Actor, mbid};
+use super::{Actor, mbid, note, requests_wanting};
 use crate::{Database, DbError, ts};
 
 /// Who marked an album Starr matched without asking.
@@ -232,6 +232,7 @@ macro_rules! wanted {
                  WHERE w.acquisition_id = a.id AND w.decision = 'approved')"
     };
 }
+pub(crate) use wanted;
 
 /// SQL: Starr looks for order `a` (its place on the list is settled).
 macro_rules! looked_for {
@@ -242,6 +243,7 @@ macro_rules! looked_for {
         )
     };
 }
+pub(crate) use looked_for;
 
 /// SQL: match `m` of order `a` waits for an admin: a suggestion for one
 /// Starr looks for (or whose match is gone), of a server music listens in
@@ -271,6 +273,7 @@ macro_rules! open_match {
         )
     };
 }
+pub(crate) use open_match;
 
 fn count(n: Option<i64>) -> Option<u32> {
     n.and_then(|n| u32::try_from(n).ok()).filter(|n| *n > 0)
@@ -809,6 +812,8 @@ impl Database {
         };
         if open.vanished {
             forget(&mut tx, open.item).await?;
+            let line = format!("“{}” is still there, says an admin", open.title);
+            note_all(&mut tx, open.acquisition_id, actor, &line, now).await?;
         } else {
             let (Some(album), Some((service_id, service))) =
                 (open.listed.read(), open.service_id.zip(open.service))
@@ -883,23 +888,45 @@ impl Database {
         .bind(id)
         .execute(&mut *tx)
         .await?;
+        // A suggestion is always of a server that is there.
+        if let Some((album, server)) = open.listed.read().zip(open.service) {
+            let (title, facts) = (&open.title, listed_facts(&album));
+            let line = format!("“{title}” is not the album on {server} ({facts})");
+            note_all(&mut tx, open.acquisition_id, actor, &line, now).await?;
+        }
         tx.commit().await?;
         Ok(Some(open.title))
     }
 
-    /// Take the refusal of match `id` back: it is a suggestion again.
-    /// Returns the order's title, or `None` if it is not refused.
-    pub async fn unrefuse_match(&self, id: i64) -> Result<Option<String>, DbError> {
-        let row: Option<(String,)> = sqlx::query_as(
+    /// The admin `actor` takes the refusal of match `id` back: it is a
+    /// suggestion again. Returns the order's title, or `None` if it is not
+    /// refused.
+    pub async fn unrefuse_match(
+        &self,
+        id: i64,
+        actor: Actor<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<Option<String>, DbError> {
+        let mut tx = self.begin_write().await?;
+        let title: Option<String> = sqlx::query_scalar(
             "UPDATE server_album_match SET state = 'suggested', decided_at = NULL,
                  decided_by = NULL
              WHERE id = ? AND state = 'refused'
              RETURNING (SELECT title FROM catalog_item WHERE id = catalog_item_id)",
         )
         .bind(id)
-        .fetch_optional(self.pool())
+        .fetch_optional(&mut *tx)
         .await?;
-        Ok(row.map(|(title,)| title))
+        let Some(title) = title else {
+            return Ok(None);
+        };
+        // Not if the album has come another way since.
+        if let Some(open) = decidable(&mut tx, id).await? {
+            let line = format!("“{title}” is asked about again");
+            note_all(&mut tx, open.acquisition_id, actor, &line, now).await?;
+        }
+        tx.commit().await?;
+        Ok(Some(title))
     }
 }
 
@@ -933,8 +960,29 @@ async fn decidable(conn: &mut SqliteConnection, id: i64) -> Result<Option<Decida
     .await?)
 }
 
+/// Every request that wants order `id` has `line` in its history. Nothing
+/// changes for the members.
+async fn note_all(
+    conn: &mut SqliteConnection,
+    id: i64,
+    actor: Actor<'_>,
+    line: &str,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    for request in requests_wanting(conn, id).await? {
+        note(conn, request, actor, line, |_| false, now).await?;
+    }
+    Ok(())
+}
+
 /// How a history says what an order was matched with. Admins only.
 fn matched_line(album: &ListedAlbum, server: &str) -> String {
+    let facts = listed_facts(album);
+    format!("recognised on {server} without a MusicBrainz ID ({facts})")
+}
+
+/// “Title” by artist, year, tracks.
+fn listed_facts(album: &ListedAlbum) -> String {
     let mut facts = vec![format!("“{}”", album.title)];
     if let Some(artist) = &album.artist {
         facts.push(format!("by {artist}"));
@@ -946,5 +994,5 @@ fn matched_line(album: &ListedAlbum, server: &str) -> String {
     if let Some(tracks) = album.tracks {
         line = format!("{line}, {tracks} tracks");
     }
-    format!("recognised on {server} without a MusicBrainz ID ({line})")
+    line
 }

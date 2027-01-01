@@ -188,6 +188,25 @@ pub struct JourneyDto {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[schema(required = false)]
     wishlist: bool,
+    /// The album counts as there, but no music server shows it under its
+    /// `MusicBrainz` ID. Absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    by_word: Option<ByWordDto>,
+}
+
+/// Why it counts as there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = ByWord)]
+pub enum ByWordDto {
+    /// An admin said so. Starr does not see it itself.
+    Marked,
+    /// An album on the music server was matched with it. It can have other
+    /// tracks.
+    Matched,
+    /// The music server lists the matched album no longer; an admin is asked
+    /// whether it is still there.
+    Gone,
 }
 
 /// The journey of one unit of a title: the movie, a season or an album.
@@ -232,6 +251,11 @@ impl From<Journey> for JourneyDto {
             source: j.source,
             library: j.library,
             wishlist: j.wishlist,
+            by_word: j.by_word.map(|word| match word {
+                rule::ByWord::Marked => ByWordDto::Marked,
+                rule::ByWord::Matched => ByWordDto::Matched,
+                rule::ByWord::Gone => ByWordDto::Gone,
+            }),
         }
     }
 }
@@ -332,6 +356,7 @@ pub(crate) fn item_journey(
         direct: request.category == Category::Podcasts,
         wishlist: item.wishlist,
         adapters: request.adapters,
+        by_word: acquisition.and_then(|a| a.by_word),
     })
     .into()
 }
@@ -365,6 +390,7 @@ pub(crate) fn acquisition_journey(a: &AcquisitionRecord) -> JourneyDto {
         wishlist: a.adapter_type.as_deref() == Some(WISHLIST),
         // Only failed ones come here, and those say nothing of files.
         adapters: false,
+        by_word: None,
     })
     .into()
 }

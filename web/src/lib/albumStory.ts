@@ -38,6 +38,7 @@ const OUTCOME: Record<SorterDecisionKind, 'sorted' | 'kept' | 'returned' | 'admi
   rejected_before: 'returned',
   not_better: 'returned',
   admin_chose: 'admin',
+  admin_replaced: 'admin',
 }
 /** Of several decisions about one delivery, the first of these says most: the order above. */
 const WEIGHT = Object.keys(OUTCOME) as SorterDecisionKind[]
@@ -306,6 +307,18 @@ export const isWanted = (item: Pick<AdminRequestItem, 'state' | 'decision'>) =>
 /** The reports with which files of the album are on their way or with the sorter. */
 const AT_WORK = ['delivered', 'sorting']
 const LOADING = ['downloading', 'importing']
+
+/**
+ * It is wanted and nobody has files of it: with some on their way or at the sorter, that it is
+ * looked for would be old news.
+ */
+export const isLookedFor = (
+  item: Pick<AdminRequestItem, 'state' | 'decision'>,
+  report?: Pick<WishlistReport, 'status'> | null,
+) =>
+  isWanted(item) &&
+  item.state !== 'available' &&
+  ![...AT_WORK, ...LOADING, ...ASKS, 'sorted'].includes(report?.status ?? '')
 
 /**
  * What the server takes for this album as far as it can be told from here; it has the last word.

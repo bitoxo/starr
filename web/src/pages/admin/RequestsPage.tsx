@@ -409,6 +409,7 @@ function albumLine(items: AdminRequest['items'], t: TFunction<['admin', 'common'
   const is = (station: string) => at.some((a) => a.station === station)
   if (is('went_wrong')) return t('requests.row.wentWrong')
   if (is('unclear')) return t('common:journey.reported.unclear')
+  if (at.some((a) => a.nextStep === 'confirm_match')) return t('requests.row.matchAsked')
   if (at.some((a) => a.nextStep === 'check_server')) return t('requests.row.notRecognised')
   const missed = at.filter((a) => a.station === 'not_found' || a.station === 'unavailable')
   if (missed.length > 0) {

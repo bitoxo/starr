@@ -59,6 +59,9 @@ pub enum NextStepDto {
     Choose,
     /// Let the music server scan and check the tags, or mark it as arrived.
     CheckServer,
+    /// Say whether an album on the music server is this one (`albumMatches`
+    /// of `GET /api/v1/admin/attention`).
+    ConfirmMatch,
     /// The sorter is paused: let it go on.
     ResumeSorter,
     TryAgain,
@@ -104,6 +107,7 @@ impl From<NextStep> for NextStepDto {
             NextStep::BringTheRest => Self::BringTheRest,
             NextStep::Choose => Self::Choose,
             NextStep::CheckServer => Self::CheckServer,
+            NextStep::ConfirmMatch => Self::ConfirmMatch,
             NextStep::ResumeSorter => Self::ResumeSorter,
             NextStep::TryAgain => Self::TryAgain,
         }

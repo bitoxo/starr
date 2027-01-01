@@ -517,6 +517,31 @@ describe('an album without a download service', () => {
     expect(failed).toContain('Your service reports a problem.')
   })
 
+  it('claims no more than what is known once an admin or a match says it is there', () => {
+    const there = (byWord: Journey['byWord']): Journey => ({
+      ...steps({}),
+      byWord,
+      steps: [
+        { step: 'requested', status: 'done' },
+        { step: 'ready', status: 'done' },
+      ],
+    })
+    expect(card(there(undefined), true)).toContain('Every track is in Navidrome.')
+    expect(card(there('marked'), true)).toContain(
+      "An admin says it's there. Starr doesn't recognise it in Navidrome, or not all of it.",
+    )
+    expect(card(there('matched'), true)).toContain('Available in Navidrome.')
+    expect(card(there('gone'), true)).toContain('It was in Navidrome')
+    for (const word of ['marked', 'matched', 'gone'] as const) {
+      expect(card(there(word), true)).not.toContain('Every track')
+      expect(card(there(word), false)).not.toMatch(/Starr|source|service|sorter|recognise/i)
+    }
+    expect(card(there('marked'), false)).toContain("An admin says it's there.")
+    expect(card(there('marked'), false)).not.toContain('Ready to listen')
+    expect(card(there('matched'), false)).toContain('Ready to listen to in Navidrome.')
+    expect(card(there('gone'), false)).not.toContain('Ready to listen')
+  })
+
   it('has its own words before and after, too', () => {
     const at = (
       step: Journey['steps'][number]['step'],

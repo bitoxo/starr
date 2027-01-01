@@ -1618,7 +1618,8 @@
       "partly_next": "Nächster Versuch {{when}}",
       "wentWrong": "Ein Problem wurde gemeldet",
       "notOut": "Noch nicht erschienen",
-      "notRecognised": "Auf deinem Musikserver nicht erkannt"
+      "notRecognised": "Auf deinem Musikserver nicht erkannt",
+      "matchAsked": "Frage dazu im Eingang"
     },
     "decided": {
       "label": "Von Starr entschieden: {{what}}",
@@ -1629,6 +1630,9 @@
       "returned": "Dateien zurückgeschickt"
     },
     "event": {
+      "albumAgain": "Ein Nein für „{{title}}“ wurde zurückgenommen. Starr fragt wieder.",
+      "albumKept": "„{{title}}“ ist noch da, auch wenn der Musikserver es nicht mehr zeigt.",
+      "albumRefused": "Das Album auf {{server}} ist nicht das angefragte „{{title}}“.",
       "approvalUndone": "Die Freigabe wurde rückgängig gemacht.",
       "arrived": "„{{title}}“ wurde als angekommen markiert.",
       "artistOff": "{{source}} überwacht das Album, aber nicht den Künstler, und sucht deshalb nicht danach.",
@@ -1660,6 +1664,7 @@
   "decisions": {
     "edition": "{{year}}, {{tracks}}",
     "aService": "ein Dienst",
+    "anAdmin": "Ein Admin",
     "sentence": {
       "several_editions": "Mehrere Ausgaben passen. Starr hat die wahrscheinlichste genommen: {{edition}}.",
       "several_editions_unknown": "Starr kennt nicht alle Ausgaben. Es hat die wahrscheinlichste genommen, die es kennt: {{edition}}.",
@@ -1695,7 +1700,9 @@
       "no_audio": "In dem, was {{service}} brachte, war keine Musik. Starr hat es zurückgeschickt.",
       "rejected_before": "{{service}} brachte noch einmal Dateien, die für dieses Album schon abgelehnt waren. Starr hat sie zurückgeschickt.",
       "not_better": "Was {{service}} brachte, ist nicht besser als die vorhandenen Dateien. Starr hat es zurückgeschickt.",
-      "admin_chose": "Ein Admin hat die Ausgabe gewählt: {{edition}}."
+      "admin_chose": "{{by}} hat die Ausgabe gewählt: {{edition}}.",
+      "admin_replaced_one": "{{by}} hat erlaubt, eine alte Datei zu ersetzen.",
+      "admin_replaced_other": "{{by}} hat erlaubt, {{count}} alte Dateien zu ersetzen."
     },
     "fitsNow_one": "Starr hat eine Lieferung zurückgeschickt. Was danach kam, passt.",
     "fitsNow_other": "Starr hat {{count}} Lieferungen zurückgeschickt. Was danach kam, passt.",
@@ -1724,7 +1731,8 @@
       "poor": "{{by}} will bessere Dateien.",
       "put_back": "{{by}} hat die Dateien von vorher zurückgeholt.",
       "take": "{{by}} hat eine beiseitegelegte Lieferung doch genommen.",
-      "edition": "{{by}} hat eine andere Ausgabe gewählt."
+      "edition": "{{by}} hat eine andere Ausgabe gewählt.",
+      "sent_back": "{{by}} hat die gelieferten Dateien zurückgeschickt."
     },
     "now": {
       "bin": "Die Dateien kamen in den Papierkorb.",
@@ -2863,6 +2871,11 @@
       "removedServer": "einem entfernten Musikserver",
       "undo": "Rückgängig",
       "undoLabel": "Zuordnung für {{title}} rückgängig machen"
+    },
+    "matchAsked": {
+      "suggested": "Auf deinem Musikserver liegt ein Album ohne MusicBrainz-ID. Ist es dieses?",
+      "vanished": "Dein Musikserver zeigt das Album nicht mehr. Ist es noch da?",
+      "open": "Im Eingang beantworten"
     },
     "notRecognised": "Die Dateien sollten seit {{when}} da sein, aber Starr erkennt das Album auf deinem Musikserver nicht oder nicht ganz. Prüfe die MusicBrainz-Tags und ob der Server die Dateien gescannt hat.",
     "notShown": "Die Dateien sollten seit {{when}} da sein. Dein Musikserver hat seitdem gescannt und zeigt das Album nicht oder nicht ganz: Prüfe die MusicBrainz-Tags und ob die Dateien in einem Ordner liegen, den er scannt.",

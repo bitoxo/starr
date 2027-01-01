@@ -181,6 +181,7 @@ async fn later_deliveries_are_compared_with_the_edition_chosen() {
         let decisions = shop.decisions().await;
         let mut all = decisions.as_array().unwrap().iter();
         let last = all.rfind(|decided| decided["kind"] == "admin_chose");
+        assert_eq!(last.unwrap()["by"], "root");
         last.unwrap()["edition"]["id"].clone()
     };
     assert_eq!(chosen(&shop).await, SECOND);

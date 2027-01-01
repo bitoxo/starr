@@ -646,7 +646,10 @@ function Now({
     // Music reads "listen"; with a music library it names it, else the source has it.
     const inLibrary = journey.library != null || journey.wishlist
     const suffix = music ? (inLibrary ? '_music_in' : '_music') : ''
-    sentence = t(`journey.${ns}.${ready}${suffix}`, names)
+    sentence =
+      journey.byWord && step.status !== 'current'
+        ? t(`journey.${ns}.byWord.${journey.byWord}`, names)
+        : t(`journey.${ns}.${ready}${suffix}`, names)
   } else if (step.step === 'held') {
     sentence = admin ? t('journey.adminExplain.held', names) : null
   } else if (step.step === 'getting_it' || step.step === 'requested') {

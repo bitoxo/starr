@@ -2700,6 +2700,7 @@ mod tests {
                 search: None,
                 report: None,
                 tracks: None,
+                by_word: None,
             }),
             over_quota: None,
         }

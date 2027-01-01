@@ -115,6 +115,7 @@ const KINDS: SorterDecisionKind[] = [
   'rejected_before',
   'not_better',
   'admin_chose',
+  'admin_replaced',
 ]
 const REASONS = [
   'incomplete',
@@ -165,6 +166,67 @@ describe('the sentence', () => {
     expect(
       screen.getByText('Several editions fit. Starr took the likeliest: 2017, 12 tracks.'),
     ).toBeTruthy()
+  })
+
+  it('says who chose an edition or let old files go, also where no name was kept', () => {
+    const said = (kind: SorterDecisionKind, patch: Partial<SorterDecision>) => {
+      const view = show({ deliveries: decided(kind, patch) })
+      const text = view.container.querySelector('p')?.textContent
+      view.unmount()
+      return text
+    }
+    expect(said('admin_chose', { by: 'mira' })).toBe('mira chose the edition: 2017, 12 tracks.')
+    expect(said('admin_chose', { edition: { ...EDITION, date: null } })).toBe(
+      'An admin chose the edition: 12 tracks.',
+    )
+    const old = (count: number) => ({ by: 'mira', old: { count, first: [] } })
+    expect(said('admin_replaced', old(9))).toBe('mira allowed 9 old files to be replaced.')
+    expect(said('admin_replaced', old(1))).toBe('mira allowed one old file to be replaced.')
+  })
+
+  it('says of a delivery that went back what became of it, until new files are at work', () => {
+    const sentBack = [correction('wrong', day(3), { delivery: 1 })]
+    const item = { state: 'in_progress' } as const
+    const view = show({ corrections: sentBack, item, listed: {} })
+    expect(
+      screen.getByText('mira sent the delivered files back. The album is wanted again.'),
+    ).toBeTruthy()
+    view.unmount()
+    const report = { status: 'sorting', at: day(4) } as const
+    const working = show({ corrections: sentBack, item, listed: { report } })
+    expect(screen.getByText('mira sent the delivered files back.')).toBeTruthy()
+    expect(screen.queryByText(/wanted again/)).toBeNull()
+    working.unmount()
+    // Said of files in the folder that Starr does not know, none moves.
+    show({ corrections: [correction('wrong', day(3))], item, listed: {} })
+    expect(
+      screen.getByText(
+        'mira said: this is another album. The album is wanted again. No file was moved.',
+      ),
+    ).toBeTruthy()
+  })
+
+  it('leads to the question about an album on the music server instead of to its tags', () => {
+    const listed = { notRecognised: true, deliveredAt: day(1), scannedAt: day(2), released: true }
+    const item = { state: 'in_progress' } as const
+    const view = show({ item, listed })
+    expect(screen.getByText(/check the MusicBrainz tags/)).toBeTruthy()
+    view.unmount()
+    const asked = show({ item, listed: { ...listed, matchAsked: 'suggested' } })
+    expect(screen.getByText(/Is it this one\?/)).toBeTruthy()
+    expect(screen.queryByText(/check the MusicBrainz tags/)).toBeNull()
+    expect(screen.getByRole('link', { name: 'Answer in the Inbox' }).getAttribute('href')).toBe(
+      '/admin/inbox?open=albums-matched',
+    )
+    asked.unmount()
+    // An ended request does not ask what others wait for.
+    const ended = show({ item: { state: 'cancelled' }, listed: { matchAsked: 'suggested' } })
+    expect(screen.queryByText(/Is it this one\?/)).toBeNull()
+    ended.unmount()
+    const matched = { automatic: true, title: 'night bus', service: 'Server A' }
+    show({ listed: { matched, released: true, matchAsked: 'vanished' } })
+    expect(screen.getByText(/Is it still there\?/)).toBeTruthy()
+    expect(screen.queryByText(/Recognised as/)).toBeNull()
   })
 
   it('says where files lie that old ones did not go for', () => {

@@ -41,6 +41,10 @@ const STORED = [
   '“Night Bus” is the wrong album, wanted again',
   '“Night Bus” is there with the files an admin put back',
   '“Night Bus” recognised on Server A without a MusicBrainz ID (“Night Bus” by X, 2017)',
+  '“Night Bus” is not the album on Server A (“Night Bus (Live)” by X, 2017)',
+  '“Night Bus” is not the album on Server A (“Night Bus (Live)”)',
+  '“Night Bus” is asked about again',
+  '“Night Bus” is still there, says an admin',
 ]
 
 describe('what Starr wrote into a history', () => {

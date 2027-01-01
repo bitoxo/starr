@@ -69,6 +69,47 @@ impl Setup {
         mine[0]["state"].as_str().unwrap().to_owned()
     }
 
+    /// The requests with an album that needs an admin.
+    async fn need_attention(&self) -> usize {
+        let res = self
+            .admin(get("/api/v1/admin/requests?music=attention"))
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        res.body.as_array().unwrap().len()
+    }
+
+    /// What is asked about the album on the music server, and the next step.
+    async fn to_confirm(&self) -> Value {
+        let entry = self.entry("OK Computer").await;
+        json!([entry["matchAsked"], entry["whereabouts"]["nextStep"]])
+    }
+
+    /// What the history of Noah's request says, without what is empty.
+    async fn said(&self) -> Vec<Value> {
+        let id = self.my_requests(&self.noah).await[0]["id"].clone();
+        let res = self
+            .admin(get(&format!("/api/v1/admin/requests/{id}")))
+            .await;
+        let events = res.body["events"].as_array().unwrap().iter();
+        events
+            .filter(|e| e["detail"].is_string())
+            .map(|e| json!([e["actor"], e["detail"]]))
+            .collect()
+    }
+
+    /// Why the album counts as there, the same for the member and the admin.
+    pub async fn by_word(&self) -> Value {
+        let mine = self.my_requests(&self.noah).await[0].clone();
+        let id = &mine["id"];
+        let res = self
+            .admin(get(&format!("/api/v1/admin/requests/{id}")))
+            .await;
+        let word = mine["items"][0]["journey"]["byWord"].clone();
+        let item = &res.body["request"]["items"][0];
+        assert_eq!(item["journey"]["byWord"], word, "{}", res.raw);
+        word
+    }
+
     async fn times_told(&self, who: &Member) -> usize {
         self.kinds(who).await.iter().filter(|k| *k == TOLD).count()
     }
@@ -248,6 +289,75 @@ async fn an_unclear_match_is_for_an_admin_to_decide() {
     // The other one is no question any more.
     s.read(1).await;
     assert_eq!(s.asked().await, Vec::<Value>::new());
+}
+
+/// What the Inbox asks is at the request too, and every answer stays there.
+#[tokio::test]
+async fn a_question_about_a_match_needs_attention_and_its_answers_are_kept() {
+    let s = waiting().await;
+    assert_eq!(s.to_confirm().await, json!([null, "bring_files"]));
+    assert_eq!(s.need_attention().await, 0);
+    s.put_on_server(&[Untagged {
+        year: 2017,
+        ..CLEAR
+    }]);
+    s.read(1).await;
+    // Nobody reported files, and Starr knows of no scan.
+    assert_eq!(s.to_confirm().await, json!(["suggested", "confirm_match"]));
+    assert_eq!(s.need_attention().await, 1);
+
+    let before = s.said().await.len();
+    let found = s.asked().await.remove(0);
+    s.decide(&found, "refuse").await;
+    assert_eq!(s.to_confirm().await, json!([null, "bring_files"]));
+    assert_eq!(s.need_attention().await, 0);
+    let path = format!("/api/v1/admin/album-matches/{}/refuse", found["id"]);
+    s.admin(delete(&path)).await;
+    assert_eq!(s.need_attention().await, 1);
+    s.decide(&found, "confirm").await;
+    assert_eq!(s.need_attention().await, 0);
+    assert_eq!(s.to_confirm().await, json!([null, null]));
+    assert_eq!(s.by_word().await, "matched");
+
+    // The server lists it no longer: that is a question too.
+    s.put_on_server(&[]);
+    s.read(3).await;
+    assert_eq!(s.to_confirm().await, json!(["vanished", "confirm_match"]));
+    assert_eq!(s.need_attention().await, 1);
+    assert_eq!(s.by_word().await, "gone");
+    s.decide(&s.asked().await[0], "confirm").await;
+    assert_eq!(s.need_attention().await, 0);
+    assert_eq!(s.by_word().await, "marked");
+
+    let listed = "“ok computer” by Radiohead, 2017, 12 tracks";
+    let said = [
+        format!("“OK Computer” is not the album on Navidrome ({listed})"),
+        "“OK Computer” is asked about again".to_owned(),
+        format!("“OK Computer” recognised on Navidrome without a MusicBrainz ID ({listed})"),
+        "“OK Computer” is still there, says an admin".to_owned(),
+    ];
+    let said: Vec<Value> = said.iter().map(|line| json!(["root", line])).collect();
+    assert_eq!(s.said().await[before..], said);
+}
+
+/// A no that is taken back once the album has come asks nothing any more.
+#[tokio::test]
+async fn a_no_taken_back_too_late_leaves_no_line_about_a_question() {
+    let s = waiting().await;
+    s.put_on_server(&[Untagged {
+        year: 2017,
+        ..CLEAR
+    }]);
+    s.read(1).await;
+    let found = s.asked().await.remove(0);
+    s.decide(&found, "refuse").await;
+    s.mark("OK Computer").await;
+    let before = s.said().await;
+    let path = format!("/api/v1/admin/album-matches/{}/refuse", found["id"]);
+    let res = s.admin(delete(&path)).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    assert_eq!(s.asked().await, Vec::<Value>::new());
+    assert_eq!(s.said().await, before);
 }
 
 /// Two editions that look the same: Starr does not guess.
