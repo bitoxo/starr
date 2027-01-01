@@ -5,6 +5,7 @@ import { IconSwap } from '@/components/IconSwap'
 import { Spinner } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import { announce } from '@/lib/announce'
+import { ONE_PRESS } from '@/lib/pressGuard'
 import { cn } from '@/lib/utils'
 import { useWorking } from '@/lib/working'
 
@@ -66,6 +67,8 @@ export function ActionButton({
   return (
     <Button
       {...props}
+      // `busy` comes with a later render; a second press can be faster.
+      {...ONE_PRESS}
       disabled={disabled && !off}
       aria-disabled={off || props['aria-disabled'] || undefined}
       aria-busy={busy || undefined}

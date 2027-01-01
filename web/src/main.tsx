@@ -8,6 +8,7 @@ import { queryClient } from '@/api/queryClient'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { followSessionLanguage } from '@/lib/language'
+import { guardPresses } from '@/lib/pressGuard'
 import { router } from '@/router'
 
 import './i18n'
@@ -40,6 +41,8 @@ window.setTimeout(() => {
     // Storage blocked: nothing to clear.
   }
 }, 10_000)
+
+guardPresses()
 
 const root = document.getElementById('root')
 if (!root) throw new Error('#root element missing from index.html')
