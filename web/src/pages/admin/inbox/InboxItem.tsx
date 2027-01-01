@@ -55,6 +55,7 @@ import { Actions } from './Actions'
 import { AlbumMatches } from './AlbumMatches'
 import { aboutSorter, albumName, KIND, useCategoryLabel, useItemTitle } from './items'
 import { LibraryActions } from './LibraryActions'
+import { InboxEntry, useActionError } from './useActionError'
 
 /*
  * One item of the admin attention model as the Inbox shows it, in a row (variant A) or in the
@@ -534,18 +535,24 @@ type Done = (id: string) => void
  * gold; in rows every action is quiet. Inline steps (a decline reason, "Show to decide", a
  * conflict's choice) open inside the item. `onResolved` runs once the item is done.
  */
-export function ItemActions({
-  item,
-  primary = false,
-  onResolved,
-  openLink,
-}: {
+export function ItemActions(props: ItemActionsProps) {
+  const { item, onResolved } = props
+  return (
+    <InboxEntry value={{ id: item.id, onGone: () => onResolved(item.id) }}>
+      <ActionsOf {...props} />
+    </InboxEntry>
+  )
+}
+
+interface ItemActionsProps {
   item: AttentionItem
   primary?: boolean
   onResolved: Done
   /** Rows: the detail panel's link ("Open"). */
   openLink?: ReactNode
-}) {
+}
+
+function ActionsOf({ item, primary = false, onResolved, openLink }: ItemActionsProps) {
   const main = primary ? 'primary' : 'ghost'
   const sorter = aboutSorter(item)
   switch (item.kind) {
@@ -848,21 +855,10 @@ function ApprovalActions({
   const reject = useRejectRequests()
   const unlock = useSetPrivateUnlock()
   const feedback = useApprovalFeedback()
-  const errorMessage = useApiErrorMessage()
+  const { error, clear, fail } = useActionError()
   const [step, setStep] = useState<'decline' | 'unlock' | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [missing, setMissing] = useState(false)
-  // The panel goes on with the next item: what was begun belongs to the one before. No `key`: an
-  // answer still under way would lose its result.
-  const [about, setAbout] = useState(request.id)
-  if (about !== request.id) {
-    setAbout(request.id)
-    setStep(null)
-    setError(null)
-    setReason('')
-    setMissing(false)
-  }
   const reasonRef = useRef<HTMLInputElement>(null)
   const firstRef = useRef<HTMLButtonElement>(null)
   const approveRef = useRef<HTMLButtonElement>(null)
@@ -876,6 +872,7 @@ function ApprovalActions({
   const errorId = `${reasonId}-error`
   const label = request.redacted ? request.title : requestLabel(request)
   const isPrivate = request.category === 'adult'
+  const failed = (e: unknown) => fail(e, isPrivate ? null : label)
 
   // After "Show to decide" the same row names the title: focus goes to its Approve.
   useEffect(() => {
@@ -894,16 +891,13 @@ function ApprovalActions({
   }, [step])
 
   const runApprove = () => {
-    setError(null)
-    approve.mutate([refOf(request)], {
-      onSuccess: (result) => {
-        if (result.decided.includes(request.id) || result.skipped.includes(request.id)) {
-          onResolved(item.id)
-        }
-        feedback([request], result)
-      },
-      onError: (e) => setError(errorMessage(e)),
-    })
+    clear()
+    approve.mutateAsync([refOf(request)]).then((result) => {
+      if (result.decided.includes(request.id) || result.skipped.includes(request.id)) {
+        onResolved(item.id)
+      }
+      feedback([request], result)
+    }, failed)
   }
 
   const runDecline = () => {
@@ -913,21 +907,15 @@ function ApprovalActions({
       reasonRef.current?.focus()
       return
     }
-    setError(null)
-    reject.mutate(
-      { requests: [refOf(request)], reason: trimmed },
-      {
-        onSuccess: () => {
-          onResolved(item.id)
-          if (isPrivate) {
-            toast(t('inbox.declinedPrivate'), {
-              id: `${PRIVATE_TOAST_PREFIX}declined:${request.id}`,
-            })
-          } else toast(t('inbox.declined', { title: label }))
-        },
-        onError: (e) => setError(errorMessage(e)),
-      },
-    )
+    clear()
+    reject.mutateAsync({ requests: [refOf(request)], reason: trimmed }).then(() => {
+      onResolved(item.id)
+      if (isPrivate) {
+        toast(t('inbox.declinedPrivate'), {
+          id: `${PRIVATE_TOAST_PREFIX}declined:${request.id}`,
+        })
+      } else toast(t('inbox.declined', { title: label }))
+    }, failed)
   }
 
   const cancel = () => {
@@ -979,13 +967,13 @@ function ApprovalActions({
                 // Set before asking: the refetch that names the title may land before
                 // the mutation's own callbacks run.
                 wantApprove.current = true
-                unlock.mutate(true, {
-                  onSuccess: () => setStep(null),
-                  onError: (e) => {
+                unlock.mutateAsync(true).then(
+                  () => setStep(null),
+                  (e: unknown) => {
                     wantApprove.current = false
-                    setError(errorMessage(e))
+                    failed(e)
                   },
-                })
+                )
               }}
             >
               {t('inbox.private.confirmShow')}
@@ -1102,8 +1090,7 @@ function RetryAction({
   const { t } = useTranslation('admin')
   const title = useItemTitle(item)
   const retry = useRetryAcquisition()
-  const errorMessage = useApiErrorMessage()
-  const [error, setError] = useState<string | null>(null)
+  const { error, clear, fail } = useActionError()
   const acquisition = item.acquisition
   if (!acquisition) return null
   const isPrivate = acquisition.category === 'adult'
@@ -1118,9 +1105,9 @@ function RetryAction({
           busy={retry.isPending}
           aria-label={t('inbox.failed.submitLabel', { title })}
           onClick={() => {
-            setError(null)
-            retry.mutate(acquisition.id, {
-              onSuccess: () => {
+            clear()
+            retry.mutateAsync(acquisition.id).then(
+              () => {
                 onResolved(item.id)
                 if (isPrivate) {
                   toast(t('inbox.failed.submittedPrivate'), {
@@ -1128,8 +1115,8 @@ function RetryAction({
                   })
                 } else toast(t('inbox.failed.submitted', { title }))
               },
-              onError: (e) => setError(errorMessage(e)),
-            })
+              (e: unknown) => fail(e, isPrivate ? null : title),
+            )
           }}
           icon={<RotateCwIcon aria-hidden />}
         >
@@ -1167,9 +1154,9 @@ function ConflictActions({
   const { t } = useTranslation('admin')
   const decide = useDecideAccount()
   const elevation = useElevation()
-  const errorMessage = useApiErrorMessage()
+  const { error, clear, fail } = useActionError()
+  const title = useItemTitle(item)
   const [choice, setChoice] = useState<'link' | 'none'>('link')
-  const [error, setError] = useState<string | null>(null)
   const name = useId()
   const c = item.conflict
   if (!c) return null
@@ -1187,7 +1174,7 @@ function ConflictActions({
   }
   const remoteId = c.remoteId
   const apply = async () => {
-    setError(null)
+    clear()
     try {
       await elevation.run(() =>
         decide.mutateAsync(
@@ -1208,7 +1195,7 @@ function ConflictActions({
       )
     } catch (e) {
       if (e instanceof ElevationCancelled) return
-      setError(errorMessage(e))
+      fail(e, title)
     }
   }
   return (
@@ -1280,9 +1267,9 @@ function ResumeActions({
 }) {
   const { t } = useTranslation('admin')
   const setPaused = useSetWritesPaused()
-  const errorMessage = useApiErrorMessage()
+  const { error, clear, fail } = useActionError()
+  const title = useItemTitle(item)
   const [confirming, setConfirming] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   if (writes.kind === 'accounts') {
     return writes.canResume ? (
@@ -1305,23 +1292,20 @@ function ResumeActions({
 
   const playlists = writes.kind === 'playlists'
   const resume = () => {
-    setError(null)
-    setPaused.mutate(
-      { id: writes.serviceId, paused: false },
-      {
-        onSuccess: () => {
-          setConfirming(false)
-          onResolved(item.id)
-          toast(
-            playlists
-              ? t('writes.playlists.resumedToast', { name: writes.serviceName })
-              : t('inbox.writes.resumed', { service: writes.serviceName }),
-          )
-        },
-        onError: (e) => {
-          setConfirming(false)
-          setError(errorMessage(e))
-        },
+    clear()
+    setPaused.mutateAsync({ id: writes.serviceId, paused: false }).then(
+      () => {
+        setConfirming(false)
+        onResolved(item.id)
+        toast(
+          playlists
+            ? t('writes.playlists.resumedToast', { name: writes.serviceName })
+            : t('inbox.writes.resumed', { service: writes.serviceName }),
+        )
+      },
+      (e: unknown) => {
+        setConfirming(false)
+        fail(e, title)
       },
     )
   }
@@ -1378,7 +1362,8 @@ function AccountsResume({
   const confirm = useConfirmAccountPlan(writes.serviceId)
   const elevation = useElevation()
   const errorMessage = useApiErrorMessage()
-  const [error, setError] = useState<string | null>(null)
+  const { error, fail } = useActionError()
+  const title = useItemTitle(item)
   const run = async () => {
     const fingerprint = plan.data?.fingerprint
     if (!fingerprint) return
@@ -1390,7 +1375,7 @@ function AccountsResume({
     } catch (e) {
       if (e instanceof ElevationCancelled) return
       setOpen(false)
-      setError(errorMessage(e))
+      fail(e, title)
     }
   }
   return (

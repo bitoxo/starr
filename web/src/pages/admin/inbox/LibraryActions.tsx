@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils'
 
 import { CategoryAccountChanges } from '../AccountChanges'
 import { Actions } from './Actions'
+import { useActionError } from './useActionError'
 
 /**
  * A library no category maps: assign it to a category that watches in its server, or say it belongs
@@ -41,7 +42,7 @@ export function LibraryActions({
   const assign = useSetRoleLibraries()
   const ignore = useSetLibraryIgnored()
   const [choice, setChoice] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const { error, clear, fail } = useActionError()
   // Categories that watch in this server, with their current mapping.
   const options = categories.flatMap((c) =>
     c.consumers
@@ -54,7 +55,7 @@ export function LibraryActions({
   const runAssign = async () => {
     if (!picked) return
     const category: CategoryName = picked.category
-    setError(null)
+    clear()
     // The saved list replaces the mapping: start from a fresh one, not a cached copy another
     // admin may have changed meanwhile.
     const fresh = (await categoriesQuery.refetch()).data
@@ -85,7 +86,7 @@ export function LibraryActions({
               ),
           })
         },
-        (e: unknown) => setError(errorMessage(e)),
+        (e: unknown) => fail(e, library.name),
       )
   }
   const mismatch = picked && !libraryFits(picked.category, library.content)
@@ -173,7 +174,7 @@ export function LibraryActions({
                     ),
                 })
               },
-              (e: unknown) => setError(errorMessage(e)),
+              (e: unknown) => fail(e, library.name),
             )
           }}
           icon={<EyeOffIcon aria-hidden />}

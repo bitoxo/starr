@@ -29,15 +29,17 @@ export function useAttention({ enabled = true }: { enabled?: boolean } = {}) {
 
 /**
  * Take resolved items out of the Inbox at once (the counts drop live), then ask the server
- * again.
+ * again. Returns what is left.
  */
 export function useDropAttentionItems() {
   const client = useQueryClient()
-  return (ids: readonly string[]) => {
+  return (ids: readonly string[]): AttentionItem[] => {
     // An answer that was asked for before would bring them back.
     void client.cancelQueries({ queryKey: ATTENTION_KEY })
     const before = client.getQueryData<AdminAttention>(ATTENTION_KEY)
-    if (before) client.setQueryData(ATTENTION_KEY, withoutItems(before, ids))
+    const left = before && withoutItems(before, ids)
+    if (left) client.setQueryData(ATTENTION_KEY, left)
     void client.invalidateQueries({ queryKey: ATTENTION_KEY })
+    return left?.items ?? []
   }
 }
