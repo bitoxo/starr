@@ -340,7 +340,8 @@ describe('admin Requests on the DataTable', () => {
       ])
       page('/admin/requests?music=open')
       const row = async (name: string) =>
-        (await screen.findByRole('button', { name: `Open ${name}` })).closest('tr')?.textContent
+        (await screen.findByRole('button', { name: new RegExp(`^Open ${name} – `) })).closest('tr')
+          ?.textContent
       expect(await row('A')).toContain('Nothing found · next try in 3 days')
       expect(await row('B')).toContain('Not to be had · next try shortly')
       expect(await row('C')).toContain('Not out yet')
@@ -367,7 +368,8 @@ describe('admin Requests on the DataTable', () => {
       ])
       page('/admin/requests?music=attention')
       const row = async (name: string) =>
-        (await screen.findByRole('button', { name: `Open ${name}` })).closest('tr')?.textContent
+        (await screen.findByRole('button', { name: new RegExp(`^Open ${name} – `) })).closest('tr')
+          ?.textContent
       expect(await row('A')).toContain('login expired')
       expect(await row('B')).toContain('Your service reports a problem.')
       expect(await row('C')).toContain('The sorter needs your answer.')
@@ -405,8 +407,8 @@ describe('admin Requests on the DataTable', () => {
         artist(2, 'B', album(12, 'Harbour', undefined)),
       ])
       page('/admin/requests?q=night')
-      expect(await screen.findByRole('button', { name: 'Open A' })).toBeTruthy()
-      expect(screen.queryByRole('button', { name: 'Open B' })).toBeNull()
+      expect(await screen.findByRole('button', { name: /^Open A – / })).toBeTruthy()
+      expect(screen.queryByRole('button', { name: /^Open B – / })).toBeNull()
     })
 
     it('copies what is shown, one line per album', async () => {
@@ -517,6 +519,20 @@ describe('admin Requests on the DataTable', () => {
     expect(await screen.findByText('Retrying in 8 minutes')).toBeTruthy()
     expect(screen.getByText('Retrying shortly')).toBeTruthy()
     expect(screen.getAllByText(/^Retrying/)).toHaveLength(2)
+  })
+
+  it('names the album in the controls of a row, as an artist can have several', async () => {
+    const album = (id: number, title: string) =>
+      request(id, 'Some Artist', {
+        kind: 'artist',
+        category: 'music',
+        items: [item(id * 10, { decision: 'pending_approval', album: { id: `rg-${id}`, title } })],
+      })
+    serve([album(1, 'First'), album(2, 'Second')])
+    page()
+    expect(await screen.findByRole('checkbox', { name: 'Select Some Artist – First' })).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: 'Select Some Artist – Second' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Open Some Artist – Second' })).toBeTruthy()
   })
 
   it('searches, filters and sorts with everything in the URL and a count', async () => {
@@ -804,14 +820,14 @@ describe('admin Requests on the DataTable', () => {
     await screen.findByText('2 entries')
     const stateOf = (title: string) =>
       screen
-        .getByRole('button', { name: `Open ${title}` })
+        .getByRole('button', { name: new RegExp(`^Open ${title}( – |$)`) })
         .closest('[role="row"]')
         ?.querySelector('[data-state-cell]') as HTMLElement
     expect(within(stateOf('Dark')).getByText('Over quota: 1 of 1 in the last 30 days')).toBeTruthy()
     // A waiting request without the marker keeps the chip alone.
     expect(stateOf('Inception').childElementCount).toBe(1)
     // Only the item the quota holds says so in the detail.
-    fireEvent.click(screen.getByRole('button', { name: 'Open Dark' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Open Dark – / }))
     const sheet = await screen.findByRole('dialog')
     expect(await within(sheet).findByText('Over quota: 1 of 1 in the last 30 days')).toBeTruthy()
     expect(within(sheet).getAllByText(/Over quota/)).toHaveLength(1)

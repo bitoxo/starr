@@ -342,7 +342,7 @@ fn service_reason(code: &str) -> &'static str {
         "not_found" => "Unter der gespeicherten Adresse antwortet nichts.",
         "rejected" => "Er verweigert die Anfragen von Starr.",
         "credentials_unreadable" => {
-            "Der geheime Schlüssel von Starr hat sich geändert, gib den API-Schlüssel des Dienstes neu ein."
+            "Der geheime Schlüssel von Starr hat sich geändert, gib den API-Schlüssel oder die Anmeldung des Dienstes neu ein."
         }
         "catalog_key_unavailable" => {
             "Dem Worker von Starr fehlt der Web-Schlüssel für den gespeicherten Token."

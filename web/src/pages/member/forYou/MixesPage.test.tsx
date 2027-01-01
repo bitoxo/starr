@@ -287,6 +287,28 @@ describe('mixes that are on', () => {
     expect(screen.queryByRole('region', { name: 'Today' })).toBeNull()
   })
 
+  it.each([
+    [1, 1, /So far: 1 play and 1 artist\./],
+    [2, 1, /So far: 2 plays and 1 artist\./],
+  ])('counts %i plays by %i artists', async (plays, artists, text) => {
+    const shortage = {
+      ...none,
+      plays: { found: plays, needed: 200 },
+      artists: { found: artists, needed: 25 },
+    }
+    state = mixesOn([aMix('onRepeat', { state: 'tooLittle', shortage })])
+    open()
+    expect(await screen.findByText(text)).toBeTruthy()
+  })
+
+  it('says of a single track that it fits', async () => {
+    const shortage = { ...none, tracks: { found: 1, needed: 20 } }
+    state = mixesOn([aMix('onRepeat', { state: 'tooLittle', shortage })])
+    open()
+    await settings()
+    expect(row('On repeat').textContent).toContain('Only 1 track fits so far; a mix needs 20.')
+  })
+
   it('says once which mixes wait for more songs to be measured', async () => {
     const measured = { found: 300, needed: 1000 }
     const waits = { state: 'tooLittle', shortage: { ...none, measured } }

@@ -271,7 +271,7 @@ describe('Inbox', () => {
     const fix = screen.getByRole('region', { name: /^Fix/ })
     expect(within(fix).getByText(/could not reach the service/)).toBeTruthy()
     expect(within(fix).getByText('Emby needs attention')).toBeTruthy()
-    expect(within(fix).getByText('The service rejected the API key.')).toBeTruthy()
+    expect(within(fix).getByText('The service rejected the credentials.')).toBeTruthy()
     expect(within(fix).getByText('Private category · service')).toBeTruthy()
     expect(within(fix).getByText(/name stays hidden/)).toBeTruthy()
     const links = within(fix).getAllByRole('link', { name: 'Open services' })

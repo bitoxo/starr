@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import type { components } from '@/api/schema'
 import { InBrowser, OpenInAnchor, useOpenTargets } from '@/components/OpenIn'
 import { StateChip } from '@/components/StateChip'
+import { TechnicalDetails } from '@/components/TechnicalDetails'
 import {
   type BeadStep,
   beadWork,
@@ -691,7 +692,9 @@ function Now({
     <div className="flex flex-col gap-1 text-sm text-text-2">
       {sentence && <p>{sentence}</p>}
       {note && <p>{t(`journey.note.${note}`)}</p>}
-      {step.detail && step.note !== 'new_on_label' && (
+      {/* Why a try did not work is the error of a program: only for who looks into it. */}
+      {step.detail && step.note === 'trying_again' && <TechnicalDetails text={step.detail} />}
+      {step.detail && step.note !== 'new_on_label' && step.note !== 'trying_again' && (
         <p
           className={cn(
             'border-l-2 pl-2.5 text-text',

@@ -235,7 +235,10 @@ describe('JourneyChip', () => {
         /^It could not be handed to Radarr yet\. Starr keeps trying\. Next try: shortly after /,
       ),
     ).toBeTruthy()
-    expect(screen.getByText(detail)).toBeTruthy()
+    // The error itself explains nothing: folded up, for who needs it.
+    const technical = screen.getByText('Technical details').closest('details')
+    expect(technical?.open).toBe(false)
+    expect(technical?.textContent).toContain(detail)
     admin.unmount()
     chip([{ journey: trying({ nextAt: '2026-11-02T12:00:00Z', detail }, 'Radarr') }], true)
     keyboardFocus()

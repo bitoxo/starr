@@ -154,7 +154,7 @@
       "done": "Fertig",
       "back": "Einstellungen bearbeiten",
       "editTitle": "{{name}} bearbeiten",
-      "editDescription": "Eine neue URL oder ein neuer API-Schlüssel wird zuerst geprüft und nur übernommen, wenn die Prüfung klappt.",
+      "editDescription": "Neue Verbindungsdaten prüft Starr zuerst und übernimmt sie nur, wenn die Prüfung klappt.",
       "apiKeyTmdb": "API Read Access Token",
       "baseUrlHintTmdb": "Die API-Adresse von TMDB; behalte den Standard.",
       "baseUrlHintMusicBrainz": "Die Adresse von MusicBrainz; behalte den Standard, außer du betreibst einen eigenen Mirror. Starr schickt musicbrainz.org etwa eine Anfrage pro Sekunde und jedem anderen Host (deinem Mirror) bis zu zehn. Listen kommen von ListenBrainz, Cover aus dem Cover Art Archive.",
@@ -203,7 +203,7 @@
         "lost_other": "Wenn du {{service}} jetzt entfernst, sucht der Dienst weiter danach. Warte, bis Starr sie ausgeschaltet hat, oder schalte die Überwachung in {{service}} selbst aus. Solange die Schreibzugriffe pausiert sind, schaltet Starr nichts aus."
       },
       "title": "{{name}} entfernen?",
-      "description": "Starr vergisst diese Verbindung und ihren gespeicherten API-Schlüssel. Im Dienst selbst ändert sich nichts.",
+      "description": "Starr vergisst diese Verbindung und alle Zugangsdaten, die dafür gespeichert sind. Im Dienst selbst ändert sich nichts.",
       "confirm": "Entfernen",
       "done": "{{name}} entfernt.",
       "inUse": "Der Dienst wird genutzt. Beim Entfernen fällt weg:",
@@ -232,14 +232,14 @@
       }
     },
     "errors": {
-      "credentials_invalid": "Der Dienst hat den API-Schlüssel abgelehnt.",
+      "credentials_invalid": "Der Dienst hat die Zugangsdaten abgelehnt.",
       "transient": "Starr konnte den Dienst nicht erreichen. Prüfe die URL und ob er läuft.",
       "throttled": "Der Dienst hat zu viele Anfragen bekommen und Starr gebeten zu warten.",
       "not_found": "Unter dieser URL hat nichts geantwortet. Prüfe die URL-Basis.",
       "rejected": "Der Dienst hat die Anfrage verweigert.",
       "version_unsupported": "Diese Version ist älter, als Starr unterstützt. Starr greift nur lesend zu.",
       "unknown": "Der Dienst hat unerwartet geantwortet. Ist das der richtige Dienst?",
-      "credentials_unreadable": "Der geheime Schlüssel von Starr hat sich geändert, deshalb lässt sich der gespeicherte API-Schlüssel nicht mehr lesen. Gib den API-Schlüssel neu ein.",
+      "credentials_unreadable": "Der geheime Schlüssel von Starr hat sich geändert, deshalb lassen sich die gespeicherten Zugangsdaten nicht mehr lesen. Gib sie neu ein.",
       "adapter_unknown": "Diese Starr-Version unterstützt diesen Diensttyp nicht.",
       "services_name_taken": "Einen Dienst mit diesem Namen gibt es schon.",
       "services_musicbrainz_exists": "MusicBrainz ist schon verbunden. Starr spricht nur über eine Verbindung mit MusicBrainz, um im Limit von einer Anfrage pro Sekunde zu bleiben.",
@@ -1478,7 +1478,7 @@
       "code": {
         "transient": "Der Server hat nicht geantwortet; Starr versucht es beim nächsten Lauf noch einmal.",
         "throttled": "Der Server hat zu viele Anfragen bekommen und Starr gebeten zu warten; Starr versucht es beim nächsten Lauf noch einmal.",
-        "credentials_invalid": "Der Server hat den API-Schlüssel von Starr verweigert. Prüfe ihn unter Dienste.",
+        "credentials_invalid": "Der Server hat die Zugangsdaten von Starr abgelehnt. Prüfe sie unter Dienste.",
         "rejected": "Der Server hat die Änderung verweigert.",
         "not_found": "Das Konto gibt es auf dem Server nicht mehr.",
         "unknown": "Der Server hat unerwartet geantwortet; die Änderung ist womöglich nicht angekommen.",
@@ -2214,7 +2214,7 @@
     },
     "hint": {
       "admin": "Administrator auf dem Server. Starr verwaltet es nie.",
-      "serviceUser": "Das eigene Konto von Starr: der Benutzer, dem sein API-Schlüssel gehört. Wird nie einem Mitglied angeboten.",
+      "serviceUser": "Das eigene Konto von Starr: Damit greift Starr auf den Server zu. Es wird nie einem Mitglied angeboten.",
       "locked": "Nach fehlgeschlagenen Anmeldungen gesperrt. Starr hebt eine Sperre nie auf.",
       "gone": "Fehlt seit {{when}} in zwei vollständigen Einlesevorgängen; wird nach 30 Tagen aus dieser Liste entfernt.",
       "missing": "Fehlte beim letzten vollständigen Einlesen; gilt nach einem zweiten als verschwunden.",
@@ -2866,7 +2866,7 @@
     },
     "notRecognised": "Die Dateien sollten seit {{when}} da sein, aber Starr erkennt das Album auf deinem Musikserver nicht oder nicht ganz. Prüfe die MusicBrainz-Tags und ob der Server die Dateien gescannt hat.",
     "notShown": "Die Dateien sollten seit {{when}} da sein. Dein Musikserver hat seitdem gescannt und zeigt das Album nicht oder nicht ganz: Prüfe die MusicBrainz-Tags und ob die Dateien in einem Ordner liegen, den er scannt.",
-    "out": "Noch nicht erschienen. Erscheint: {{date}}.",
+    "out": "Noch nicht erschienen (Termin: {{date}}).",
     "lastServer": "Es sind noch Musikanfragen offen. Ohne Musikserver sieht Starr nicht mehr, wann die Alben da sind: Du kannst sie dann nur noch von Hand markieren oder widerrufen.",
     "lastServerMove": "Du kannst sie vorher zu {{service}} umziehen, unter „Offene Alben“ in der Kategorie Musik.",
     "export": {
@@ -3005,7 +3005,8 @@
       "open": "Bis ausgeblendet",
       "until": "Bis {{date}}",
       "ended": "Beendet",
-      "takenBack": "Zurückgenommen {{date}}"
+      "takenBack": "Zurückgenommen {{date}}",
+      "newer": "Nicht oben bei Mitgliedern, für die eine neuere läuft."
     },
     "again": "Als neue senden",
     "againLabel": "„{{title}}“ als neue Mitteilung senden",
@@ -3034,7 +3035,7 @@
       "untilHint": "Leer: bis jedes Mitglied sie ausblendet. In der Glocke bleibt sie so oder so.",
       "email": "Auch per E-Mail senden",
       "emailHint": "An Mitglieder mit Adresse, die Mitteilungen per E-Mail nicht ausgeschaltet haben. E-Mails verlassen Starr: Schreib nichts Privates hinein.",
-      "emailUnavailable": "Es gibt noch keinen E-Mail-Server. Richte ihn unter Benachrichtigungen ein.",
+      "emailUnavailable": "Gerade ist kein E-Mail-Server eingeschaltet. Unter Benachrichtigungen kannst du einen einrichten und einschalten.",
       "languages": "Diese Mitglieder nutzen Starr in verschiedenen Sprachen. Dein Text geht so raus, wie du ihn schreibst, ohne Übersetzung.",
       "send": "Senden",
       "sendTo_one": "An {{count}} Mitglied senden",

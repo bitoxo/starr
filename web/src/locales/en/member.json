@@ -306,8 +306,8 @@
     }
   },
   "search": {
-    "label": "Search movies, series, music and podcasts",
-    "placeholder": "Search movies, series, music and podcasts",
+    "label": "What are you looking for?",
+    "placeholder": "What are you looking for?",
     "clear": "Clear search",
     "title": "Search",
     "resultsFor": "Results for “{{query}}”",
@@ -673,7 +673,7 @@
     "description": "What Starr tells you about your requests.",
     "inAppAlways": "The bell in Starr always shows everything below.",
     "emailTo": "Switch on what should also come by email to {{address}}.",
-    "emailUnavailable": "Email isn't set up on this server yet.",
+    "emailUnavailable": "This server doesn't send email at the moment.",
     "noAddress": "Your account has no email address.",
     "emailFor": "Email for: {{kind}}",
     "kinds": {
@@ -720,7 +720,7 @@
         "hint": "Starr asked for it in your name because you follow it."
       }
     },
-    "emailUnavailableNext": "Everything below comes to the bell in Starr. Ask your admin to set up email if you also want it by email.",
+    "emailUnavailableNext": "Everything below comes to the bell in Starr. Ask your admin to switch on email if you also want it by email.",
     "noAddressNext": "Everything below comes to the bell in Starr. Ask your admin to add an email address; then you can pick what also comes by email.",
     "inBell": "In the bell",
     "emailListLabel": "Also send by email",
@@ -1709,8 +1709,11 @@
     },
     "shortage": {
       "heardTitle": "Not enough listening yet",
-      "heard": "For a mix, Starr needs {{playsNeeded}} plays by {{artistsNeeded}} artists of music you have here. So far there are {{plays}} plays and {{artists}} artists.",
-      "tracks": "Only {{found}} tracks fit so far; a mix needs {{needed}}. Starr keeps looking.",
+      "heard": "For a mix, Starr needs {{playsNeeded}} plays by {{artistsNeeded}} artists of music you have here. So far: {{plays}} and {{artists}}.",
+      "artists_one": "{{number}} artist",
+      "artists_other": "{{number}} artists",
+      "tracks_one": "Only {{found}} track fits so far; a mix needs {{needed}}. Starr keeps looking.",
+      "tracks_other": "Only {{found}} tracks fit so far; a mix needs {{needed}}. Starr keeps looking.",
       "corners": "Starr doesn't see a corner of your taste with enough tracks yet. It keeps looking.",
       "tooSmall": "There is no artist yet you've played often enough with enough songs here. It takes at least {{songs}} songs and {{plays}} plays.",
       "alone": "For the artists you play most here, Starr knows no others yet that you regularly play beside them. It takes at least {{sessions}} sessions together.",
