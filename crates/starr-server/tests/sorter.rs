@@ -2161,15 +2161,15 @@ async fn what_went_back_is_asked_about_on_starrs_word() {
             for at in 1..=4 {
                 let name = format!("0{at} - {}.flac", other(at));
                 bench.put(
-                    &format!(".starr-returned/2026-12-01-42-7-0a1b2c3d/{name}"),
+                    &format!(".starr-returned/{}-42-7-0a1b2c3d/{name}", today()),
                     &tone(),
                 );
             }
-            bench.mark(".starr-returned/2026-12-01-42-7-0a1b2c3d");
+            bench.mark(format!(".starr-returned/{}-42-7-0a1b2c3d", today()));
         }
         // Another delivery, and one of an earlier sorter.
-        for name in ["2026-12-01-42-6-0a1b2c3d", "2026-12-01-42-0a1b2c3d"] {
-            bench.put(&format!(".starr-returned/{name}/no.txt"), b"no");
+        for name in ["42-6-0a1b2c3d", "42-0a1b2c3d"] {
+            bench.put(&format!(".starr-returned/{}-{name}/no.txt", today()), b"no");
         }
         bench.fake(|fake| {
             fake.extra.insert("revived", json!(7));
@@ -2200,7 +2200,9 @@ async fn what_went_back_is_asked_about_on_starrs_word() {
 #[tokio::test]
 async fn nothing_is_brought_back_that_starr_does_not_confirm() {
     let bench = Bench::new().await;
-    bench.put(".starr-returned/2026-12-01-42-7-0a1b2c3d/old.flac", &tone());
+    // Of today: after 30 days the sorter deletes it.
+    let returned = format!("{}-42-7-0a1b2c3d", today());
+    bench.put(&format!(".starr-returned/{returned}/old.flac"), &tone());
     bench.put("42/01 - Tone 1x.flac", &tone());
     bench.fake(|fake| {
         fake.extra.insert("revived", json!(7));
@@ -2209,7 +2211,7 @@ async fn nothing_is_brought_back_that_starr_does_not_confirm() {
     });
     rounds(&mut bench.sorter()).await;
     assert_eq!(bench.lie("42"), ["01 - Tone 1x.flac"]);
-    assert_eq!(bench.lie(".starr-returned"), ["2026-12-01-42-7-0a1b2c3d"]);
+    assert_eq!(bench.lie(".starr-returned"), [returned]);
 }
 
 impl Bench {

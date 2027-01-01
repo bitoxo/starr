@@ -36,7 +36,7 @@ fn english_reason(code: &str) -> &'static str {
         "not_found" => "Nothing answers at the stored address.",
         "rejected" => "It refuses Starr's requests.",
         "credentials_unreadable" => {
-            "Starr's secret key changed, so its API key has to be entered again."
+            "Starr's secret key changed, so its API key or login has to be entered again."
         }
         "catalog_key_unavailable" => "Starr's worker has no web key to open the stored token.",
         "adapter_unknown" => "This version of Starr does not support it.",

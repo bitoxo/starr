@@ -306,8 +306,8 @@
     }
   },
   "search": {
-    "label": "Filme, Serien, Musik und Podcasts durchsuchen",
-    "placeholder": "Filme, Serien, Musik und Podcasts durchsuchen",
+    "label": "Wonach suchst du?",
+    "placeholder": "Wonach suchst du?",
     "clear": "Suche leeren",
     "title": "Suche",
     "resultsFor": "Ergebnisse für „{{query}}“",
@@ -673,7 +673,7 @@
     "description": "Was Starr dir über deine Anfragen mitteilt.",
     "inAppAlways": "Die Glocke in Starr zeigt immer alles, was unten steht.",
     "emailTo": "Schalte ein, was zusätzlich per E-Mail an {{address}} kommen soll.",
-    "emailUnavailable": "E-Mail ist auf diesem Server noch nicht eingerichtet.",
+    "emailUnavailable": "Dieser Server verschickt gerade keine E-Mails.",
     "noAddress": "Dein Konto hat keine E-Mail-Adresse.",
     "emailFor": "E-Mail für: {{kind}}",
     "kinds": {
@@ -720,7 +720,7 @@
         "hint": "Starr hat ihn in deinem Namen angefragt, weil du dem Titel folgst."
       }
     },
-    "emailUnavailableNext": "Alles unten kommt in die Glocke in Starr. Bitte deinen Admin, E-Mail einzurichten, wenn du es auch per E-Mail bekommen willst.",
+    "emailUnavailableNext": "Alles unten kommt in die Glocke in Starr. Bitte deinen Admin, E-Mail einzuschalten, wenn du es auch per E-Mail bekommen willst.",
     "noAddressNext": "Alles unten kommt in die Glocke in Starr. Bitte deinen Admin, eine E-Mail-Adresse einzutragen; dann kannst du wählen, was zusätzlich per E-Mail kommt.",
     "inBell": "In der Glocke",
     "emailListLabel": "Zusätzlich per E-Mail senden",
@@ -1709,8 +1709,11 @@
     },
     "shortage": {
       "heardTitle": "Noch zu wenig gehört",
-      "heard": "Für einen Mix braucht Starr {{playsNeeded}} Wiedergaben von {{artistsNeeded}} Künstlern aus der Musik, die es hier gibt. Bisher sind es {{plays}} Wiedergaben und {{artists}} Künstler.",
-      "tracks": "Bisher passen nur {{found}} Tracks; ein Mix braucht {{needed}}. Starr sucht weiter.",
+      "heard": "Für einen Mix braucht Starr {{playsNeeded}} Wiedergaben von {{artistsNeeded}} Künstlern aus der Musik, die es hier gibt. Bisher sind es {{plays}} und {{artists}}.",
+      "artists_one": "{{number}} Künstler",
+      "artists_other": "{{number}} Künstler",
+      "tracks_one": "Bisher passt nur {{found}} Track; ein Mix braucht {{needed}}. Starr sucht weiter.",
+      "tracks_other": "Bisher passen nur {{found}} Tracks; ein Mix braucht {{needed}}. Starr sucht weiter.",
       "corners": "Starr sieht noch keine Ecke deines Geschmacks mit genug Tracks. Es sucht weiter.",
       "tooSmall": "Noch hast du keinen Künstler oft genug gehört, von dem es hier genug Songs gibt. Es braucht mindestens {{songs}} Songs und {{plays}} Wiedergaben.",
       "alone": "Zu den Künstlern, die du hier am meisten hörst, kennt Starr noch keine, die du regelmäßig daneben hörst. Es braucht mindestens {{sessions}} gemeinsame Sessions.",

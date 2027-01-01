@@ -458,7 +458,7 @@ describe('Adding a service: check', () => {
   })
 
   it.each([
-    ['a wrong key', 'credentials_invalid', 'The service rejected the API key.'],
+    ['a wrong key', 'credentials_invalid', 'The service rejected the credentials.'],
     ['an address nobody answers at', 'transient', /could not reach the service/],
   ])('leaves nothing behind after %s, and a retry adds one service', async (_, code, message) => {
     server.checks = [code]

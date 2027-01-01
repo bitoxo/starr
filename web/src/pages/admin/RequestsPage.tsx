@@ -146,6 +146,9 @@ function acquisitionKind(acquisition: Acquisition): MediaKind {
   return acquisition.season != null ? 'series' : 'movie'
 }
 
+/** With its albums or seasons: one artist or series can have several rows. */
+const fullTitle = (title: string, units: string | null) => (units ? `${title} – ${units}` : title)
+
 function TitleCell({
   poster,
   title,
@@ -485,7 +488,9 @@ function RequestsView() {
             category={r.category}
             extra={unitsLabel(r.items)}
             onOpen={() => setOpen(r.id, { push: true })}
-            openLabel={t('requests.openDetails', { title: r.title })}
+            openLabel={t('requests.openDetails', {
+              title: fullTitle(r.title, unitsLabel(r.items)),
+            })}
             mark={r.decided && <DecidedMark kind={r.decided.kind} />}
           />
           {r.hidden && (
@@ -615,7 +620,7 @@ function RequestsView() {
           onChange: setSelected,
           // Neutral private rows are never decided blind.
           isSelectable: (r) => !r.redacted && (pending(r) || r.canRevoke),
-          rowLabel: (r) => t('requests.select', { title: r.title }),
+          rowLabel: (r) => t('requests.select', { title: fullTitle(r.title, unitsLabel(r.items)) }),
           allLabel: t('requests.selectAll'),
           clearLabel: t('requests.clearSelection'),
           bar: (chosen) => {
@@ -1117,7 +1122,9 @@ function AcquisitionsView() {
           category={a.category}
           extra={a.album?.title ?? seasonLabel([a.season])}
           onOpen={() => setOpen(a.id, { push: true })}
-          openLabel={t('acquisitions.openDetails', { title: a.title })}
+          openLabel={t('acquisitions.openDetails', {
+            title: fullTitle(a.title, a.album?.title ?? seasonLabel([a.season])),
+          })}
         />
       ),
     },

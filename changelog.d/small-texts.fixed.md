@@ -1,0 +1,1 @@
+- **Texts and messages**: a refused login is no longer called an API key, one track is counted as one, and messages don't cover the button you just pressed.

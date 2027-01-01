@@ -100,7 +100,7 @@ They need an email address. If somebody has none, add it on their page under **P
 5. Turn on **Also send by email** if you like. This needs the email server from above. Members get it unless they switched announcements off in their profile, and each email says how. Emails leave Starr, so write nothing private in them.
 6. Select **Send to … members**.
 
-**You see** the announcement in the list. Members see it on top of their pages and at the bell.
+**You see** the announcement in the list. Members see it on top of their pages and at the bell. On top, each member sees only the newest one that still runs.
 
 You can't change an announcement. **Take back** removes it from every page and bell and stops emails that still wait. Emails already sent stay sent. **Send again as new** starts another one with the same text.
 

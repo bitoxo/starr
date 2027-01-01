@@ -92,8 +92,8 @@ describe('notification preferences', () => {
     renderWithProviders(<NotificationPreferences />)
     expect(await screen.findByText('Ready to watch or listen to')).toBeTruthy()
     expect(screen.queryAllByRole('switch')).toHaveLength(0)
-    expect(screen.getByText(/Email isn't set up on this server yet/)).toBeTruthy()
-    expect(screen.getByText(/Ask your admin to set up email/)).toBeTruthy()
+    expect(screen.getByText(/This server doesn't send email at the moment/)).toBeTruthy()
+    expect(screen.getByText(/Ask your admin to switch on email/)).toBeTruthy()
     // Each kind says where it shows up now.
     expect(screen.getAllByText('In the bell')).toHaveLength(REQUEST_KINDS.length)
   })

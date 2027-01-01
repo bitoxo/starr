@@ -35,13 +35,12 @@ const members = [
   { id: 2, username: 'noah', displayName: 'Noah' },
 ]
 let reach: object
+let list: object[]
 
 function serve() {
   api.GET.mockImplementation((path: string) =>
     Promise.resolve(
-      ok(
-        path === '/api/v1/categories' ? categories : path === '/api/v1/members' ? members : [sent],
-      ),
+      ok(path === '/api/v1/categories' ? categories : path === '/api/v1/members' ? members : list),
     ),
   )
   api.POST.mockImplementation((path: string) =>
@@ -55,6 +54,7 @@ const sends = () =>
 
 beforeEach(() => {
   vi.resetAllMocks()
+  list = [sent]
   reach = { recipients: 12, emails: 8, emailAvailable: true, severalLanguages: false }
   serve()
 })
@@ -74,6 +74,27 @@ describe('Announcements', () => {
         params: { path: { id: 4 } },
       }),
     )
+  })
+
+  it('says that members with a newer one still running do not see it on top', async () => {
+    const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString()
+    list = [
+      { ...sent, id: 9, title: 'Taken back', takenBackBy: 'lena', takenBackAt: day(-1) },
+      { ...sent, id: 8, title: 'Over', endsAt: day(-1) },
+      { ...sent, id: 7, title: 'Newest', endsAt: day(3) },
+      { ...sent, id: 6, title: 'Older', endsAt: day(7) },
+      { ...sent, id: 5, title: 'Over, too', endsAt: day(-2) },
+    ]
+    renderWithProviders(<AnnouncementsPage />)
+    await screen.findByText('Older')
+    const noted = screen
+      .getAllByRole('row')
+      .filter((row) =>
+        row.textContent?.includes('Not on top for members with a newer one still running.'),
+      )
+    expect(noted.map((row) => within(row).getAllByRole('button')[0]?.textContent)).toEqual([
+      'Older',
+    ])
   })
 })
 
@@ -144,7 +165,7 @@ describe('a new announcement', () => {
   it('has no email without a server and notes several languages', async () => {
     reach = { recipients: 2, emails: 0, emailAvailable: false, severalLanguages: true }
     renderWithProviders(<NewAnnouncementPage />)
-    expect(await screen.findByText(/There is no email server yet/)).toBeTruthy()
+    expect(await screen.findByText(/No email server is switched on at the moment/)).toBeTruthy()
     expect(screen.getByRole<HTMLButtonElement>('switch').disabled).toBe(true)
     expect(screen.getByText(/in different languages/)).toBeTruthy()
   })

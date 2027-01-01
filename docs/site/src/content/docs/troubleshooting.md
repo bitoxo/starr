@@ -131,9 +131,9 @@ This signs the admin out everywhere, and only the new link lets them back in.
 
 Something runs at this address, but not where Starr looks. If you open the service under a path, such as `http://192.168.1.10:7878/radarr`, enter the address with that path.
 
-### "The service rejected the API key."
+### "The service rejected the credentials."
 
-Copy the key again. In Radarr it is under **Settings → General**, in the **Security** section.
+Copy the API key again. In Radarr it is under **Settings → General**, in the **Security** section. Navidrome has no API key: enter the username and password of one of its admins again.
 
 ### "This is TMDB's API key. Paste the API Read Access Token instead"
 

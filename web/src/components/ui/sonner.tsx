@@ -1,14 +1,20 @@
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
 
+import { useToastsClearOfPressed } from '@/lib/toastsClear'
+
+// Clear of the menu, of a selection bar, of the screen's edges (`index.css`) and of the button just
+// pressed.
+const BOTTOM = 'max(var(--toast-bottom), var(--over-pressed, 0px))'
+
 export function Toaster(props: ToasterProps) {
+  useToastsClearOfPressed()
   return (
     <Sonner
       theme="dark"
       position="bottom-right"
-      // Clear of the menu, of a selection bar and of the screen's edges (`index.css`).
-      offset={{ bottom: 'var(--toast-bottom)', right: 'calc(var(--safe-right) + 24px)' }}
+      offset={{ bottom: BOTTOM, right: 'calc(var(--safe-right) + 24px)' }}
       mobileOffset={{
-        bottom: 'var(--toast-bottom)',
+        bottom: BOTTOM,
         right: 'calc(var(--safe-right) + 16px)',
         left: 'calc(var(--safe-left) + 16px)',
       }}

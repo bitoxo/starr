@@ -967,6 +967,11 @@
       flex-direction: row;
       gap: 7px;
     }
+    /* The word stands to the right of the icon here. */
+    .menu-badge {
+      right: 12px;
+      left: auto;
+    }
   }
   @media (width < 22rem) {
     .glass-menu {

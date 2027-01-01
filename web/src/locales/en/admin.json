@@ -154,7 +154,7 @@
       "done": "Done",
       "back": "Edit settings",
       "editTitle": "Edit {{name}}",
-      "editDescription": "A new URL or API key is checked first and applied only if the check passes.",
+      "editDescription": "Starr checks new connection details first and applies them only if the check passes.",
       "apiKeyTmdb": "API Read Access Token",
       "baseUrlHintTmdb": "TMDB's API address; keep the default.",
       "baseUrlHintMusicBrainz": "MusicBrainz's address; keep the default unless you run your own mirror. Starr sends musicbrainz.org about one request per second and any other host (your mirror) up to ten. Lists come from ListenBrainz, covers from the Cover Art Archive.",
@@ -203,7 +203,7 @@
         "lost_other": "If you remove {{service}} now, it keeps looking for them. Wait until Starr has switched them off, or turn off their monitoring in {{service}} yourself. While writes are paused, Starr switches nothing off."
       },
       "title": "Remove {{name}}?",
-      "description": "Starr forgets this connection and its stored API key. Nothing changes in the service itself.",
+      "description": "Starr forgets this connection and any credentials stored for it. Nothing changes in the service itself.",
       "confirm": "Remove",
       "done": "{{name}} removed.",
       "inUse": "It is in use. Removing it takes away:",
@@ -232,14 +232,14 @@
       }
     },
     "errors": {
-      "credentials_invalid": "The service rejected the API key.",
+      "credentials_invalid": "The service rejected the credentials.",
       "transient": "Starr could not reach the service. Check the URL and that it is running.",
       "throttled": "The service got too many requests and asked Starr to wait.",
       "not_found": "Nothing answered at this URL. Check the URL base.",
       "rejected": "The service refused the request.",
       "version_unsupported": "This version is older than Starr supports. Starr stays read-only.",
       "unknown": "The service answered in an unexpected way. Is this the right service?",
-      "credentials_unreadable": "Starr's secret key changed, so the stored API key can no longer be read. Re-enter the API key.",
+      "credentials_unreadable": "Starr's secret key changed, so the stored credentials can no longer be read. Enter them again.",
       "adapter_unknown": "This Starr version does not support this service type.",
       "services_name_taken": "A service with this name already exists.",
       "services_musicbrainz_exists": "MusicBrainz is connected already. Starr talks to it through one connection only, to stay within its limit of one request per second.",
@@ -1478,7 +1478,7 @@
       "code": {
         "transient": "The server did not answer; Starr tries again with the next run.",
         "throttled": "The server got too many requests and asked Starr to wait; Starr tries again with the next run.",
-        "credentials_invalid": "The server refused Starr's API key. Check it under Services.",
+        "credentials_invalid": "The server rejected Starr's credentials. Check them under Services.",
         "rejected": "The server refused the change.",
         "not_found": "The account no longer exists in the server.",
         "unknown": "The server answered unexpectedly; the change may not have landed.",
@@ -2214,7 +2214,7 @@
     },
     "hint": {
       "admin": "Administrator in the server. Starr never manages it.",
-      "serviceUser": "Starr's own account here: the user its API key belongs to. Never offered to a member.",
+      "serviceUser": "Starr's own account here: Starr uses it to access the server. Never offered to a member.",
       "locked": "Locked after failed logins. Starr never lifts a lockout.",
       "gone": "Missing from two complete scans since {{when}}; removed from this list after 30 days.",
       "missing": "Missing from the last complete scan; gone after a second one.",
@@ -3005,7 +3005,8 @@
       "open": "Until closed",
       "until": "Until {{date}}",
       "ended": "Ended",
-      "takenBack": "Taken back {{date}}"
+      "takenBack": "Taken back {{date}}",
+      "newer": "Not on top for members with a newer one still running."
     },
     "again": "Send again as new",
     "againLabel": "Send “{{title}}” again as new",
@@ -3034,7 +3035,7 @@
       "untilHint": "Empty: until each member closes it. It stays in the bell either way.",
       "email": "Also send by email",
       "emailHint": "To members with an address who have not switched announcements by email off. Emails leave Starr: write nothing private in them.",
-      "emailUnavailable": "There is no email server yet. Set it up under Notifications.",
+      "emailUnavailable": "No email server is switched on at the moment. You can set one up and switch it on under Notifications.",
       "languages": "These members use Starr in different languages. Your text is sent as you write it, without a translation.",
       "send": "Send",
       "sendTo_one": "Send to {{count}} member",

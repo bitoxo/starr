@@ -32,7 +32,12 @@ function Audience({ announcement }: { announcement: Announcement }) {
     : formatAndList(shown)
 }
 
-function State({ announcement }: { announcement: Announcement }) {
+/** Not taken back and not over: on the pages of whoever got it, unless a newer one is. */
+const isRunning = ({ takenBackAt, endsAt }: Announcement) =>
+  !takenBackAt && !(endsAt && new Date(endsAt) <= new Date())
+
+/** `newer`: one sent later still runs; members who got both see only that one on top. */
+function State({ announcement, newer }: { announcement: Announcement; newer: boolean }) {
   const { t } = useTranslation('admin')
   const { takenBackAt, endsAt } = announcement
   if (takenBackAt) {
@@ -42,13 +47,18 @@ function State({ announcement }: { announcement: Announcement }) {
       </StatusChip>
     )
   }
-  if (!endsAt) return <StatusChip tone="info">{t('announcements.states.open')}</StatusChip>
-  return new Date(endsAt) <= new Date() ? (
-    <StatusChip tone="neutral">{t('announcements.states.ended')}</StatusChip>
-  ) : (
-    <StatusChip tone="info">
-      {t('announcements.states.until', { date: formatDate(endsAt) })}
-    </StatusChip>
+  if (!isRunning(announcement)) {
+    return <StatusChip tone="neutral">{t('announcements.states.ended')}</StatusChip>
+  }
+  return (
+    <div className="flex max-w-44 flex-col items-start gap-1 max-md:items-end max-md:text-right">
+      <StatusChip tone="info">
+        {endsAt
+          ? t('announcements.states.until', { date: formatDate(endsAt) })
+          : t('announcements.states.open')}
+      </StatusChip>
+      {newer && <span className="text-sm text-text-3">{t('announcements.states.newer')}</span>}
+    </div>
   )
 }
 
@@ -61,6 +71,8 @@ export default function AnnouncementsPage() {
   const [reading, setReading] = useState<Announcement | null>(null)
   const [taking, setTaking] = useState<Announcement | null>(null)
   const [sort, setSort] = useUrlSort({ column: 'sent', direction: 'desc' })
+
+  const newest = Math.max(...(announcements.data ?? []).filter(isRunning).map((a) => a.id))
 
   const newButton = (
     <Button asChild variant="primary">
@@ -127,7 +139,7 @@ export default function AnnouncementsPage() {
       id: 'state',
       header: t('announcements.columns.state'),
       className: 'w-44',
-      cell: (a) => <State announcement={a} />,
+      cell: (a) => <State announcement={a} newer={a.id < newest} />,
     },
     {
       id: 'actions',

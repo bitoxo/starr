@@ -198,6 +198,7 @@ export function useMixWords() {
       return t('forYou.shortage.none', { needed: formatNumber(tracks.needed) })
     }
     return t('forYou.shortage.tracks', {
+      count: tracks.found,
       found: formatNumber(tracks.found),
       needed: formatNumber(tracks.needed),
     })
@@ -214,9 +215,12 @@ export function useMixWords() {
   const heard = ({ shortage }: MyMix): string | null =>
     shortage?.plays && shortage.artists
       ? t('forYou.shortage.heard', {
-          plays: formatNumber(shortage.plays.found),
+          plays: plays(shortage.plays.found),
           playsNeeded: formatNumber(shortage.plays.needed),
-          artists: formatNumber(shortage.artists.found),
+          artists: t('forYou.shortage.artists', {
+            count: shortage.artists.found,
+            number: formatNumber(shortage.artists.found),
+          }),
           artistsNeeded: formatNumber(shortage.artists.needed),
         })
       : null
