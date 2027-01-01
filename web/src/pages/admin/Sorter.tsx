@@ -99,11 +99,11 @@ export function Sorter({ wishlist }: { wishlist: boolean }) {
       ref={block}
       id={SORTER.hash.slice(1)}
       aria-label={t('sorter.title')}
-      className="flex flex-col gap-3 border-t border-line pt-3"
+      className="flex flex-col gap-3 px-5 py-5"
     >
       <div>
         <div className="flex flex-wrap items-center gap-2">
-          <h5 className="font-medium text-text">{t('sorter.title')}</h5>
+          <h3 className="text-base font-semibold text-text">{t('sorter.title')}</h3>
           <StatusChip tone={sorter ? SERVICE_TONE[sorter.state] : 'neutral'}>
             {t(`sorter.state.${state}`)}
           </StatusChip>

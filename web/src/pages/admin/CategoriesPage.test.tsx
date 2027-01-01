@@ -1,11 +1,11 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { Route, Routes } from 'react-router'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { Route, Routes, useLocation } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CategorySettings, SourceMove } from '@/api/categories'
 import type { LeavingLidarrState } from '@/api/leavingLidarr'
 import { docsLinks } from '@/test/docs'
-import { nothingAt, ok, renderWithProviders } from '@/test/render'
+import { fail, nothingAt, ok, renderWithProviders } from '@/test/render'
 
 import CategoriesPage from './CategoriesPage'
 
@@ -136,8 +136,7 @@ describe('CategoriesPage', () => {
 
   it('leaves the language of movie and series data out of music', async () => {
     renderCategories('music')
-    const musicTabs = await screen.findByRole('tablist', { name: 'Music settings' })
-    fireEvent.click(within(musicTabs).getByRole('tab', { name: 'Discover' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Discover/ }))
     expect(
       screen.queryAllByRole('heading', { name: 'Language of movie and series data' }),
     ).toHaveLength(0)
@@ -213,8 +212,6 @@ describe('CategoriesPage', () => {
     })
     api.POST.mockResolvedValue(ok({}))
     renderCategories('music')
-    const tabs = await screen.findByRole('tablist', { name: 'Music settings' })
-    fireEvent.click(within(tabs).getByRole('tab', { name: 'Source' }))
     expect(await screen.findByText('Requests closed')).toBeTruthy()
     expect(screen.queryByText(/Requests stay closed until/)).toBeNull()
   })
@@ -228,8 +225,6 @@ describe('CategoriesPage', () => {
     // Whisparr can be set up already.
     expect(screen.getByRole('heading', { name: 'Source' })).toBeTruthy()
     expect(screen.getByRole('switch')).toHaveProperty('disabled', false)
-    // Every category can be selected.
-    for (const tab of screen.getAllByRole('tab')) expect(tab).toHaveProperty('disabled', false)
   })
 
   it('asks before switching a category off', async () => {
@@ -532,7 +527,7 @@ describe('CategoriesPage', () => {
       path === '/api/v1/categories' ? Promise.resolve(ok([music])) : base?.(path, init),
     )
     api.POST.mockResolvedValue(ok(music))
-    renderCategories('music')
+    renderCategories('music?section=services')
 
     const first = await screen.findByText('Priority 1')
     const second = screen.getByText('Priority 2')
@@ -653,12 +648,7 @@ describe('CategoriesPage', () => {
       return base?.(path, init)
     })
     renderCategories('podcasts')
-    const tabs = await screen.findByRole('tablist', { name: 'Category' })
-    expect(
-      within(tabs)
-        .getAllByRole('tab')
-        .map((tab) => tab.textContent),
-    ).toEqual(['Movies', 'Podcasts', 'Audiobooks'])
+    expect(await screen.findByRole('heading', { level: 1, name: 'Podcasts' })).toBeTruthy()
     // Off, no catalog, source or request sections, and Jellyfin does not fit.
     expect(screen.getByRole('switch')).toHaveProperty('disabled', false)
     expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false')
@@ -850,8 +840,6 @@ describe('how music gets its albums', () => {
     expect(await option('Starr').findByText('In use')).toBeTruthy()
     expect(docsLinks(screen.getByRole('region', { name: 'Starr' }))).toEqual([
       '/music-without-lidarr/',
-      '/sorter/#set-it-up',
-      '/own-service/',
     ])
   })
 
@@ -862,7 +850,7 @@ describe('how music gets its albums', () => {
     const button = option('Starr').getByRole('button', { name: 'Use Starr' })
     expect(button).toHaveProperty('disabled', true)
     const reason = document.getElementById(button.getAttribute('aria-describedby') as string)
-    expect(reason?.textContent).toMatch(/First add the music server/)
+    expect(reason?.textContent).toMatch(/First choose the music server/)
   })
 
   it('asks for nothing Lidarr needs, and never shows the name of its row', async () => {
@@ -872,119 +860,84 @@ describe('how music gets its albums', () => {
     expect(
       option('Starr').getByRole('link', { name: 'Show open requests' }).getAttribute('href'),
     ).toBe('/admin/requests?music=open')
-    const tabs = within(screen.getByRole('tablist', { name: 'Music settings' }))
-    expect(tabs.queryByRole('tab', { name: 'Source' })).toBeNull()
     expect(document.body.textContent).not.toMatch(
       /Starr wishlist|quality profile|root folder|Requests closed|Lidarr gets exactly/i,
     )
   })
 
-  describe('the services the admin runs', () => {
+  describe('as three questions', () => {
     const SERVICES = '/api/v1/admin/acquisition-services'
-    const service = (id: number, name: string, patch: object = {}) => ({
+    const own = (name: string, state: string, role = 'adapter') => ({
+      id: name.length,
+      name,
+      role,
+      state,
+      keyCreatedAt: '2026-12-01T10:00:00Z',
+      orders: 0,
+    })
+    const connected = (id: number, name: string, patch: object = {}) => ({
       id,
       name,
-      role: 'adapter',
-      state: 'connected',
-      keyCreatedAt: '2026-12-01T10:00:00Z',
-      lastUsedAt: '2026-12-02T10:00:00Z',
-      orders: 0,
+      adapterType: name.toLowerCase(),
+      capabilities: [],
+      lastCheckAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      lastError: null,
+      writes: { kind: 'source', state: 'live', automatic: false },
       ...patch,
     })
-    const serve = (source: unknown, services: unknown[] | null) =>
+    const serve = (
+      over: Partial<CategorySettings>,
+      services: unknown[] = [],
+      others: unknown[] = [connected(2, 'Navidrome')],
+    ) =>
       api.GET.mockImplementation((path: string) =>
         Promise.resolve(
-          path === SERVICES && !services
-            ? { data: undefined, error: { code: 'internal' }, response: { status: 500 } }
-            : ok(
-                path === SERVICES
-                  ? services
-                  : path === `${SERVICES}/quality`
-                    ? { quality: 'best' }
-                    : path === '/api/v1/categories'
-                      ? [music({ consumers: [NAVIDROME], source } as Partial<CategorySettings>)]
+          ok(
+            path === SERVICES
+              ? services
+              : path === `${SERVICES}/quality`
+                ? { quality: 'best' }
+                : path === '/api/v1/categories'
+                  ? [music({ consumers: [NAVIDROME], catalogs: [MUSICBRAINZ], ...over })]
+                  : path === '/api/v1/services'
+                    ? others
+                    : path === '/api/v1/services/{id}/source-lists'
+                      ? {
+                          qualityProfiles: [],
+                          rootFolders: [],
+                          metadataProfiles: [],
+                          libraries: [],
+                        }
                       : nothingAt(path),
-              ),
+          ),
         ),
       )
-    const section = async () =>
-      within(await screen.findByRole('region', { name: 'Services you run' }))
-    const row = async (name: string) => within((await section()).getByRole('listitem', { name }))
-    const choose = async (name: string, action: string) => {
-      const more = (await row(name)).getByRole('button', { name: `More for ${name}` })
-      fireEvent.keyDown(more, { key: 'Enter' })
-      fireEvent.click(await screen.findByRole('menuitem', { name: action }))
-    }
+    const MUSICBRAINZ = {
+      id: 9,
+      serviceId: 8,
+      serviceName: 'MusicBrainz',
+      adapterType: 'musicbrainz',
+      isDefault: true,
+      followCapPerWeek: 10,
+    } as unknown as CategorySettings['catalogs'][number]
+    const runs = async () => (await screen.findByRole('group', { name: 'What runs' })).textContent
 
-    it('adds one by name and shows its key once', async () => {
-      serve(WISHLIST_SOURCE, [])
-      api.POST.mockResolvedValue(ok({ id: 1, key: 'one-time-key' }))
+    it('asks who may, who brings and which quality, in this order', async () => {
+      serve({ source: WISHLIST_SOURCE as never })
       renderCategories('music')
-      expect((await section()).queryByText(/acquisition\/wanted/)).toBeNull()
-      fireEvent.click((await section()).getByRole('button', { name: 'Add a service' }))
-      const ask = within(await screen.findByRole('dialog'))
-      fireEvent.click(ask.getByRole('button', { name: 'Create key' }))
-      expect(api.POST).not.toHaveBeenCalled()
-      fireEvent.change(ask.getByRole('textbox', { name: /Name/ }), { target: { value: ' First ' } })
-      fireEvent.click(ask.getByRole('button', { name: 'Create key' }))
-      expect(await screen.findByText('one-time-key')).toBeTruthy()
-      expect(api.POST).toHaveBeenCalledWith(SERVICES, { body: { name: 'First', role: 'adapter' } })
-      expect(screen.getByText(/\/api\/v1\/acquisition\/wanted$/)).toBeTruthy()
-      fireEvent.click(screen.getByRole('button', { name: 'Done' }))
-      await waitFor(() => expect(document.body.textContent).not.toContain('one-time-key'))
-    })
-
-    it('shows how each one is, and the address at any time', async () => {
-      serve(WISHLIST_SOURCE, [
-        service(1, 'First', { orders: 2, version: '1.4' }),
-        service(2, 'Second', { state: 'attention', message: '<b>login</b> expired' }),
+      await screen.findByRole('region', { name: 'Starr' })
+      expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+        'May members request music?',
+        'Who brings the albums?',
+        'Which quality?',
+        'More settings',
       ])
-      renderCategories('music')
-      const first = await row('First')
-      expect(first.getByText('Connected')).toBeTruthy()
-      expect(first.getByText(/Last call .* · 2 albums · Version 1\.4/)).toBeTruthy()
-      const second = await row('Second')
-      expect(second.getByText('Needs attention')).toBeTruthy()
-      expect(second.getByText('<b>login</b> expired')).toBeTruthy()
-      expect((await section()).getByText(/\/api\/v1\/acquisition\/wanted$/)).toBeTruthy()
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Music')
     })
 
-    it('puts them in another order', async () => {
-      serve(WISHLIST_SOURCE, [service(1, 'First'), service(2, 'Second'), service(3, 'Third')])
-      api.PUT.mockResolvedValue(ok(undefined))
-      renderCategories('music')
-      const up = (await row('First')).getByRole<HTMLButtonElement>('button', {
-        name: 'Move First up',
-      })
-      expect(up.disabled).toBe(true)
-      fireEvent.click((await row('Third')).getByRole('button', { name: 'Move Third up' }))
-      await waitFor(() =>
-        expect(api.PUT).toHaveBeenCalledWith(`${SERVICES}/order`, { body: { ids: [1, 3, 2] } }),
-      )
-    })
-
-    it('pauses at once and asks before it removes', async () => {
-      serve(WISHLIST_SOURCE, [service(1, 'First')])
-      api.PATCH.mockResolvedValue(ok(undefined))
-      api.DELETE.mockResolvedValue(ok(undefined))
-      renderCategories('music')
-      const params = { path: { id: 1 } }
-      await choose('First', 'Pause')
-      await waitFor(() =>
-        expect(api.PATCH).toHaveBeenCalledWith(`${SERVICES}/{id}`, {
-          params,
-          body: { paused: true },
-        }),
-      )
-      await choose('First', 'Remove')
-      const confirm = within(await screen.findByRole('alertdialog'))
-      expect(api.DELETE).not.toHaveBeenCalled()
-      fireEvent.click(confirm.getByRole('button', { name: 'Remove' }))
-      await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith(`${SERVICES}/{id}`, { params }))
-    })
-
-    it('tells them in which quality music is wanted', async () => {
-      serve(WISHLIST_SOURCE, [service(1, 'First')])
+    it('tells the services in which quality music is wanted', async () => {
+      serve({ source: WISHLIST_SOURCE as never }, [own('First', 'connected')])
       api.PUT.mockResolvedValue(ok(undefined))
       renderCategories('music')
       const quality = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Quality' })
@@ -997,196 +950,110 @@ describe('how music gets its albums', () => {
       )
     })
 
-    it('says so when it cannot tell which there are', async () => {
-      serve(WISHLIST_SOURCE, null)
+    it('says so when it cannot tell the quality', async () => {
+      serve({ source: WISHLIST_SOURCE as never })
+      const others = api.GET.getMockImplementation()!
+      api.GET.mockImplementation((path: string) =>
+        path === `${SERVICES}/quality` ? Promise.resolve(fail('internal', 500)) : others(path),
+      )
       renderCategories('music')
-      expect(await screen.findByText(/can't say right now/)).toBeTruthy()
-      serve(WISHLIST_SOURCE, [service(1, 'First')])
-      fireEvent.click(option('Starr').getByRole('button', { name: 'Try again' }))
-      expect((await row('First')).getByText('Connected')).toBeTruthy()
+      const question = within(await screen.findByRole('region', { name: 'Which quality?' }))
+      expect(await question.findByRole('button', { name: 'Try again' })).toBeTruthy()
     })
 
-    it('is offered with Starr as the source only, but one that is left stays removable', async () => {
-      serve(LIDARR_SOURCE, [])
-      const first = renderCategories('music')
-      await screen.findByRole('region', { name: 'Starr' })
-      await waitFor(() => expect(api.GET).toHaveBeenCalledWith(SERVICES))
-      expect(screen.queryByRole('region', { name: 'Services you run' })).toBeNull()
-      first.unmount()
+    it.each(['#sorter', '#own-services'])(
+      'leads an old link to %s on to Services',
+      async (hash) => {
+        serve({ source: WISHLIST_SOURCE as never })
+        const Where = () => <p>{useLocation().pathname + useLocation().hash}</p>
+        renderWithProviders(
+          <Routes>
+            <Route path="/admin/media/categories/:category" element={<CategoriesPage />} />
+            <Route path="*" element={<Where />} />
+          </Routes>,
+          { path: `/admin/media/categories/music${hash}` },
+        )
+        expect(await screen.findByText(`/admin/media/services${hash}`)).toBeTruthy()
+      },
+    )
 
-      serve(LIDARR_SOURCE, [service(1, 'First')])
-      renderCategories('music')
-      expect((await section()).getByText(/still get the albums that are left/)).toBeTruthy()
-      expect(docsLinks().filter((page) => page === '/own-service/')).toHaveLength(1)
-      expect((await row('First')).getByRole('button', { name: 'More for First' })).toBeTruthy()
-      expect(screen.queryByRole('region', { name: 'Sorter' })).toBeNull()
+    it('opens the music servers for a link that leads there, with the focus', async () => {
+      serve({ source: WISHLIST_SOURCE as never })
+      renderCategories('music?section=services#open-in')
+      await screen.findByText('Open in')
+      expect(document.activeElement?.id).toBe('open-in')
     })
 
-    describe("Starr's sorter", () => {
-      const sorter = (patch: object = {}) => service(9, 'My tagger', { role: 'sorter', ...patch })
-      const block = async () => within(await screen.findByRole('region', { name: 'Sorter' }))
+    it("has Lidarr's own quality and folder with Lidarr", async () => {
+      serve({ source: LIDARR_SOURCE as never })
+      renderCategories('music')
+      expect(await screen.findByRole('combobox', { name: 'Quality profile' })).toBeTruthy()
+      expect(screen.getByRole('combobox', { name: 'Root folder' })).toBeTruthy()
+      expect(screen.queryByRole('combobox', { name: 'Quality' })).toBeNull()
+    })
 
-      it('is a part of its own, not one of the services', async () => {
-        serve(WISHLIST_SOURCE, [sorter()])
-        renderCategories('music')
-        expect((await block()).getByText('Running')).toBeTruthy()
-        expect(screen.queryByText('My tagger')).toBeNull()
-        const services = await section()
-        expect(services.queryByRole('listitem')).toBeNull()
-        // Without a service there is nothing to tell a quality or an address.
-        expect(services.queryByRole('combobox')).toBeNull()
-        expect(services.queryByText(/acquisition\/wanted/)).toBeNull()
-      })
+    it('asks for no quality before somebody brings the albums', async () => {
+      serve({ source: null })
+      renderCategories('music')
+      expect(await screen.findByText(/First choose who brings the albums/)).toBeTruthy()
+      expect(screen.queryByRole('group', { name: 'What runs' })).toBeNull()
+    })
 
-      it('is optional, and set up here with a key shown once', async () => {
-        serve(WISHLIST_SOURCE, [])
-        api.POST.mockResolvedValue(ok({ id: 9, key: 'one-time-key' }))
-        renderCategories('music')
-        expect((await block()).getByText('Not set up')).toBeTruthy()
-        expect((await block()).getByText(/^Optional\./)).toBeTruthy()
-        fireEvent.click((await block()).getByRole('button', { name: 'Set up the sorter' }))
-        const ask = within(await screen.findByRole('alertdialog'))
-        expect(ask.getByText(/delivered albums wait for the sorter/)).toBeTruthy()
-        expect(api.POST).not.toHaveBeenCalled()
-        fireEvent.click(ask.getByRole('button', { name: 'Create key' }))
-        expect(await screen.findByText('one-time-key')).toBeTruthy()
-        expect(api.POST).toHaveBeenCalledWith(SERVICES, {
-          body: { name: 'Sorter', role: 'sorter' },
-        })
-        // Where its container finds Starr, not the list the other services read.
-        expect(screen.getByText('http://starr:7979')).toBeTruthy()
-        fireEvent.click(screen.getByRole('button', { name: 'Done' }))
-        await waitFor(() => expect(document.body.textContent).not.toContain('one-time-key'))
-      })
+    it('says in one line what runs and what does not, and leads to the services', async () => {
+      serve({ source: WISHLIST_SOURCE as never }, [
+        own('First', 'connected'),
+        own('Second', 'paused'),
+        own('Another', 'silent'),
+        own('Tagger', 'attention', 'sorter'),
+      ])
+      renderCategories('music')
+      await waitFor(async () =>
+        expect(await runs()).toContain(
+          'Needs attention: Sorter · Paused: Second · No word from: Another · Running: First, Navidrome',
+        ),
+      )
+      expect(screen.getByRole('link', { name: 'Open services' }).getAttribute('href')).toBe(
+        '/admin/media/services#own-services',
+      )
+    })
 
-      it('takes another name when a service has its own', async () => {
-        serve(WISHLIST_SOURCE, [service(1, 'sorter')])
-        api.POST.mockResolvedValue(ok({ id: 9, key: 'one-time-key' }))
-        renderCategories('music')
-        fireEvent.click((await block()).getByRole('button', { name: 'Set up the sorter' }))
-        fireEvent.click(await screen.findByRole('button', { name: 'Create key' }))
-        await waitFor(() =>
-          expect(api.POST).toHaveBeenCalledWith(SERVICES, {
-            body: { name: 'Starr Sorter', role: 'sorter' },
-          }),
-        )
-      })
+    it('says who brings the files when no service does', async () => {
+      serve({ source: WISHLIST_SOURCE as never })
+      renderCategories('music')
+      await waitFor(async () => expect(await runs()).toMatch(/you add the files yourself/))
+    })
 
-      it.each([
-        ['new', 'Waiting for its first call', /Now start its container/, true],
-        ['connected', 'Running', /Last call .* · 2 albums not finished yet · Version 1\.4/, false],
-        ['silent', 'Silent', /Check that its container is running/, true],
-        ['paused', 'Paused', /wait until you resume it/, false],
-        ['attention', 'Needs attention', /“<b>\/music<\/b> is not mounted”/, false],
-      ])('says how it is: %s', async (state, chip, text, address) => {
-        serve(WISHLIST_SOURCE, [
-          sorter({
-            state,
-            orders: 2,
-            version: '1.4',
-            ...(state === 'new' && { lastUsedAt: null }),
-            ...(state === 'attention' && { message: '<b>/music</b> is not mounted' }),
-          }),
-        ])
-        renderCategories('music')
-        const now = await block()
-        expect(now.getByText(chip)).toBeTruthy()
-        expect(now.getByText(text)).toBeTruthy()
-        expect(now.queryByText('http://starr:7979') !== null).toBe(address)
-        expect(now.queryByRole('button', { name: /set up/i })).toBeNull()
+    it('names Lidarr in that line, also while its writes are paused', async () => {
+      const lidarr = connected(5, 'Lidarr', {
+        writes: { kind: 'source', state: 'paused', automatic: false },
       })
+      serve({ source: LIDARR_SOURCE as never }, [], [connected(2, 'Navidrome'), lidarr])
+      renderCategories('music')
+      await waitFor(async () =>
+        expect(await runs()).toContain('Paused: Lidarr · Running: Navidrome'),
+      )
+    })
 
-      it('is paused, resumed and removed here, and gets a new key', async () => {
-        serve(WISHLIST_SOURCE, [sorter({ state: 'paused' })])
-        api.PATCH.mockResolvedValue(ok(undefined))
-        api.DELETE.mockResolvedValue(ok(undefined))
-        api.POST.mockResolvedValue(ok({ id: 9, key: 'another-key' }))
-        renderCategories('music')
-        const params = { path: { id: 9 } }
-        fireEvent.click((await block()).getByRole('button', { name: 'Resume' }))
-        await waitFor(() =>
-          expect(api.PATCH).toHaveBeenCalledWith(`${SERVICES}/{id}`, {
-            params,
-            body: { paused: false },
-          }),
-        )
-        fireEvent.click((await block()).getByRole('button', { name: 'New key' }))
-        const replace = within(await screen.findByRole('alertdialog'))
-        fireEvent.click(replace.getByRole('button', { name: 'New key' }))
-        expect(await screen.findByText('another-key')).toBeTruthy()
-        expect(api.POST).toHaveBeenCalledWith(`${SERVICES}/{id}/key`, { params })
-        fireEvent.click(screen.getByRole('button', { name: 'Done' }))
-        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-        fireEvent.click((await block()).getByRole('button', { name: 'Remove' }))
-        const confirm = within(await screen.findByRole('alertdialog'))
-        expect(api.DELETE).not.toHaveBeenCalled()
-        fireEvent.click(confirm.getByRole('button', { name: 'Remove' }))
-        await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith(`${SERVICES}/{id}`, { params }))
-      })
+    it('keeps the rest folded up, one at a time, in the address', async () => {
+      serve({ source: WISHLIST_SOURCE as never })
+      renderCategories('music')
+      const services = await screen.findByRole('button', { name: /^Catalogs and music servers/ })
+      const quota = screen.getByRole('button', { name: /^Request quota/ })
+      expect(services.getAttribute('aria-expanded')).toBe('false')
+      fireEvent.click(services)
+      expect(await screen.findByText('Open in')).toBeTruthy()
+      fireEvent.click(quota)
+      expect(quota.getAttribute('aria-expanded')).toBe('true')
+      expect(services.getAttribute('aria-expanded')).toBe('false')
+      fireEvent.click(quota)
+      expect(quota.getAttribute('aria-expanded')).toBe('false')
+    })
 
-      it('stays in its place when nobody knows how it is', async () => {
-        serve(WISHLIST_SOURCE, null)
-        renderCategories('music')
-        expect((await block()).getByText('Not known')).toBeTruthy()
-        expect((await block()).queryByRole('button')).toBeNull()
-      })
-
-      it('asks who it is first, and says why it got no key', async () => {
-        serve(WISHLIST_SOURCE, [])
-        const refusal = (code: string, status: number) => ({
-          data: undefined,
-          error: { code },
-          response: new Response(null, { status }),
-        })
-        let elevated = false
-        api.POST.mockImplementation((path: string) => {
-          if (path === '/api/v1/auth/elevate') {
-            elevated = true
-            return Promise.resolve(ok({}))
-          }
-          return Promise.resolve(
-            elevated
-              ? refusal('acquisition.sorter_taken', 409)
-              : refusal('auth.elevation_required', 403),
-          )
-        })
-        renderCategories('music')
-        fireEvent.click((await block()).getByRole('button', { name: 'Set up the sorter' }))
-        fireEvent.click(await screen.findByRole('button', { name: 'Create key' }))
-        const password = await screen.findByLabelText(/password/i)
-        fireEvent.change(password, { target: { value: 'secret' } })
-        fireEvent.submit(password.closest('form')!)
-        await waitFor(() =>
-          expect(api.POST.mock.calls.filter(([path]) => path === SERVICES)).toHaveLength(2),
-        )
-        expect(screen.queryByText('The key for the sorter')).toBeNull()
-        expect((await block()).getByText('Not set up')).toBeTruthy()
-      })
-
-      it('keeps a new key on show when reading the services fails after it', async () => {
-        serve(LIDARR_SOURCE, [sorter()])
-        api.POST.mockImplementation(() => {
-          serve(LIDARR_SOURCE, null)
-          return Promise.resolve(ok({ id: 9, key: 'another-key' }))
-        })
-        const { client } = renderCategories('music')
-        fireEvent.click((await block()).getByRole('button', { name: 'New key' }))
-        const ask = within(await screen.findByRole('alertdialog'))
-        fireEvent.click(ask.getByRole('button', { name: 'New key' }))
-        expect(await screen.findByText('another-key')).toBeTruthy()
-        await waitFor(() =>
-          expect(client.getQueryState(['acquisition-services'])?.status).toBe('error'),
-        )
-        expect(screen.getByText('another-key')).toBeTruthy()
-      })
-
-      it('stays removable while Lidarr is the source again', async () => {
-        serve(LIDARR_SOURCE, [sorter()])
-        renderCategories('music')
-        expect((await block()).getByText(/still finishes the albums/)).toBeTruthy()
-        expect((await block()).getByRole('button', { name: 'Remove' })).toBeTruthy()
-        expect(screen.queryByRole('region', { name: 'Services you run' })).toBeNull()
-      })
+    it('opens what is missing for whoever has no catalog or music server yet', async () => {
+      serve({ source: null, catalogs: [] })
+      renderCategories('music')
+      const services = await screen.findByRole('button', { name: /^Catalogs and music servers/ })
+      expect(services.getAttribute('aria-expanded')).toBe('true')
     })
   })
 
@@ -1229,16 +1096,16 @@ describe('how music gets its albums', () => {
       )
     /** Only while both bring albums: what to turn off in Lidarr. */
     const BESIDE = /^Lidarr goes on loading what it monitors/
-    const block = () => screen.findByRole('group', { name: 'Leave Lidarr' })
-    const step = async (name: string) =>
-      within(
-        within(await block())
-          .getByText(name)
-          .closest('li')!,
-      )
+    const card = async () => within(await screen.findByRole('region', { name: 'Leave Lidarr' }))
+    const all = async () => {
+      fireEvent.click((await card()).getByRole('button', { name: 'All steps' }))
+      return within((await card()).getByRole('list'))
+    }
+    const step = (list: Awaited<ReturnType<typeof all>>, name: string) =>
+      within(list.getByText(name).closest('li')!)
 
-    it('waits folded up while Lidarr is the source, and says what comes first', async () => {
-      const all = steps(
+    it('is not there while Lidarr is the source, nor without one', async () => {
+      const first = steps(
         'done',
         'not_needed',
         'not_needed',
@@ -1248,32 +1115,42 @@ describe('how music gets its albums', () => {
         'open',
         'blocked',
       )
-      all[4]!.blockedBy = ['wishlist']
-      all[7]!.blockedBy = ['wishlist', 'watched_artists']
-      serve(LIDARR_SOURCE, state({ source: 'Lidarr', steps: all }))
-      renderCategories('music')
-      expect(((await block()) as HTMLDetailsElement).open).toBe(false)
-      expect(within(await block()).getByText('1 of 6 steps done')).toBeTruthy()
-      expect(within(await block()).queryByText(BESIDE)).toBeNull()
-      expect((await step('Music server')).getByText('Done')).toBeTruthy()
-      const adapters = await step('Service that brings albums')
-      expect(adapters.getByText('Not needed')).toBeTruthy()
-      // Its block appears only with Starr as the source.
-      expect(adapters.queryByRole('link')).toBeNull()
-      const wishlist = await step('Switch to Starr')
-      expect(wishlist.getByText('Music still uses Lidarr.')).toBeTruthy()
-      expect(wishlist.getByRole('link').getAttribute('href')).toBe('#starr')
-      const last = await step('Remove Lidarr')
-      expect(last.getByText('Later')).toBeTruthy()
-      expect(last.getByText('First: Switch to Starr, Take over the artists.')).toBeTruthy()
-      expect(last.queryByRole('link')).toBeNull()
+      for (const source of [LIDARR_SOURCE, null]) {
+        serve(source, state({ source: 'Lidarr', steps: first }))
+        const { unmount } = renderCategories('music')
+        await screen.findByRole('region', { name: 'Starr' })
+        await waitFor(() => expect(api.GET).toHaveBeenCalledWith('/api/v1/admin/leaving-lidarr'))
+        await act(() => new Promise((done) => setTimeout(done, 20)))
+        expect(screen.queryByText('Leave Lidarr')).toBeNull()
+        unmount()
+      }
     })
 
-    it('stands open with Starr as the source and leads to what is left', async () => {
+    it('shows the next step with its button and how many are left', async () => {
       serve(
         WISHLIST_SOURCE,
         state({
-          steps: steps('done', 'not_needed', 'open', 'done', 'done', 'open', 'open', 'open'),
+          steps: steps('done', 'not_needed', 'open', 'done', 'done', 'open', 'open', 'blocked'),
+        }),
+      )
+      renderCategories('music')
+      const block = await card()
+      expect(block.getByText('4 steps left')).toBeTruthy()
+      expect(block.getByRole('heading', { level: 3 }).textContent).toBe('Sorter')
+      expect(block.getByRole('link', { name: 'Go to the sorter' }).getAttribute('href')).toBe(
+        '/admin/media/services#sorter',
+      )
+      expect(block.getByText(BESIDE)).toBeTruthy()
+      expect(block.queryByText('Move open albums')).toBeNull()
+    })
+
+    it('has all steps on demand, each with where it is done', async () => {
+      const list = steps('done', 'open', 'open', 'done', 'done', 'open', 'open', 'blocked')
+      list[7]!.blockedBy = ['open_albums', 'watched_artists']
+      serve(
+        WISHLIST_SOURCE,
+        state({
+          steps: list,
           firstAlbum: { artist: 'A', title: 'One', at: '2026-12-01T10:00:00Z' },
           openAlbums: [
             { artist: 'B', title: 'Two', service: 'Lidarr', state: 'loading', complete: false },
@@ -1281,34 +1158,115 @@ describe('how music gets its albums', () => {
         }),
       )
       renderCategories('music')
-      expect(((await block()) as HTMLDetailsElement).open).toBe(true)
-      expect(within(await block()).getByText(BESIDE)).toBeTruthy()
-      expect((await step('Try it with one album')).getByText(/^A – One arrived/)).toBeTruthy()
-      const href = async (name: string) => (await step(name)).getByRole('link').getAttribute('href')
-      expect(await href('Service that brings albums')).toBe('#own-services')
-      expect(await href('Sorter')).toBe('#sorter')
-      expect(
-        (await step('Move open albums')).getByText(/^Starr hasn't taken over 1 open album yet/),
-      ).toBeTruthy()
-      expect(await href('Move open albums')).toBe('#open-albums')
-      expect((await step('Take over the artists')).getByText(/^3 artists/)).toBeTruthy()
-      const artists = await step('Take over the artists')
-      expect(artists.getByRole('button', { name: 'Choose artists' })).toBeTruthy()
-      expect(await href('Remove Lidarr')).toBe('/admin/media/services')
+      const found = await all()
+      const href = (name: string) => step(found, name).getByRole('link').getAttribute('href')
+      expect(step(found, 'Try it with one album').getByText(/^A – One arrived/)).toBeTruthy()
+      expect(href('Service that brings albums')).toBe('/admin/media/services#own-services')
+      expect(href('Move open albums')).toMatch(/#open-albums$/)
+      expect(step(found, 'Take over the artists').getByText(/^3 artists/)).toBeTruthy()
+      const last = step(found, 'Remove Lidarr')
+      expect(last.getByText('Later')).toBeTruthy()
+      expect(last.getByText('First: Move open albums, Take over the artists.')).toBeTruthy()
+      expect(last.queryByRole('link')).toBeNull()
     })
 
-    it('has nothing to turn off once no Lidarr is connected', async () => {
-      const album = { artist: 'B', title: 'Two', state: 'can_move', complete: false } as const
-      serve(WISHLIST_SOURCE, state({ lidarr: [], openAlbums: [album] }))
+    it('moves the open albums right there, not in two places', async () => {
+      serve(
+        WISHLIST_SOURCE,
+        state({
+          steps: steps('done', 'done', 'done', 'done', 'done', 'open', 'done', 'blocked'),
+          openAlbums: [
+            { artist: 'B', title: 'Two', service: 'Lidarr', state: 'can_move', complete: false },
+          ],
+        }),
+      )
+      const others = api.GET.getMockImplementation()!
+      api.GET.mockImplementation((path: string) =>
+        path === '/api/v1/categories/{category}/source/move' || path.endsWith('/source/move')
+          ? Promise.resolve(
+              ok({
+                to: 'wishlist',
+                service: 'Lidarr',
+                albums: 1,
+                staying: 0,
+                moving: 0,
+                notMoved: [],
+                ready: true,
+              }),
+            )
+          : others(path),
+      )
       renderCategories('music')
-      expect(within(await block()).queryByText(BESIDE)).toBeNull()
+      const button = await (await card()).findByRole('button', { name: 'Move 1 album' })
+      expect(screen.getAllByRole('button', { name: 'Move 1 album' })).toEqual([button])
+      expect(document.getElementById('open-albums')).not.toBeNull()
     })
 
-    it('moves on once the artists are dealt with', async () => {
+    it('stays with the open albums while they move', async () => {
+      serve(
+        WISHLIST_SOURCE,
+        state({
+          steps: steps('done', 'done', 'done', 'done', 'done', 'open', 'open', 'blocked'),
+          openAlbums: [
+            { artist: 'B', title: 'Two', service: 'Lidarr', state: 'moving', complete: false },
+          ],
+        }),
+      )
+      renderCategories('music')
+      expect((await card()).getByRole('heading', { level: 3 }).textContent).toBe('Move open albums')
+    })
+
+    it('leaves the focus alone when the open albums change their place', async () => {
+      const album = (is: 'can_move' | 'loading') =>
+        state({
+          steps: steps('done', 'done', 'done', 'done', 'done', 'open', 'open', 'blocked'),
+          openAlbums: [
+            { artist: 'B', title: 'Two', service: 'Lidarr', state: is, complete: false },
+          ],
+        })
+      const answer = (is: 'can_move' | 'loading') => {
+        serve(WISHLIST_SOURCE, album(is))
+        const others = api.GET.getMockImplementation()!
+        const offer = { to: 'wishlist', service: 'Lidarr', albums: 0, staying: 1, moving: 0 }
+        api.GET.mockImplementation((path: string) =>
+          path === '/api/v1/categories/{category}/source/move'
+            ? Promise.resolve(ok({ ...offer, ready: true, notMoved: [] }))
+            : others(path),
+        )
+      }
+      answer('can_move')
+      const { client } = renderCategories('music#open-albums')
+      await waitFor(() => expect(document.activeElement?.id).toBe('open-albums'))
+      expect((await card()).getByRole('heading', { level: 3 }).textContent).toBe('Move open albums')
+      const toggle = screen.getByRole('switch', { name: 'Offer Music to members' })
+      toggle.focus()
+      answer('loading')
+      await act(() => client.invalidateQueries())
+      expect(await screen.findByRole('region', { name: 'Open albums' })).toBeTruthy()
+      expect(document.activeElement).toBe(toggle)
+    })
+
+    it('goes on with the artists while the open albums are still loading', async () => {
+      serve(
+        WISHLIST_SOURCE,
+        state({
+          steps: steps('done', 'done', 'done', 'done', 'done', 'open', 'open', 'blocked'),
+          openAlbums: [
+            { artist: 'B', title: 'Two', service: 'Lidarr', state: 'loading', complete: false },
+          ],
+        }),
+      )
+      renderCategories('music')
+      expect((await card()).getByRole('heading', { level: 3 }).textContent).toBe(
+        'Take over the artists',
+      )
+    })
+
+    it('moves on once the artists are dealt with, and leaves their window open', async () => {
       const at = '2026-12-01T10:00:00Z'
-      const all = (...last: Steps[number]['status'][]) =>
+      const end = (...last: Steps[number]['status'][]) =>
         steps('done', 'not_needed', 'not_needed', 'done', 'done', 'done', ...last)
-      let leaving = state({ steps: all('open', 'blocked') })
+      let leaving = state({ steps: end('open', 'blocked') })
       let list: object = {
         artists: [{ name: 'Ada', mbid: 'ada', followers: 0 }],
         fetchedAt: at,
@@ -1325,20 +1283,23 @@ describe('how music gets its albums', () => {
       )
       api.PUT.mockImplementation(() => {
         list = { ...list, settledAt: at, settledBy: 'admin' }
-        leaving = state({ steps: all('done', 'open') })
+        leaving = state({ steps: end('done', 'open') })
         return Promise.resolve(ok(list))
       })
       renderCategories('music')
-      const artists = await step('Take over the artists')
-      fireEvent.click(artists.getByRole('button', { name: 'Choose artists' }))
+      fireEvent.click((await card()).getByRole('button', { name: 'Choose artists' }))
       fireEvent.click(await screen.findByRole('button', { name: 'Leave the rest' }))
       fireEvent.click(await screen.findByRole('button', { name: 'Leave them' }))
+      // The next step has come, and the window about the last one is still there.
+      await waitFor(() => expect(screen.getByText('Remove Lidarr')).toBeTruthy())
       await screen.findByRole('button', { name: 'Take back' })
       fireEvent.click(screen.getByRole('button', { name: 'Close' }))
-      expect((await step('Take over the artists')).getByText('Done')).toBeTruthy()
-      expect(
-        (await step('Remove Lidarr')).getByRole('link', { name: 'Open services' }),
-      ).toBeTruthy()
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      const block = await card()
+      expect(block.getByText('1 step left')).toBeTruthy()
+      expect(block.getByRole('link', { name: 'Open services' })).toBeTruthy()
+      // The button that opened it is gone with its step.
+      expect(document.activeElement).toBe(block.getByRole('heading', { level: 3 }))
     })
 
     it('does not call open what nobody has looked at', async () => {
@@ -1360,42 +1321,32 @@ describe('how music gets its albums', () => {
         }),
       )
       renderCategories('music')
-      expect((await step('Music server')).getByText('Not known')).toBeTruthy()
-      const artists = await step('Take over the artists')
-      expect(artists.getByText('Not known')).toBeTruthy()
-      expect(artists.getByRole('button', { name: 'Choose artists' })).toBeTruthy()
-      expect((await step('Try it with one album')).getByText('Open')).toBeTruthy()
+      const list = await all()
+      expect(step(list, 'Music server').getByText('Not known')).toBeTruthy()
+      expect(step(list, 'Take over the artists').getByText('Not known')).toBeTruthy()
+      expect(step(list, 'Try it with one album').getByText('Open')).toBeTruthy()
     })
 
-    it('stays while albums are left of a Lidarr that is gone', async () => {
+    it('stays while albums are left of a Lidarr that is gone, with nothing to turn off', async () => {
       serve(
         WISHLIST_SOURCE,
         state({
           lidarr: [],
-          adapters: ['First', 'Second'].map((name, id) => ({
-            id,
-            name,
-            role: 'adapter',
-            state: 'connected',
-            keyCreatedAt: '2026-12-01T10:00:00Z',
-            orders: 0,
-          })),
           openAlbums: [{ artist: 'B', title: 'Two', state: 'can_move', complete: false }],
           steps: steps('done', 'done', 'not_needed', 'done', 'done', 'open', 'not_needed', 'done'),
         }),
       )
       renderCategories('music')
-      expect(
-        (await step('Service that brings albums')).getByText('Connected: First, Second.'),
-      ).toBeTruthy()
-      const taken = await step('Take over the artists')
+      const list = await all()
+      expect((await card()).queryByText(BESIDE)).toBeNull()
+      const taken = step(list, 'Take over the artists')
       expect(taken.getByText('No Lidarr is connected any more.')).toBeTruthy()
-      expect(taken.queryByRole('link')).toBeNull()
-      expect((await step('Remove Lidarr')).getByText('Done')).toBeTruthy()
+      expect(taken.queryByRole('button')).toBeNull()
+      expect(step(list, 'Remove Lidarr').getByText('Done')).toBeTruthy()
     })
 
     it('is not there for whoever has no Lidarr', async () => {
-      serve(WISHLIST_SOURCE, state({ lidarr: [], steps: steps('done') }))
+      serve(WISHLIST_SOURCE, state({ lidarr: [], steps: steps('done', 'done', 'done', 'done') }))
       renderCategories('music')
       await screen.findByRole('region', { name: 'Starr' })
       await waitFor(() => expect(api.GET).toHaveBeenCalledWith('/api/v1/admin/leaving-lidarr'))

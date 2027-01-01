@@ -28,8 +28,11 @@ describe('routeTitleKey (a title per route)', () => {
     ['/admin/people/announcements/new', 'nav.announcements'],
     ['/admin/people/admins', 'nav.admins'],
     ['/admin/media/services', 'nav.services'],
-    ['/admin/media/categories', 'nav.categories'],
-    ['/admin/media/categories/series', 'nav.categories'],
+    ['/admin/media/categories', 'nav.settings'],
+    ['/admin/media/categories/series', 'categories.series'],
+    ['/admin/media/categories/audiobooks', 'categories.audiobooks'],
+    // Its name stays out of the tab here too.
+    ['/admin/media/categories/adult', 'nav.settings'],
     ['/admin/media/accounts', 'nav.accounts'],
     ['/admin/system/runs', 'nav.runs'],
     ['/admin/system/notifications', 'nav.notifications'],

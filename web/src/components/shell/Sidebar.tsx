@@ -57,17 +57,7 @@ export function RailTip({
   )
 }
 
-function NavItem({
-  entry,
-  rail,
-  badge,
-  onStay,
-}: {
-  entry: NavEntry
-  rail: boolean
-  badge?: NavBadge
-  onStay?: () => void
-}) {
+function NavItem({ entry, rail, badge }: { entry: NavEntry; rail: boolean; badge?: NavBadge }) {
   const { t } = useTranslation()
   const { pathname } = useLocation()
   const descriptionId = useId()
@@ -86,12 +76,7 @@ function NavItem({
         aria-current={active ? 'page' : undefined}
         // The count is described, not part of the name: "Inbox", "3 items need you".
         aria-describedby={count ? descriptionId : undefined}
-        state={tap.state}
-        replace={onStay && true}
-        onClick={(event) => {
-          tap.onClick(event)
-          if (event.defaultPrevented) onStay?.()
-        }}
+        {...tap}
         className={cn(
           itemBase,
           'h-10 text-base max-lg:h-11',
@@ -138,27 +123,18 @@ function NavItem({
   )
 }
 
-/**
- * Groups with headings when expanded, hairlines between them in the rail. In a layer with a history
- * entry of its own `onStay` closes it: links take that entry, a tap on the open page stays on it.
- */
+/** Groups with a hairline between them. */
 export function SidebarNav({
   label,
   groups,
   rail,
   badges = {},
-  onStay,
-  className,
 }: {
   label: string
   groups: NavGroup[]
   rail: boolean
   badges?: Record<string, NavBadge>
-  onStay?: () => void
-  className?: string
 }) {
-  const { t } = useTranslation()
-  const id = useId()
   return (
     <nav
       // The rail builds its items anew: the marker starts there at once instead of gliding.
@@ -166,40 +142,16 @@ export function SidebarNav({
       aria-label={label}
       onKeyDown={onNavKeyDown}
       data-marker-row
-      className={cn('nav-hold isolate flex flex-col', className)}
+      className="nav-hold isolate flex flex-col"
     >
-      {groups.map((group, index) => {
-        const headingId = `${id}-${group.id}`
-        const items = group.items.map((entry) => (
-          <NavItem
-            key={entry.to}
-            entry={entry}
-            rail={rail}
-            badge={badges[entry.to]}
-            onStay={onStay}
-          />
-        ))
-        return (
-          <div key={group.id} className="flex flex-col gap-0.5">
-            {index > 0 && (rail || !group.heading) && <div className="mx-2 my-2.5 h-px bg-line" />}
-            {group.heading ? (
-              <div role="group" aria-labelledby={headingId} className="flex flex-col gap-0.5">
-                <p
-                  id={headingId}
-                  className={cn(
-                    rail ? 'sr-only' : 'type-label px-3 pt-4 pb-1.5 text-xs text-text-3',
-                  )}
-                >
-                  {t(group.heading as 'nav.discover')}
-                </p>
-                {items}
-              </div>
-            ) : (
-              items
-            )}
-          </div>
-        )
-      })}
+      {groups.map((group, index) => (
+        <div key={group.id} className="flex flex-col gap-0.5">
+          {index > 0 && <div className="mx-2 my-2.5 h-px bg-line" />}
+          {group.items.map((entry) => (
+            <NavItem key={entry.to} entry={entry} rail={rail} badge={badges[entry.to]} />
+          ))}
+        </div>
+      ))}
     </nav>
   )
 }

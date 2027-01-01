@@ -58,59 +58,61 @@ const isDealtWith = ({ artists: a }: Lidarr) =>
  * The step "Take over the artists": Lidarr finds new albums of the artists it watches by itself.
  * Before it goes, an admin has members follow those that matter and leaves the others on purpose.
  */
-export function WatchedArtists({ lidarr }: { lidarr: Lidarr[] }) {
+export function WatchedArtists({
+  lidarr,
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+}: {
+  lidarr: Lidarr[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onCloseAutoFocus: (event: Event) => void
+}) {
   const { t } = useTranslation('admin')
-  const [open, setOpen] = useState(false)
   const [chosen, setChosen] = useState<number | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   // Chosen once per opening, so that nothing changes under whoever finishes one of several.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) setChosen((lidarr.find((l) => !isDealtWith(l)) ?? lidarr[0])?.id ?? null)
+  }
   const id = (lidarr.find((l) => l.id === chosen) ?? lidarr[0])?.id
   if (id === undefined) return null
   return (
-    <>
-      <Button
-        size="sm"
-        variant="ghost"
-        className="max-sm:-ml-3.5"
-        onClick={() => {
-          setChosen((lidarr.find((l) => !isDealtWith(l)) ?? lidarr[0])?.id ?? null)
-          setOpen(true)
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        onCloseAutoFocus={onCloseAutoFocus}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          heading.current?.focus()
         }}
+        className={cn(
+          // As high for a long list as for what a search leaves of it.
+          'lg:max-w-[42rem] lg:p-8 lg:has-data-long-list:h-[min(48rem,calc(var(--safe-height)-48px))]',
+          FULL_ON_TOUCH,
+        )}
       >
-        {t('leaving.artists.open')}
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent
-          onOpenAutoFocus={(event) => {
-            event.preventDefault()
-            heading.current?.focus()
-          }}
-          className={cn(
-            // As high for a long list as for what a search leaves of it.
-            'lg:max-w-[42rem] lg:p-8 lg:has-data-long-list:h-[min(48rem,calc(var(--safe-height)-48px))]',
-            FULL_ON_TOUCH,
-          )}
-        >
-          <DialogHeader>
-            <DialogTitle ref={heading} tabIndex={-1} className="outline-none">
-              {t('leaving.artists.title')}
-            </DialogTitle>
-          </DialogHeader>
-          {lidarr.length > 1 && (
-            <div className="shrink-0">
-              <Segmented
-                label={t('leaving.artists.which')}
-                options={lidarr.map((l) => String(l.id))}
-                value={String(id)}
-                onChange={(value) => setChosen(Number(value))}
-                render={(value) => lidarr.find((l) => String(l.id) === value)?.name ?? value}
-              />
-            </div>
-          )}
-          <ArtistsOf key={id} serviceId={id} heading={heading} />
-        </DialogContent>
-      </Dialog>
-    </>
+        <DialogHeader>
+          <DialogTitle ref={heading} tabIndex={-1} className="outline-none">
+            {t('leaving.artists.title')}
+          </DialogTitle>
+        </DialogHeader>
+        {lidarr.length > 1 && (
+          <div className="shrink-0">
+            <Segmented
+              label={t('leaving.artists.which')}
+              options={lidarr.map((l) => String(l.id))}
+              value={String(id)}
+              onChange={(value) => setChosen(Number(value))}
+              render={(value) => lidarr.find((l) => String(l.id) === value)?.name ?? value}
+            />
+          </div>
+        )}
+        <ArtistsOf key={id} serviceId={id} heading={heading} />
+      </DialogContent>
+    </Dialog>
   )
 }
 

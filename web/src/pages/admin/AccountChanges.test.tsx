@@ -18,7 +18,7 @@ import {
   undecided,
 } from '@/test/accountWrites'
 import { docsLinks } from '@/test/docs'
-import { fail, ok, renderWithProviders } from '@/test/render'
+import { fail, nothingAt, ok, renderWithProviders } from '@/test/render'
 
 import AccountsPage from './AccountsPage'
 import CategoriesPage from './CategoriesPage'
@@ -83,7 +83,9 @@ beforeEach(() => {
     },
   }
   api.GET.mockImplementation((path: string) =>
-    Promise.resolve(answers[path] === null ? fail('internal', 500) : ok(answers[path] ?? [])),
+    Promise.resolve(
+      answers[path] === null ? fail('internal', 500) : ok(answers[path] ?? nothingAt(path)),
+    ),
   )
   for (const write of [api.POST, api.PUT, api.PATCH, api.DELETE]) {
     write.mockResolvedValue(ok(WATCHED[0]))
@@ -98,7 +100,7 @@ const at = (pattern: string, element: ReactNode, path: string) =>
     { path },
   )
 
-const PAUSE_FIRST = /select “Pause writes” for the server under Media stack → Accounts/
+const PAUSE_FIRST = /select “Pause writes” for the server under People → Accounts/
 const RANDOM = /sets a random password. The old password of a linked account is gone for good/
 
 describe('switching a category off', () => {
@@ -232,7 +234,11 @@ describe('adding a server to “Open in” that no category uses', () => {
   })
 
   async function choose() {
-    at('/admin/media/categories/:category', <CategoriesPage />, '/admin/media/categories/music')
+    at(
+      '/admin/media/categories/:category',
+      <CategoriesPage />,
+      '/admin/media/categories/music?section=services',
+    )
     fireEvent.change(await screen.findByRole('combobox', { name: 'Add a media server' }), {
       target: { value: String(NAVIDROME) },
     })
@@ -280,7 +286,11 @@ describe('adding a server to “Open in” that no category uses', () => {
     answers['/api/v1/services/{id}/libraries'] = {
       libraries: [{ id: 'lib-Songs', name: 'Songs', content: 'music', category: null }],
     }
-    at('/admin/media/categories/:category', <CategoriesPage />, '/admin/media/categories/music')
+    at(
+      '/admin/media/categories/:category',
+      <CategoriesPage />,
+      '/admin/media/categories/music?section=services',
+    )
     fireEvent.click(await screen.findByRole('button', { name: 'Choose libraries' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(await within(dialog).findByRole('checkbox', { name: /Songs/ }))

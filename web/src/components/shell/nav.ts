@@ -1,27 +1,17 @@
 import {
-  ActivityIcon,
   ClapperboardIcon,
   CompassIcon,
-  ContactIcon,
-  DiscAlbumIcon,
-  DownloadIcon,
   FilmIcon,
   HeadphonesIcon,
   HeartIcon,
   InboxIcon,
-  InfoIcon,
-  LayersIcon,
   ListChecksIcon,
-  LockIcon,
   LockOpenIcon,
-  MailIcon,
-  MegaphoneIcon,
-  MessageSquareTextIcon,
   MusicIcon,
   PodcastIcon,
   SearchIcon,
   ServerIcon,
-  ShieldIcon,
+  SettingsIcon,
   TvIcon,
   UsersIcon,
   type LucideIcon,
@@ -44,10 +34,9 @@ export interface NavEntry {
   sub?: boolean
 }
 
-/** A run of entries, optionally under a heading (`common` key); groups are separated. */
+/** A run of entries; groups are separated. */
 export interface NavGroup {
   id: string
-  heading?: string
   items: NavEntry[]
 }
 
@@ -129,69 +118,71 @@ export function memberNav(
   return groups
 }
 
-/** The admin navigation, grouped. Inbox carries the count of what waits. */
-const ADMIN_NAV: NavGroup[] = [
-  { id: 'inbox', items: [{ to: '/admin/inbox', icon: InboxIcon, label: 'nav.inbox' }] },
+export const ADMIN_SETTINGS = '/admin/media/categories'
+
+/** The admin's five places; the pages within one are in `placeOf`. Inbox carries a count. */
+export const ADMIN_PLACES: NavEntry[] = [
+  { to: '/admin/inbox', icon: InboxIcon, label: 'nav.inbox' },
   {
-    id: 'requests',
-    heading: 'nav.groupRequests',
-    items: [
-      { to: '/admin/requests', icon: ClapperboardIcon, label: 'nav.adminRequests' },
-      { to: '/admin/downloads', icon: DownloadIcon, label: 'nav.downloads' },
-    ],
+    to: '/admin/requests',
+    icon: ClapperboardIcon,
+    label: 'nav.adminRequests',
+    also: /^\/admin\/(downloads|album-notes)$/,
   },
   {
-    id: 'people',
-    heading: 'nav.groupPeople',
-    items: [
-      { to: '/admin/people/members', icon: UsersIcon, label: 'nav.members' },
-      { to: '/admin/people/invitations', icon: MailIcon, label: 'nav.invitations' },
-      {
-        to: '/admin/people/announcements',
-        icon: MessageSquareTextIcon,
-        label: 'nav.announcements',
-      },
-      { to: '/admin/people/admins', icon: ShieldIcon, label: 'nav.admins' },
-    ],
+    to: '/admin/people/members',
+    icon: UsersIcon,
+    label: 'nav.people',
+    also: /^\/admin\/(people\/|media\/accounts$)/,
   },
-  {
-    id: 'media',
-    heading: 'nav.groupMedia',
-    items: [
-      { to: '/admin/media/services', icon: ServerIcon, label: 'nav.services' },
-      { to: '/admin/media/categories', icon: LayersIcon, label: 'nav.categories' },
-      { to: '/admin/media/accounts', icon: ContactIcon, label: 'nav.accounts' },
-    ],
-  },
-  {
-    id: 'system',
-    heading: 'nav.groupSystem',
-    items: [
-      { to: '/admin/system/runs', icon: ActivityIcon, label: 'nav.runs' },
-      { to: '/admin/system/notifications', icon: MegaphoneIcon, label: 'nav.notifications' },
-      { to: '/admin/system/security', icon: LockIcon, label: 'nav.security' },
-      { to: '/admin/system/about', icon: InfoIcon, label: 'nav.about' },
-    ],
-  },
+  { to: '/admin/media/services', icon: ServerIcon, label: 'nav.services' },
+  { to: ADMIN_SETTINGS, icon: SettingsIcon, label: 'nav.settings', also: /^\/admin\/system\// },
 ]
 
-const ALBUM_NOTES: NavEntry = {
-  to: '/admin/album-notes',
-  icon: DiscAlbumIcon,
-  label: 'nav.albumNotes',
-}
+/** A page within a place. `label` is a `common` i18n key. */
+export type PlacePage = Pick<NavEntry, 'to' | 'label'>
 
-/** Admin pages that are there only while they have something to show. */
-export type AdminExtras = { albumNotes: boolean }
+const REQUESTS: PlacePage[] = [
+  { to: '/admin/requests', label: 'nav.adminRequests' },
+  { to: '/admin/downloads', label: 'nav.downloads' },
+]
+const ALBUM_NOTES: PlacePage = { to: '/admin/album-notes', label: 'nav.albumNotes' }
+const PEOPLE: PlacePage[] = [
+  { to: '/admin/people/members', label: 'nav.members' },
+  { to: '/admin/people/invitations', label: 'nav.invitations' },
+  { to: '/admin/people/announcements', label: 'nav.announcements' },
+  { to: '/admin/media/accounts', label: 'nav.accounts' },
+  { to: '/admin/people/admins', label: 'nav.admins' },
+]
+
+/** What an admin page belongs to, by what shows the way between its pages. */
+export type Place =
+  | { kind: 'tabs'; label: string; pages: PlacePage[] }
+  /** One of many, which the page of the place lists. */
+  | { kind: 'back'; label: string; to: string }
 
 /**
- * The admin navigation. The albums members miss stand below the requests once somebody noted one.
+ * The way from `pathname` to the other pages of its place; `null` where there is none. `albumNotes`:
+ * members miss albums. Their page names itself also once the last one is gone.
  */
-export function adminNav({ albumNotes }: AdminExtras): NavGroup[] {
-  if (!albumNotes) return ADMIN_NAV
-  return ADMIN_NAV.map((group) =>
-    group.id === 'requests' ? { ...group, items: [...group.items, ALBUM_NOTES] } : group,
-  )
+export function placeOf(pathname: string, { albumNotes }: { albumNotes: boolean }): Place | null {
+  const within = ADMIN_PLACES.find((place) => isActive(place, pathname))
+  switch (within?.label) {
+    case 'nav.adminRequests':
+      return {
+        kind: 'tabs',
+        label: within.label,
+        pages: albumNotes || pathname === ALBUM_NOTES.to ? [...REQUESTS, ALBUM_NOTES] : REQUESTS,
+      }
+    case 'nav.people':
+      return { kind: 'tabs', label: within.label, pages: PEOPLE }
+    case 'nav.settings':
+      return pathname === ADMIN_SETTINGS
+        ? null
+        : { kind: 'back', label: 'nav.allSettings', to: ADMIN_SETTINGS }
+    default:
+      return null
+  }
 }
 
 export const ADMIN_INBOX = '/admin/inbox'

@@ -215,7 +215,7 @@ describe('SoundAnalysis', () => {
     ],
     [
       { what: 'choose', names: ['Music'] },
-      'It needs a music server that is chosen for music. Choose Music under Services, “Open in”. Choose the server',
+      'It needs a music server that is chosen for music. Choose Music under “Catalogs and music servers”, “Open in”. Choose the server',
       '/admin/media/categories/music?section=services',
     ],
   ])('stays in view and says what is missing (%o)', async (missing, text, to) => {
@@ -279,7 +279,7 @@ describe('SoundAnalysis', () => {
     fireEvent.click(await toggle())
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
-        'No music server that hands out its files is chosen for music. Choose it under Categories, Music, Services.',
+        'No music server that hands out its files is chosen for music. Choose it under Settings, Music.',
       ),
     )
     expect((await toggle()).getAttribute('aria-checked')).toBe('false')

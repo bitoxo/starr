@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
+import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { LeavingLidarrState } from '@/api/leavingLidarr'
@@ -81,8 +82,26 @@ beforeEach(() => {
   api.PUT.mockReset()
 })
 
+/** Opened by a button elsewhere (`LeavingLidarr`). */
+function Opener({ all }: { all: ReturnType<typeof lidarr>[] }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Choose artists
+      </button>
+      <WatchedArtists
+        lidarr={all}
+        open={open}
+        onOpenChange={setOpen}
+        onCloseAutoFocus={() => undefined}
+      />
+    </>
+  )
+}
+
 const open = async (all = [lidarr(5, 'Lidarr')]) => {
-  const view = renderWithProviders(<WatchedArtists lidarr={all} />)
+  const view = renderWithProviders(<Opener all={all} />)
   fireEvent.click(screen.getByRole('button', { name: 'Choose artists' }))
   await screen.findByRole('dialog', { name: 'Take over the artists' })
   return view

@@ -36,7 +36,7 @@ The address applies to the whole Navidrome. While it points at Starr, nobody's p
 ## What you see, and what you don't
 
 - **History:** Starr shows it to the member alone. An admin has no access. If you [linked a member profile of your own](/members/#admins-are-not-members), you see that one, in the member view.
-- **Traces:** Starr's audit log notes that a member turned plays or mixes on or off, changed which mixes they get, or imported or deleted plays, but no song and no artist. **System → Runs** shows only counts.
+- **Traces:** Starr's audit log notes that a member turned plays or mixes on or off, changed which mixes they get, or imported or deleted plays, but no song and no artist. **Settings → Runs** shows only counts.
 - **Requests:** if a member follows the artists they play, you see the requests that come from it.
 - **The database:** plays stand unencrypted in `starr.db`. Whoever can read that file or a [backup](/backups/) can read them, and the page tells members so. A backup keeps them after a member deletes them.
 - **Playlists:** mixes are private in the member's account. Other members don't see them, Navidrome's admins do.
@@ -55,7 +55,7 @@ Starr changes only playlists it made itself, and leaves one alone for good once 
 
 ### Pause the playlists
 
-**From 0.17.0**, open **Media stack → Categories → Music**, tab **Mixes**. Before that, the switch is under **Media stack → Services**. It appears once a member has mixes on that Navidrome.
+**From 0.17.0**, open **Settings → Music → Mixes**. Before that, the switch is under **Services**. It appears once a member has mixes on that Navidrome.
 
 Select **Pause playlists**; up to 0.16.0, turn off the switch beside **Playlists of mixes**.
 
@@ -72,7 +72,7 @@ Starr can measure how the tracks of your library sound: tempo, loudness, key, fi
 
 It is off until you turn it on.
 
-1. Open **Media stack → Categories → Music**, tab **Mixes** (**from 0.17.0**; before that **Media stack → Services**).
+1. Open **Settings → Music → Mixes** (**from 0.17.0**; before that **Services**).
 2. Turn on **Sound analysis**.
 3. It works from 1 to 6 at night, in the time zone of your browser. For other hours select **Change**; up to 0.16.0 the fields stand on the page.
 

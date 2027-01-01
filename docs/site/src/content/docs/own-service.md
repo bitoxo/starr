@@ -18,7 +18,7 @@ What you add to your library, and whether you may, is up to you.
 
 ## Add a service
 
-1. Open **Media stack → Categories → Music**, tab **Services**. Under **Source**, in the card **Starr**, find **Services you run**.
+1. Open **Services**. Under **Get and sort music**, find **Services you run**. It is there once Starr is the [source of music](/music-without-lidarr/#set-it-up).
 2. Select **Add a service**, give it a name, and confirm with your admin password, and with a code if two-step verification is on.
 3. Copy both, the key and the **Address for your service**, into it.
 

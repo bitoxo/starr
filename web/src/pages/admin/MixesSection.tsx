@@ -1,12 +1,18 @@
 import { PauseIcon, PlayIcon } from 'lucide-react'
+import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
+import { toast } from 'sonner'
 
+import { useAttention } from '@/api/attention'
+import { useDismissAnalysisHint } from '@/api/audioAnalysis'
 import type { CategorySettings } from '@/api/categories'
+import { useApiErrorMessage } from '@/api/errors'
 import { type Service, useServiceTypes, useServices } from '@/api/services'
 import { ActionButton } from '@/components/ActionButton'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
+import { focusElement } from '@/lib/returnFocus'
 import { serviceStatus } from '@/lib/services'
 
 import { type Missing, SoundAnalysis } from './SoundAnalysis'
@@ -25,6 +31,7 @@ export function MixesSection({
   /** Follows the link to the category's services, which leaves this section. */
   onOpenServices: () => void
 }) {
+  const hint = useAttention().data?.soundAnalysisHint
   const services = useServices().data
   const types = useServiceTypes().data
   const withCapability = (capability: string) => {
@@ -54,25 +61,63 @@ export function MixesSection({
   const keeping = withCapability('playlists')
   // A server that is no longer chosen may still have some.
   const servers = keeping.connected.filter((s) => keeping.chosen.includes(s) || s.writes.playlists)
+  const all = useRef<HTMLDivElement>(null)
   return (
-    <>
+    <div ref={all} className="flex flex-col gap-4">
+      {hint && (
+        <SoundAnalysisHint
+          onDismissed={() => {
+            const next = all.current?.querySelector<HTMLElement>('h4')
+            if (next) focusElement(next, { quiet: true })
+          }}
+        />
+      )}
       <SoundAnalysis missing={missing()} onOpenServices={onOpenServices} />
       {servers.length > 0 && <MixPlaylists servers={servers} />}
-    </>
+    </div>
+  )
+}
+
+/** An invitation, once per instance: it has no state and no gold, so nothing looks broken. */
+function SoundAnalysisHint({ onDismissed }: { onDismissed: () => void }) {
+  const { t } = useTranslation('admin')
+  const dismiss = useDismissAnalysisHint()
+  const errorMessage = useApiErrorMessage()
+  return (
+    <div
+      role="note"
+      aria-label={t('soundAnalysis.hint.title')}
+      className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-card border border-dashed border-line px-4 py-3.5"
+    >
+      <div className="min-w-0 flex-1 basis-80">
+        <p className="text-base font-semibold text-text">{t('soundAnalysis.hint.title')}</p>
+        <p className="mt-1 max-w-prose text-sm text-text-2">{t('soundAnalysis.hint.text')}</p>
+      </div>
+      <ActionButton
+        size="sm"
+        variant="ghost"
+        busy={dismiss.isPending}
+        onClick={() => {
+          // Not `mutate` with callbacks: by then this hint is gone, and they with it.
+          void dismiss
+            .mutateAsync()
+            .then(onDismissed, (error: unknown) => toast.error(errorMessage(error)))
+        }}
+      >
+        {t('soundAnalysis.hint.dismiss')}
+      </ActionButton>
+    </div>
   )
 }
 
 function MixPlaylists({ servers }: { servers: Service[] }) {
   const { t } = useTranslation('admin')
   return (
-    <section
-      aria-labelledby="mix-playlists"
-      className="rounded-panel border border-line bg-night-1"
-    >
+    <section aria-labelledby="mix-playlists" className="rounded-card border border-line">
       <header className="border-b border-line px-5 py-4">
-        <h2 id="mix-playlists" className="type-display text-lg font-bold text-text">
+        <h4 id="mix-playlists" className="text-base font-semibold text-text">
           {t('mixPlaylists.title')}
-        </h2>
+        </h4>
         <p className="mt-0.5 text-sm text-text-2">{t('mixPlaylists.description')}</p>
       </header>
       <ul className="divide-y divide-line px-5">
@@ -101,7 +146,7 @@ function PlaylistsRow({ service }: { service: Service }) {
     <li className="flex flex-wrap items-center gap-x-6 gap-y-3 py-4">
       <div className="flex min-w-0 flex-1 basis-64 flex-col items-start gap-1">
         <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
-          <h3 className="font-semibold break-words text-text">{name}</h3>
+          <h5 className="font-semibold break-words text-text">{name}</h5>
           <StatusChip tone={{ none: 'neutral', on: 'ok', paused: 'warn' }[state] as 'ok'}>
             {t(`mixPlaylists.state.${state}`)}
           </StatusChip>

@@ -10,10 +10,10 @@ description: Let Starr look after approved albums, add your own files, and let m
 You need a music server that Starr supports: Navidrome, Jellyfin or Emby. Starr sees there when an album has arrived.
 
 1. Connect MusicBrainz and your music server, as in [steps 1 and 3 of the music guide](/music/#1-connect-musicbrainz).
-2. Open **Media stack → Categories → Music**. In the tab **Services**, choose MusicBrainz under **Catalog** and select **Add**, unless it stands there already.
+2. Open **Settings → Music**, and there **Catalogs and music servers**. Choose MusicBrainz under **Catalog** and select **Add**, unless it stands there already.
 3. Check that the music server stands under **Open in** with your music libraries. If not, add it there and select **Choose libraries**.
-4. Under **Source**, in the card **Starr**, select **Use Starr**. It needs no quality profile and no folder.
-5. In the tab **Discover**, select **Save and turn on Discover**, if you haven't done so before.
+4. Under **Who brings the albums?**, in the card **Starr**, select **Use Starr**. It needs no quality profile and no folder. Which quality you want stands below; your services are told.
+5. Open **Discover** and select **Save and turn on Discover**, if you haven't done so before.
 6. Turn on **Offer Music to members** at the top.
 
 **You see** "Discover ready", and **In use** in the card **Starr**.
@@ -25,7 +25,7 @@ You need a music server that Starr supports: Navidrome, Jellyfin or Emby. Starr 
 **Requests** has a filter **Music**. **All open albums at Starr** shows what still waits for your music server; albums still open at Lidarr are not among them until you [move them](#switch-between-lidarr-and-starr). **Nothing found**, **Needs attention** and **Not out yet** narrow the list down. Open a request to see each album with its link to MusicBrainz, what a service or the sorter said about it, and when your services look again.
 
 1. Tag the files of the album (see below) and put them where your music server looks for music. Or let [Starr's sorter](/sorter/#sort-files-of-your-own) do both.
-2. Under **Media stack → Services**, select **Check library** at your music server: Starr has it scan for new music and reads its albums after that. Above the button you see when it last read them. If the server can't be read or doesn't scan, it says why there.
+2. Under **Services**, select **Check library** at your music server: Starr has it scan for new music and reads its albums after that. Above the button you see when it last read them. If the server can't be read or doesn't scan, it says why there.
 
 Starr has a server scan at most every 5 minutes. If you select **Check library** again before that, Starr reads the albums as they are, and the scan follows. Without it Starr reads your libraries every hour, and finds what the server has scanned by itself.
 
@@ -42,7 +42,7 @@ If the server has scanned and doesn't show the album, the album is marked as not
 
 If the sorter [replaced old files](/sorter/#old-music-in-the-way) for an open album, the server may still list those, and they no longer play. So the album only counts as available once the server has scanned, or shows other files than before. If Starr can't tell, for example because scans are turned off, it goes by what the server lists an hour later.
 
-**To turn this off,** open the music server under **Media stack → Services** and switch off **Scan for new albums**. There are no scans either while writes to the server are paused; in Navidrome that is also what pausing the playlists does. Then start them there yourself; **Check library** only reads.
+**To turn this off,** open the music server under **Services** and switch off **Scan for new albums**. There are no scans either while writes to the server are paused; in Navidrome that is also what pausing the playlists does. Then start them there yourself; **Check library** only reads.
 
 **Export**, in **Requests** once you filter by open albums, saves the albums of the requests shown as a CSV or text file, one line for each, or copies them. It doesn't include the names of members.
 

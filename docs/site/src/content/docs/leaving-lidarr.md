@@ -17,24 +17,24 @@ Starr [shows how far you are](#see-how-far-you-are).
 
 ## 1. Check your music server
 
-Under **Media stack → Categories → Music**, tab **Services**, your music server has to stand under **Open in**, with your music libraries. Without one, Starr can't tell that an album has arrived, and you can't choose Starr as the source.
+Under **Settings → Music**, open **Catalogs and music servers**. Your music server has to stand under **Open in**, with your music libraries. Without one, Starr can't tell that an album has arrived, and you can't choose Starr as the source.
 
 While Lidarr still runs, let it [tag the files it has](/music/#6-let-lidarr-tag-the-files): use **Preview Retag** on each artist's page, because the setting alone does not reliably change files Lidarr already has. Then let your music server scan again. Lidarr doesn't write MusicBrainz IDs by default, and albums without them show as available only if they were open without Lidarr and [Starr matched them](/music-without-lidarr/#files-without-musicbrainz-tags).
 
 ## 2. Decide who brings the albums
 
 - **You do.** You need nothing else. **Requests**, with the filter **Music** on **All open albums at Starr**, shows what is wanted, and you put the files where your music server looks for them.
-- **A program of yours does.** [Connect it](/own-service/) after step 3, where its card appears. This is experimental.
+- **A program of yours does.** [Connect it](/own-service/) after step 3, under **Services**. This is experimental.
 
 [Starr's sorter](/sorter/) can tag and sort the files in both cases. It is optional and experimental too.
 
 ## 3. Switch to Starr
 
-In the same tab, under **Source**, select **Use Starr** in the card **Starr**. From now on Starr takes over newly approved albums. Requests that are open at Lidarr stay there, and Lidarr goes on with them. If another member requests one of these albums, that request joins them at Lidarr, unless the album failed there. Members notice nothing.
+On the same page, under **Who brings the albums?**, select **Use Starr** in the card **Starr**. From now on Starr takes over newly approved albums. Requests that are open at Lidarr stay there, and Lidarr goes on with them. If another member requests one of these albums, that request joins them at Lidarr, unless the album failed there. Members notice nothing.
 
 ## 4. Try it with one album
 
-Request an album, bring its files and select **Check library** at your music server under **Media stack → Services**.
+Request an album, bring its files and select **Check library** at your music server under **Services**.
 
 **You see** the request as available, and whoever asked for it is told. If it stays open, [find out why](/music-without-lidarr/#tag-your-files) before you go on.
 
@@ -42,7 +42,7 @@ If you connect a program or the sorter only after this, repeat the step: **Try i
 
 ## 5. Move the open albums
 
-After the switch, the category shows the block **Open albums**. Select **Move … albums**. Starr first stops Lidarr from looking for them.
+After the switch, **Settings → Music** counts the open albums. Select **Move … albums** there. Starr first stops Lidarr from looking for them.
 
 - **Not found yet:** Starr takes the album over.
 - **Complete at Lidarr, but your music server doesn't show it**, usually because the files have no MusicBrainz tags: it moves too, and nobody loads it a second time. It then waits for your music server. Starr [matches the files](/music-without-lidarr/#files-without-musicbrainz-tags) if it can, or asks you in the **Inbox**. Otherwise tag them, or select **Mark arrived**. If the files are gone, revoke the request: a new one is brought like any other album.
@@ -74,13 +74,13 @@ If Lidarr no longer answers and Starr has no list yet, **Do without the list** a
 
 ## 7. Remove Lidarr
 
-Remove it under **Media stack → Services**. Starr first says how many requests are still open there. It should say nothing of them now.
+Remove it under **Services**. Starr first says how many requests are still open there. It should say nothing of them now.
 
 Removing Lidarr from Starr changes nothing in Lidarr. It keeps looking for what it monitors, until you turn that off there or stop Lidarr.
 
 ## See how far you are
 
-Under **Media stack → Categories → Music**, tab **Services**, the block **Leave Lidarr** stands below the two sources while a Lidarr is connected or albums still wait there. Open it to see these steps, each with what Starr knows about it and where to take it:
+From step 3 on, **Settings → Music** has the card **Leave Lidarr** at the top, while a Lidarr is connected or albums still wait there. It shows the next step with its button, and how many are left. The Inbox names the next step too. **All steps** shows each one with what Starr knows about it:
 
 - **Done**, or **Open:** you can do it now.
 - **Not known:** Starr hasn't read your music server, or the artists Lidarr watches.
@@ -92,12 +92,12 @@ Under **Media stack → Categories → Music**, tab **Services**, the block **Le
 ## Go back
 
 - **Before you removed Lidarr:** select **Use Lidarr** in the same place. Starr kept its settings. Then move the open albums in the block **Open albums**: Lidarr searches for them as for new requests. Albums that are partly there stay with Starr.
-- **Afterwards:** [connect Lidarr again](/music/#2-connect-lidarr), choose it under **Source** and choose its profiles and folder again. Then move the albums as above.
+- **Afterwards:** [connect Lidarr again](/music/#2-connect-lidarr), choose it under **Who brings the albums?** and choose its profiles and folder again. Then move the albums as above.
 
 Artists that members follow since step 6 stay followed. Starr then requests their new albums at Lidarr.
 
 ## If you remove Lidarr earlier
 
-Requests still open there fail. The members who made them see that and usually get a message. You can repair it: while music uses Starr, the block **Open albums** offers to move them. What Lidarr had completely is not loaded again.
+Requests still open there fail. The members who made them see that and usually get a message. You can repair it: while music uses Starr, **Settings → Music** offers to move them. What Lidarr had completely is not loaded again.
 
 This is also the way out for an album that never gets done at Lidarr. Once Starr has taken it over, you can select **Mark arrived** in the request. But a program of yours that brings albums gets it like any other, so pause the program until you have marked it.

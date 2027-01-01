@@ -1,0 +1,1 @@
+- **Music settings**: three questions come first: who may request, who brings the albums, in which quality. One line says what runs; everything else is folded up below.

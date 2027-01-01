@@ -15,7 +15,7 @@ With Jellyfin or Emby connected, Starr shows members what is already there and g
 
 ### 1. Enter address and key
 
-1. Under **Media stack → Services**, select **Add service**, choose **Jellyfin** or **Emby** and select **Continue**.
+1. Under **Services**, select **Add service**, choose **Jellyfin** or **Emby** and select **Continue**.
 2. Enter the **URL** at which Starr reaches the server, such as `http://192.168.1.10:8096`, and the API key.
 3. Enter the **Public URL**, such as `https://watch.example.com`. This is the address members open.
 4. Select **Connect and check**.
@@ -43,7 +43,7 @@ Look at a movie you have, as a member.
 
 **If it goes wrong:**
 
-- **No link:** the **Public URL** is missing. Add it to the service under **Media stack → Services**.
+- **No link:** the **Public URL** is missing. Add it to the service under **Services**.
 - **The title can still be requested:** see the next section.
 
 ## How Starr recognizes a title

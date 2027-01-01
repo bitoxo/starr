@@ -10,7 +10,6 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { toast } from 'sonner'
 import { z } from 'zod'
 
 import {
@@ -19,7 +18,6 @@ import {
   useAttention,
   useDropAttentionItems,
 } from '@/api/attention'
-import { useDismissAnalysisHint } from '@/api/audioAnalysis'
 import { useApiErrorMessage } from '@/api/errors'
 import { type AdminRequest, refOf, useApproveRequests } from '@/api/requests'
 import { ActionButton } from '@/components/ActionButton'
@@ -44,10 +42,10 @@ import { cn } from '@/lib/utils'
 
 import { AdminDocsLink } from './AdminDocsLink'
 import { useApprovalFeedback } from './approvals'
-import { Actions } from './inbox/Actions'
 import { ItemActions, ItemBody, ItemThumb, ItemWho, KindChip } from './inbox/InboxItem'
 import { itemTopic, useCategoryLabel, useItemTitle } from './inbox/items'
 import { useActionError } from './inbox/useActionError'
+import { LeavingLidarrLine } from './LeavingLidarr'
 import { ReasonDialog } from './ReasonDialog'
 
 /*
@@ -262,9 +260,7 @@ export default function InboxPage() {
         <Sections items={items} openId={open} onResolved={resolved} onResolvedMany={resolvedMany} />
       )}
       {attention.data.decidedThisWeek && <DecidedByStarr {...attention.data.decidedThisWeek} />}
-      {attention.data.soundAnalysisHint && (
-        <SoundAnalysisHint onDismissed={() => heading.current && focusElement(heading.current)} />
-      )}
+      <LeavingLidarrLine />
     </div>
   )
 
@@ -302,53 +298,6 @@ function DecidedByStarr({ albums, replaced }: { albums: number; replaced: number
           {t('inbox.decided.open')}
         </Link>
       </Button>
-    </section>
-  )
-}
-
-/**
- * An invitation, below everything that needs someone: it has no state, no count and no gold, so it
- * never looks like something is broken.
- */
-function SoundAnalysisHint({ onDismissed }: { onDismissed: () => void }) {
-  const { t } = useTranslation('admin')
-  const dismiss = useDismissAnalysisHint()
-  const errorMessage = useApiErrorMessage()
-  return (
-    <section
-      aria-labelledby="inbox-sound-analysis"
-      className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-panel border border-line px-4 py-3.5"
-    >
-      <div className="min-w-0 flex-1 basis-80">
-        <h2 id="inbox-sound-analysis" className="text-base font-semibold text-text">
-          {t('inbox.soundAnalysis.title')}
-        </h2>
-        <p className="mt-1 max-w-prose text-sm text-text-2">{t('inbox.soundAnalysis.text')}</p>
-      </div>
-      <Actions>
-        <Button asChild size="sm" variant="ghost">
-          <Link to="/admin/media/categories/music?section=mixes">
-            {t('inbox.soundAnalysis.open')}
-          </Link>
-        </Button>
-        <ActionButton
-          size="sm"
-          variant="ghost"
-          busy={dismiss.isPending}
-          onClick={() => {
-            // Not `mutate` with callbacks: by then this hint is gone, and they with it.
-            void dismiss.mutateAsync().then(
-              () => {
-                onDismissed()
-                toast(t('inbox.soundAnalysis.dismissed'))
-              },
-              (error: unknown) => toast.error(errorMessage(error)),
-            )
-          }}
-        >
-          {t('inbox.soundAnalysis.dismiss')}
-        </ActionButton>
-      </Actions>
     </section>
   )
 }

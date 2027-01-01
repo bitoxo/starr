@@ -1,16 +1,21 @@
-import type { ReactNode } from 'react'
+import { ChevronDownIcon } from 'lucide-react'
+import { type ReactNode, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 
 import { type LeavingLidarrState, type LeavingStep, useLeavingLidarr } from '@/api/leavingLidarr'
-import { Details } from '@/components/Disclosure'
+import { Disclosure } from '@/components/Disclosure'
+import { ProgressFill } from '@/components/ProgressFill'
 import { StatusChip, type StatusTone } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { OPEN_MUSIC } from '@/lib/attention'
 import { formatRelative } from '@/lib/format'
-import { OPEN_ALBUMS, SORTER } from '@/lib/services'
+import { focusElement } from '@/lib/returnFocus'
+import { MUSIC_SERVER, OPEN_ALBUMS, OWN_SERVICES, SORTER } from '@/lib/services'
+import { cn } from '@/lib/utils'
 
 import { AdminDocsLink } from './AdminDocsLink'
+import { MoveOpenAlbums } from './MoveOpenAlbums'
 import { WatchedArtists } from './WatchedArtists'
 
 type Standing = LeavingStep['status'] | 'unknown'
@@ -39,61 +44,165 @@ function leftBehind(state: LeavingLidarrState): number {
   return state.lidarr.reduce((sum, l) => sum + (l.artists.settledAt ? 0 : l.artists.left), 0)
 }
 
+interface Leaving {
+  state: LeavingLidarrState
+  /** What to do now, or what to wait for when nothing can be done. */
+  next: { step: LeavingStep; standing: Standing }
+  left: number
+  done: number
+}
+
+/** Open, but nothing to do about it right now: it goes on by itself. */
+function isWaiting({ step }: LeavingStep, standing: Standing, state: LeavingLidarrState) {
+  if (step === 'music_server') return standing === 'unknown'
+  return (
+    step === 'open_albums' &&
+    !state.openAlbums.some((a) => a.state === 'can_move' || a.state === 'moving')
+  )
+}
+
 /**
- * The way out of Lidarr, step by step: how each one is and where to do it. Folded up while Lidarr
- * is the source of music; nothing at all once neither it nor an album of it is left.
+ * Where an admin is on the way out of Lidarr. `null` for everybody else: whoever gets music by
+ * Lidarr, or has no source yet, and whoever has neither a Lidarr nor an open album of one.
  */
-export function LeavingLidarr({ wishlist }: { wishlist: boolean }) {
-  const { t } = useTranslation('admin')
+export function useLeaving(): Leaving | null {
   const state = useLeavingLidarr().data
   if (!state || (state.lidarr.length === 0 && state.openAlbums.length === 0)) return null
+  if (state.steps.find((s) => s.step === 'wishlist')?.status !== 'done') return null
   const needed = state.steps.filter((s) => s.status !== 'not_needed')
+  const open = needed
+    .map((step) => ({ step, standing: standingOf(step, state) }))
+    .filter(({ standing }) => standing === 'open' || standing === 'unknown')
+  const next = open.find(({ step, standing }) => !isWaiting(step, standing, state)) ?? open[0]
+  if (!next) return null
+  const done = needed.filter((s) => s.status === 'done').length
+  return { state, next, done, left: needed.length - done }
+}
+
+/** The way out of Lidarr: the next step with its button, and all of them on demand. */
+export function LeavingLidarr() {
+  const { t } = useTranslation('admin')
+  const leaving = useLeaving()
+  const id = useId()
+  const [all, setAll] = useState(false)
+  const [artists, setArtists] = useState(false)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const opener = useRef<HTMLElement | null>(null)
+  if (!leaving) return null
+  const { state, next, done, left } = leaving
+  const openArtists = (button: HTMLElement) => {
+    opener.current = button
+    setArtists(true)
+  }
+  const name = next.step.step
+  const text = <StepText step={next.step} standing={next.standing} state={state} />
   return (
-    <Details
-      label={t('leaving.title')}
-      open={wishlist}
-      className="rounded-card border border-line px-4 py-3"
-      summaryClassName="text-text max-lg:py-2.5"
-      summary={
-        <>
-          <span className="font-medium">{t('leaving.title')}</span>{' '}
-          <span className="type-data text-sm text-text-3">
-            {t('leaving.progress', {
-              done: needed.filter((s) => s.status === 'done').length,
-              total: needed.length,
-            })}
-          </span>
-        </>
-      }
+    <section
+      aria-labelledby={`${id}-title`}
+      className="flex flex-col gap-4 rounded-panel border border-line bg-night-1 px-5 py-4"
     >
-      <p className="mt-1 max-w-prose text-sm text-text-2">{t('leaving.text')}</p>
-      {wishlist && state.lidarr.length > 0 && (
-        <p className="mt-2 max-w-prose text-sm text-text">{t('leaving.beside')}</p>
-      )}
-      <AdminDocsLink topic="leaving" className="mt-1" />
-      <ol className="mt-3 divide-y divide-line border-t border-line">
-        {state.steps.map((step) => {
-          const standing = standingOf(step, state)
-          return (
-            <li
-              key={step.step}
-              className="flex items-center gap-x-4 gap-y-1 py-2.5 max-sm:flex-col max-sm:items-start"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="font-medium text-text">{t(`leaving.steps.${step.step}.title`)}</p>
-                <p className="max-w-prose text-sm break-words text-text-2">
-                  <StepText step={step} standing={standing} state={state} />
-                </p>
-              </div>
-              <Where step={step.step} standing={standing} state={state} wishlist={wishlist} />
-              <StatusChip tone={TONE[standing]} className="max-sm:order-first">
-                {t(`leaving.status.${standing}`)}
-              </StatusChip>
-            </li>
-          )
-        })}
-      </ol>
-    </Details>
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 id={`${id}-title`} className="type-display text-lg font-bold text-text">
+            {t('leaving.title')}
+          </h2>
+          <p className="type-data text-sm text-text-2">{t('leaving.left', { count: left })}</p>
+        </div>
+        <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-line">
+          <ProgressFill value={done / (done + left)} />
+        </div>
+      </div>
+      <div className="flex flex-col gap-3">
+        <div>
+          <p className="text-sm text-text-3">{t('leaving.next')}</p>
+          <h3 ref={heading} className="text-base font-semibold text-text outline-none">
+            {t(`leaving.steps.${name}.title`)}
+          </h3>
+          {name !== 'open_albums' && (
+            <p className="max-w-prose text-sm break-words text-text-2">{text}</p>
+          )}
+        </div>
+        {name === 'open_albums' ? (
+          <MoveOpenAlbums step={text} />
+        ) : (
+          <Where key={name} step={name} primary onArtists={openArtists} />
+        )}
+      </div>
+      <div className="border-t border-line pt-3">
+        <Button
+          size="sm"
+          variant="ghost"
+          className="-ml-3"
+          aria-expanded={all}
+          onClick={() => setAll(!all)}
+        >
+          <ChevronDownIcon
+            aria-hidden
+            className={cn('motion-safe:transition-transform', all && 'rotate-180')}
+          />
+          {t('leaving.all')}
+        </Button>
+        <Disclosure open={all}>
+          <ol className="divide-y divide-line pt-1">
+            {state.steps.map((step) => {
+              const standing = standingOf(step, state)
+              return (
+                <li
+                  key={step.step}
+                  className="flex items-center gap-x-4 gap-y-1 py-2.5 max-sm:flex-col max-sm:items-start"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium text-text">{t(`leaving.steps.${step.step}.title`)}</p>
+                    <p className="max-w-prose text-sm break-words text-text-2">
+                      <StepText step={step} standing={standing} state={state} />
+                    </p>
+                  </div>
+                  {hasWhere(step.step, standing, state) && (
+                    <Where step={step.step} onArtists={openArtists} />
+                  )}
+                  <StatusChip tone={TONE[standing]} className="max-sm:order-first">
+                    {t(`leaving.status.${standing}`)}
+                  </StatusChip>
+                </li>
+              )
+            })}
+          </ol>
+        </Disclosure>
+        {state.lidarr.length > 0 && (
+          <p className="mt-2 max-w-prose text-sm text-text-2">{t('leaving.beside')}</p>
+        )}
+        <AdminDocsLink topic="leaving" className="mt-1" />
+      </div>
+      <WatchedArtists
+        lidarr={state.lidarr}
+        open={artists}
+        onOpenChange={setArtists}
+        onCloseAutoFocus={(event) => {
+          // The button goes with its step once the artists are dealt with.
+          if (opener.current?.isConnected || !heading.current) return
+          event.preventDefault()
+          focusElement(heading.current, { quiet: true })
+        }}
+      />
+    </section>
+  )
+}
+
+/** In the Inbox: the next step, as one line that does not count. */
+export function LeavingLidarrLine() {
+  const { t } = useTranslation('admin')
+  const leaving = useLeaving()
+  if (!leaving) return null
+  return (
+    <section
+      aria-label={t('leaving.title')}
+      className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-sm text-text-2"
+    >
+      <p>{t('leaving.line', { step: t(`leaving.steps.${leaving.next.step.step}.title`) })}</p>
+      <Button asChild size="sm" variant="ghost" className="-ml-3 sm:ml-0">
+        <Link to="/admin/media/categories/music">{t('leaving.lineTo')}</Link>
+      </Button>
+    </section>
   )
 }
 
@@ -135,10 +244,7 @@ function StepText({
       if (standing === 'not_needed') return t('leaving.steps.sorter.not_needed')
       return t(standing === 'done' ? 'leaving.steps.sorter.done' : 'leaving.steps.sorter.open')
     case 'wishlist':
-      if (standing === 'done') return t('leaving.steps.wishlist.done')
-      return state.source
-        ? t('leaving.steps.wishlist.open', { source: state.source })
-        : t('leaving.steps.wishlist.openNone')
+      return t('leaving.steps.wishlist.done')
     case 'first_album':
       return standing === 'done' && album
         ? t('leaving.steps.first_album.done', {
@@ -170,56 +276,48 @@ function StepText({
   }
 }
 
-/** Where a step is done, for one that can be done now. */
+/** Whether there is something to do about a step now. */
+function hasWhere(step: LeavingStep['step'], standing: Standing, state: LeavingLidarrState) {
+  // Also when it is done: there it can be taken back.
+  if (step === 'watched_artists') return state.lidarr.length > 0
+  return standing !== 'done' && standing !== 'blocked'
+}
+
+const WHERE = {
+  music_server: MUSIC_SERVER,
+  adapters: OWN_SERVICES,
+  sorter: SORTER,
+  first_album: OPEN_MUSIC,
+  open_albums: OPEN_ALBUMS,
+  remove_lidarr: '/admin/media/services',
+} as const
+
+/** Where a step is done. */
 function Where({
   step,
-  standing,
-  state,
-  wishlist,
+  primary = false,
+  onArtists,
 }: {
   step: LeavingStep['step']
-  standing: Standing
-  state: LeavingLidarrState
-  wishlist: boolean
+  primary?: boolean
+  onArtists: (button: HTMLElement) => void
 }) {
   const { t } = useTranslation('admin')
-  // Also when it is done: there it can be taken back.
-  if (step === 'watched_artists') return <WatchedArtists lidarr={state.lidarr} />
-  if (standing === 'done' || standing === 'blocked') return null
-  // On this page a plain anchor: the browser goes there again, however often it is followed.
-  const here = (hash: string, label: string) => <a href={hash}>{label}</a>
-  let link: ReactNode = null
-  switch (step) {
-    case 'music_server':
-      link = here('#open-in', t('leaving.steps.music_server.to'))
-      break
-    case 'adapters':
-      // Its block shows with Starr as the source, or while there is one.
-      if (wishlist || state.adapters.length > 0) {
-        link = here('#own-services', t('leaving.steps.adapters.to'))
-      }
-      break
-    case 'sorter':
-      if (wishlist || state.sorter) link = here(SORTER.hash, t('leaving.steps.sorter.to'))
-      break
-    case 'wishlist':
-      link = here('#starr', t('leaving.steps.wishlist.to'))
-      break
-    case 'first_album':
-      link = <Link to={OPEN_MUSIC}>{t('leaving.steps.first_album.to')}</Link>
-      break
-    case 'open_albums':
-      link = here(OPEN_ALBUMS.hash, t('leaving.steps.open_albums.to'))
-      break
-    case 'remove_lidarr':
-      link = <Link to="/admin/media/services">{t('leaving.steps.remove_lidarr.to')}</Link>
-      break
-  }
-  return (
-    link && (
-      <Button asChild size="sm" variant="ghost" className="max-sm:-ml-3.5">
-        {link}
+  const look = primary
+    ? ({ variant: 'primary', className: 'self-start' } as const)
+    : ({ variant: 'ghost', size: 'sm', className: 'max-sm:-ml-3.5' } as const)
+  // Done for whoever sees this (`useLeaving`).
+  if (step === 'wishlist') return null
+  if (step === 'watched_artists') {
+    return (
+      <Button {...look} onClick={(event) => onArtists(event.currentTarget)}>
+        {t('leaving.artists.open')}
       </Button>
     )
+  }
+  return (
+    <Button asChild {...look}>
+      <Link to={WHERE[step]}>{t(`leaving.steps.${step}.to`)}</Link>
+    </Button>
   )
 }

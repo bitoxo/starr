@@ -146,9 +146,22 @@ export const OPEN_ALBUMS = {
   hash: '#open-albums',
 } as const
 
+/** Where the music server members listen in is chosen. */
+export const MUSIC_SERVER = {
+  pathname: '/admin/media/categories/music',
+  search: '?section=services',
+  hash: '#open-in',
+} as const
+
+/** The services the admin runs (`OwnService`). */
+export const OWN_SERVICES = {
+  pathname: '/admin/media/services',
+  hash: '#own-services',
+} as const
+
 /** Where the sorter is set up (`Sorter`). */
 export const SORTER = {
-  pathname: '/admin/media/categories/music',
+  pathname: '/admin/media/services',
   hash: '#sorter',
 } as const
 
@@ -175,4 +188,9 @@ export function sameOrigin(a: string, b: string): boolean {
   } catch {
     return false
   }
+}
+
+/** Starr itself as the source of music: built in, without a service behind it. */
+export function onWishlist(settings: Pick<CategorySettings, 'source'>): boolean {
+  return settings.source?.adapterType === 'wishlist'
 }

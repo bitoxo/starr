@@ -51,7 +51,6 @@
     "services": "Services",
     "runs": "Runs",
     "skipToContent": "Skip to content",
-    "categories": "Categories",
     "adminRequests": "Requests",
     "accounts": "Accounts",
     "private": "Private",
@@ -65,13 +64,9 @@
     "notifications": "Notifications",
     "security": "Security",
     "about": "About",
-    "groupRequests": "Requests",
-    "groupPeople": "People",
-    "groupMedia": "Media stack",
-    "groupSystem": "System",
     "people": "People",
-    "more": "More",
-    "moreLabel": "More admin pages",
+    "settings": "Settings",
+    "allSettings": "All settings",
     "privateRequests": "Your requests",
     "privateFollowing": "Following",
     "collapseSidebar": "Collapse sidebar",
@@ -170,7 +165,7 @@
       "member_password_invalid": "That isn't the member's password."
     },
     "audio_analysis": {
-      "unavailable": "No music server that hands out its files is chosen for music. Choose it under Categories, Music, Services."
+      "unavailable": "No music server that hands out its files is chosen for music. Choose it under Settings, Music."
     },
     "validation": {
       "time_of_day": "Start and end must differ.",

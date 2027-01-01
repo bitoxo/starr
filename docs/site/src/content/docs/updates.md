@@ -9,7 +9,7 @@ Starr doesn't update itself. You fetch a new image, and at its first start Starr
 
 ### 1. Read what changes
 
-The [changelog](https://github.com/bitoxo/starr/blob/main/CHANGELOG.md) says for each release what an admin has to know, and what to expect when going back. Your own version is under **System → About**.
+The [changelog](https://github.com/bitoxo/starr/blob/main/CHANGELOG.md) says for each release what an admin has to know, and what to expect when going back. Your own version is under **Settings → About**.
 
 ### 2. Make a backup
 
@@ -34,8 +34,8 @@ With two containers, look at `starr-web` and `starr-worker`.
 
 **You see** "Starr started" with the new version. Then sign in and look at
 
-- **System → About**: the new version,
-- **Media stack → Services**: every service answers,
+- **Settings → About**: the new version,
+- **Services**: every service answers,
 - the **Inbox**: nothing under **Fix** that wasn't there before.
 
 A browser tab that was open during the update needs a reload.

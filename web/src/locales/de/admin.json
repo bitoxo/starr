@@ -109,6 +109,7 @@
   "services": {
     "title": "Dienste",
     "description": "Die Apps, um die sich Starr dreht.",
+    "connected": "Verbundene Apps",
     "emptyTitle": "Keine Dienste verbunden",
     "emptyDescription": "Verbinde zuerst Radarr, Sonarr, Lidarr oder Whisparr. Starr prüft Verbindung und Version im Hintergrund.",
     "add": "Dienst hinzufügen",
@@ -169,7 +170,7 @@
       "baseUrlHintStashDb": "Die Adresse der stash-box, meist https://stashdb.org. Starr fragt dort höchstens zwei Dinge pro Sekunde an und schickt nichts über dich.",
       "baseUrlHintDeezer": "Deezers öffentliche API; behalte den Standard. Sie braucht keinen Schlüssel, und Starr schickt weder Login noch Cookies noch etwas über dich.",
       "termsTitle": "Deezers API-Bedingungen",
-      "termsSummary": "Deezer erlaubt seine API nur für private, nicht-kommerzielle Nutzung und verbietet, Kopien seiner Daten aufzubewahren. Starr zeigt Deezers Ergebnisse und Cover live und speichert nichts davon. Unter Medien-Stack → Kategorien → Musik legst du fest, ob Deezer oder MusicBrainz zuerst kommt; Anfragen laufen immer über MusicBrainz.",
+      "termsSummary": "Deezer erlaubt seine API nur für private, nicht-kommerzielle Nutzung und verbietet, Kopien seiner Daten aufzubewahren. Starr zeigt Deezers Ergebnisse und Cover live und speichert nichts davon. Unter Einstellungen → Musik legst du fest, ob Deezer oder MusicBrainz zuerst kommt; Anfragen laufen immer über MusicBrainz.",
       "termsLink": "Deezers Nutzungsbedingungen lesen",
       "termsAccept": "Dieser Server ist privat und nicht-kommerziell, und ich akzeptiere Deezers Nutzungsbedingungen.",
       "termsRequired": "Akzeptiere Deezers Bedingungen, um es hinzuzufügen."
@@ -221,9 +222,9 @@
         "underWay_one": "Bei {{count}} davon lädt dort gerade etwas oder ist ein Teil schon da.",
         "underWay_other": "Bei {{count}} davon lädt dort gerade etwas oder ist ein Teil schon da.",
         "move": "Lass zuerst Starr die Alben übernehmen.",
-        "moveAfterSwitch": "Starr kann die Alben vorher übernehmen: Wähl „Starr“ als Quelle und zieh sie dann unter „Offene Alben“ um.",
+        "moveAfterSwitch": "Starr kann die Alben vorher übernehmen: Wähl „Starr“ als Quelle und zieh dann die offenen Alben um.",
         "wait": "Was gerade lädt oder zum Teil da ist, kann nicht umziehen: Warte, bis es fertig ist. Ein Album, das bei {{service}} vollständig ist und trotzdem nie ankommt, kann umziehen.",
-        "toMove": "Zu „Offene Alben“",
+        "toMove": "Zu den offenen Alben",
         "toSource": "Zur Kategorie Musik",
         "fails": "Wenn du {{service}} jetzt entfernst, schlagen offene Anfragen fehl. Wer sie gestellt hat, sieht das und bekommt meist eine Nachricht. {{service}} sucht und lädt weiter, was Starr dort in Auftrag gegeben hat, aber Starr verfolgt es nicht mehr.",
         "moveLater": "Fehlgeschlagene Alben kann Starr auch danach noch übernehmen.",
@@ -377,16 +378,16 @@
       },
       "libraries": {
         "askHeading": "Wofür nutzt ihr {{name}}?",
-        "askText": "Starr fügt {{name}} zu diesen Kategorien hinzu und liest dann die Bibliotheken ein. In {{name}} ändert sich nichts. Das geht auch später unter Medien-Stack → Kategorien.",
-        "askOne": "Starr fügt {{name}} zur Kategorie {{category}} hinzu und liest dann die Bibliotheken ein. In {{name}} ändert sich nichts. Das geht auch später unter Medien-Stack → Kategorien.",
+        "askText": "Starr fügt {{name}} zu diesen Kategorien hinzu und liest dann die Bibliotheken ein. In {{name}} ändert sich nichts. Das geht auch später unter Einstellungen.",
+        "askOne": "Starr fügt {{name}} zur Kategorie {{category}} hinzu und liest dann die Bibliotheken ein. In {{name}} ändert sich nichts. Das geht auch später unter Einstellungen.",
         "askLabel": "Kategorien",
         "read": "Bibliotheken einlesen",
         "readingHeading": "Bibliotheken werden eingelesen",
-        "readingText": "Das dauert meist ein paar Sekunden. Wenn du das Fenster schließt, kannst du die Bibliotheken später unter Medien-Stack → Kategorien wählen.",
+        "readingText": "Das dauert meist ein paar Sekunden. Wenn du das Fenster schließt, kannst du die Bibliotheken später unter Einstellungen wählen.",
         "failedHeading": "Die Bibliotheken ließen sich nicht einlesen",
-        "failedText": "{{name}} selbst ist verbunden. Versuch es noch einmal oder wähle die Bibliotheken später unter Medien-Stack → Kategorien.",
+        "failedText": "{{name}} selbst ist verbunden. Versuch es noch einmal oder wähle die Bibliotheken später unter Einstellungen.",
         "emptyHeading": "{{name}} hat noch keine Bibliotheken",
-        "emptyText": "Leg sie zuerst in {{name}} an und wähle sie dann unter Medien-Stack → Kategorien.",
+        "emptyText": "Leg sie zuerst in {{name}} an und wähle sie dann unter Einstellungen.",
         "mapHeading": "Welche Bibliothek gehört wohin?",
         "mapText": "Mitglieder bekommen genau die Bibliotheken der Kategorien, die sie nutzen dürfen. Was passt, hat Starr schon vorgeschlagen.",
         "undecided": "Später entscheiden",
@@ -400,8 +401,19 @@
       }
     }
   },
+  "ownMusic": {
+    "title": "Musik holen und einsortieren",
+    "text": "Starr führt nur die Liste der gesuchten Alben. Eigene Programme können sie besorgen, und der Sortierer taggt die Dateien und legt sie dorthin, wo dein Musikserver sie findet. Beides ist freiwillig: Ohne sie legst du fertig getaggte Dateien selbst dort ab.",
+    "noSource": "Noch bringt niemand Alben. In den Musikeinstellungen wählst du, wer das tut: Lidarr, oder Starr mit eigenen Diensten.",
+    "toSettings": "Musikeinstellungen öffnen"
+  },
   "soundAnalysis": {
     "title": "Klanganalyse",
+    "hint": {
+      "title": "Gut zu wissen: die Klanganalyse",
+      "text": "Starr kann messen, wie deine Tracks klingen, damit in Mixen ähnliche Songs öfter aufeinanderfolgen. Eine große Bibliothek dauert mehrere Nächte. Sie ist aus, bis du sie einschaltest.",
+      "dismiss": "Nicht mehr zeigen"
+    },
     "purpose": "Damit in Mixen ähnliche Songs öfter aufeinanderfolgen. Jeder Mix nutzt sie ab seiner nächsten Erneuerung, soweit seine Songs gemessen sind. Die Mixe „Runterkommen“, „Party“ und „Sport“ brauchen sie: Sie kommen, sobald genug Songs gemessen sind.",
     "how": "Starr liest jeden Track einmal vom Musikserver, behält nur Messwerte und ändert keine Datei.",
     "onToast": "Klanganalyse eingeschaltet.",
@@ -429,7 +441,7 @@
     },
     "missing": {
       "connect": "Sie braucht einen Musikserver, der seine Dateien herausgibt. Verbinde zuerst {{types}}.",
-      "choose": "Sie braucht einen Musikserver, der für Musik ausgewählt ist. Wähl {{names}} unter Dienste, „Öffnen in“.",
+      "choose": "Sie braucht einen Musikserver, der für Musik ausgewählt ist. Wähl {{names}} unter „Kataloge und Musikserver“, „Öffnen in“.",
       "unreachable_one": "{{names}} ist nicht erreichbar.",
       "unreachable_other": "{{names}} sind nicht erreichbar.",
       "refused_one": "{{names}} lehnt Starr ab oder antwortet nicht wie erwartet.",
@@ -599,8 +611,20 @@
       "deezer": "Deezer",
       "deezerText": "Mit einem Deezer-Dienst zeigen die Musiksuche und Album- und Künstlerseiten Künstler und Alben samt Covern aus Deezers API; Mitglieder sehen nicht, von welchem Dienst ein Ergebnis kommt. Starr zeigt sie live und speichert nichts davon, gemäß",
       "deezerTerms": "Deezers Nutzungsbedingungen",
-      "youtubeText": "Trailer sind Videos auf YouTube. Sie öffnen sich dort oder laufen in Starr, wenn du das unter Medien-Stack → Kategorien einschaltest: Der Browser eines Mitglieds verbindet sich dann mit YouTube und Google, sobald es einen startet."
+      "youtubeText": "Trailer sind Videos auf YouTube. Sie öffnen sich dort oder laufen in Starr, wenn du das unter Einstellungen einschaltest: Der Browser eines Mitglieds verbindet sich dann mit YouTube und Google, sobald es einen startet."
     }
+  },
+  "settingsOverview": {
+    "categories": "Kategorien",
+    "categoriesText": "Was Mitglieder anfragen dürfen und was jede Kategorie nutzt.",
+    "on": "An",
+    "off": "Aus",
+    "incomplete": "Nicht fertig",
+    "starr": "Starr",
+    "notifications": "Wie Starr Mitglieder und Admins außer über die Glocke erreicht.",
+    "security": "Zwei-Faktor-Authentifizierung, dein Passwort und wo du angemeldet bist.",
+    "runs": "Was Starr im Hintergrund tut, mit Berichten.",
+    "about": "Version, Datenbank und Quellen."
   },
   "memberDetail": {
     "back": "Mitglieder",
@@ -783,8 +807,7 @@
   },
   "categories": {
     "title": "Kategorien",
-    "description": "Was Starr pro Kategorie anbietet, wohin Anfragen gehen und was Mitglieder entdecken.",
-    "tabs": "Kategorie",
+    "description": "Was Starr hier anbietet, wohin Anfragen gehen und was Mitglieder entdecken.",
     "enabled": "{{name}} für Mitglieder anbieten",
     "errors": {
       "unavailable": "Kategorien konnten nicht geladen werden. Versuch es gleich noch einmal."
@@ -808,7 +831,6 @@
       "catalogHintMusic": "Musik braucht MusicBrainz: Anfragen und gefolgte Künstler arbeiten mit MusicBrainz-IDs, bei jeder Quelle. Deezer ist optional, als zweiter Katalog für schnelle Suche, Bilder und Charts. Mitglieder sehen den Standard.",
       "source": "Quelle",
       "sourceHint": "Freigegebene Anfragen gehen hierhin. Eine pro Kategorie.",
-      "sourceHintMusic": "Wie freigegebene Alben in deine Bibliothek kommen.",
       "sourceHintLater": "Freigegebene Anfragen gehen hierhin, sobald diese Kategorie Anfragen annimmt. Eine pro Kategorie.",
       "consume": "Öffnen in",
       "consumeHint": "Wo Mitglieder öffnen, was verfügbar ist.",
@@ -840,7 +862,6 @@
     "followCap": {
       "title": "Gefolgt",
       "description": "Mitglieder folgen Darstellern und Studios; Starr fragt deren neue Szenen im Namen des Mitglieds an.",
-      "description_music": "Mitglieder folgen Labels; Starr fragt deren neue Veröffentlichungen im Namen des Mitglieds an. Für Künstler gilt kein Limit.",
       "label": "Automatische Anfragen pro Darsteller oder Studio und Woche",
       "label_music": "Automatische Anfragen pro Label und Woche",
       "hint": "Gezählt je Darsteller oder Studio über die letzten 7 Tage. Weitere neue Szenen werden dem Mitglied angezeigt, damit es sie selbst anfragt. Gilt ab der nächsten täglichen Prüfung.",
@@ -1009,8 +1030,7 @@
       "discover": "Entdecken",
       "source": "Quelle",
       "quota": "Kontingent",
-      "follows": "Gefolgt",
-      "mixes": "Mixe"
+      "follows": "Gefolgt"
     },
     "offConfirm": {
       "title": "{{name}} ausschalten?",
@@ -1088,10 +1108,10 @@
     },
     "wishlist": {
       "name": "Starr",
-      "text": "Deine eigenen Dienste bringen die Alben, oder du legst die Dateien selbst ab. Mit dem Sortierer unten bringt Starr Ordnung hinein.",
+      "text": "Deine eigenen Dienste bringen die Alben, oder du legst die Dateien selbst ab. Mit dem Sortierer bringt Starr Ordnung hinein; beides findest du dann unter Dienste.",
       "use": "Starr nutzen",
       "open": "Offene Anfragen anzeigen",
-      "needsServer": "Füge zuerst unten bei „Öffnen in“ den Musikserver hinzu, auf dem deine Mitglieder hören. Dort sieht Starr, wann ein Album da ist.",
+      "needsServer": "Wähl zuerst den Musikserver, auf dem deine Mitglieder hören. Dort sieht Starr, wann ein Album da ist.",
       "switching": "Wenn du wechselst, bleiben offene Anfragen bei der Quelle, bei der sie begonnen haben; nur neue gehen zur anderen, es sei denn, das Album ist bei der ersten noch offen. Die offenen kannst du danach umziehen.",
       "confirmTitle": "Musik auf Starr umstellen?",
       "chosen": "Starr übernimmt ab jetzt neu freigegebene Alben."
@@ -1126,7 +1146,7 @@
         "no_music_server": "Musik hat keinen Server zum Hören. Füge bei „Öffnen in“ einen hinzu und starte den Umzug noch einmal.",
         "no_natural_key": "Keine MusicBrainz-ID, unter der {{service}} es finden könnte."
       },
-      "notReady_service": "Wähl zuerst unter „Quelle“ Qualitätsprofil, Metadatenprofil und Stammordner.",
+      "notReady_service": "Wähl zuerst bei „Welche Qualität?“ Qualitätsprofil, Metadatenprofil und Stammordner.",
       "notReady_wishlist": "Füge zuerst bei „Öffnen in“ einen Musikserver hinzu.",
       "confirmTitle_wishlist_one": "{{count}} offenes Album von Starr übernehmen lassen?",
       "confirmTitle_wishlist_other": "{{count}} offene Alben von Starr übernehmen lassen?",
@@ -1140,6 +1160,58 @@
       "confirm_other": "{{count}} Alben umziehen",
       "done_one": "{{count}} Album geht zu {{service}}.",
       "done_other": "{{count}} Alben gehen zu {{service}}."
+    }
+  },
+  "musicSettings": {
+    "who": {
+      "title": "Dürfen Mitglieder Musik anfragen?",
+      "hint": "Alle, denen du Musik erlaubst, finden Alben und fragen sie an."
+    },
+    "source": {
+      "title": "Wer bringt die Alben?",
+      "hint": "Wie freigegebene Alben in deine Bibliothek kommen."
+    },
+    "quality": {
+      "title": "Welche Qualität?",
+      "hint": "Geht mit jedem Album mit.",
+      "later": "Wähl zuerst, wer die Alben bringt. Dann stellst du hier die Qualität ein."
+    },
+    "chooseServer": "Musikserver wählen",
+    "runs": {
+      "label": "Was läuft",
+      "attention": "Braucht dich: {{names}}",
+      "unreachable": "Nicht erreichbar: {{names}}",
+      "paused": "Pausiert: {{names}}",
+      "silent": "Meldet sich nicht: {{names}}",
+      "new": "Noch nicht benutzt: {{names}}",
+      "unknown": "Nicht geprüft: {{names}}",
+      "running": "Läuft: {{names}}",
+      "byHand": "Kein Dienst bringt Alben: Du legst die Dateien selbst ab.",
+      "open": "Dienste öffnen"
+    },
+    "more": "Weitere Einstellungen",
+    "new": "Neu",
+    "sections": {
+      "services": {
+        "title": "Kataloge und Musikserver",
+        "text": "Wo Starr Musik findet und wo Mitglieder hören."
+      },
+      "discover": {
+        "title": "Entdecken",
+        "text": "Welche Musik Entdecken zeigt."
+      },
+      "quota": {
+        "title": "Anfragekontingent",
+        "text": "Wie viele Alben jedes Mitglied anfragen darf."
+      },
+      "follows": {
+        "title": "Gefolgt",
+        "text": "Wie viele Veröffentlichungen gefolgte Labels bringen dürfen. Für Künstler gilt kein Limit."
+      },
+      "mixes": {
+        "title": "Mixe",
+        "text": "Klanganalyse und die Playlists auf deinen Musikservern."
+      }
     }
   },
   "sorter": {
@@ -1184,8 +1256,12 @@
   },
   "leaving": {
     "title": "Lidarr verlassen",
-    "progress": "{{done}} von {{total}} Schritten erledigt",
-    "text": "Die Schritte zu Musik ohne Lidarr, und wie weit du bist.",
+    "left_one": "Noch {{count}} Schritt",
+    "left_other": "Noch {{count}} Schritte",
+    "next": "Als Nächstes",
+    "all": "Alle Schritte",
+    "line": "Lidarr verlassen, als Nächstes: {{step}}",
+    "lineTo": "Weitermachen",
     "beside": "Lidarr lädt weiter, was es überwacht, und Starr schaltet dort nur ab, was es selbst eingeschaltet hat. Damit nichts doppelt kommt, schalte dort die Überwachung ab: bei Alben, die Starr bringen soll, und für neue Alben von Künstlern, denen hier jemand folgt. Warte nicht lange mit dem letzten Schritt.",
     "status": {
       "done": "Erledigt",
@@ -1201,7 +1277,7 @@
         "done": "Starr liest {{names}}, zuletzt {{when}}.",
         "unknown": "Starr hat {{names}} noch nicht gelesen.",
         "open": "Nur dort sieht Starr, dass ein Album angekommen ist.",
-        "to": "Zu „Öffnen in“"
+        "to": "Musikserver wählen"
       },
       "adapters": {
         "title": "Dienst, der Alben bringt",
@@ -1219,10 +1295,7 @@
       },
       "wishlist": {
         "title": "Auf Starr umstellen",
-        "done": "Starr übernimmt neu freigegebene Alben.",
-        "open": "Quelle für Musik ist noch {{source}}.",
-        "openNone": "Musik hat noch keine Quelle.",
-        "to": "Zu „Starr“"
+        "done": "Starr übernimmt neu freigegebene Alben."
       },
       "first_album": {
         "title": "Mit einem Album ausprobieren",
@@ -1235,7 +1308,7 @@
         "done": "Kein Album wartet mehr woanders.",
         "open_one": "{{count}} offenes Album hat Starr noch nicht übernommen.",
         "open_other": "{{count}} offene Alben hat Starr noch nicht übernommen.",
-        "to": "Zu „Offene Alben“"
+        "to": "Zu den offenen Alben"
       },
       "watched_artists": {
         "title": "Künstler übernehmen",
@@ -2035,7 +2108,7 @@
     },
     "sourceRemoved": "Quelle entfernt",
     "artistOff": "{{source}} überwacht das Album, aber nicht den Künstler, und sucht deshalb nicht danach. Schalte in {{source}} die Überwachung des Künstlers ein und reiche es dann erneut ein.",
-    "artistOff_move": "{{source}} überwacht das Album, aber nicht den Künstler, und sucht deshalb nicht danach. Deine Musik läuft jetzt über Starr: Zieh die offenen Alben um, unter „Offene Alben“ in der Kategorie Musik.",
+    "artistOff_move": "{{source}} überwacht das Album, aber nicht den Künstler, und sucht deshalb nicht danach. Deine Musik läuft jetzt über Starr: Zieh die offenen Alben in den Musikeinstellungen um.",
     "held": "Schreibzugriffe bei {{name}} sind pausiert. Geht raus, sobald sie fortgesetzt werden.",
     "unwanted": "Nicht mehr gewollt: Niemand fragt mehr danach. Der Download läuft weiter, bis die Datei ankommt oder er verschwindet.",
     "stopPending": "„Überwachung beenden“ wartet darauf, an {{name}} geschickt zu werden.",
@@ -2152,15 +2225,15 @@
     "scramble": "In {{service}} lassen sich Konten nicht ausschalten, deshalb setzt Starr beim Deaktivieren ein zufälliges Passwort. Das alte Passwort eines verknüpften Kontos ist endgültig weg.",
     "scrambleBack": "Bekommt das Mitglied dort wieder eine Kategorie, entsperrt sein Starr-Passwort das Konto.",
     "scrambleBackAgain": "Sobald das Mitglied aktiv ist und dort eine Kategorie hat, entsperrt sein Starr-Passwort das Konto.",
-    "held": "{{service}}: Das sind mehr als {{count}} Änderungen auf einmal, deshalb wartet der Plan normalerweise, bis du ihn unter Medien-Stack → Konten bestätigst.",
+    "held": "{{service}}: Das sind mehr als {{count}} Änderungen auf einmal, deshalb wartet der Plan normalerweise, bis du ihn unter Personen → Konten bestätigst.",
     "released": "{{service}}: Die Konten bleiben, wie sie sind. Keine Kategorie nutzt den Server mehr, deshalb ändert Starr sie nicht.",
     "notNow": {
       "planOnly": "{{service}}: Jetzt ändert sich kein Konto, denn Schreibzugriffe auf Konten sind dort nicht live.",
       "paused": "{{service}}: Jetzt ändert sich kein Konto, denn Schreibzugriffe auf Konten sind pausiert. Die Änderung wartet im Plan, bis du fortsetzt.",
       "tooOld": "{{service}}: Jetzt ändert sich kein Konto, denn der Server ist älter, als Starr unterstützt. Die Änderung kann nach seinem Update folgen."
     },
-    "wayOut": "Starr macht das innerhalb von Minuten, meist ohne noch einmal zu fragen. Willst du es dir vorher ansehen, wähle beim Server unter Medien-Stack → Konten „Schreibzugriffe pausieren“. Mach dann die Änderung, lies dort den Plan und setze fort.",
-    "noPlanYet": "Zurzeit nutzt keine Kategorie diesen Server, deshalb gibt es vorher keinen Plan zum Ansehen. Hat ihn zuletzt vor mehr als einer Stunde eine Kategorie genutzt, wartet der Plan, bis du ihn unter Medien-Stack → Konten bestätigst. Sonst macht Starr das innerhalb von Minuten, meist ohne zu fragen.",
+    "wayOut": "Starr macht das innerhalb von Minuten, meist ohne noch einmal zu fragen. Willst du es dir vorher ansehen, wähle beim Server unter Personen → Konten „Schreibzugriffe pausieren“. Mach dann die Änderung, lies dort den Plan und setze fort.",
+    "noPlanYet": "Zurzeit nutzt keine Kategorie diesen Server, deshalb gibt es vorher keinen Plan zum Ansehen. Hat ihn zuletzt vor mehr als einer Stunde eine Kategorie genutzt, wartet der Plan, bis du ihn unter Personen → Konten bestätigst. Sonst macht Starr das innerhalb von Minuten, meist ohne zu fragen.",
     "link": {
       "sees": "{{service}} ist live: Innerhalb von Minuten sieht das Konto nur noch diese Bibliotheken, auch wenn es heute mehr sieht: {{libraries}}.",
       "enables": "Ist das Konto heute deaktiviert, aktiviert Starr es.",
@@ -2280,7 +2353,7 @@
       "ignored": "Das Konto wird ignoriert; Starr lässt es in Ruhe.",
       "notNeeded": "Nicht aktiv oder keine Kategorie auf diesem Server: kein Konto nötig.",
       "waitingForListing": "Das letzte Einlesen war nicht vollständig; Starr legt nichts an, bis es das ist.",
-      "waitingForLibraries": "Eine Kategorie dieses Mitglieds hat auf diesem Server noch keine Bibliothek zugeordnet. Ordne sie unter Kategorien zu.",
+      "waitingForLibraries": "Eine Kategorie dieses Mitglieds hat auf diesem Server noch keine Bibliothek zugeordnet. Ordne sie unter Einstellungen zu.",
       "toCreate": "Starr legt das Konto an, sobald das Mitglied sein Passwort eingibt.",
       "managed": "Starr verwaltet dieses Konto.",
       "lockedByService": "Der Server hat es nach fehlgeschlagenen Anmeldungen gesperrt. Starr hebt eine Sperre nie auf.",
@@ -2656,7 +2729,7 @@
       "waiting_other": "{{count}} Alben warten.",
       "text": "Prüfe, ob der Dienst läuft und Starr erreicht. Wenn du ihn nicht mehr nutzt, pausiere oder entferne ihn.",
       "text_sorter": "Prüfe, ob sein Container läuft und Starr erreicht. Wenn du ihn nicht mehr nutzt, entferne ihn.",
-      "open": "Kategorie Musik öffnen",
+      "open": "Dienste öffnen",
       "toSorter": "Zum Sortierer"
     },
     "ownPaused": {
@@ -2755,13 +2828,6 @@
     "openGone": "Hierauf wartet nichts mehr.",
     "itemsCount_one": "{{count}} Eintrag",
     "itemsCount_other": "{{count}} Einträge",
-    "soundAnalysis": {
-      "title": "Gut zu wissen: die Klanganalyse",
-      "text": "Starr kann messen, wie deine Tracks klingen, damit in Mixen ähnliche Songs öfter aufeinanderfolgen. Eine große Bibliothek dauert mehrere Nächte. Sie ist aus, bis du sie einschaltest.",
-      "open": "Ansehen",
-      "dismiss": "Nicht mehr zeigen",
-      "dismissed": "Du findest die Klanganalyse unter Kategorien, Musik, Mixe."
-    },
     "albums": {
       "more_one": "und {{count}} weiteres",
       "more_other": "und {{count}} weitere",
@@ -2881,7 +2947,7 @@
     "notShown": "Die Dateien sollten seit {{when}} da sein. Dein Musikserver hat seitdem gescannt und zeigt das Album nicht oder nicht ganz: Prüfe die MusicBrainz-Tags und ob die Dateien in einem Ordner liegen, den er scannt.",
     "out": "Noch nicht erschienen (Termin: {{date}}).",
     "lastServer": "Es sind noch Musikanfragen offen. Ohne Musikserver sieht Starr nicht mehr, wann die Alben da sind: Du kannst sie dann nur noch von Hand markieren oder widerrufen.",
-    "lastServerMove": "Du kannst sie vorher zu {{service}} umziehen, unter „Offene Alben“ in der Kategorie Musik.",
+    "lastServerMove": "Du kannst sie vorher zu {{service}} umziehen, unter „Offene Alben“ in den Musikeinstellungen.",
     "export": {
       "label": "Exportieren",
       "csv": "Als CSV speichern",

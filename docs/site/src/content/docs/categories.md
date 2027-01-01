@@ -5,7 +5,7 @@ description: What a category is, how to offer one to your members, and what to d
 
 A category is one kind of media: Movies, Series, Music, Podcasts or Audiobooks. For each of them you decide which services do the work, what Discover shows, and which members may use it. This page explains the parts, and what to do when one is missing.
 
-You find them under **Media stack → Categories**, with a tab for each one. The optional [adult category](/private-category/) is off by default, and you allow it member by member.
+You find them under **Settings**, each on a page of its own (up to 0.16.0 under **Media stack → Categories**). The optional [adult category](/private-category/) is off by default, and you allow it member by member.
 
 ## What a category is made of
 
@@ -19,11 +19,11 @@ You find them under **Media stack → Categories**, with a tab for each one. The
 
 [Services and versions](/services/#what-each-category-needs) lists which service fits which category. Audiobooks have only **Open in**: they can't be requested, but Starr manages who sees them.
 
-If a category has several catalogs, members see the one marked **Default**, or for music the one with priority 1. There is only one source. **Switch** sends new requests to another one; open requests finish where they started, and a new request for the same title joins them there. If the former source no longer works, remove it under **Media stack → Services**: its open requests fail, and **Submit again** sends them to the new one. **From 0.17.0** music also works [without Lidarr](/music-without-lidarr/), with Starr as the source. It has no settings in a tab **Source**.
+If a category has several catalogs, members see the one marked **Default**, or for music the one with priority 1. There is only one source. **Switch** sends new requests to another one; open requests finish where they started, and a new request for the same title joins them there. If the former source no longer works, remove it under **Services**: its open requests fail, and **Submit again** sends them to the new one. **From 0.17.0** music also works [without Lidarr](/music-without-lidarr/), with Starr as the source. The page of Music asks three questions instead of having tabs: who may request, who brings the albums, and in which quality. The rest is below, under **More settings**.
 
 ## Offer a category to members
 
-You need the services connected under **Media stack → Services**.
+You need the services connected under **Services**.
 
 1. Open the category and turn on **Offer … to members**.
 2. In the tab **Services**, add a catalog and a source.
@@ -39,12 +39,12 @@ The [quick start](/quick-start/#open-the-category-movies) shows this step by ste
 
 Under **Open in**, add a media server, select **Choose libraries**, and save with **Save libraries**. Your choice does two things:
 
-- Starr looks there for what you already have, and links to it. The link needs the **Public URL** of the server under **Media stack → Services**.
+- Starr looks there for what you already have, and links to it. The link needs the **Public URL** of the server under **Services**.
 - On servers where [account writes are live](/accounts/#go-live), members who have the category see exactly these libraries.
 
 On one server, a library belongs to one category. If you add a library to the server later, no account Starr manages gets it until you assign it. The **Inbox** then shows "Library without category". Choose the category and select **Assign**, or select **Belongs to none**.
 
-**If it goes wrong:** with no library chosen, Starr counts everything on the server that no other category uses as available, and creates no account there for members with this category: under **Media stack → Accounts** they stand at "waits for libraries".
+**If it goes wrong:** with no library chosen, Starr counts everything on the server that no other category uses as available, and creates no account there for members with this category: under **People → Accounts** they stand at "waits for libraries".
 
 ## Links into your members' apps
 
@@ -64,7 +64,7 @@ The tab **Discover** has the filters. For movies and series they are languages, 
 
 **Trailer** on a movie or series is a link to YouTube. **From 0.17.0** the trailer can play right there instead, in YouTube's player. This is off by default.
 
-Under **Media stack → Categories → Movies** or **Series**, open the tab **Discover** and turn on **Play trailers in the detail view**. It applies to both categories and every member.
+Under **Settings → Movies** or **Series**, open the tab **Discover** and turn on **Play trailers in the detail view**. It applies to both categories and every member.
 
 **You see** "Trailers now play in the detail view".
 
@@ -96,7 +96,7 @@ If the page says "Discover ready" and a member still sees nothing of it, the cat
 Members can look, but read "Requests in this category aren't open yet." On the category's page you see "Requests closed", and the **Inbox** lists the category under **Fix**. Go through this list:
 
 1. **Is there a source?** Add one in the tab **Services**.
-2. **Are the source's settings saved?** In the tab **Source**, every list needs a choice: quality profile and root folder; for Lidarr also a metadata profile; for podcasts a library and a folder. If a list is empty, create what is missing in the service and select **Read again**.
+2. **Are the source's settings saved?** In the tab **Source**, for music under **Which quality?**, every list needs a choice: quality profile and root folder; for Lidarr also a metadata profile; for podcasts a library and a folder. If a list is empty, create what is missing in the service and select **Read again**.
 3. **For music: does it say "Needs MusicBrainz"?** Connect [MusicBrainz](/music/#1-connect-musicbrainz); requests need its IDs.
 4. **Did it work before?** Starr closes requests when a chosen profile or folder no longer exists, for example after you entered the address of another Radarr. Choose again and save.
 
@@ -109,7 +109,7 @@ Turning off **Offer … to members** hides the category from everybody. Open req
 :::caution
 On a media server where account writes are live, this also changes accounts. Members lose the libraries of this category there. An account whose member has no other category on that server is turned off. The same happens when you take the category from a single member, remove libraries from it, or remove the server from **Open in**.
 
-Navidrome has no off switch, so Starr sets a random password there: the member's old one is gone for good. To look at the changes first, select **Pause writes** under **Media stack → Accounts** before you turn off the category. [Accounts on your servers](/accounts/#pause-and-resume) says how to go on.
+Navidrome has no off switch, so Starr sets a random password there: the member's old one is gone for good. To look at the changes first, select **Pause writes** under **People → Accounts** before you turn off the category. [Accounts on your servers](/accounts/#pause-and-resume) says how to go on.
 :::
 
 What removing a single part does:
