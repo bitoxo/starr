@@ -63,11 +63,12 @@ export function Glide({
 
 /**
  * The native disclosure. Where the browser cannot animate it, it opens in one step. `open`: from
- * the start; whoever folds it up is not overruled.
+ * the start; whoever folds it up is not overruled, and `onToggle` tells of it.
  */
 export function Details({
   label,
   open,
+  onToggle,
   summary,
   className,
   summaryClassName,
@@ -75,13 +76,19 @@ export function Details({
 }: {
   label?: string
   open?: boolean
+  onToggle?: (open: boolean) => void
   summary: ReactNode
   className?: string
   summaryClassName?: string
   children: ReactNode
 }) {
   return (
-    <details aria-label={label} open={open} className={cn('details-motion', className)}>
+    <details
+      aria-label={label}
+      open={open}
+      onToggle={onToggle && ((e) => onToggle(e.currentTarget.open))}
+      className={cn('details-motion', className)}
+    >
       <summary className={cn('cursor-pointer rounded-control transition-colors', summaryClassName)}>
         {summary}
       </summary>

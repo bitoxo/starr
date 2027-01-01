@@ -159,3 +159,33 @@ export function useSendBack() {
     ),
   )
 }
+
+export type AlbumAnswer = Schemas['SortingAnswers']['answers'][number]
+
+/**
+ * Answers to several questions at once. They wait at the server for a moment before they count;
+ * `undo.until` is the end of it on this computer's clock.
+ */
+export function useAnswerAlbums() {
+  return useAnswer(async (answers: AlbumAnswer[]) => {
+    const { results, undo } = await unwrap(
+      api.POST('/api/v1/admin/sorting/answers', { body: { answers } }),
+    )
+    // Counted from the reply: the lists are read again before anything is told.
+    return { results, undo: undo && { id: undo.id, until: Date.now() + undo.seconds * 1000 } }
+  })
+}
+
+/** Takes the answers of one call back, as long as they wait. */
+export function useTakeBackAnswers() {
+  return useAnswer((id: string) =>
+    unwrap(api.DELETE('/api/v1/admin/sorting/answers/{id}', { params: { path: { id } } })),
+  )
+}
+
+/** The sorter tries again: one album, or all whose delivery failed on its set-up. */
+export function useSortAgain() {
+  return useAnswer((acquisitionId?: number) =>
+    unwrap(api.POST('/api/v1/admin/sorting/retry', { body: { acquisitionId } })),
+  )
+}

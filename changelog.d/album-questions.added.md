@@ -1,1 +1,1 @@
-- **Inbox, one question per album**: when the sorter needs you, it says what came and suggests an answer. Take it as is, use your own files, or get it again.
+- **Albums the sorter isn't sure about**: a line says what is wrong and what Starr suggests. Take the files as they are, use your own, or get the album again.

@@ -56,4 +56,30 @@ describe('UndoToast', () => {
     act(() => vi.advanceTimersByTime(8000))
     expect(toast.dismiss).toHaveBeenCalledWith('t1')
   })
+
+  describe('with an end that does not wait', () => {
+    const until = () => Date.now() + 10_000
+
+    it('counts down and goes before the end, whatever the pointer and the focus do', () => {
+      render(
+        <>
+          <button type="button">Before</button>
+          <UndoToast toastId="t1" message="3 taken." onUndo={vi.fn()} until={until()} />
+        </>,
+      )
+      const before = screen.getByRole('button', { name: 'Before' })
+      const undo = screen.getByRole('button', { name: 'Undo' })
+      act(() => before.focus())
+      act(() => undo.focus())
+      fireEvent.pointerEnter(screen.getByRole('status'))
+      act(() => vi.advanceTimersByTime(5000))
+      expect(undo.textContent).toBe('Undo5')
+      act(() => vi.advanceTimersByTime(4250))
+      expect(toast.dismiss).not.toHaveBeenCalled()
+      act(() => vi.advanceTimersByTime(250))
+      expect(toast.dismiss).toHaveBeenCalledWith('t1')
+      // The button goes: the focus is not lost with it.
+      expect(document.activeElement).toBe(before)
+    })
+  })
 })

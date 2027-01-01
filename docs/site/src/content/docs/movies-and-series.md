@@ -46,7 +46,7 @@ In the tab **Source**, choose a **Quality profile** and a **Root folder**, then 
 
 **You see** the series in Sonarr, with only that season monitored.
 
-**If it goes wrong:** a request Sonarr refuses comes back to the **Inbox** under **Fix**. If the series stands in Sonarr and nothing is downloaded, see [Approved, but nothing arrives](/troubleshooting/#approved-but-nothing-arrives).
+**If it goes wrong:** a request Sonarr refuses comes back to the **Inbox**, with the reason. If the series stands in Sonarr and nothing is downloaded, see [Approved, but nothing arrives](/troubleshooting/#approved-but-nothing-arrives).
 
 ## What Starr sends
 

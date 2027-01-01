@@ -86,7 +86,7 @@ export function AnswerDialog({
 }
 
 /** The sorter carries an answer out itself: one that stands still does nothing. */
-function SorterStopped() {
+export function SorterStopped() {
   const { t } = useTranslation('admin')
   const sorter = useAcquisitionServices().data?.find((s) => s.role === 'sorter')
   const stopped = sorter?.state === 'paused' || sorter?.state === 'silent' ? sorter.state : null
@@ -246,7 +246,8 @@ function Take({ question: asked, onClose, onAnswered, onBusy }: Form) {
   )
 }
 
-function Editions({
+/** Each edition the files can be, and what comes of taking them as it. */
+export function Editions({
   question,
   chosen,
   asked: { available, came, searching },
@@ -362,6 +363,20 @@ function OldFiles({ old }: { old: SortingReplacement }) {
   )
 }
 
+/** What comes of sending the files back, in the order it happens. */
+export function useAgainEffects() {
+  const { t } = useTranslation('admin')
+  return (question: AlbumQuestion, searched: boolean): string[] => [
+    t('decisions.correct.effect.question'),
+    onlyBack(question)
+      ? t('decisions.asked.back.nobody')
+      : searched
+        ? t(`decisions.correct.effect.${question.available ? 'stillThere' : 'wantedAgain'}`)
+        : t(`decisions.asked.again.${question.available ? 'nobodyThere' : 'nobody'}`),
+    t('decisions.correct.effect.notAgain'),
+  ]
+}
+
 /** The files are another album: they go back, and whoever brings albums looks once more. */
 function Again({ question, searched, onClose, onAnswered, onBusy }: Form & { searched: boolean }) {
   const { t } = useTranslation(['admin', 'common'])
@@ -369,9 +384,8 @@ function Again({ question, searched, onClose, onAnswered, onBusy }: Form & { sea
   const sendBack = useSendBack()
   // While it is open the dialog says it itself.
   const { fail } = useActionError()
-  const next = available ? 'stillThere' : 'wantedAgain'
-  const back = onlyBack(question)
-  const word = back ? 'back' : 'again'
+  const effects = useAgainEffects()(question, searched)
+  const word = onlyBack(question) ? 'back' : 'again'
   return (
     <form
       noValidate
@@ -402,15 +416,9 @@ function Again({ question, searched, onClose, onAnswered, onBusy }: Form & { sea
       </DialogHeader>
       <DialogBody>
         <EffectBox title={t('decisions.correct.consequences')}>
-          <li>{t('decisions.correct.effect.question')}</li>
-          <li>
-            {back
-              ? t('decisions.asked.back.nobody')
-              : searched
-                ? t(`decisions.correct.effect.${next}`)
-                : t(`decisions.asked.again.${available ? 'nobodyThere' : 'nobody'}`)}
-          </li>
-          <li>{t('decisions.correct.effect.notAgain')}</li>
+          {effects.map((effect) => (
+            <li key={effect}>{effect}</li>
+          ))}
         </EffectBox>
         <Problem error={sendBack.error} />
       </DialogBody>

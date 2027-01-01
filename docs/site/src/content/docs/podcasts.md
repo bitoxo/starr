@@ -49,7 +49,7 @@ Up to 0.16.0 this tab says "Podcast requests follow in a later version." That li
 
 **You see** the podcast in Audiobookshelf, in a folder of its own, with automatic downloads on.
 
-**If it goes wrong:** the Inbox shows the reason under **Fix**. A podcast that Apple lists without a feed can't be added.
+**If it goes wrong:** the Inbox shows the reason. A podcast that Apple lists without a feed can't be added.
 
 ## What happens after that
 

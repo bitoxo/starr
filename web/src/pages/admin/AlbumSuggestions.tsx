@@ -37,12 +37,9 @@ export function MusicBrainzAlbum({ album }: { album: SuggestedAlbum }) {
  */
 export function AlbumSuggestions({
   note,
-  primary = false,
   onSettled,
 }: {
   note: Pick<AdminAlbumNote, 'id' | 'suggestions'>
-  /** The Inbox's detail panel: the first one's confirmation is its one gold action. */
-  primary?: boolean
   /** One was confirmed, or the last one refused: nothing is left to decide. */
   onSettled?: () => void
 }) {
@@ -73,7 +70,7 @@ export function AlbumSuggestions({
   return (
     <div className="flex basis-full flex-col gap-2">
       <ul className="flex flex-col gap-2">
-        {note.suggestions.map((album, index) => (
+        {note.suggestions.map((album) => (
           <li
             key={album.id}
             className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border border-line px-3 py-2"
@@ -82,7 +79,7 @@ export function AlbumSuggestions({
             <div className="flex flex-wrap items-center gap-2">
               <ActionButton
                 size="sm"
-                variant={primary && index === 0 ? 'primary' : 'secondary'}
+                variant="secondary"
                 busy={isConfirming(album.id)}
                 blocked={act.isPending}
                 aria-label={t('albumNotes.confirmLabel', { title: album.title })}

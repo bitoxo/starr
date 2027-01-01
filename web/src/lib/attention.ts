@@ -15,9 +15,6 @@ export const ATTENTION_KEY = ['admin', 'attention'] as const
 /** The requests with albums that are not there yet, where no download service gets them. */
 export const OPEN_MUSIC = '/admin/requests?music=open'
 
-/** The Inbox sections, in order. */
-export const SECTIONS: AttentionSection[] = ['decide', 'fix', 'paused', 'setup']
-
 /** Neutral private rows in the shape every admin view shows them. */
 export function neutralAttention(data: AdminAttention): AdminAttention {
   return {
@@ -52,7 +49,10 @@ export function bySection(items: AttentionItem[]): Record<AttentionSection, Atte
   return out
 }
 
-/** The attention list without items `ids`, with the counts recomputed (resolved in the client). */
+/**
+ * The attention list without items `ids`, with the counts recomputed (resolved in the client). As
+ * at the server, what settles itself is listed but does not count.
+ */
 export function withoutItems(data: AdminAttention, ids: readonly string[]): AdminAttention {
   const items = data.items.filter((i) => !ids.includes(i.id))
   if (items.length === data.items.length) return data
@@ -72,25 +72,7 @@ export function withoutItems(data: AdminAttention, ids: readonly string[]): Admi
   }
 }
 
-/**
- * Where selection goes after `id` is resolved: the next item in Inbox order, else the one before,
- * else nothing; items in `gone` (resolved together with it) are skipped.
- */
-export function nextAfter(
-  items: AttentionItem[],
-  id: string,
-  gone: ReadonlySet<string> = new Set([id]),
-): string | null {
-  const ordered = SECTIONS.flatMap((s) => items.filter((i) => i.section === s))
-  const index = ordered.findIndex((i) => i.id === id)
-  if (index < 0) return null
-  const stays = (i: AttentionItem) => i.id !== id && !gone.has(i.id)
-  return (
-    ordered.slice(index + 1).find(stays)?.id ?? ordered.slice(0, index).findLast(stays)?.id ?? null
-  )
-}
-
-/** The Inbox with item `id` open in its detail panel. */
+/** The Inbox with item `id` open. */
 export function inboxLink(id: string): string {
   return `/admin/inbox?open=${encodeURIComponent(id)}`
 }
@@ -122,7 +104,7 @@ export type BellEntry = {
   open: boolean | null
   /** Unread notifications folded into this one (same subject). */
   unread: number
-  /** Where a click leads: the Inbox's detail panel while open, else the request or download. */
+  /** Where a click leads: the Inbox's entry while open, else the request or download. */
   link: string
   /** A decided approval: how it turned out (Approved, Declined, Withdrawn, Revoked). */
   outcome: StateKey | null
@@ -137,7 +119,7 @@ const EARLIER_DAYS = 7
 
 /**
  * The admin bell: one entry per subject (the newest), with the subject's **current** state from the
- * attention list, linking to its detail panel while it needs someone. `openIds` are the attention
+ * attention list, linking to its entry while it needs someone. `openIds` are the attention
  * items now; without them nothing is marked done. A decided approval names its outcome; once read,
  * resolved entries move under "Earlier" and leave the bell after seven days.
  */

@@ -36,7 +36,7 @@ With two containers, look at `starr-web` and `starr-worker`.
 
 - **Settings → About**: the new version,
 - **Services**: every service answers,
-- the **Inbox**: nothing under **Fix** that wasn't there before.
+- the **Inbox**: nothing failed or stuck that wasn't there before.
 
 A browser tab that was open during the update needs a reload.
 

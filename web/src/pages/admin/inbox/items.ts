@@ -155,6 +155,8 @@ function itemTitle(item: AttentionItem, t: (key: string, o?: object) => string):
   }
 }
 
+export const requestLink = (id: number) => `/admin/requests?open=${id}`
+
 /** "Radiohead – OK Computer". */
 export const albumName = ({ artist, title }: { artist: string; title: string }) =>
   `${artist} – ${title}`
@@ -181,7 +183,7 @@ export function useItemTitle(item: AttentionItem): string {
   )
 }
 
-/** The page that helps with an item, if there is one; for its details, the rows stay quiet. */
+/** The page that helps with an item, if there is one: under its arrow, the row stays quiet. */
 export function itemTopic(item: AttentionItem): AdminDocsTopic | null {
   switch (item.kind) {
     case 'failed':

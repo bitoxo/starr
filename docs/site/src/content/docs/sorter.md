@@ -186,7 +186,11 @@ The first kind isn't named after the number of an album. The second is finished,
 
 ## When an album needs you
 
-Each such album is one entry in the **Inbox**, under **Decide**. It says what came and what is wrong with it, **Why?** shows the reasons, and Starr suggests an answer. The same question stands at the album when you open the request, also if the album is there already and the sorter asks about other files for it.
+Where Starr has a suggestion that moves nothing in your music folder, the album is a line in the **Inbox** under "Starr isn't sure about …", with what is wrong, for example a missing track, and the suggestion. All lines are ticked, and one button accepts them together. The arrow opens the other answers, the editions and **Why?**. You can undo it for 10 seconds; only then does the sorter act.
+
+Everything else stands under **Only you know**, one by one: old files in the way, and files you brought yourself. What only a change outside of Starr can solve stands under **Stuck**.
+
+The same question stands at the album when you open the request, also if the album is there already and the sorter asks about other files for it.
 
 | Button | What it does |
 | --- | --- |
@@ -194,9 +198,11 @@ Each such album is one entry in the **Inbox**, under **Decide**. It says what ca
 | **Use my files** | Names the folder for [files of your own](#sort-files-of-your-own), and how the sorter learns that they are there. |
 | **Get it again** | What came isn't right: it goes back, and [your services search again](#the-files-arent-right). Not for files you brought yourself. If the album is there and nobody looks for better files, the button is **Send it back**, and nobody searches. |
 
-Only the buttons that work for the question are there, and each says what happens to the files before anything does. The code is under **Why?** → **Technical details** as the sorter's message, and in its log, `docker logs starr-sort`.
+Where old files are in the way, the Inbox has **Take the new ones** and **Keep the old ones** instead. If you keep them, they are right for Starr, and nobody searches for others.
 
-After you have changed something in `incoming/<id>/` or `incoming/own/<id>/`, delete the file `.done` there and make it again: `touch incoming/<id>/.done`. The sorter then tries once more, and these files stay where they are if they still aren't right. It also tries again after a restart, and twice a day.
+Only the answers that work for the question are there. Before your files would move, Starr names them and asks once more. All other answers in the Inbox can be undone for 10 seconds. The code is under **Why?** → **Technical details** as the sorter's message, and in its log, `docker logs starr-sort`.
+
+After you have changed something in `incoming/<id>/` or `incoming/own/<id>/`, delete the file `.done` there and make it again: `touch incoming/<id>/.done`. The sorter then tries once more, and these files stay where they are if they still aren't right. It also tries again after a restart, twice a day, and when you select **Try again** in the Inbox.
 
 To do it by hand, tag the files yourself, put them into your music folder and delete the folder in `incoming`.
 
@@ -224,7 +230,7 @@ If you don't want what your services brought, select **Get it again**, or start 
 | Code | What it means | What you can do |
 | --- | --- | --- |
 | `no_editions` | MusicBrainz has no edition of the album with its tracks. | Add one there, or sort the album by hand. |
-| `no_files` | Reported as delivered, but for an hour there was no finished folder. The Inbox has one entry under **Fix** for all such albums. | Check that your service and the sorter have the same incoming folder, and that the service makes `.done`. |
+| `no_files` | Reported as delivered, but for an hour there was no finished folder. The Inbox has one entry under **Stuck** for all such albums. | Check that your service and the sorter have the same incoming folder, and that the service makes `.done`. Then select **Try again** in the Inbox. |
 | `too_much` | More than 1,000 audio files, 5,000 files in all, 100 GB, or folders more than four deep. | Take out what doesn't belong to it. |
 | `unreadable` | Starr can't read a file, for example because of its format or size. | Replace or remove it. |
 | `library_unreadable` | A file of this album in your music folder can't be read. | Look at that file. The sorter doesn't touch it. |
