@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+
 import { Marker } from '@/components/Marker'
 import { cn } from '@/lib/utils'
 
@@ -13,7 +15,7 @@ export function Segmented<T extends string>({
   options: readonly T[]
   value: T
   onChange: (value: T) => void
-  render: (value: T) => string
+  render: (value: T) => ReactNode
 }) {
   return (
     <div

@@ -2,6 +2,7 @@ import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon, SearchIcon } from 'luci
 import { type ReactNode, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { ActionButton } from '@/components/ActionButton'
 import { QueryError } from '@/components/QueryError'
 import { SelectionBar } from '@/components/SelectionBar'
 import { Skeleton } from '@/components/Skeleton'
@@ -46,13 +47,25 @@ export type TableSelection<T> = {
   clearLabel: string
   /** The actions, while something is chosen; gets the chosen rows. */
   bar: (chosen: T[]) => ReactNode
+  /** A remark on what is chosen, on a line of its own. */
+  note?: (chosen: T[]) => ReactNode
 }
 
 export type TableSearch<T> = {
   label: string
   value: string
   onChange: (value: string) => void
-  matches: (row: T, query: string) => boolean
+  /** Without it the server searches (`served`). */
+  matches?: (row: T, query: string) => boolean
+}
+
+/** The server searches, sorts and counts: `rows` are the first of `total`, in their order. */
+export type Served = {
+  total: number
+  /** Absent: the server sends no more. */
+  onMore?: () => void
+  /** More are on their way. */
+  loading: boolean
 }
 
 const isMissing = (v: string | number | null | undefined) => v == null || v === ''
@@ -82,6 +95,7 @@ export function DataTable<T>({
   onRetry,
   empty,
   selection,
+  served,
   className,
 }: {
   /** The table's accessible name. */
@@ -103,6 +117,7 @@ export function DataTable<T>({
   onRetry?: () => void
   empty?: ReactNode
   selection?: TableSelection<T>
+  served?: Served
   className?: string
 }) {
   const { t } = useTranslation()
@@ -113,9 +128,9 @@ export function DataTable<T>({
 
   const query = search?.value.trim() ?? ''
   const all = rows ?? []
-  const shown = all.filter((row) => !search || !query || search.matches(row, query))
+  const shown = all.filter((row) => !search?.matches || !query || search.matches(row, query))
   const sortColumn = columns.find((c) => c.id === sort?.column && c.sortValue)
-  if (sort && sortColumn?.sortValue) {
+  if (!served && sort && sortColumn?.sortValue) {
     const value = sortColumn.sortValue
     const factor = sort.direction === 'asc' ? 1 : -1
     shown.sort((a, b) => {
@@ -193,17 +208,18 @@ export function DataTable<T>({
   }
 
   const busy = loading && rows === undefined
+  const total = served?.total ?? all.length
   return (
     <div className={cn('flex flex-col gap-4', className)}>
       {toolbar}
       {!busy && (
         <p role="status" className="type-data text-xs text-text-3">
-          {shown.length === all.length
-            ? t('table.count', { count: all.length, total: formatNumber(all.length) })
+          {shown.length === total
+            ? t('table.count', { count: total, total: formatNumber(total) })
             : t('table.countFiltered', {
-                count: all.length,
+                count: total,
                 shown: formatNumber(shown.length),
-                total: formatNumber(all.length),
+                total: formatNumber(total),
               })}
         </p>
       )}
@@ -215,6 +231,7 @@ export function DataTable<T>({
           clearLabel={selection.clearLabel}
           onClear={() => selection.onChange(new Set())}
           className="rounded-card"
+          note={chosen.length > 0 && selection.note?.(chosen)}
         >
           {chosen.length > 0 && selection.bar(chosen)}
         </SelectionBar>
@@ -376,6 +393,11 @@ export function DataTable<T>({
             </tbody>
           </table>
         </div>
+      )}
+      {served?.onMore && shown.length > 0 && shown.length < total && (
+        <ActionButton className="self-center" busy={served.loading} onClick={served.onMore}>
+          {t('table.more')}
+        </ActionButton>
       )}
     </div>
   )

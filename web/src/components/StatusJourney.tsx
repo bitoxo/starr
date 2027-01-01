@@ -245,6 +245,7 @@ export function JourneyCard({
   albums = {},
   layout = 'row',
   heading = true,
+  explain = true,
   listen = false,
 }: {
   title: string
@@ -256,6 +257,8 @@ export function JourneyCard({
   layout?: 'row' | 'column'
   /** Show `title` on top (the request card has its own heading). */
   heading?: boolean
+  /** Say what happens now; off where the page does (`JourneyNow`). */
+  explain?: boolean
   /** Listened to, not watched (a podcast; albums say so themselves). */
   listen?: boolean
 }) {
@@ -309,8 +312,8 @@ export function JourneyCard({
             ) : (
               <Track journey={unit.journey} admin={admin} runs={runs} />
             )}
-            {(single || hasNews(unit.journey)) && (
-              <Now journey={unit.journey} admin={admin} music={album != null || listen} />
+            {explain && (single || hasNews(unit.journey)) && (
+              <JourneyNow journey={unit.journey} admin={admin} music={album != null || listen} />
             )}
             {!single && openIn.length === 0 && isWatchable(unit.journey) && (
               <OpenInLinks links={unit.openIn ?? []} />
@@ -605,15 +608,18 @@ function notFoundText(
 }
 
 /** One sentence on what happens now, plus the step's note, reason or source message. */
-function Now({
+export function JourneyNow({
   journey,
   admin,
   music = false,
+  lead = false,
 }: {
   journey: Journey
   admin: boolean
   /** An album or a podcast: listened to; ready in its library, or from the source's files without one. */
   music?: boolean
+  /** It is what a page says first: larger, and the name of the state where there is no sentence. */
+  lead?: boolean
 }) {
   const { t } = useTranslation()
   const names = useNames(journey)
@@ -693,7 +699,11 @@ function Now({
       : null
   return (
     <div className="flex flex-col gap-1 text-sm text-text-2">
-      {sentence && <p>{sentence}</p>}
+      {(sentence || lead) && (
+        <p className={cn(lead && 'text-base text-text')}>
+          {sentence ?? stateLabel(stepState(step, journey, admin))}
+        </p>
+      )}
       {note && <p>{t(`journey.note.${note}`)}</p>}
       {/* Why a try did not work is the error of a program: only for who looks into it. */}
       {step.detail && step.note === 'trying_again' && <TechnicalDetails text={step.detail} />}

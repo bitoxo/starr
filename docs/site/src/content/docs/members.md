@@ -56,7 +56,7 @@ To decide several at once, select them and use **Approve selected** or **Decline
 
 ## Take back an approved request
 
-Under **Requests → Requests**, open the request and select **Revoke**. Write a reason; the member sees it and is notified.
+Under **Requests → Requests**, open the request and select **Revoke** (**from 0.17.0** under **Change something**, for each member who asked). Write a reason; the member sees it and is notified.
 
 Nothing is deleted. If nobody else wants the title, Starr turns off the monitoring it had turned on. A running download goes on. If the member requests it again, you have to approve it, even with **Auto**. The same is true after you decline a request.
 

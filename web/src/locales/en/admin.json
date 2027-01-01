@@ -1445,6 +1445,10 @@
     "revoked_other": "{{count}} requests revoked",
     "revokeSkipped_one": "{{count}} request had nothing open any more",
     "revokeSkipped_other": "{{count}} requests had nothing open any more",
+    "whose_one": "The request of {{names}}.",
+    "whose_other": "{{count}} requests of {{names}}.",
+    "besides_one": "This is about the whole request, so also about {{albums}}.",
+    "besides_other": "This is about the whole request, so also about {{albums}}.",
     "libraries": {
       "title": "Unmapped libraries",
       "description": "These libraries belong to no category, so no member gets them. Assign each to a category or mark it as belonging to none.",
@@ -1517,8 +1521,18 @@
   },
   "requests": {
     "title": "Requests",
-    "description": "Every request with its member, and what the sources are doing.",
+    "description": "What your members asked for, and where it stands.",
+    "views": {
+      "label": "View",
+      "needs_you": "Needs you",
+      "on_the_way": "On the way",
+      "there": "There",
+      "all": "All"
+    },
     "filters": {
+      "open": "Filter",
+      "openActive": "Filter ({{count}})",
+      "reset": "Reset",
       "state": "State",
       "allStates": "All states",
       "category": "Category",
@@ -1556,8 +1570,18 @@
     "hidden": "hidden by member",
     "emptyTitle": "No requests yet",
     "emptyDescription": "Requests appear here as soon as members ask for something.",
+    "empty": {
+      "needs_you": "Nothing needs you right now.",
+      "on_the_way": "Nothing is on the way right now.",
+      "there": "Nothing is there yet."
+    },
     "noMatchesTitle": "No matching requests",
     "noMatchesDescription": "Change or clear the filters.",
+    "approvesToo_one": "Belongs to the same request and is approved or declined with it: {{names}}.",
+    "approvesToo_other": "Belong to the same request and are approved or declined with it: {{names}}.",
+    "noMatchesHere": "Nothing matches in this view.",
+    "showAll_one": "Show the match under “All”",
+    "showAll_other": "Show {{total}} matches under “All”",
     "loadFailed": "The request could not be loaded.",
     "columns": {
       "title": "Title",
@@ -1579,24 +1603,62 @@
       "follow": "New seasons",
       "followYes": "Followed",
       "followNo": "Not followed",
-      "rejectReason": "Reason given",
-      "revokeReason": "Why it was revoked",
       "hiddenByMember": "The member hid this request from their list.",
-      "items": "Items",
       "history": "History",
       "season": "Season {{n}}",
-      "movie": "Movie",
       "transition": "{{from}} → {{to}}",
       "created": "Requested · {{state}}",
-      "actions": "Actions",
       "held": "Held: {{source}} writes are paused. It goes out once you resume them.",
       "heldOpen": "Resume in the inbox",
-      "stuck": "Stuck: {{message}}",
       "openDownload": "Open download",
       "submitAgain": "Submit again",
       "failed": "Failed at the source.",
-      "journey": "Where it stands",
-      "albums": "Albums"
+      "journey": "Where it stands"
+    },
+    "opened": {
+      "for": "for {{names}}",
+      "asked": "Starr waits for your answer.",
+      "waitsFor": "{{name}} waits for your approval for {{units}}.",
+      "waits": "{{name}} waits for your approval.",
+      "approve": "Approve for {{name}}",
+      "decline": "Decline for {{name}}",
+      "approveAll": "Approve all {{count}}",
+      "allAlbums": "All {{count}} albums of this request",
+      "history": "History and details",
+      "facts": "Facts",
+      "others": "Other requests for it"
+    },
+    "change": {
+      "open": "Change something",
+      "putBack": {
+        "name": "Put back the files from before",
+        "same": "Possible until {{day}}. The files get their names and tags from before again.",
+        "then": "Possible until {{day}}. What is there now goes to the bin."
+      },
+      "wrong": {
+        "files": "The files go to the bin, and your services look again.",
+        "question": "What came goes back. Files in your music folder stay as they are.",
+        "untouched": "Your services look again. You delete the wrong files yourself."
+      },
+      "edition": "The same music as another edition. You see first what changes.",
+      "poor": "Your services look for better files. The ones you have stay until then.",
+      "take": "Delivered on {{when}} and set aside. They are sorted in as they are.",
+      "own": "You put them into a folder, and the sorter does the rest.",
+      "arrived": "Nobody looks for it any more, and who asked for it is told.",
+      "stop": "The files you have stay.",
+      "takeBack": {
+        "matched": "Undo the match",
+        "marked": "Take back “Mark arrived”",
+        "then": "The album no longer counts as there, and is looked for again while somebody wants it."
+      },
+      "revoke": {
+        "private": "Revoke the request",
+        "name": "Revoke the request of {{name}}",
+        "others_one": "Only this request ends. {{names}} still wants it.",
+        "others_other": "Only this request ends. {{names}} still want it.",
+        "some": "The whole request ends. What others asked for too goes on.",
+        "last": "Nobody else wants it, so Starr gets nothing more for it. Nothing is deleted."
+      }
     },
     "downloadsTitle": "Downloads",
     "downloadsDescription": "What the sources are fetching, with held, failed and stuck downloads.",
@@ -1619,7 +1681,7 @@
       "wentWrong": "A problem was reported",
       "notOut": "Not out yet",
       "notRecognised": "Not recognised on your music server",
-      "matchAsked": "Question in the Inbox"
+      "matchAsked": "Waits for your answer"
     },
     "decided": {
       "label": "Decided by Starr: {{what}}",
@@ -1802,12 +1864,7 @@
       "musicbrainz": "{{edition}} at MusicBrainz (opens in a new tab)"
     },
     "correct": {
-      "open": "Something wrong?",
-      "openLabel": "Something wrong with {{title}}?",
-      "title": "What is wrong with “{{title}}”?",
-      "description": "Pick the problem. Nothing happens before you confirm.",
-      "next": "Continue",
-      "problems": "Problem",
+      "title": "{{problem}}: “{{title}}”",
       "consequences": "What happens then",
       "wrong": {
         "name": "Wrong album",
@@ -1891,8 +1948,6 @@
     },
     "putBack": {
       "action": "Put back",
-      "label": "Put the files of {{title}} from before back",
-      "until": "possible until {{day}}",
       "title": "Put back the files from before?",
       "text_one": "The file that went to the bin last returns, and what is there now goes there.",
       "text_other": "The {{count}} files that went to the bin last return, and what is there now goes there.",
@@ -2848,7 +2903,6 @@
     "musicbrainzLabel": "{{title}} at MusicBrainz (opens in a new tab)",
     "arrived": {
       "action": "Mark arrived",
-      "label": "Mark {{title}} as arrived",
       "title": "Mark “{{title}}” as arrived?",
       "text_one": "It counts as available from now on, and the member is notified.",
       "text_other": "It counts as available from now on, and the {{count}} members are notified.",
@@ -2861,16 +2915,12 @@
       "done": "“{{title}}” is marked as arrived."
     },
     "markedBy": "Marked by {{name}}, {{when}}",
-    "takeBack": "Take back",
-    "takeBackLabel": "Take back that {{title}} has arrived",
     "takenBack": "“{{title}}” is wanted again.",
     "takenBackGone": "“{{title}}” is no longer marked. Nobody has a request for it any more.",
     "matched": {
       "as": "Recognised as “{{title}}” on {{service}} ({{details}})",
       "as_bare": "Recognised as “{{title}}” on {{service}}",
-      "removedServer": "a removed music server",
-      "undo": "Undo",
-      "undoLabel": "Undo the match for {{title}}"
+      "removedServer": "a removed music server"
     },
     "matchAsked": {
       "suggested": "There is an album without a MusicBrainz ID on your music server. Is it this one?",

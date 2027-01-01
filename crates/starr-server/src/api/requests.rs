@@ -64,6 +64,10 @@ use crate::AppState;
 use crate::auth::{AdminSession, MemberSession, Session};
 use starr_worker::catalog::{Discography, DiscographyRead};
 
+mod titles;
+
+pub use titles::*;
+
 /// How long recorded catalog metadata is kept before it counts as stale.
 const METADATA_TTL: TimeDelta = TimeDelta::days(30);
 /// Most titles one status lookup answers.
@@ -1795,20 +1799,33 @@ pub(crate) async fn admin_requests(
     requests: Vec<RequestRecord>,
 ) -> Result<Vec<AdminRequest>, ApiError> {
     let adult = privacy::adult_open(state, session).await?;
+    let stations = Stations::for_requests(state, &requests).await?;
+    let rows = admin_rows(state, requests, &stations, adult).await?;
+    Ok(rows.into_iter().flatten().collect())
+}
+
+/// One row for each of `requests`, which can have the same one several times
+/// with other items; `None` for a kind nobody requests. `adult`: the private
+/// category is open.
+async fn admin_rows(
+    state: &AppState,
+    requests: Vec<RequestRecord>,
+    stations: &Stations,
+    adult: bool,
+) -> Result<Vec<Option<AdminRequest>>, ApiError> {
     let ids: Vec<i64> = requests.iter().map(|r| r.id).collect();
     let mut events = state.db.requests_events(&ids).await?;
-    let stations = Stations::for_requests(state, &requests).await?;
-    let mut decided = state.db.decided_by_starr(&ids).await?;
+    let decided = state.db.decided_by_starr(&ids).await?;
     Ok(requests
         .into_iter()
-        .filter_map(|r| {
-            let mut history = events.remove(&r.id).unwrap_or_default();
+        .map(|r| {
+            let history = events.entry(r.id).or_default();
             let redacted = !category_visible(r.category, adult);
             if redacted {
-                privacy::redact_events(&mut history);
+                privacy::redact_events(history);
             }
-            let decided = decided.remove(&r.id);
-            AdminRequest::new(r, &history, &stations, decided, redacted)
+            let decided = decided.get(&r.id).copied();
+            AdminRequest::new(r, history, stations, decided, redacted)
         })
         .collect())
 }
@@ -1858,6 +1875,9 @@ pub struct AdminRequestDetail {
     /// albums while it has it, and what the sorter asks; also for an album
     /// that is there while better files are looked for.
     reports: Vec<AlbumReport>,
+    /// The other requests for the same title, the newest first; for music
+    /// those with one of its albums. Empty for a `redacted` request.
+    others: Vec<AdminRequest>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -2250,7 +2270,7 @@ pub async fn list_requests(
     Query(query): Query<RequestQuery>,
 ) -> Result<Json<Vec<AdminRequest>>, ApiError> {
     let among = match query.music {
-        Some(music) => Some(music.requests(&state).await?),
+        Some(music) => Some(music.shown(&state).await?.requests),
         None => None,
     };
     let requests = state
@@ -2313,7 +2333,14 @@ pub async fn get_request(
     let corrections = state.db.past_corrections(&albums).await?;
     let reports = album_reports(&state, &albums).await?;
     let decided = state.db.decided_by_starr(&[id]).await?.remove(&id);
+    let others = if redacted {
+        Vec::new()
+    } else {
+        let others = same_title(&state, &request).await?;
+        admin_requests(&state, &session, others).await?
+    };
     Ok(Json(AdminRequestDetail {
+        others,
         deliveries: deliveries.into_iter().map(Into::into).collect(),
         files: files.into_iter().map(Into::into).collect(),
         corrections: corrections.into_iter().map(Into::into).collect(),
@@ -2322,6 +2349,30 @@ pub async fn get_request(
             .ok_or(ApiError::NotFound("requests.not_found"))?,
         events: events.into_iter().map(Into::into).collect(),
     }))
+}
+
+/// The other requests for what `request` asks for.
+async fn same_title(
+    state: &AppState,
+    request: &RequestRecord,
+) -> Result<Vec<RequestRecord>, ApiError> {
+    let mut others = state
+        .db
+        .list_requests(RequestFilter {
+            catalog_item_id: Some(request.catalog_item_id),
+            limit: Some(u32::MAX),
+            ..RequestFilter::default()
+        })
+        .await?;
+    let albums = |r: &RequestRecord| -> BTreeSet<i64> {
+        let albums = r.items.iter().filter(|i| i.album.is_some());
+        albums.map(|i| i.catalog_item_id).collect()
+    };
+    let wanted = albums(request);
+    others.retain(|other| {
+        other.id != request.id && (wanted.is_empty() || !wanted.is_disjoint(&albums(other)))
+    });
+    Ok(others)
 }
 
 /// What was said last about `albums`, as far as it still counts.

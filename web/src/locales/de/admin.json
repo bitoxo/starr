@@ -1445,6 +1445,10 @@
     "revoked_other": "{{count}} Anfragen widerrufen",
     "revokeSkipped_one": "In {{count}} Anfrage war nichts mehr offen",
     "revokeSkipped_other": "In {{count}} Anfragen war nichts mehr offen",
+    "whose_one": "Die Anfrage von {{names}}.",
+    "whose_other": "{{count}} Anfragen von {{names}}.",
+    "besides_one": "Das gilt für die ganze Anfrage, also auch für {{albums}}.",
+    "besides_other": "Das gilt für die ganze Anfrage, also auch für {{albums}}.",
     "libraries": {
       "title": "Nicht zugeordnete Bibliotheken",
       "description": "Diese Bibliotheken gehören zu keiner Kategorie, deshalb bekommt sie kein Mitglied. Ordne jede einer Kategorie zu oder markiere sie als keiner zugehörig.",
@@ -1517,8 +1521,18 @@
   },
   "requests": {
     "title": "Anfragen",
-    "description": "Jede Anfrage mit ihrem Mitglied, und was die Quellen gerade tun.",
+    "description": "Was deine Mitglieder angefragt haben und wo es steht.",
+    "views": {
+      "label": "Ansicht",
+      "needs_you": "Braucht dich",
+      "on_the_way": "Unterwegs",
+      "there": "Da",
+      "all": "Alle"
+    },
     "filters": {
+      "open": "Filter",
+      "openActive": "Filter ({{count}})",
+      "reset": "Zurücksetzen",
       "state": "Status",
       "allStates": "Jeder Status",
       "category": "Kategorie",
@@ -1556,8 +1570,18 @@
     "hidden": "vom Mitglied ausgeblendet",
     "emptyTitle": "Noch keine Anfragen",
     "emptyDescription": "Anfragen erscheinen hier, sobald Mitglieder etwas anfragen.",
+    "empty": {
+      "needs_you": "Gerade braucht dich nichts.",
+      "on_the_way": "Gerade ist nichts unterwegs.",
+      "there": "Noch ist nichts da."
+    },
     "noMatchesTitle": "Keine passenden Anfragen",
     "noMatchesDescription": "Ändere die Filter oder setze sie zurück.",
+    "approvesToo_one": "Gehört zur selben Anfrage und wird mit freigegeben oder abgelehnt: {{names}}.",
+    "approvesToo_other": "Gehören zur selben Anfrage und werden mit freigegeben oder abgelehnt: {{names}}.",
+    "noMatchesHere": "In dieser Ansicht passt nichts.",
+    "showAll_one": "Den Treffer unter „Alle“ zeigen",
+    "showAll_other": "{{total}} Treffer unter „Alle“ zeigen",
     "loadFailed": "Die Anfrage konnte nicht geladen werden.",
     "columns": {
       "title": "Titel",
@@ -1579,24 +1603,62 @@
       "follow": "Neue Staffeln",
       "followYes": "Gefolgt",
       "followNo": "Nicht gefolgt",
-      "rejectReason": "Angegebene Begründung",
-      "revokeReason": "Warum widerrufen wurde",
       "hiddenByMember": "Das Mitglied hat diese Anfrage in seiner Liste ausgeblendet.",
-      "items": "Einträge",
       "history": "Verlauf",
       "season": "Staffel {{n}}",
-      "movie": "Film",
       "transition": "{{from}} → {{to}}",
       "created": "Angefragt · {{state}}",
-      "actions": "Aktionen",
       "held": "Angehalten: Schreibzugriffe bei {{source}} sind pausiert. Die Anfrage geht raus, sobald du sie fortsetzt.",
       "heldOpen": "Im Eingang fortsetzen",
-      "stuck": "Hängt fest: {{message}}",
       "openDownload": "Download öffnen",
       "submitAgain": "Erneut einreichen",
       "failed": "Bei der Quelle fehlgeschlagen.",
-      "journey": "Wo es steht",
-      "albums": "Alben"
+      "journey": "Wo es steht"
+    },
+    "opened": {
+      "for": "für {{names}}",
+      "asked": "Starr wartet auf deine Antwort.",
+      "waitsFor": "{{name}} wartet auf deine Freigabe für {{units}}.",
+      "waits": "{{name}} wartet auf deine Freigabe.",
+      "approve": "Für {{name}} freigeben",
+      "decline": "Für {{name}} ablehnen",
+      "approveAll": "Alle {{count}} freigeben",
+      "allAlbums": "Alle {{count}} Alben dieser Anfrage",
+      "history": "Verlauf und Details",
+      "facts": "Angaben",
+      "others": "Weitere Anfragen dafür"
+    },
+    "change": {
+      "open": "Etwas ändern",
+      "putBack": {
+        "name": "Dateien von vorher zurückholen",
+        "same": "Möglich bis {{day}}. Die Dateien bekommen ihre Namen und Tags von vorher zurück.",
+        "then": "Möglich bis {{day}}. Was jetzt da ist, kommt in den Papierkorb."
+      },
+      "wrong": {
+        "files": "Die Dateien kommen in den Papierkorb, und deine Dienste suchen noch einmal.",
+        "question": "Was gekommen ist, geht zurück. Dateien in deinem Musikordner bleiben, wie sie sind.",
+        "untouched": "Deine Dienste suchen noch einmal. Die falschen Dateien löschst du selbst."
+      },
+      "edition": "Dieselbe Musik als andere Ausgabe. Du siehst vorher, was sich ändert.",
+      "poor": "Deine Dienste suchen bessere Dateien. Die jetzigen bleiben so lange.",
+      "take": "Geliefert am {{when}} und beiseitegelegt. Sie werden einsortiert, wie sie sind.",
+      "own": "Du legst sie in einen Ordner, der Sortierer macht den Rest.",
+      "arrived": "Niemand sucht mehr danach, und wer es angefragt hat, bekommt Bescheid.",
+      "stop": "Die jetzigen Dateien bleiben.",
+      "takeBack": {
+        "matched": "Zuordnung rückgängig machen",
+        "marked": "„Ist schon da“ zurücknehmen",
+        "then": "Das Album gilt nicht mehr als da und wird wieder gesucht, solange es jemand will."
+      },
+      "revoke": {
+        "private": "Anfrage widerrufen",
+        "name": "Anfrage von {{name}} widerrufen",
+        "others_one": "Nur diese Anfrage endet. {{names}} will es weiter.",
+        "others_other": "Nur diese Anfrage endet. {{names}} wollen es weiter.",
+        "some": "Die ganze Anfrage endet. Was andere auch angefragt haben, läuft weiter.",
+        "last": "Niemand sonst will es, also holt Starr nichts mehr dafür. Gelöscht wird nichts."
+      }
     },
     "downloadsTitle": "Downloads",
     "downloadsDescription": "Was die Quellen gerade holen, mit angehaltenen, fehlgeschlagenen und festhängenden Downloads.",
@@ -1619,7 +1681,7 @@
       "wentWrong": "Ein Problem wurde gemeldet",
       "notOut": "Noch nicht erschienen",
       "notRecognised": "Auf deinem Musikserver nicht erkannt",
-      "matchAsked": "Frage dazu im Eingang"
+      "matchAsked": "Wartet auf deine Antwort"
     },
     "decided": {
       "label": "Von Starr entschieden: {{what}}",
@@ -1802,12 +1864,7 @@
       "musicbrainz": "{{edition}} bei MusicBrainz (öffnet in neuem Tab)"
     },
     "correct": {
-      "open": "Stimmt etwas nicht?",
-      "openLabel": "Stimmt etwas nicht mit {{title}}?",
-      "title": "Was stimmt nicht mit „{{title}}“?",
-      "description": "Wähl das Problem. Bis du bestätigst, passiert nichts.",
-      "next": "Weiter",
-      "problems": "Problem",
+      "title": "{{problem}}: „{{title}}“",
       "consequences": "Was dann passiert",
       "wrong": {
         "name": "Falsches Album",
@@ -1891,8 +1948,6 @@
     },
     "putBack": {
       "action": "Zurückholen",
-      "label": "Die Dateien von {{title}} von vorher zurückholen",
-      "until": "möglich bis {{day}}",
       "title": "Dateien von vorher zurückholen?",
       "text_one": "Die Datei, die zuletzt in den Papierkorb kam, kommt zurück. Was jetzt da ist, kommt dorthin.",
       "text_other": "Die {{count}} Dateien, die zuletzt in den Papierkorb kamen, kommen zurück. Was jetzt da ist, kommt dorthin.",
@@ -2847,8 +2902,7 @@
     "musicbrainz": "MusicBrainz",
     "musicbrainzLabel": "{{title}} bei MusicBrainz (öffnet in neuem Tab)",
     "arrived": {
-      "action": "Ist da",
-      "label": "{{title}} als angekommen markieren",
+      "action": "Ist schon da",
       "title": "„{{title}}“ als angekommen markieren?",
       "text_one": "Es gilt ab jetzt als verfügbar, und das Mitglied wird benachrichtigt.",
       "text_other": "Es gilt ab jetzt als verfügbar, und die {{count}} Mitglieder werden benachrichtigt.",
@@ -2861,16 +2915,12 @@
       "done": "„{{title}}“ ist als angekommen markiert."
     },
     "markedBy": "Markiert von {{name}}, {{when}}",
-    "takeBack": "Zurücknehmen",
-    "takeBackLabel": "Zurücknehmen, dass {{title}} angekommen ist",
     "takenBack": "„{{title}}“ wird wieder gesucht.",
     "takenBackGone": "„{{title}}“ ist nicht mehr markiert. Es gibt keine offene Anfrage mehr dafür.",
     "matched": {
       "as": "Erkannt als „{{title}}“ auf {{service}} ({{details}})",
       "as_bare": "Erkannt als „{{title}}“ auf {{service}}",
-      "removedServer": "einem entfernten Musikserver",
-      "undo": "Rückgängig",
-      "undoLabel": "Zuordnung für {{title}} rückgängig machen"
+      "removedServer": "einem entfernten Musikserver"
     },
     "matchAsked": {
       "suggested": "Auf deinem Musikserver liegt ein Album ohne MusicBrainz-ID. Ist es dieses?",

@@ -749,6 +749,7 @@
     "count_other": "{{total}} entries",
     "countFiltered_one": "{{shown}} of {{total}} entry",
     "countFiltered_other": "{{shown}} of {{total}} entries",
+    "more": "Show more",
     "empty": "Nothing here yet.",
     "selected_one": "{{count}} selected",
     "selected_other": "{{count}} selected",

@@ -115,6 +115,23 @@ impl From<NextStep> for NextStepDto {
 }
 
 impl AlbumWhereabouts {
+    /// It goes on only if an admin does something. Files they could bring
+    /// help, but nothing waits for them; and a service that failed is asked
+    /// again by itself, unlike the sorter that `rejected` the files.
+    pub(super) fn waits_for_admin(&self, rejected: bool) -> bool {
+        match self.next_step {
+            Some(
+                NextStepDto::Approve
+                | NextStepDto::Choose
+                | NextStepDto::CheckServer
+                | NextStepDto::ConfirmMatch
+                | NextStepDto::ResumeSorter,
+            ) => true,
+            Some(NextStepDto::TryAgain) => rejected,
+            Some(NextStepDto::BringFiles | NextStepDto::BringTheRest) | None => false,
+        }
+    }
+
     fn at(station: Station, next_step: Option<NextStep>) -> Self {
         Self {
             station: station.into(),

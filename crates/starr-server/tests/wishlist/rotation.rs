@@ -38,6 +38,15 @@ impl Setup {
         self.reported(&program.key, order, body, "open").await;
     }
 
+    /// The view of the admin's requests that has the only title.
+    async fn view(&self) -> &'static str {
+        let path = "/api/v1/admin/requests/titles";
+        let res = self.admin(common::post(path, json!({}))).await;
+        let has = |view: &&str| res.body["counts"][view] == 1;
+        let views = ["needsYou", "onTheWay", "there"];
+        views.into_iter().find(has).unwrap_or("none")
+    }
+
     /// Not its order (any more).
     async fn too_late(&self, program: &Program, order: i64) {
         let body = json!({ "status": "downloading" });
@@ -370,6 +379,7 @@ async fn a_sorter_gets_what_was_delivered_and_nothing_else() {
     unclear["code"] = json!("several_editions");
     s.reported(&sorter.key, order, unclear, "open").await;
     s.at("unclear", Some("Sorter"), Some("choose")).await;
+    assert_eq!(s.view().await, "needsYou");
     let report = s.entry("OK Computer").await["report"].clone();
     assert_eq!(
         (&report["code"], &report["message"]),
@@ -378,6 +388,7 @@ async fn a_sorter_gets_what_was_delivered_and_nothing_else() {
 
     s.says(&sorter, order, "sorted").await;
     s.at("waiting_for_server", Some("Sorter"), None).await;
+    assert_eq!(s.view().await, "onTheWay");
     assert_eq!(s.has(&sorter).await, NONE);
     assert!(s.entry("OK Computer").await["deliveredAt"].is_string());
     // Still nothing but the music server ends it.

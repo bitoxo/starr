@@ -49,6 +49,20 @@ describe('DataTable', () => {
     expect(screen.getByText('3 entries')).toBeTruthy()
   })
 
+  it('leaves order, search and number to the server where that has more', () => {
+    const onMore = vi.fn()
+    table({
+      served: { total: 2400, onMore, loading: false },
+      sort: { column: 'name', direction: 'asc' },
+      onSortChange: () => undefined,
+      search: { label: 'Search', value: 'nobody here', onChange: () => undefined },
+    })
+    expect(names()).toEqual(['Ben', 'anna', 'Cara'])
+    expect(screen.getByText('3 of 2,400 entries')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }))
+    expect(onMore).toHaveBeenCalledOnce()
+  })
+
   it('sorts by a header with aria-sort, in the UI language’s order', () => {
     table()
     const name = screen.getByRole('columnheader', { name: 'Name' })

@@ -23,7 +23,7 @@ While Lidarr still runs, let it [tag the files it has](/music/#6-let-lidarr-tag-
 
 ## 2. Decide who brings the albums
 
-- **You do.** You need nothing else. **Requests**, with the filter **Music** on **All open albums at Starr**, shows what is wanted, and you put the files where your music server looks for them.
+- **You do.** You need nothing else. **Requests**, with **Filter → Music** on **All open albums at Starr**, shows what is wanted, and you put the files where your music server looks for them.
 - **A program of yours does.** [Connect it](/own-service/) after step 3, where its card appears. This is experimental.
 
 [Starr's sorter](/sorter/) can tag and sort the files in both cases. It is optional and experimental too.
@@ -100,4 +100,4 @@ Artists that members follow since step 6 stay followed. Starr then requests thei
 
 Requests still open there fail. The members who made them see that and usually get a message. You can repair it: while music uses Starr, the block **Open albums** offers to move them. What Lidarr had completely is not loaded again.
 
-This is also the way out for an album that never gets done at Lidarr. Once Starr has taken it over, you can select **Mark arrived** in the request. But a program of yours that brings albums gets it like any other, so pause the program until you have marked it.
+This is also the way out for an album that never gets done at Lidarr. Once Starr has taken it over, you can select **Change something → Mark arrived** in the request. But a program of yours that brings albums gets it like any other, so pause the program until you have marked it.

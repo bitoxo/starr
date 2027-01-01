@@ -1,8 +1,14 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { Route, Routes, useLocation } from 'react-router'
+import { Link, Route, Routes, useLocation } from 'react-router'
 
-import type { Acquisition, AdminRequest, AdminRequestItem } from '@/api/requests'
+import type {
+  Acquisition,
+  AdminRequest,
+  AdminRequestItem,
+  RequestTitle,
+  RequestTitles,
+} from '@/api/requests'
 import { PosterThumb } from '@/components/PosterThumb'
 import i18n from '@/i18n'
 import { loadLanguage } from '@/lib/language'
@@ -71,6 +77,7 @@ const HIDDEN = request(9, 'Private category · request #9', {
 })
 
 const ARTIST_OFF = request(5, 'Some Artist', {
+  titleId: 'artist',
   state: 'failed',
   kind: 'artist',
   category: 'music',
@@ -86,13 +93,96 @@ const ARTIST_OFF = request(5, 'Some Artist', {
   ],
 })
 
+const TITLES = '/api/v1/admin/requests/titles'
+/** What was asked of the list last. */
+const asked = () =>
+  api.POST.mock.calls.filter(([path]) => path === TITLES).at(-1)?.[1].body as Record<
+    string,
+    unknown
+  >
+
+const standing = (i: AdminRequestItem) =>
+  i.decision === 'pending_approval' || i.state === 'failed'
+    ? 0
+    : i.decision !== 'approved'
+      ? 3
+      : i.state === 'available'
+        ? 2
+        : 1
+const keyOf = (r: AdminRequest, i: AdminRequestItem) => i.album?.id ?? r.titleId ?? String(r.id)
+const VIEWS = ['needs_you', 'on_the_way', 'there'] as const
+
+/** As the server lists requests: one title each, with everybody who asked for it. */
+function titlesOf(list: AdminRequest[], body: Record<string, unknown>): RequestTitles {
+  const search = String(body.search ?? '').toLowerCase()
+  const titles = new Map<string, RequestTitle>()
+  for (const one of list) {
+    for (const key of new Set(one.items.map((i) => keyOf(one, i)))) {
+      const items = one.items.filter((i) => keyOf(one, i) === key)
+      const album = items[0]?.album ?? null
+      const texts = [one.title, one.member.displayName, album?.title ?? '']
+      if (!texts.some((text) => text.toLowerCase().includes(search))) continue
+      const title = titles.get(key) ?? {
+        key,
+        album,
+        decided: one.decided,
+        requests: [],
+        because: [],
+      }
+      const others = one.items.filter((i) => !items.includes(i))
+      title.requests.push({
+        request: { ...one, items },
+        otherItems: others.map((i) => ({
+          album: i.album?.title,
+          season: i.season,
+          pending: i.decision === 'pending_approval',
+        })),
+      })
+      titles.set(key, title)
+    }
+  }
+  const at = (title: RequestTitle) =>
+    Math.min(...title.requests.flatMap((r) => r.request.items.map(standing)))
+  const all = [...titles.values()]
+  for (const title of all) {
+    const items = title.requests.flatMap((r) => r.request.items)
+    title.because = items.filter((i) => standing(i) === at(title)).map((i) => i.id)
+  }
+  const [needsYou, onTheWay, there] = [0, 1, 2].map((n) => all.filter((t) => at(t) === n).length)
+  const view = (body.view ?? (needsYou ? 'needs_you' : 'on_the_way')) as RequestTitles['view']
+  const shown = all.filter((t) => view === 'all' || VIEWS[at(t)] === view)
+  if (body.sort === 'title') {
+    shown.sort((a, b) => a.requests[0]!.request.title.localeCompare(b.requests[0]!.request.title))
+    if (body.descending) shown.reverse()
+  }
+  return {
+    view,
+    counts: { needsYou: needsYou!, onTheWay: onTheWay!, there: there!, all: all.length },
+    titles: shown.slice(0, Number(body.limit)),
+  }
+}
+
+/** What every other POST answers. */
+const write = vi.fn()
+
 function serve(list: AdminRequest[], me: unknown = null) {
+  api.POST.mockImplementation((path: string, init: { body: Record<string, unknown> }) =>
+    path === TITLES
+      ? Promise.resolve(ok(titlesOf(list, init.body)))
+      : (write(path, init) as Promise<unknown>),
+  )
   api.GET.mockImplementation((path: string, init?: { params?: { path?: { id?: number } } }) => {
-    if (path === '/api/v1/admin/requests') return Promise.resolve(ok(list))
     if (path === '/api/v1/admin/requests/{id}') {
       const found = list.find((r) => r.id === init?.params?.path?.id)
       return Promise.resolve(
-        ok({ request: found, events: [], deliveries: [], corrections: [], files: [] }),
+        ok({
+          request: found,
+          others: list.filter((r) => r !== found && r.titleId === found?.titleId),
+          events: [],
+          deliveries: [],
+          corrections: [],
+          files: [],
+        }),
       )
     }
     if (path === '/api/v1/auth/me') return Promise.resolve(ok(me))
@@ -105,7 +195,7 @@ function Where() {
   return <output data-testid="where">{location.pathname + location.search}</output>
 }
 
-function page(path = '/admin/requests', me?: unknown) {
+function page(path = '/admin/requests?view=all', me?: unknown) {
   return renderWithProviders(
     <Routes>
       <Route
@@ -121,6 +211,12 @@ function page(path = '/admin/requests', me?: unknown) {
     { path, me },
   )
 }
+
+/** The filters are behind a button that says how many are set. */
+const openFilter = (active = 0) =>
+  fireEvent.click(
+    screen.getByRole('button', { name: active > 0 ? `Filter (${active})` : 'Filter' }),
+  )
 
 const where = () => screen.getByTestId('where').textContent
 
@@ -138,6 +234,7 @@ describe('admin Requests on the DataTable', () => {
   beforeEach(() => {
     api.GET.mockReset()
     api.POST.mockReset()
+    write.mockReset()
     toast.mockReset()
   })
 
@@ -181,15 +278,24 @@ describe('admin Requests on the DataTable', () => {
     )
     page('/admin/requests?open=6')
     const sheet = within(await screen.findByRole('dialog'))
-    const night = (await sheet.findByRole('heading', { level: 4, name: 'Night Bus' })).closest('li')
-    const other = sheet.getByRole('heading', { level: 4, name: 'Day Bus' }).closest('li')
-    expect(night?.textContent).toContain('It took the likeliest it knows: 2017, 12 tracks.')
-    expect(other?.textContent).not.toContain('Why?')
-    expect(sheet.queryByRole('heading', { name: 'Items' })).toBeNull()
+    // A request for several albums lists them; each opens as its own title.
+    fireEvent.click(await sheet.findByRole('button', { name: 'Night Bus' }))
+    expect(where()).toContain('open=6&album=rg-5')
+    expect(await sheet.findByText(/It took the likeliest it knows: 2017, 12 tracks\./)).toBeTruthy()
+    const history = () =>
+      fireEvent.click(sheet.getByRole('button', { name: 'History and details' }))
+    history()
+    expect(sheet.getByRole('heading', { name: 'Why?' })).toBeTruthy()
     // Nov 2 belongs to the other album.
-    expect(sheet.getByText(/Nov 2, 2026.*Day Bus/)).toBeTruthy()
+    expect(sheet.queryByText(/Nov 2, 2026/)).toBeNull()
     // Five steps are one below the other where there is no room.
-    expect(document.querySelectorAll('[data-layout="column"]').length).toBe(2)
+    expect(document.querySelectorAll('[data-layout="column"]').length).toBe(1)
+    fireEvent.click(sheet.getByRole('button', { name: 'All 2 albums of this request' }))
+    fireEvent.click(await sheet.findByRole('button', { name: 'Day Bus' }))
+    await sheet.findByRole('button', { name: 'All 2 albums of this request' })
+    expect(sheet.queryByText(/It took the likeliest/)).toBeNull()
+    history()
+    expect(sheet.queryByRole('heading', { name: 'Why?' })).toBeNull()
   })
 
   it('answers what the sorter asks about an album that is there', async () => {
@@ -225,7 +331,10 @@ describe('admin Requests on the DataTable', () => {
     const sheet = within(await screen.findByRole('dialog'))
     expect(await sheet.findByText(/The album is there already/)).toBeTruthy()
     expect(sheet.getByRole('button', { name: 'Take as is: Night Bus' })).toBeTruthy()
-    expect(sheet.queryByRole('button', { name: /Something wrong/ })).toBeNull()
+    expect(sheet.getByText('Starr waits for your answer.')).toBeTruthy()
+    // The answers have what could be changed about the files.
+    fireEvent.click(sheet.getByRole('button', { name: 'Change something' }))
+    expect(sheet.queryByRole('button', { name: 'Wrong album' })).toBeNull()
   })
 
   it('marks what Starr decided itself, and lists only that', async () => {
@@ -240,15 +349,12 @@ describe('admin Requests on the DataTable', () => {
     const mark = await screen.findByText(text)
     expect(mark.closest('[title]')?.getAttribute('title')).toBe(text)
     expect(screen.getAllByText(/^Decided by Starr: /)).toHaveLength(1)
-    const query = (decided?: string) =>
-      expect(api.GET).toHaveBeenCalledWith('/api/v1/admin/requests', {
-        params: { query: { decided } },
-      })
-    query('week')
+    expect(asked()).toMatchObject({ decided: 'week', view: 'all' })
+    openFilter(1)
     const filter = screen.getByRole('combobox', { name: 'Music' })
     expect(filter).toHaveProperty('value', 'decided:week')
     fireEvent.change(filter, { target: { value: 'decided:any' } })
-    await waitFor(() => query('any'))
+    await waitFor(() => expect(asked()).toMatchObject({ decided: 'any' }))
     expect(where()).toContain('decided=any')
     // Still there with nothing set: only a page without such music does not have it.
     fireEvent.change(filter, { target: { value: '' } })
@@ -299,6 +405,8 @@ describe('admin Requests on the DataTable', () => {
     it('is picked by how its albums are, on the server, one choice at a time', async () => {
       serveMusic([artist(6, 'Some Artist', album(5, 'Night Bus', undefined))])
       page('/admin/requests?decided=week')
+      await screen.findByRole('button', { name: /^Open / })
+      openFilter(1)
       const filter = await screen.findByRole('combobox', { name: 'Music' })
       expect(
         within(filter)
@@ -316,12 +424,9 @@ describe('admin Requests on the DataTable', () => {
         'Decided by Starr, any time',
       ])
       fireEvent.change(filter, { target: { value: 'music:not_found' } })
-      await waitFor(() =>
-        expect(api.GET).toHaveBeenCalledWith('/api/v1/admin/requests', {
-          params: { query: { music: 'not_found' } },
-        }),
-      )
-      expect(where()).toBe('/admin/requests?music=not_found')
+      await waitFor(() => expect(asked()).toMatchObject({ music: 'not_found', limit: 5000 }))
+      expect(asked().decided).toBeUndefined()
+      expect(where()).toBe('/admin/requests?music=not_found&view=all')
     })
 
     it('says at the request what its chip leaves open', async () => {
@@ -341,14 +446,16 @@ describe('admin Requests on the DataTable', () => {
       ])
       page('/admin/requests?music=open')
       const row = async (name: string) =>
-        (await screen.findByRole('button', { name: new RegExp(`^Open ${name} – `) })).closest('tr')
+        (await screen.findByRole('button', { name: new RegExp(` – ${name}$`) })).closest('tr')
           ?.textContent
       expect(await row('A')).toContain('Nothing found · next try in 3 days')
       expect(await row('B')).toContain('Not to be had · next try shortly')
       expect(await row('C')).toContain('Not out yet')
       expect(await row('D')).toContain('Next try in 3 days')
-      expect(await row('E')).toContain('Not recognised on your music server')
-      expect(await row('F')).toContain('Question in the Inbox')
+      expect(
+        (await screen.findByRole('button', { name: 'Open Six – E' })).closest('tr')?.textContent,
+      ).toContain('Not recognised on your music server')
+      expect(await row('F')).toContain('Waits for your answer')
     })
 
     it('says why one needs somebody', async () => {
@@ -370,7 +477,7 @@ describe('admin Requests on the DataTable', () => {
       ])
       page('/admin/requests?music=attention')
       const row = async (name: string) =>
-        (await screen.findByRole('button', { name: new RegExp(`^Open ${name} – `) })).closest('tr')
+        (await screen.findByRole('button', { name: new RegExp(` – ${name}$`) })).closest('tr')
           ?.textContent
       expect(await row('A')).toContain('login expired')
       expect(await row('B')).toContain('Your service reports a problem.')
@@ -409,8 +516,8 @@ describe('admin Requests on the DataTable', () => {
         artist(2, 'B', album(12, 'Harbour', undefined)),
       ])
       page('/admin/requests?q=night')
-      expect(await screen.findByRole('button', { name: /^Open A – / })).toBeTruthy()
-      expect(screen.queryByRole('button', { name: /^Open B – / })).toBeNull()
+      expect(await screen.findByRole('button', { name: 'Open Night Bus – A' })).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'Open Harbour – B' })).toBeNull()
     })
 
     it('copies what is shown, one line per album', async () => {
@@ -448,6 +555,8 @@ describe('admin Requests on the DataTable', () => {
     it('has nothing to export without such a filter', async () => {
       serveMusic([artist(1, 'A', album(11, 'Night Bus', undefined))])
       page()
+      await screen.findByRole('button', { name: /^Open / })
+      openFilter()
       await screen.findByRole('combobox', { name: 'Music' })
       expect(screen.queryByRole('button', { name: 'Export' })).toBeNull()
     })
@@ -459,10 +568,12 @@ describe('admin Requests on the DataTable', () => {
           .map((o) => o.textContent)
       serveMusic([])
       const view = page()
+      openFilter()
       await waitFor(async () => expect(await state()).toContain('Searching / Waiting for files'))
       view.unmount()
       serveMusic([], [], [{ id: 1, role: 'adapter', state: 'connected' }])
       page()
+      openFilter()
       await screen.findByRole('combobox', { name: 'Music' })
       expect(await state()).toContain('Searching')
     })
@@ -492,9 +603,8 @@ describe('admin Requests on the DataTable', () => {
         : lists(path, init),
     )
     page('/admin/requests?open=7')
-    const sheet = within(await screen.findByRole('dialog'))
-    const album = (await sheet.findByRole('heading', { level: 4, name: 'Night Bus' })).closest('li')
-    expect(album?.textContent).toContain('HTTP 400')
+    const sheet = within(await screen.findByRole('dialog', { name: 'Night Bus' }))
+    expect(await sheet.findByText('HTTP 400')).toBeTruthy()
   })
 
   it('says when a request that could not be handed over is tried again', async () => {
@@ -532,14 +642,14 @@ describe('admin Requests on the DataTable', () => {
       })
     serve([album(1, 'First'), album(2, 'Second')])
     page()
-    expect(await screen.findByRole('checkbox', { name: 'Select Some Artist – First' })).toBeTruthy()
-    expect(screen.getByRole('checkbox', { name: 'Select Some Artist – Second' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Open Some Artist – Second' })).toBeTruthy()
+    expect(await screen.findByRole('checkbox', { name: 'Select First – Some Artist' })).toBeTruthy()
+    expect(screen.getByRole('checkbox', { name: 'Select Second – Some Artist' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Open Second – Some Artist' })).toBeTruthy()
   })
 
-  it('searches, filters and sorts with everything in the URL and a count', async () => {
+  it('searches, filters and sorts on the server, with everything in the URL and a count', async () => {
     serve([WAITING, APPROVED, FAILED])
-    page('/admin/requests?sort=-title')
+    page('/admin/requests?view=all&sort=-title')
     await screen.findByText('3 entries')
     const table = screen.getByRole('table', { name: 'Requests' })
     const titles = () =>
@@ -547,25 +657,353 @@ describe('admin Requests on the DataTable', () => {
         .getAllByRole('button', { name: /^Open / })
         .map((b) => b.textContent?.replace(/\d{4}$/, ''))
     expect(titles()).toEqual(['Inception', 'Dune', 'Arrival'])
-    expect(screen.getByText('3 entries')).toBeTruthy()
+    expect(asked()).toMatchObject({ sort: 'title', descending: true })
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search title, album or member' }), {
       target: { value: 'ben' },
     })
-    expect(screen.getByText('1 of 3 entries')).toBeTruthy()
+    expect(await screen.findByText('1 entry')).toBeTruthy()
+    expect(asked()).toMatchObject({ search: 'ben' })
     expect(where()).toContain('q=ben')
-    fireEvent.click(screen.getByRole('radio', { name: 'Series' }))
-    await waitFor(() => expect(where()).toContain('category=series'))
-    expect(api.GET).toHaveBeenCalledWith('/api/v1/admin/requests', {
-      params: { query: { state: undefined, category: 'series', memberId: undefined } },
+    openFilter()
+    fireEvent.change(screen.getByRole('combobox', { name: 'Category' }), {
+      target: { value: 'series' },
     })
+    await waitFor(() => expect(where()).toContain('category=series'))
+    await waitFor(() => expect(asked()).toMatchObject({ category: 'series', search: 'ben' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    await waitFor(() => expect(where()).not.toContain('category'))
+  })
+
+  const view = (name: RegExp) => screen.getByRole('radio', { name })
+  const rows = () =>
+    screen.queryAllByRole('button', { name: /^Open / }).map((b) => b.getAttribute('aria-label'))
+
+  it('opens on what needs the admin, with the numbers of all views', async () => {
+    const list = [
+      WAITING,
+      APPROVED,
+      request(4, 'Heat', {
+        state: 'rejected',
+        canRevoke: false,
+        items: [item(40, { decision: 'rejected', state: 'rejected' })],
+      }),
+    ]
+    serve(list)
+    page('/admin/requests')
+    await screen.findByText('1 entry')
+    expect(rows()).toEqual(['Open Inception'])
+    expect(view(/^Needs you\s?1$/).getAttribute('aria-checked')).toBe('true')
+    // A declined one is counted only under "All".
+    expect(view(/^All\s?3$/)).toBeTruthy()
+    expect(api.POST.mock.calls[0]?.[1].body.view).toBeUndefined()
+    fireEvent.click(view(/^On the way/))
+    await waitFor(() => expect(rows()).toEqual(['Open Arrival']))
+    expect(where()).toBe('/admin/requests?view=on_the_way')
+  })
+
+  it('does not leave the view it opened on once the last one is answered', async () => {
+    serve([WAITING, APPROVED])
+    page('/admin/requests')
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select Inception' }))
+    serve([APPROVED])
+    write.mockResolvedValue(ok({ decided: [1], skipped: [], undoable: false, held: [] }))
+    fireEvent.click(screen.getByRole('button', { name: 'Approve 1' }))
+    expect(await screen.findByText('Nothing needs you right now.')).toBeTruthy()
+  })
+
+  it('opens on what is on the way if nothing needs the admin', async () => {
+    serve([APPROVED])
+    page('/admin/requests')
+    await waitFor(() => expect(rows()).toEqual(['Open Arrival']))
+    expect(view(/^On the way/).getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('takes a link with a filter as all that matches, and a filter within a view as that view', async () => {
+    serve([WAITING, APPROVED])
+    const linked = page('/admin/requests?member=7')
+    await screen.findByText('2 entries')
+    expect(asked()).toMatchObject({ memberId: 7, view: 'all' })
+    linked.unmount()
+    page('/admin/requests')
+    await screen.findByText('1 entry')
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'arrival' } })
+    await waitFor(() => expect(where()).toContain('view=needs_you'))
+    // It matches elsewhere: one press away.
+    fireEvent.click(await screen.findByRole('button', { name: 'Show the match under “All”' }))
+    await waitFor(() => expect(rows()).toEqual(['Open Arrival']))
+  })
+
+  it('shows one row for a title and names whose request a decision is about', async () => {
+    const two = { kind: 'artist', category: 'music', titleId: 'artist' } as const
+    const album = (id: number, n: number, title: string) =>
+      item(id, { decision: 'approved', state: 'submitted', album: { id: `rg-${n}`, title } })
+    const anna = request(1, 'Some Artist', {
+      ...two,
+      items: [album(11, 1, 'Night Bus'), album(12, 2, 'Harbour')],
+    })
+    const ben = request(2, 'Some Artist', {
+      ...two,
+      member: { id: 8, username: 'ben', displayName: 'Ben Okafor' },
+      items: [album(21, 1, 'Night Bus')],
+    })
+    serve([anna, ben])
+    page('/admin/requests?view=all')
+    await screen.findByText('2 entries')
+    const row = screen.getByRole('button', { name: 'Open Night Bus – Some Artist' }).closest('tr')
+    expect(row?.textContent).toMatch(/Anna Keller.*Ben Okafor/)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Night Bus – Some Artist' }))
+    const sheet = within(await screen.findByRole('dialog', { name: 'Night Bus' }))
+    fireEvent.click(await sheet.findByRole('button', { name: 'Change something' }))
+    const revoke = sheet.getByRole('button', { name: 'Revoke the request of Anna Keller' })
+    const then = document.getElementById(revoke.getAttribute('aria-describedby') as string)
+    expect(then?.textContent).toMatch(/Ben Okafor still wants it\./)
+    expect(then?.textContent).toMatch(/also about Harbour/)
+    fireEvent.click(revoke)
+    const dialog = within(await screen.findByRole('dialog', { name: /Revoke/ }))
+    expect(dialog.getByText('The request of Anna Keller.')).toBeTruthy()
+    expect(dialog.getByText(/also about Harbour/)).toBeTruthy()
+  })
+
+  describe('what a decision is about, and who still wants it', () => {
+    const BEN = { id: 8, username: 'ben', displayName: 'Ben Okafor' }
+    const season = (id: number, n: number, patch: Partial<AdminRequestItem> = {}) =>
+      item(id, { season: n, decision: 'approved', state: 'submitted', ...patch })
+    const PENDING = { decision: 'pending_approval', state: 'pending_approval' } as const
+    const series = (id: number, items: AdminRequestItem[], patch: Partial<AdminRequest> = {}) =>
+      request(id, 'Severance', {
+        kind: 'series',
+        category: 'series',
+        titleId: 'severance',
+        items,
+        ...patch,
+      })
+    const album = (id: number, n: number, title: string, patch: Partial<AdminRequestItem> = {}) =>
+      item(id, {
+        decision: 'approved',
+        state: 'submitted',
+        album: { id: `rg-${n}`, title },
+        ...patch,
+      })
+    const music = (id: number, items: AdminRequestItem[], patch: Partial<AdminRequest> = {}) =>
+      request(id, 'Some Artist', {
+        kind: 'artist',
+        category: 'music',
+        titleId: 'artist',
+        items,
+        ...patch,
+      })
+    const opened = async (path: string) => {
+      page(path)
+      const sheet = within(await screen.findByRole('dialog'))
+      await sheet.findByRole('button', { name: 'History and details' })
+      return sheet
+    }
+    /** What can be changed, with what comes of it. */
+    const changes = (sheet: Awaited<ReturnType<typeof opened>>) => {
+      fireEvent.click(sheet.getByRole('button', { name: 'Change something' }))
+      return Object.fromEntries(
+        sheet
+          .getAllByRole('button', { name: /^Revoke/ })
+          .map((b) => [
+            b.getAttribute('aria-label'),
+            document.getElementById(b.getAttribute('aria-describedby') as string)?.textContent,
+          ]),
+      )
+    }
+
+    it('names the seasons, and who wants the same ones', async () => {
+      serve([series(1, [season(11, 1)]), series(2, [season(21, 2, PENDING)], { member: BEN })])
+      const sheet = await opened('/admin/requests?open=1')
+      expect(sheet.getByText('2010 · S01, S02')).toBeTruthy()
+      expect(sheet.getByText('Ben Okafor waits for your approval for S02.')).toBeTruthy()
+      const all = changes(sheet)
+      expect(Object.keys(all)).toEqual([
+        'Revoke the request of Anna Keller: S01',
+        'Revoke the request of Ben Okafor: S02',
+      ])
+      for (const then of Object.values(all)) expect(then).toMatch(/^Nobody else wants it/)
+    })
+
+    it('tells how the opened request goes, though another one waits over a quota', async () => {
+      const failed = { state: 'failed', acquisitionId: 44, lastError: 'HTTP 400' } as const
+      serve([
+        request(1, 'Inception', {
+          titleId: 'inception',
+          member: BEN,
+          items: [item(11, { decision: 'approved', ...failed })],
+        }),
+        request(2, 'Inception', {
+          titleId: 'inception',
+          items: [item(21, { ...PENDING, overQuota: { used: 5, limit: 5, days: 7 } })],
+        }),
+      ])
+      const sheet = await opened('/admin/requests?open=1')
+      expect(sheet.getByText('Anna Keller waits for your approval.')).toBeTruthy()
+      expect(sheet.getByRole('button', { name: /Submit again/ })).toBeTruthy()
+    })
+
+    it('shows each season as it is for those who want it, and none that nobody wants', async () => {
+      const ended = (decision: 'cancelled' | 'rejected') => ({ decision, state: decision })
+      serve([
+        series(1, [season(11, 1, ended('cancelled')), season(12, 4)]),
+        series(2, [season(21, 1), season(22, 2), season(23, 3, ended('rejected'))], {
+          member: BEN,
+        }),
+      ])
+      const sheet = await opened('/admin/requests?open=1')
+      expect(sheet.getByText('2010 · S01, S02, S04')).toBeTruthy()
+      expect(sheet.queryByText('Withdrawn')).toBeNull()
+    })
+
+    it('never says of a private one whether others want it', async () => {
+      serve([
+        request(1, '', {
+          category: 'adult',
+          redacted: true,
+          items: [item(11, { decision: 'approved', state: 'submitted' })],
+        }),
+      ])
+      const all = changes(await opened('/admin/requests?open=1'))
+      expect(Object.keys(all)).toEqual(['Revoke the request'])
+      expect(all['Revoke the request']).toMatch(/^The whole request ends/)
+    })
+
+    it('never counts a second request of the same member as somebody else', async () => {
+      serve([series(1, [season(11, 1)]), series(2, [season(21, 1), season(22, 2)])])
+      const all = changes(await opened('/admin/requests?open=1'))
+      expect(Object.keys(all)).toHaveLength(2)
+      for (const then of Object.values(all)) expect(then).toMatch(/^Nobody else wants it/)
+    })
+
+    it('says so where others want only some of it', async () => {
+      serve([
+        series(1, [season(11, 1), season(12, 2)]),
+        series(2, [season(21, 2)], { member: BEN }),
+      ])
+      const all = changes(await opened('/admin/requests?open=1'))
+      expect(all['Revoke the request of Anna Keller: S01, S02']).toMatch(/^The whole request ends/)
+      expect(all['Revoke the request of Ben Okafor: S02']).toMatch(/Anna Keller still wants it/)
+    })
+
+    it('leaves out who no longer wants this album, though another of theirs is there', async () => {
+      const anna = music(1, [
+        album(11, 1, 'Night Bus', { decision: 'cancelled', state: 'cancelled' }),
+        album(12, 2, 'Harbour', { state: 'available' }),
+      ])
+      serve([anna, music(2, [album(21, 1, 'Night Bus')], { member: BEN })])
+      const sheet = await opened('/admin/requests?open=2&album=rg-1')
+      expect(sheet.getByText('for Ben Okafor')).toBeTruthy()
+      const all = changes(sheet)
+      expect(Object.keys(all)).toEqual(['Revoke the request of Ben Okafor'])
+      expect(all['Revoke the request of Ben Okafor']).toMatch(/^Nobody else wants it/)
+    })
+
+    it('heads an ended request with its own member', async () => {
+      const declined = { decision: 'rejected', state: 'rejected' } as const
+      serve([
+        series(1, [season(11, 1, declined)], { state: 'rejected', canRevoke: false }),
+        series(2, [season(21, 1)], { member: BEN }),
+      ])
+      const sheet = await opened('/admin/requests?open=1')
+      expect(sheet.getByText('for Anna Keller')).toBeTruthy()
+      expect(sheet.queryByRole('button', { name: 'Change something' })).toBeNull()
+      // The other one is a press away.
+      fireEvent.click(sheet.getByRole('button', { name: 'History and details' }))
+      fireEvent.click(sheet.getByRole('button', { name: /^Ben Okafor/ }))
+      expect(await sheet.findByText('for Ben Okafor')).toBeTruthy()
+    })
+
+    it('says which other albums an approval in the list is about', async () => {
+      serve([
+        music(1, [
+          album(11, 1, 'Night Bus', PENDING),
+          album(12, 2, 'Harbour', PENDING),
+          album(13, 3, 'Day Bus'),
+        ]),
+      ])
+      page('/admin/requests?view=all')
+      const box = await screen.findByRole('checkbox', { name: 'Select Night Bus – Some Artist' })
+      fireEvent.click(box)
+      expect(screen.getByText(/approved or declined with it: Harbour\.$/)).toBeTruthy()
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Select Harbour – Some Artist' }))
+      expect(screen.queryByText(/approved or declined with/)).toBeNull()
+    })
+
+    it('links to MusicBrainz from the details', async () => {
+      serve([music(1, [album(11, 1, 'Night Bus')])])
+      const sheet = await opened('/admin/requests?open=1')
+      fireEvent.click(sheet.getByRole('button', { name: 'History and details' }))
+      expect(
+        sheet.getByRole('link', { name: /Night Bus at MusicBrainz/ }).getAttribute('href'),
+      ).toBe('https://musicbrainz.org/release-group/rg-1')
+    })
+  })
+
+  it('opens anew on what needs the admin after a link with a filter', async () => {
+    serve([WAITING, APPROVED])
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="*"
+          element={
+            <>
+              <Link to="/admin/requests">menu</Link>
+              <RequestsPage />
+              <Where />
+            </>
+          }
+        />
+      </Routes>,
+      { path: '/admin/requests?state=approved' },
+    )
+    await screen.findByText('2 entries')
+    fireEvent.click(screen.getByRole('link', { name: 'menu' }))
+    await waitFor(() => expect(rows()).toEqual(['Open Inception']))
+    expect(view(/^Needs you/).getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('shows all music that matches, whatever view one was in', async () => {
+    serve([WAITING, APPROVED])
+    const others = api.GET.getMockImplementation() as (...a: unknown[]) => Promise<unknown>
+    api.GET.mockImplementation((path: string, init: unknown) =>
+      path === '/api/v1/admin/attention'
+        ? Promise.resolve(ok({ wishlist: true, items: [] }))
+        : others(path, init),
+    )
+    page('/admin/requests?view=needs_you')
+    await screen.findByText('1 entry')
+    openFilter()
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Music' }), {
+      target: { value: 'music:open' },
+    })
+    await waitFor(() => expect(where()).toContain('view=all'))
+  })
+
+  it('approves each of several members, or all of them', async () => {
+    const ben = { ...WAITING, id: 2, member: { id: 8, username: 'ben', displayName: 'Ben Okafor' } }
+    serve([WAITING, { ...ben, items: [item(20)] }])
+    page('/admin/requests?open=1')
+    const sheet = within(await screen.findByRole('dialog'))
+    expect(await sheet.findByText('Ben Okafor waits for your approval.')).toBeTruthy()
+    write.mockResolvedValue(ok({ decided: [2], skipped: [], undoable: false, held: [] }))
+    fireEvent.click(sheet.getByRole('button', { name: 'Approve for Ben Okafor' }))
+    await waitFor(() =>
+      expect(write).toHaveBeenCalledWith('/api/v1/admin/approvals/approve', {
+        body: { requests: [{ id: 2, memberId: 8 }] },
+      }),
+    )
+    const all = sheet.getByRole('button', { name: 'Approve all 2' })
+    expect(all.className).toContain('bg-polaris')
+    expect(document.querySelectorAll('[role=dialog] .bg-polaris')).toHaveLength(1)
   })
 
   it('calls the private category "Private" and links the member (one link per row)', async () => {
     serve([WAITING])
     page()
     await screen.findByText('1 entry')
-    expect(screen.getByRole('radio', { name: 'Private' })).toBeTruthy()
-    expect(screen.queryByRole('radio', { name: 'NSFW' })).toBeNull()
+    openFilter()
+    expect(screen.getByRole('option', { name: 'Private' })).toBeTruthy()
+    expect(screen.queryByRole('option', { name: 'NSFW' })).toBeNull()
     expect(screen.getByRole('link', { name: 'Open Anna Keller' }).getAttribute('href')).toBe(
       '/admin/people/members/7',
     )
@@ -608,10 +1046,10 @@ describe('admin Requests on the DataTable', () => {
     bar = screen.getByRole('region', { name: '2 selected' })
     expect(within(bar).getByRole('button', { name: 'Approve 1' })).toBeTruthy()
     expect(within(bar).getByRole('button', { name: 'Revoke 2' })).toBeTruthy()
-    api.POST.mockResolvedValue(ok({ decided: [1], skipped: [], undoable: false, held: [] }))
+    write.mockResolvedValue(ok({ decided: [1], skipped: [], undoable: false, held: [] }))
     fireEvent.click(within(bar).getByRole('button', { name: 'Approve 1' }))
     await waitFor(() =>
-      expect(api.POST).toHaveBeenCalledWith('/api/v1/admin/approvals/approve', {
+      expect(write).toHaveBeenCalledWith('/api/v1/admin/approvals/approve', {
         body: { requests: [{ id: 1, memberId: 7 }] },
       }),
     )
@@ -626,13 +1064,14 @@ describe('admin Requests on the DataTable', () => {
     const sheet = await screen.findByRole('dialog')
     await within(sheet).findByRole('button', { name: 'Submit again' })
     expect(within(sheet).queryByRole('button', { name: 'Approve' })).toBeNull()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'History and details' }))
     expect(within(sheet).getByRole('link', { name: 'Open download' }).getAttribute('href')).toBe(
       '/admin/downloads?open=44',
     )
-    api.POST.mockResolvedValue(ok({ id: 44 }))
+    write.mockResolvedValue(ok({ id: 44 }))
     fireEvent.click(within(sheet).getByRole('button', { name: 'Submit again' }))
     await waitFor(() =>
-      expect(api.POST).toHaveBeenCalledWith('/api/v1/admin/acquisitions/{id}/retry', {
+      expect(write).toHaveBeenCalledWith('/api/v1/admin/acquisitions/{id}/retry', {
         params: { path: { id: 44 } },
       }),
     )
@@ -648,14 +1087,16 @@ describe('admin Requests on the DataTable', () => {
     expect(within(sheet).getByRole('button', { name: 'Decline' })).toBeTruthy()
   })
 
-  it('heads the progress of a one-album request with the album', async () => {
+  it('is headed with the album it is about, and names the artist below', async () => {
     const album = { id: 'ok', title: 'OK Computer' }
     serve([
       request(4, 'Radiohead', { kind: 'artist', category: 'music', items: [item(40, { album })] }),
     ])
     page('/admin/requests?open=4')
     const sheet = await screen.findByRole('dialog')
-    expect(await within(sheet).findByText('OK Computer · Radiohead')).toBeTruthy()
+    expect(await within(sheet).findByRole('heading', { name: 'OK Computer' })).toBeTruthy()
+    expect(within(sheet).getByText(/^Radiohead/)).toBeTruthy()
+    expect(within(sheet).getByText('for Anna Keller')).toBeTruthy()
   })
 
   it('keeps the cover of a music request square in its details', async () => {
