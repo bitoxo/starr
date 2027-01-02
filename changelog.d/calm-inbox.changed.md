@@ -1,0 +1,1 @@
+- **Inbox**: no side panel and no empty sections. Accept all of Starr's suggestions with one button, undo that for 10 seconds, and approve all requests at once.

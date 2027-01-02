@@ -13,7 +13,7 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 
 import { useAccountPlan, useConfirmAccountPlan, useDecideAccount } from '@/api/accounts'
-import type { AttentionItem, AttentionKind, PausedWrites } from '@/api/attention'
+import type { AttentionItem, PausedWrites } from '@/api/attention'
 import { useApiErrorMessage } from '@/api/errors'
 import { useSetPrivateUnlock } from '@/api/privacy'
 import {
@@ -26,17 +26,16 @@ import {
   useRetryAcquisition,
 } from '@/api/requests'
 import { useServices, useSetWritesPaused } from '@/api/services'
+import { useSortAgain } from '@/api/sorting'
 import { UnderWay } from '@/components/Spinner'
 import { ActionButton } from '@/components/ActionButton'
-import { Details } from '@/components/Disclosure'
 import { RequiredMark } from '@/components/FormField'
 import { PosterThumb } from '@/components/PosterThumb'
 import { ProgressFill } from '@/components/ProgressFill'
-import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { OPEN_MUSIC } from '@/lib/attention'
 import { ElevationCancelled, useElevation } from '@/lib/elevation'
-import { formatRelative } from '@/lib/format'
+import { formatDateTime, formatRelative } from '@/lib/format'
 import { PRIVATE_TOAST_PREFIX } from '@/lib/privateGate'
 import { overQuotaOf } from '@/lib/quota'
 import { ARTIST_OFF, MUSIC_SERVER, OWN_SERVICES, SORTER, serviceErrorKey } from '@/lib/services'
@@ -47,21 +46,30 @@ import { AdminDocsLink } from '../AdminDocsLink'
 import { AlbumSuggestions } from '../AlbumSuggestions'
 import { ConfirmPlanDialog } from '../AccountWrites'
 import { requestLabel, useApprovalFeedback } from '../approvals'
-import { AskedAnswers, AskedText, AskedWhy } from '../decisions/AskedAlbum'
 import { useArtistOffText } from '../failureText'
 import { ResumeWritesDialog, WritesControl } from '../WritesControl'
 import { MemberLinkEffects } from '../AccountChanges'
 import { Actions } from './Actions'
 import { AlbumMatches } from './AlbumMatches'
-import { aboutSorter, albumName, KIND, useCategoryLabel, useItemTitle } from './items'
+import { AlbumActions, AlbumMatter } from './albums'
+import {
+  aboutSorter,
+  albumName,
+  hasChoice,
+  KEEPS_TRYING,
+  KIND,
+  reasonOf,
+  requestLink,
+  useCategoryLabel,
+  useItemTitle,
+} from './items'
 import { LibraryActions } from './LibraryActions'
 import { InboxEntry, useActionError } from './useActionError'
 
 /*
- * One item of the admin attention model as the Inbox shows it, in a row (variant A) or in the
- * detail panel (variant C): what it is about in plain words, who and when, and its actions. Rows
- * have no gold action (rows of equal rank); the panel has exactly one. Private items stay neutral
- * until the admin shows them.
+ * One item of the admin attention model as a row of the Inbox: what it is about in plain words, who
+ * and when, its actions, and what opens under its arrow. Rows are of equal rank, so none has a gold
+ * action. Private items stay neutral until the admin shows them.
  */
 
 const SETUP_LINK = {
@@ -84,19 +92,8 @@ function codeKey(code: string): (typeof KNOWN_CODES)[number] | 'other' {
   return KNOWN_CODES.find((known) => known === code) ?? 'other'
 }
 
-/** A plain chip of the item's kind (not focusable). */
-export function KindChip({ kind }: { kind: AttentionKind }) {
-  const { t } = useTranslation('admin')
-  const { icon, tone } = KIND[kind]
-  return (
-    <StatusChip tone={tone} icon={icon}>
-      {t(`inbox.kind.${kind}`)}
-    </StatusChip>
-  )
-}
-
 /** The small picture at the start of a row: the cover, a lock for a neutral row, or the kind. */
-export function ItemThumb({ item, large = false }: { item: AttentionItem; large?: boolean }) {
+export function ItemThumb({ item }: { item: AttentionItem }) {
   const title = useItemTitle(item)
   const request = item.request
   const acquisition = item.acquisition
@@ -104,16 +101,9 @@ export function ItemThumb({ item, large = false }: { item: AttentionItem; large?
   const category = request?.category ?? acquisition?.category ?? (question ? 'music' : undefined)
   const poster = request?.poster ?? acquisition?.poster ?? question?.cover
   if (request || acquisition || question) {
-    return (
-      <PosterThumb
-        file={poster}
-        title={title}
-        category={category}
-        className={large ? (category === 'adult' ? 'w-44' : 'w-18') : undefined}
-      />
-    )
+    return <PosterThumb file={poster} title={title} category={category} />
   }
-  const { icon: Icon } = KIND[item.kind]
+  const Icon = KIND[item.kind]
   return (
     <span
       aria-hidden
@@ -127,20 +117,84 @@ export function ItemThumb({ item, large = false }: { item: AttentionItem; large?
 function Technical({ children }: { children: ReactNode }) {
   const { t } = useTranslation('admin')
   return (
-    <Details
-      className="mt-2 text-sm text-text-3"
-      summaryClassName="w-max text-text-2 hover:text-text"
-      summary={t('inbox.technicalDetails')}
-    >
-      <pre className="type-data mt-2 max-h-48 overflow-auto rounded-control border border-line bg-night-0 p-3 text-xs whitespace-pre-wrap">
+    <div className="w-full">
+      <p className="text-text-3">{t('inbox.technicalDetails')}</p>
+      <pre className="type-data mt-1 max-h-48 overflow-auto rounded-control border border-line bg-night-0 p-3 text-xs whitespace-pre-wrap text-text-2">
         {children}
       </pre>
-    </Details>
+    </div>
   )
 }
 
+/** The rest about something stuck: its row only says what is wrong and what to do. */
+export function ItemMore({ item }: { item: AttentionItem }) {
+  const { t } = useTranslation('admin')
+  const sorter = aboutSorter(item)
+  const { acquisition, service } = item
+  const reason = reasonOf(item)
+  switch (item.kind) {
+    case 'failed':
+    case 'stuck':
+      return (
+        <>
+          {item.kind === 'failed' && acquisition && !acquisition.serviceName && (
+            <p>{t('inbox.failed.noSource')}</p>
+          )}
+          {item.kind === 'stuck' && (
+            <p>
+              {t('inbox.stuck.next', {
+                source: acquisition?.serviceName ?? t('acquisitions.sourceRemoved'),
+              })}
+            </p>
+          )}
+          {reason && <Technical>{reason}</Technical>}
+        </>
+      )
+    case 'category_closed':
+      return item.category?.sourceName ? <p>{t('inbox.closed.lost')}</p> : null
+    case 'service_failing':
+      return service && service.waiting > 0 ? (
+        <p>
+          {t('inbox.service.waiting', { count: service.waiting })}
+          {/* Other errors are not tried again: the request comes back as failed. */}
+          {KEEPS_TRYING.includes(service.error) && ` ${t('inbox.service.keepsTrying')}`}
+        </p>
+      ) : null
+    case 'account_failed':
+      return item.accountFailure?.detail ? (
+        <Technical>{item.accountFailure.detail}</Technical>
+      ) : null
+    case 'album_unlisted':
+      return <p className="max-w-prose">{t('needsYou.unlisted.hint')}</p>
+    case 'own_service_failed':
+      return (
+        <>
+          <Albums item={item} />
+          {sorter && item.code === 'no_files' ? (
+            <p>{t('inbox.ownFailed.done')}</p>
+          ) : sorter ? (
+            <p>{t('inbox.ownFailed.goes')}</p>
+          ) : (
+            item.message && item.count && <p>{t('inbox.ownFailed.text')}</p>
+          )}
+        </>
+      )
+    case 'own_service_silent':
+      return <p>{t('inbox.ownSilent.unused', { context: sorter ? 'sorter' : undefined })}</p>
+    case 'albums_not_recognised':
+      return (
+        <>
+          <Albums item={item} />
+          <p>{t('inbox.notRecognised.scanned')}</p>
+        </>
+      )
+    default:
+      return null
+  }
+}
+
 /** What an item is about, below its title: a plain sentence and the next step. */
-export function ItemBody({ item }: { item: AttentionItem }) {
+export function ItemBody({ item, looks }: { item: AttentionItem; looks: boolean }) {
   const { t } = useTranslation(['admin', 'common'])
   const category = useCategoryLabel()
   const sorter = aboutSorter(item)
@@ -179,25 +233,17 @@ export function ItemBody({ item }: { item: AttentionItem }) {
       const source = acquisition.serviceName ?? t('acquisitions.sourceRemoved')
       const context = acquisition.journey.wishlist ? 'wishlist' : undefined
       const failed = item.kind === 'failed'
-      const detail = failed
-        ? [acquisition.lastError, acquisition.errorCode].filter(Boolean).join('\n')
-        : acquisition.sourceMessage
-      let text = `${t('inbox.stuck.sentence', { source })} ${t('inbox.stuck.next', { source })}`
+      let text = t('inbox.stuck.sentence', { source })
       if (failed) {
         if (!acquisition.serviceName) {
           text = `${t('inbox.failed.sentenceRemoved')} ${t('inbox.failed.nextRemoved')}`
         } else if (acquisition.errorCode === ARTIST_OFF) {
           text = artistOff(source)
         } else {
-          text = `${t('inbox.failed.sentence', { source, context })} ${t('inbox.failed.next', { source, context })}`
+          text = `${t('inbox.failed.sentence', { source, context })} ${reasonOf(item) ? t('inbox.failed.next', { source, context }) : t('inbox.failed.nextHidden', { source })}`
         }
       }
-      return (
-        <div className="text-sm text-text-2">
-          <p>{text}</p>
-          {detail && !acquisition.redacted && <Technical>{detail}</Technical>}
-        </div>
-      )
+      return <p className="text-sm text-text-2">{text}</p>
     }
     case 'category_closed': {
       const c = item.category
@@ -226,15 +272,6 @@ export function ItemBody({ item }: { item: AttentionItem }) {
                 defaultValue: t('services.errors.unknown'),
               })
             : t('inbox.service.hidden')}
-          {item.service && item.service.waiting > 0 && (
-            <>
-              {' '}
-              {t('inbox.service.waiting', { count: item.service.waiting })}
-              {/* Other errors are not tried again: the request comes back as failed. */}
-              {['transient', 'throttled'].includes(item.service.error) &&
-                ` ${t('inbox.service.keepsTrying')}`}
-            </>
-          )}
         </p>
       )
     case 'checks_overdue':
@@ -254,12 +291,8 @@ export function ItemBody({ item }: { item: AttentionItem }) {
     }
     case 'account_failed': {
       const f = item.accountFailure
-      if (!f) return null
       return (
-        <div className="text-sm text-text-2">
-          <p>{t(`needsYou.accounts.code.${codeKey(f.code)}`)}</p>
-          {f.detail && <Technical>{f.detail}</Technical>}
-        </div>
+        f && <p className="text-sm text-text-2">{t(`needsYou.accounts.code.${codeKey(f.code)}`)}</p>
       )
     }
     case 'account_deviation': {
@@ -292,21 +325,12 @@ export function ItemBody({ item }: { item: AttentionItem }) {
       const a = item.album
       if (!a) return null
       return (
-        <div className="text-sm text-text-2">
-          <p>
-            {t('needsYou.unlisted.where', {
-              source: a.source ?? '—',
-              libraries: a.libraries ?? '—',
-            })}
-          </p>
-          <Details
-            className="mt-2"
-            summaryClassName="w-max text-text-2 hover:text-text"
-            summary={t('inbox.technicalDetails')}
-          >
-            <p className="mt-2 max-w-prose">{t('needsYou.unlisted.hint')}</p>
-          </Details>
-        </div>
+        <p className="text-sm text-text-2">
+          {t('needsYou.unlisted.where', {
+            source: a.source ?? '—',
+            libraries: a.libraries ?? '—',
+          })}
+        </p>
       )
     }
     case 'album_suggested':
@@ -316,12 +340,7 @@ export function ItemBody({ item }: { item: AttentionItem }) {
         </p>
       )
     case 'album_question':
-      return item.albumQuestion ? (
-        <div className="flex flex-col items-start gap-1">
-          <AskedText question={item.albumQuestion} />
-          <AskedWhy question={item.albumQuestion} />
-        </div>
-      ) : null
+      return item.albumQuestion ? <AlbumMatter question={item.albumQuestion} looks={looks} /> : null
     case 'albums_matched':
       return <p className="text-sm text-text-2">{t('inbox.matches.text')}</p>
     case 'albums_not_found':
@@ -330,25 +349,24 @@ export function ItemBody({ item }: { item: AttentionItem }) {
       // The sorter's own words on this are English, and Starr has better ones.
       const noFiles = sorter && item.code === 'no_files'
       return (
-        <div className="flex flex-col gap-1 text-sm text-text-2">
-          {item.message && !noFiles && (
-            <p className="break-words">{t('inbox.ownFailed.says', { message: item.message })}</p>
-          )}
-          <Albums item={item} />
-          {noFiles ? (
-            <p>{t('inbox.ownFailed.noFiles')}</p>
-          ) : sorter ? (
-            <p>{t('inbox.ownFailed.sorter')}</p>
-          ) : (
-            item.count && <p>{t('inbox.ownFailed.text')}</p>
-          )}
-        </div>
+        <p className="text-sm break-words text-text-2">
+          {noFiles
+            ? t('inbox.ownFailed.noFiles')
+            : [
+                item.message && t('inbox.ownFailed.says', { message: item.message }),
+                sorter
+                  ? t('inbox.ownFailed.sorter')
+                  : !item.message &&
+                    t(item.count ? 'inbox.ownFailed.text' : 'inbox.ownFailed.noReason'),
+              ]
+                .filter(Boolean)
+                .join(' ')}
+        </p>
       )
     }
     case 'own_service_silent':
       return (
         <p className="text-sm text-text-2">
-          {item.since && t('inbox.ownSilent.last', { when: formatRelative(item.since) })}{' '}
           {t('inbox.ownSilent.waiting', { count: item.count ?? 0 })}{' '}
           {t('inbox.ownSilent.text', { context: sorter ? 'sorter' : undefined })}
         </p>
@@ -360,12 +378,7 @@ export function ItemBody({ item }: { item: AttentionItem }) {
         </p>
       )
     case 'albums_not_recognised':
-      return (
-        <div className="flex flex-col gap-1 text-sm text-text-2">
-          <Albums item={item} />
-          <p>{t('inbox.notRecognised.text')}</p>
-        </div>
-      )
+      return <p className="text-sm text-text-2">{t('inbox.notRecognised.text')}</p>
     case 'held':
     case 'writes_paused':
       return item.writes ? <WritesBody writes={item.writes} /> : null
@@ -454,8 +467,6 @@ function Albums({ item: { albums, count = 0 } }: { item: AttentionItem }) {
   )
 }
 
-const requestLink = (id: number) => `/admin/requests?open=${id}`
-
 function WritesBody({ writes }: { writes: PausedWrites }) {
   const { t } = useTranslation('admin')
   const held = writes.held
@@ -508,19 +519,18 @@ function WritesBody({ writes }: { writes: PausedWrites }) {
   )
 }
 
-/** Who asked (approvals) or Starr, and since when. */
+/** Who asked (approvals), and since when. */
 export function ItemWho({ item }: { item: AttentionItem }) {
-  const { t } = useTranslation('admin')
   const member = item.request?.member
   return (
     <div className="text-sm leading-snug text-text-2">
-      {member ? (
-        <span className="text-text">{member.displayName}</span>
-      ) : item.kind !== 'setup' ? (
-        <span>{t('inbox.starr')}</span>
-      ) : null}
+      {member && <span className="text-text">{member.displayName}</span>}
       {item.since && (
-        <time dateTime={item.since} className="type-data block text-xs text-text-3">
+        <time
+          dateTime={item.since}
+          title={formatDateTime(item.since)}
+          className="type-data block text-xs text-text-3"
+        >
           {formatRelative(item.since)}
         </time>
       )}
@@ -531,9 +541,8 @@ export function ItemWho({ item }: { item: AttentionItem }) {
 type Done = (id: string) => void
 
 /**
- * The actions of one item. `primary` (the detail panel) gives the first action the Polaris
- * gold; in rows every action is quiet. Inline steps (a decline reason, "Show to decide", a
- * conflict's choice) open inside the item. `onResolved` runs once the item is done.
+ * The actions of one item. Inline steps (a decline reason, "Show to decide", a conflict's choice)
+ * open inside the item. `onResolved` runs once the item is done.
  */
 export function ItemActions(props: ItemActionsProps) {
   const { item, onResolved } = props
@@ -546,56 +555,55 @@ export function ItemActions(props: ItemActionsProps) {
 
 interface ItemActionsProps {
   item: AttentionItem
-  primary?: boolean
+  /** Some service would look for an album again. */
+  looks: boolean
+  open: boolean
+  onToggle: () => void
   onResolved: Done
-  /** Rows: the detail panel's link ("Open"). */
-  openLink?: ReactNode
 }
 
-function ActionsOf({ item, primary = false, onResolved, openLink }: ItemActionsProps) {
-  const main = primary ? 'primary' : 'ghost'
+function ActionsOf({ item, looks, open, onToggle, onResolved }: ItemActionsProps) {
   const sorter = aboutSorter(item)
   switch (item.kind) {
     case 'approval':
       return item.request ? (
-        <ApprovalActions
-          item={item}
-          request={item.request}
-          main={main}
-          onResolved={onResolved}
-          openLink={openLink}
-        />
+        <ApprovalActions item={item} request={item.request} onResolved={onResolved} />
       ) : null
     case 'failed':
-      return <RetryAction item={item} main={main} onResolved={onResolved} openLink={openLink} />
+      return <RetryAction item={item} onResolved={onResolved} />
     case 'stuck':
       return (
         <Actions>
           <LinkButton
             to={`/admin/downloads?open=${item.acquisition?.id ?? ''}`}
-            variant={main}
             label="inbox.stuck.openDownload"
           />
-          {openLink}
         </Actions>
       )
     case 'category_closed':
       return (
         <Actions>
-          <ClosedLink item={item} main={main} />
-          {openLink}
+          <ClosedLink item={item} />
         </Actions>
       )
     case 'service_failing':
     case 'checks_overdue':
       return (
         <Actions>
-          <LinkButton to="/admin/media/services" variant={main} label="inbox.service.open" />
-          {openLink}
+          <LinkButton to="/admin/media/services" label="inbox.service.open" />
         </Actions>
       )
     case 'account_conflict':
-      return <ConflictActions item={item} main={main} onResolved={onResolved} openLink={openLink} />
+      return hasChoice(item) ? (
+        <OpenChoice item={item} open={open} onToggle={onToggle} />
+      ) : (
+        <Actions>
+          <LinkButton
+            to={`/admin/people/members/${item.conflict?.memberId ?? ''}`}
+            label="inbox.conflict.openMember"
+          />
+        </Actions>
+      )
     case 'account_failed':
     case 'account_deviation':
     case 'account_without_password': {
@@ -605,22 +613,14 @@ function ActionsOf({ item, primary = false, onResolved, openLink }: ItemActionsP
         <Actions>
           <LinkButton
             to={`/admin/people/members/${memberId ?? ''}`}
-            variant={main}
             label="inbox.conflict.openMember"
           />
-          {openLink}
         </Actions>
       )
     }
     case 'library_unmapped':
       return item.library ? (
-        <LibraryActions
-          library={item.library}
-          primary={primary}
-          onResolved={() => onResolved(item.id)}
-        >
-          {openLink}
-        </LibraryActions>
+        <LibraryActions library={item.library} onResolved={() => onResolved(item.id)} />
       ) : null
     case 'library_stale':
       return (
@@ -631,74 +631,32 @@ function ActionsOf({ item, primary = false, onResolved, openLink }: ItemActionsP
                 ? MUSIC_SERVER.pathname + MUSIC_SERVER.search + MUSIC_SERVER.hash
                 : `/admin/media/categories/${item.staleLibrary?.category ?? ''}`
             }
-            variant={main}
             label="inbox.stale.remap"
           />
-          {openLink}
         </Actions>
       )
     case 'album_unlisted':
-      return openLink ? <Actions>{openLink}</Actions> : null
+      return null
     case 'album_suggested':
       return item.albumNote ? (
-        <>
-          <AlbumSuggestions
-            note={item.albumNote}
-            primary={primary}
-            onSettled={() => onResolved(item.id)}
-          />
-          <Actions>
-            {/* A row's "Open" leads to the panel, which has this link. */}
-            {primary && (
-              <LinkButton
-                to={`/admin/album-notes?open=${item.albumNote.id}`}
-                variant="ghost"
-                label="inbox.missing.open"
-              />
-            )}
-            {openLink}
-          </Actions>
-        </>
+        <AlbumSuggestions note={item.albumNote} onSettled={() => onResolved(item.id)} />
       ) : null
     case 'albums_matched':
       return (
-        <>
-          <AlbumMatches
-            matches={item.albumMatches ?? []}
-            primary={primary}
-            onSettled={() => onResolved(item.id)}
-          />
-          {openLink && <Actions>{openLink}</Actions>}
-        </>
+        <AlbumMatches matches={item.albumMatches ?? []} onSettled={() => onResolved(item.id)} />
       )
-    case 'album_question': {
-      const question = item.albumQuestion
-      if (!question) return null
-      const { requestId } = question
-      return (
-        <Actions>
-          <AskedAnswers
-            question={question}
-            main={primary ? 'primary' : 'secondary'}
-            onAnswered={() => onResolved(item.id)}
-          />
-          {/* A row's "Open" leads to the panel, which has this link. */}
-          {primary && requestId != null && (
-            <LinkButton to={requestLink(requestId)} variant="ghost" label="inbox.albums.open" />
-          )}
-          {openLink}
-        </Actions>
-      )
-    }
+    case 'album_question':
+      return item.albumQuestion ? (
+        <AlbumActions
+          question={item.albumQuestion}
+          looks={looks}
+          onResolved={() => onResolved(item.id)}
+        />
+      ) : null
     case 'albums_not_found':
       return (
         <Actions>
-          <LinkButton
-            to="/admin/downloads?show=not_found"
-            variant={main}
-            label="inbox.notFound.open"
-          />
-          {openLink}
+          <LinkButton to="/admin/downloads?show=not_found" label="inbox.notFound.open" />
         </Actions>
       )
     case 'albums_not_recognised': {
@@ -706,65 +664,57 @@ function ActionsOf({ item, primary = false, onResolved, openLink }: ItemActionsP
       return (
         <Actions>
           {only?.requestId != null && !another ? (
-            <LinkButton to={requestLink(only.requestId)} variant={main} label="inbox.albums.open" />
+            <LinkButton to={requestLink(only.requestId)} label="inbox.albums.open" />
           ) : (
-            <LinkButton
-              to="/admin/requests?music=attention"
-              variant={main}
-              label="inbox.albums.all"
-            />
+            <LinkButton to="/admin/requests?music=attention" label="inbox.albums.all" />
           )}
-          {openLink}
         </Actions>
       )
     }
     case 'own_service_failed':
+      return sorter ? (
+        <SorterAgain item={item} onResolved={onResolved} />
+      ) : (
+        <Actions>
+          <ServiceLink sorter={false} />
+        </Actions>
+      )
     case 'own_service_silent':
     case 'own_service_paused':
       return (
         <Actions>
-          <ServiceLink sorter={sorter} main={main} />
-          {openLink}
+          <ServiceLink sorter={sorter} />
         </Actions>
       )
     case 'held':
     case 'writes_paused':
       return item.writes ? (
-        <ResumeActions
-          item={item}
-          writes={item.writes}
-          main={main}
-          onResolved={onResolved}
-          openLink={openLink}
-        />
+        <ResumeActions item={item} writes={item.writes} onResolved={onResolved} />
       ) : null
     case 'account_plan_held':
       return (
         <Actions>
           <LinkButton
             to={`/admin/media/accounts?service=${item.plan?.serviceId ?? ''}`}
-            variant={main}
             label="inbox.plan.review"
           />
-          {openLink}
         </Actions>
       )
     case 'setup': {
       const next = item.setup?.find((s) => !s.done)
       return next ? (
         <Actions>
-          <SetupLink step={next.step} main={main} />
-          {openLink}
+          <SetupLink step={next.step} />
         </Actions>
       ) : null
     }
   }
 }
 
-function SetupLink({ step, main }: { step: keyof typeof SETUP_LINK; main: 'primary' | 'ghost' }) {
+function SetupLink({ step }: { step: keyof typeof SETUP_LINK }) {
   const { t } = useTranslation('admin')
   return (
-    <Button asChild size="sm" variant={main}>
+    <Button asChild size="sm" variant="ghost">
       <Link
         to={SETUP_LINK[step]}
         aria-label={t('inbox.setup.nextLabel', { step: t(`inbox.setup.step.${step}`) })}
@@ -775,13 +725,13 @@ function SetupLink({ step, main }: { step: keyof typeof SETUP_LINK; main: 'prima
   )
 }
 
-function ClosedLink({ item, main }: { item: AttentionItem; main: 'primary' | 'ghost' }) {
+function ClosedLink({ item }: { item: AttentionItem }) {
   const { t } = useTranslation('admin')
   const category = useCategoryLabel()
   const c = item.category
   if (!c) return null
   return (
-    <Button asChild size="sm" variant={main}>
+    <Button asChild size="sm" variant="ghost">
       <Link to={`/admin/media/categories/${c.category}`}>
         {t('inbox.closed.open', { category: category(c.category) })}
       </Link>
@@ -791,11 +741,9 @@ function ClosedLink({ item, main }: { item: AttentionItem; main: 'primary' | 'gh
 
 function LinkButton({
   to,
-  variant,
   label,
 }: {
   to: string
-  variant: 'primary' | 'ghost'
   label:
     | 'inbox.stuck.openDownload'
     | 'inbox.conflict.openMember'
@@ -806,31 +754,57 @@ function LinkButton({
     | 'inbox.albums.all'
     | 'inbox.ownSilent.open'
     | 'inbox.ownSilent.toSorter'
-    | 'inbox.missing.open'
     | 'inbox.plan.review'
 }) {
   const { t } = useTranslation('admin')
   return (
-    <Button asChild size="sm" variant={variant}>
+    <Button asChild size="sm" variant="ghost">
       <Link to={to}>{t(label)}</Link>
     </Button>
   )
 }
 
+/** The set-up is put right: the sorter goes on with all albums it stopped at. */
+function SorterAgain({ item, onResolved }: { item: AttentionItem; onResolved: Done }) {
+  const { t } = useTranslation('admin')
+  const title = useItemTitle(item)
+  const retry = useSortAgain()
+  const { error, clear, fail } = useActionError()
+  return (
+    <>
+      <Actions>
+        <ActionButton
+          size="sm"
+          variant="ghost"
+          busy={retry.isPending}
+          onClick={() => {
+            clear()
+            retry.mutateAsync(undefined).then(
+              ({ albums }) => {
+                // What the sorter itself says is wrong stays until it has worked.
+                if (item.code === 'no_files') onResolved(item.id)
+                toast(t(albums > 0 ? 'inbox.retry.all' : 'inbox.retry.none', { count: albums }))
+              },
+              (e: unknown) => fail(e, title),
+            )
+          }}
+          icon={<RotateCwIcon aria-hidden />}
+        >
+          {t('inbox.retry.action')}
+        </ActionButton>
+        <ServiceLink sorter />
+      </Actions>
+      <RowError error={error} />
+    </>
+  )
+}
+
 /** To where a service the admin runs is set up, or Starr's own sorter. */
-function ServiceLink({ sorter, main }: { sorter: boolean; main: 'primary' | 'ghost' }) {
+function ServiceLink({ sorter }: { sorter: boolean }) {
   return sorter ? (
-    <LinkButton
-      to={SORTER.pathname + SORTER.hash}
-      variant={main}
-      label="inbox.ownSilent.toSorter"
-    />
+    <LinkButton to={SORTER.pathname + SORTER.hash} label="inbox.ownSilent.toSorter" />
   ) : (
-    <LinkButton
-      to={OWN_SERVICES.pathname + OWN_SERVICES.hash}
-      variant={main}
-      label="inbox.ownSilent.open"
-    />
+    <LinkButton to={OWN_SERVICES.pathname + OWN_SERVICES.hash} label="inbox.ownSilent.open" />
   )
 }
 
@@ -848,15 +822,11 @@ function RowError({ error }: { error: string | null }) {
 function ApprovalActions({
   item,
   request,
-  main,
   onResolved,
-  openLink,
 }: {
   item: AttentionItem
   request: AdminRequest
-  main: 'primary' | 'ghost'
   onResolved: Done
-  openLink?: ReactNode
 }) {
   const { t } = useTranslation('admin')
   const approve = useApproveRequests()
@@ -943,14 +913,13 @@ function ApprovalActions({
             <Button
               ref={showRef}
               size="sm"
-              variant={main}
+              variant="ghost"
               aria-label={t('inbox.private.showLabel', { id: request.id })}
               onClick={() => setStep('unlock')}
             >
               <EyeIcon aria-hidden />
               {t('inbox.private.show')}
             </Button>
-            {openLink}
           </Actions>
         )}
         {step === 'unlock' && (
@@ -1003,11 +972,11 @@ function ApprovalActions({
           <ActionButton
             ref={approveRef}
             size="sm"
-            variant={main}
+            variant="ghost"
             busy={approve.isPending}
             aria-label={t('inbox.approveLabel', { title: label })}
             onClick={runApprove}
-            icon={<CheckIcon aria-hidden className={main === 'ghost' ? 'text-ok' : undefined} />}
+            icon={<CheckIcon aria-hidden className="text-ok" />}
           >
             {t('inbox.approve')}
           </ActionButton>
@@ -1021,7 +990,6 @@ function ApprovalActions({
             <XIcon aria-hidden />
             {t('inbox.decline')}
           </Button>
-          {openLink}
         </Actions>
       )}
       {step === 'decline' && (
@@ -1084,17 +1052,7 @@ function ApprovalActions({
   )
 }
 
-function RetryAction({
-  item,
-  main,
-  onResolved,
-  openLink,
-}: {
-  item: AttentionItem
-  main: 'primary' | 'ghost'
-  onResolved: Done
-  openLink?: ReactNode
-}) {
+function RetryAction({ item, onResolved }: { item: AttentionItem; onResolved: Done }) {
   const { t } = useTranslation('admin')
   const title = useItemTitle(item)
   const retry = useRetryAcquisition()
@@ -1109,7 +1067,7 @@ function RetryAction({
       <Actions>
         <ActionButton
           size="sm"
-          variant={main}
+          variant="ghost"
           busy={retry.isPending}
           aria-label={t('inbox.failed.submitLabel', { title })}
           onClick={() => {
@@ -1141,24 +1099,39 @@ function RetryAction({
             </Link>
           )}
         </Button>
-        {openLink}
       </Actions>
       <RowError error={error} />
     </>
   )
 }
 
-function ConflictActions({
+function OpenChoice({
   item,
-  main,
-  onResolved,
-  openLink,
+  open,
+  onToggle,
 }: {
   item: AttentionItem
-  main: 'primary' | 'ghost'
-  onResolved: Done
-  openLink?: ReactNode
+  open: boolean
+  onToggle: () => void
 }) {
+  const { t } = useTranslation('admin')
+  const title = useItemTitle(item)
+  return (
+    <Actions>
+      <Button
+        size="sm"
+        variant="ghost"
+        aria-expanded={open}
+        aria-label={t('inbox.conflict.decideLabel', { title })}
+        onClick={onToggle}
+      >
+        {t('inbox.conflict.decide')}
+      </Button>
+    </Actions>
+  )
+}
+
+export function ConflictChoice({ item, onResolved }: { item: AttentionItem; onResolved: Done }) {
   const { t } = useTranslation('admin')
   const decide = useDecideAccount()
   const elevation = useElevation()
@@ -1167,19 +1140,7 @@ function ConflictActions({
   const [choice, setChoice] = useState<'link' | 'none'>('link')
   const name = useId()
   const c = item.conflict
-  if (!c) return null
-  if (c.kind !== 'nameTaken' || !c.remoteId) {
-    return (
-      <Actions>
-        <LinkButton
-          to={`/admin/people/members/${c.memberId}`}
-          variant={main}
-          label="inbox.conflict.openMember"
-        />
-        {openLink}
-      </Actions>
-    )
-  }
+  if (!c?.remoteId) return null
   const remoteId = c.remoteId
   const apply = async () => {
     clear()
@@ -1241,14 +1202,13 @@ function ConflictActions({
         <Actions>
           <ActionButton
             size="sm"
-            variant={main}
+            variant="ghost"
             busy={decide.isPending}
             onClick={() => void apply()}
             icon={<CheckIcon aria-hidden />}
           >
             {t('inbox.conflict.apply')}
           </ActionButton>
-          {openLink}
         </Actions>
       </div>
       {choice === 'link' && (
@@ -1263,15 +1223,11 @@ function ConflictActions({
 function ResumeActions({
   item,
   writes,
-  main,
   onResolved,
-  openLink,
 }: {
   item: AttentionItem
   writes: PausedWrites
-  main: 'primary' | 'ghost'
   onResolved: Done
-  openLink?: ReactNode
 }) {
   const { t } = useTranslation('admin')
   const setPaused = useSetWritesPaused()
@@ -1281,19 +1237,12 @@ function ResumeActions({
 
   if (writes.kind === 'accounts') {
     return writes.canResume ? (
-      <AccountsResume
-        item={item}
-        writes={writes}
-        main={main}
-        onResolved={onResolved}
-        openLink={openLink}
-      />
+      <AccountsResume item={item} writes={writes} onResolved={onResolved} />
     ) : (
       <Actions>
-        <Button asChild size="sm" variant={main}>
+        <Button asChild size="sm" variant="ghost">
           <Link to="/admin/people/admins">{t('inbox.writes.openAdmins')}</Link>
         </Button>
-        {openLink}
       </Actions>
     )
   }
@@ -1324,7 +1273,7 @@ function ResumeActions({
       <Actions>
         <ActionButton
           size="sm"
-          variant={main}
+          variant="ghost"
           busy={setPaused.isPending}
           onClick={() => (sendsSomething ? setConfirming(true) : resume())}
           icon={<PlayIcon aria-hidden />}
@@ -1333,7 +1282,6 @@ function ResumeActions({
             service: writes.serviceName,
           })}
         </ActionButton>
-        {openLink}
       </Actions>
       <RowError error={error} />
       <ResumeWritesDialog
@@ -1351,15 +1299,11 @@ function ResumeActions({
 function AccountsResume({
   item,
   writes,
-  main,
   onResolved,
-  openLink,
 }: {
   item: AttentionItem
   writes: PausedWrites
-  main: 'primary' | 'ghost'
   onResolved: Done
-  openLink?: ReactNode
 }) {
   const { t } = useTranslation('admin')
   const [open, setOpen] = useState(false)
@@ -1389,11 +1333,10 @@ function AccountsResume({
   return (
     <>
       <Actions>
-        <Button size="sm" variant={main} onClick={() => setOpen(true)}>
+        <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
           <PlayIcon aria-hidden />
           {t('inbox.writes.resumeAccounts', { service: writes.serviceName })}
         </Button>
-        {openLink}
       </Actions>
       {open && plan.isPending && (
         <p role="status" className="basis-full text-sm text-text-3">

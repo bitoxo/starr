@@ -45,14 +45,20 @@ Members can follow series, artists and labels. New seasons and albums are then r
 
 ## Work through the Inbox
 
-The **Inbox** collects what needs you:
+The **Inbox** collects what needs you. What has nothing to ask isn't there, and the number in the menu is the number of entries.
 
-- **Decide:** requests that wait for approval. **Approve** sends the request to its source. **Decline** needs a reason, which the member sees, and can't be undone. Albums at which [the sorter asks you something](/sorter/#when-an-album-needs-you) stand here too.
-- **Fix:** what failed or is stuck. The entry says what to do; after that, select **Submit again** if it offers it. Account changes that wait for you stand here too.
+- **Suggestions:** albums at which [the sorter isn't sure](/sorter/#when-an-album-needs-you), each with what is wrong and what Starr suggests. All are ticked, and one button accepts the ticked ones.
+- **Only you know:** questions you answer one by one, for example when old files would go.
+- **Approve:** requests that wait for approval. **Approve** sends the request to its source. **Decline** needs a reason, which the member sees, and can't be undone.
+- **Stuck:** what failed. The entry says what to do; after that, select **Submit again** or **Try again** if it offers it. Account changes that wait for you stand here too.
 - **Paused:** services you told Starr not to write to.
 - **Setup:** what is still missing in Starr.
 
-To decide several at once, select them and use **Approve selected** or **Decline selected**.
+To decide several requests at once, use **Approve all**, or select some and use **Approve selected** or **Decline selected**. What came in while you were reading is marked **New** and isn't part of it, nor is anything private that is hidden.
+
+Problems that Starr or your services keep trying to solve by themselves stand below as a line and don't count.
+
+Up to 0.16 the first three are together under **Decide**, and **Stuck** is called **Fix**.
 
 ## Take back an approved request
 

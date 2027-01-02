@@ -1,16 +1,19 @@
 import { ExternalLinkIcon } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { type AlbumMatch, useDecideMatch } from '@/api/albumMatches'
 import { useApiErrorMessage } from '@/api/errors'
 import { ActionButton } from '@/components/ActionButton'
+import { Button } from '@/components/ui/button'
 import { showUndoToast } from '@/lib/undo'
+import { focusElement } from '@/lib/returnFocus'
 import { cn } from '@/lib/utils'
 
 import { useActionError } from './useActionError'
 
-/** So many a row of the Inbox shows; its panel shows all. */
+/** So many are shown until the admin asks for all. */
 const IN_ROW = 3
 
 type Side = Pick<AlbumMatch['listed'], 'artist' | 'title' | 'year' | 'tracks'>
@@ -82,7 +85,7 @@ export function AlbumMatches({
   onSettled,
 }: {
   matches: AlbumMatch[]
-  /** The Inbox's detail panel: shows all, and a single one's confirmation is its gold action. */
+  /** The opened request asks about a single one: its confirmation is the gold action there. */
   primary?: boolean
   /** The last one was decided. */
   onSettled: () => void
@@ -92,7 +95,14 @@ export function AlbumMatches({
   const errorMessage = useApiErrorMessage()
   const { error, clear, fail } = useActionError()
   const { variables: sent } = decide
-  const shown = primary ? matches : matches.slice(0, IN_ROW)
+  const [all, setAll] = useState(false)
+  const list = useRef<HTMLUListElement>(null)
+  // The button goes: on to the first of those it brought.
+  useEffect(() => {
+    const first = all && list.current?.children[IN_ROW]
+    if (first instanceof HTMLElement) focusElement(first)
+  }, [all])
+  const shown = all ? matches : matches.slice(0, IN_ROW)
 
   const run = async (match: AlbumMatch, decision: 'confirm' | 'refuse') => {
     if (decide.isPending) return
@@ -126,7 +136,7 @@ export function AlbumMatches({
 
   return (
     <div className="flex basis-full flex-col gap-2">
-      <ul className="flex flex-col gap-2">
+      <ul ref={list} className="flex flex-col gap-2">
         {shown.map((match) => {
           const { id, state, ordered, listed, differences } = match
           const busy = (decision: string) =>
@@ -134,7 +144,7 @@ export function AlbumMatches({
           return (
             <li
               key={id}
-              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-card border border-line px-3 py-3"
+              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-card outline-none border border-line px-3 py-3"
             >
               <div className="flex min-w-0 flex-1 basis-72 flex-col gap-2">
                 <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
@@ -198,9 +208,9 @@ export function AlbumMatches({
         })}
       </ul>
       {shown.length < matches.length && (
-        <p className="text-sm text-text-2">
+        <Button size="sm" variant="ghost" className="self-start" onClick={() => setAll(true)}>
           {t('inbox.matches.more', { count: matches.length - shown.length })}
-        </p>
+        </Button>
       )}
       {error && (
         <p role="alert" className="text-sm text-bad">

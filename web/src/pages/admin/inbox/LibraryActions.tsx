@@ -1,5 +1,5 @@
 import { EyeOffIcon, TriangleAlertIcon } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -13,7 +13,6 @@ import { ATTENTION_KEY } from '@/lib/attention'
 import { withLibraries } from '@/lib/accountChanges'
 import { libraryFits } from '@/lib/libraries'
 import { showUndoToast } from '@/lib/undo'
-import { cn } from '@/lib/utils'
 
 import { CategoryAccountChanges } from '../AccountChanges'
 import { Actions } from './Actions'
@@ -25,14 +24,10 @@ import { useActionError } from './useActionError'
  */
 export function LibraryActions({
   library,
-  primary,
   onResolved,
-  children,
 }: {
   library: UnmappedLibrary
-  primary: boolean
   onResolved: () => void
-  children?: ReactNode
 }) {
   const { t } = useTranslation(['admin', 'common'])
   const errorMessage = useApiErrorMessage()
@@ -96,12 +91,11 @@ export function LibraryActions({
       {options.length === 0 ? (
         <p className="basis-full text-sm text-text-3">{t('needsYou.libraries.noRole')}</p>
       ) : (
-        <div className={cn('flex flex-wrap gap-2', primary ? 'items-end' : 'items-center')}>
+        <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-44">
             <SelectField
-              // In a row the select sits on the line with its buttons (centred); the panel
-              // shows the label above it.
-              hideLabel={!primary}
+              // It sits on the line with its buttons.
+              hideLabel
               label={t('needsYou.libraries.assignTo', { name: library.name })}
               value={choice}
               onChange={setChoice}
@@ -115,10 +109,7 @@ export function LibraryActions({
             </SelectField>
           </div>
           {mismatch && (
-            <p
-              role="note"
-              className={cn('flex items-center gap-1.5 text-sm text-warn', primary && 'pb-2')}
-            >
+            <p role="note" className="flex items-center gap-1.5 text-sm text-warn">
               <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0" />
               {t('categories.libraries.mismatch', {
                 content: t(`categories.libraries.content.${library.content}`),
@@ -145,7 +136,7 @@ export function LibraryActions({
         {options.length > 0 && (
           <ActionButton
             size="sm"
-            variant={primary ? 'primary' : 'ghost'}
+            variant="ghost"
             busy={assign.isPending}
             disabled={!picked || busy}
             onClick={() => void runAssign()}
@@ -181,7 +172,6 @@ export function LibraryActions({
         >
           {t('needsYou.libraries.ignore')}
         </ActionButton>
-        {children}
       </Actions>
       {error && (
         <p role="alert" className="basis-full text-sm text-bad">

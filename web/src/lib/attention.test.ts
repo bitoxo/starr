@@ -3,14 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { AdminAttention, AttentionItem } from '@/api/attention'
 import type { Notification } from '@/api/notifications'
 
-import {
-  adminBellEntries,
-  bySection,
-  inboxLink,
-  nextAfter,
-  titleWithCount,
-  withoutItems,
-} from './attention'
+import { adminBellEntries, bySection, inboxLink, titleWithCount, withoutItems } from './attention'
 
 function item(id: string, section: AttentionItem['section']): AttentionItem {
   return { id, kind: section === 'decide' ? 'approval' : 'failed', section, redacted: false }
@@ -67,25 +60,12 @@ describe('the attention model', () => {
     expect(withoutItems(DATA, ['approval:1', 'approval:2']).sections.decide).toBe(0)
   })
 
-  it('lists what settles itself without counting it', () => {
-    const quiet = { ...item('own-service-failed:1', 'fix'), settlesItself: true }
+  it('does not count what settles itself, as the server does', () => {
+    const quiet = { ...item('own-service-failed:3', 'fix'), settlesItself: true }
     const after = withoutItems({ ...DATA, items: [...ITEMS, quiet] }, ['approval:1'])
     expect(after.items).toContain(quiet)
     expect(after.total).toBe(3)
     expect(after.sections.fix).toBe(1)
-  })
-
-  it('moves the selection to the next item, else the previous one', () => {
-    expect(nextAfter(ITEMS, 'approval:2')).toBe('failed:5')
-    expect(nextAfter(ITEMS, 'setup')).toBe('failed:5')
-    expect(nextAfter([item('only', 'fix')], 'only')).toBeNull()
-  })
-
-  it('skips the items resolved together when moving the selection', () => {
-    const gone = new Set(['approval:1', 'approval:2'])
-    expect(nextAfter(ITEMS, 'approval:1', gone)).toBe('failed:5')
-    expect(nextAfter(ITEMS, 'setup', new Set(['setup', 'failed:5']))).toBe('approval:2')
-    expect(nextAfter(ITEMS.slice(0, 2), 'approval:1', gone)).toBeNull()
   })
 
   it('puts the count in the tab title', () => {

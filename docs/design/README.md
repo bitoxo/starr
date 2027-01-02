@@ -7,7 +7,7 @@ Starr's visual design system; the web UI follows it. This file is the source of 
 The poster love and warmth of Letterboxd, the calm and generosity of Apple TV. A dark, slightly blue night sky on which the covers glow. Exactly one accent, Polaris gold, which always means "something happens here": request, focus, attention.
 
 1. **Covers are the stage.** The chrome steps back; color comes from posters, albums and scenes, and only from the title being shown, behind it (see "Color from the cover").
-2. **One accent, one meaning.** Polaris gold only for the primary action of a view **or of a focused context** (hero, preview card, info strip, detail request card, inbox detail panel) and for focus; rows of equal rank never get gold. Categories and states have their own quiet colors, used as dots and chips only.
+2. **One accent, one meaning.** Polaris gold only for the primary action of a view **or of a focused context** (hero, preview card, info strip, detail request card, the Inbox's suggestions) and for focus; rows of equal rank never get gold. Categories and states have their own quiet colors, used as dots and chips only.
 3. **Two audiences, one system.** Members get a streaming-like stage with generous whitespace; admins get the same tokens in a dense, calm working view.
 
 Starr ships **dark only** in v1. All colors are tokens so a light theme can be added later.

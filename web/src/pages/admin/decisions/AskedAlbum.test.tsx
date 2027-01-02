@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { AlbumQuestion } from '@/api/sorting'
 import i18n from '@/i18n'
 import { answersTo } from '@/lib/albumQuestion'
+import { ATTENTION_KEY } from '@/lib/attention'
 import { fail, ok, renderWithProviders } from '@/test/render'
 import { question } from '@/test/sorting'
 
@@ -13,6 +14,8 @@ const api = vi.hoisted(() => ({ POST: vi.fn(), GET: vi.fn(), PUT: vi.fn() }))
 vi.mock('@/api/client', () => ({ api }))
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
+const undo = vi.hoisted(() => ({ showUndoToast: vi.fn() }))
+vi.mock('@/lib/undo', () => undo)
 
 const SORTER = { id: 3, name: 'Sorter', role: 'sorter', state: 'connected' }
 const ADAPTER = { id: 1, name: 'Service A', role: 'adapter', state: 'connected' }
@@ -165,6 +168,47 @@ describe('the answers', () => {
   })
 })
 
+describe('old files in the way', () => {
+  it('can stay, with the words and the undo of the Inbox', async () => {
+    undo.showUndoToast.mockReset()
+    api.POST.mockResolvedValue(
+      ok({
+        results: [{ acquisitionId: 5, result: 'taken' }],
+        undo: { id: 'u-1', seconds: 10 },
+      }),
+    )
+    show(IN_THE_WAY)
+    const labels = (await screen.findAllByRole('button', { name: /: Night Bus$/ })).map((b) =>
+      b.getAttribute('aria-label')?.replace(': Night Bus', ''),
+    )
+    expect(labels).toEqual(['Take the new ones', 'Keep the old ones', 'Get it again'])
+    fireEvent.click(screen.getByRole('button', { name: 'Keep the old ones: Night Bus' }))
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledOnce())
+    expect(api.POST).toHaveBeenCalledWith('/api/v1/admin/sorting/answers', {
+      body: { answers: [{ answer: 'keep_old', acquisitionId: 5, question: 'q2' }] },
+    })
+    expect(undo.showUndoToast.mock.calls[0]?.[0].message).toBe(
+      'The old files stay for “Night Bus”.',
+    )
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('says beside the answers why they could not stay', async () => {
+    api.POST.mockResolvedValue(
+      ok({
+        results: [{ acquisitionId: 5, result: 'impossible', code: 'sorting.no_old_files' }],
+      }),
+    )
+    const { client } = show(IN_THE_WAY)
+    client.setQueryData(ATTENTION_KEY, {
+      items: [{ id: 'album-question:5', albumQuestion: question(IN_THE_WAY) }],
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep the old ones: Night Bus' }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(onAnswered).not.toHaveBeenCalled()
+  })
+})
+
 describe('"Take as is"', () => {
   it('begins with the likeliest edition and says what is missing and left', async () => {
     api.PUT.mockResolvedValue(ok(undefined))
@@ -228,7 +272,7 @@ describe('"Take as is"', () => {
     sorting = OLD
     api.POST.mockResolvedValue(ok(undefined))
     show(IN_THE_WAY)
-    const dialog = await press('Take as is')
+    const dialog = await press('Take the new ones')
     const list = await dialog.findByRole('list', { name: /2 files go, from The Placeholders/ })
     expect(
       within(list)

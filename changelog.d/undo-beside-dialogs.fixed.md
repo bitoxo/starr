@@ -1,0 +1,1 @@
+- **Undo**: you can select it in a message while a request or another page is open at the side.

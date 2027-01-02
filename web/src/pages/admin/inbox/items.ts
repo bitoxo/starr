@@ -25,38 +25,37 @@ import { useTranslation } from 'react-i18next'
 
 import type { AttentionItem, AttentionKind } from '@/api/attention'
 import { type CategoryName, seasonLabel } from '@/api/requests'
-import type { StatusTone } from '@/components/StatusChip'
 import { type AdminDocsTopic, serviceErrorTopic } from '@/lib/docs/admin'
 import { formatDateTime } from '@/lib/format'
 import { failureOf } from '@/lib/services'
 
-/** Icon and tone of each attention kind (plain chips). */
-export const KIND: Record<AttentionKind, { icon: LucideIcon; tone: StatusTone }> = {
-  approval: { icon: HourglassIcon, tone: 'info' },
-  album_suggested: { icon: DiscAlbumIcon, tone: 'info' },
-  albums_matched: { icon: LinkIcon, tone: 'info' },
-  album_question: { icon: FileMusicIcon, tone: 'info' },
-  failed: { icon: OctagonXIcon, tone: 'bad' },
-  stuck: { icon: AlertTriangleIcon, tone: 'warn' },
-  category_closed: { icon: CircleSlashIcon, tone: 'warn' },
-  service_failing: { icon: UnplugIcon, tone: 'bad' },
-  checks_overdue: { icon: ClockAlertIcon, tone: 'warn' },
-  account_conflict: { icon: ShieldAlertIcon, tone: 'warn' },
-  account_failed: { icon: AlertTriangleIcon, tone: 'bad' },
-  account_deviation: { icon: Undo2Icon, tone: 'info' },
-  account_without_password: { icon: KeyRoundIcon, tone: 'warn' },
-  library_unmapped: { icon: LibraryIcon, tone: 'warn' },
-  library_stale: { icon: LibraryIcon, tone: 'warn' },
-  album_unlisted: { icon: DiscIcon, tone: 'warn' },
-  albums_not_found: { icon: SearchXIcon, tone: 'warn' },
-  own_service_failed: { icon: OctagonXIcon, tone: 'bad' },
-  own_service_silent: { icon: PlugZapIcon, tone: 'warn' },
-  own_service_paused: { icon: PauseIcon, tone: 'warn' },
-  albums_not_recognised: { icon: FileQuestionMarkIcon, tone: 'warn' },
-  writes_paused: { icon: PauseIcon, tone: 'warn' },
-  held: { icon: PauseIcon, tone: 'warn' },
-  account_plan_held: { icon: ContactIcon, tone: 'warn' },
-  setup: { icon: ListChecksIcon, tone: 'neutral' },
+/** Icon of each attention kind. */
+export const KIND: Record<AttentionKind, LucideIcon> = {
+  approval: HourglassIcon,
+  album_suggested: DiscAlbumIcon,
+  albums_matched: LinkIcon,
+  album_question: FileMusicIcon,
+  failed: OctagonXIcon,
+  stuck: AlertTriangleIcon,
+  category_closed: CircleSlashIcon,
+  service_failing: UnplugIcon,
+  checks_overdue: ClockAlertIcon,
+  account_conflict: ShieldAlertIcon,
+  account_failed: AlertTriangleIcon,
+  account_deviation: Undo2Icon,
+  account_without_password: KeyRoundIcon,
+  library_unmapped: LibraryIcon,
+  library_stale: LibraryIcon,
+  album_unlisted: DiscIcon,
+  albums_not_found: SearchXIcon,
+  own_service_failed: OctagonXIcon,
+  own_service_silent: PlugZapIcon,
+  own_service_paused: PauseIcon,
+  albums_not_recognised: FileQuestionMarkIcon,
+  writes_paused: PauseIcon,
+  held: PauseIcon,
+  account_plan_held: ContactIcon,
+  setup: ListChecksIcon,
 }
 
 /** The category's name in the admin area: "Private" for the adult category. */
@@ -155,6 +154,8 @@ function itemTitle(item: AttentionItem, t: (key: string, o?: object) => string):
   }
 }
 
+export const requestLink = (id: number) => `/admin/requests?open=${id}`
+
 /** "Radiohead – OK Computer". */
 export const albumName = ({ artist, title }: { artist: string; title: string }) =>
   `${artist} – ${title}`
@@ -181,7 +182,7 @@ export function useItemTitle(item: AttentionItem): string {
   )
 }
 
-/** The page that helps with an item, if there is one; for its details, the rows stay quiet. */
+/** The page that helps with an item, if there is one: under its arrow, the row stays quiet. */
 export function itemTopic(item: AttentionItem): AdminDocsTopic | null {
   switch (item.kind) {
     case 'failed':
@@ -205,3 +206,45 @@ export function itemTopic(item: AttentionItem): AdminDocsTopic | null {
       return null
   }
 }
+
+/** What a failed or stuck download says itself; nothing of a private one. */
+export const reasonOf = ({ kind, acquisition }: AttentionItem) =>
+  !acquisition || acquisition.redacted
+    ? null
+    : (kind === 'failed'
+        ? [acquisition.lastError, acquisition.errorCode].filter(Boolean).join('\n')
+        : acquisition.sourceMessage) || null
+
+/** A service's errors after which Starr tries again. */
+export const KEEPS_TRYING = ['transient', 'throttled']
+
+/** Whether `ItemMore` has something to say. */
+export const hasMore = (item: AttentionItem) => {
+  const { kind, acquisition, service, accountFailure, category, album } = item
+  switch (kind) {
+    case 'failed':
+      return reasonOf(item) !== null || acquisition?.serviceName == null
+    case 'service_failing':
+      return (service?.waiting ?? 0) > 0
+    case 'category_closed':
+      return category?.sourceName != null
+    case 'account_failed':
+      return Boolean(accountFailure?.detail)
+    case 'album_unlisted':
+      return album != null
+    case 'own_service_failed':
+      return (
+        aboutSorter(item) || (item.albums?.length ?? 0) > 0 || Boolean(item.message && item.count)
+      )
+    case 'stuck':
+    case 'own_service_silent':
+    case 'albums_not_recognised':
+      return true
+    default:
+      return false
+  }
+}
+
+/** An account of that name is there already: link it, or have none. */
+export const hasChoice = ({ conflict }: AttentionItem) =>
+  conflict?.kind === 'nameTaken' && conflict.remoteId != null

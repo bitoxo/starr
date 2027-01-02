@@ -2590,55 +2590,84 @@
     "refresh": "Eingang aktualisieren",
     "loadFailed": "Der Eingang konnte nicht geladen werden. Prüfe, ob Starr läuft, und versuch es dann noch einmal.",
     "allClearTitle": "Alles erledigt",
-    "allClearDescription": "Keine Freigaben, Fehler oder pausierten Schreibzugriffe. Neue Anfragen erscheinen hier und in der Glocke.",
+    "allClearDescription": "Nichts zu entscheiden, nichts klemmt. Neues erscheint hier und in der Glocke.",
     "openRequests": "Alle Anfragen öffnen",
-    "nothingWaiting": "Nichts wartet",
-    "sections": {
-      "decide": "Entscheiden",
-      "fix": "Beheben",
+    "places": {
+      "yours": "Nur du weißt das",
+      "approve": "Freigeben",
+      "stuck": "Klemmt",
       "paused": "Pausiert",
       "setup": "Einrichtung"
     },
-    "sectionHint": {
-      "decide": "Anfragen und Alben, die auf deine Entscheidung warten",
-      "fix": "Etwas ist fehlgeschlagen und braucht deine Hilfe",
-      "paused": "Schreibzugriffe sind pausiert, deshalb warten Anfragen, Kontoänderungen oder Playlists",
-      "setup": "Richte Starr fertig ein"
+    "since": "Seit {{when}}",
+    "fresh": "Neu",
+    "more": "Mehr zu {{title}}",
+    "quiet": "Regelt sich von selbst",
+    "settles": "{{title}}. Es wird von selbst weiter versucht.",
+    "suggestions": {
+      "title_one": "Bei {{count}} Album ist sich Starr nicht sicher",
+      "title_other": "Bei {{count}} Alben ist sich Starr nicht sicher",
+      "hint": "Nimm die Vorschläge an, oder nimm den Haken weg. Der Pfeil zeigt andere Antworten.",
+      "all": "Alle Vorschläge anhaken",
+      "tick": "Vorschlag annehmen: {{title}}",
+      "answers": "Antwort",
+      "group": {
+        "take": "So nehmen",
+        "again": "Neu holen",
+        "back": "Zurückschicken"
+      },
+      "count": {
+        "take_one": "{{count}} nehmen",
+        "take_other": "{{count}} nehmen",
+        "again_one": "{{count}} neu holen",
+        "again_other": "{{count}} neu holen",
+        "back_one": "{{count}} zurückschicken",
+        "back_other": "{{count}} zurückschicken"
+      },
+      "none": "Nichts angehakt",
+      "most_one": "{{count}} auf einmal, die übrigen danach.",
+      "most_other": "{{count}} auf einmal, die übrigen danach.",
+      "otherFiles": "Das Album ist schon da.",
+      "missing_one": "Es fehlt: {{names}}.",
+      "missing_other": "Es fehlen: {{names}}.",
+      "take": "So nehmen.",
+      "takeYear": "So nehmen, als Ausgabe von {{year}} mit {{tracks}}.",
+      "takeTracks": "So nehmen, als Ausgabe mit {{tracks}}.",
+      "again": "Neu holen.",
+      "back": "Zurückschicken."
     },
-    "sectionCount_one": "{{count}} Eintrag",
-    "sectionCount_other": "{{count}} Einträge",
-    "kind": {
-      "approval": "Freigabe",
-      "album_suggested": "Fehlendes Album",
-      "albums_matched": "Ist es das?",
-      "failed": "Fehlgeschlagen",
-      "stuck": "Hängt fest",
-      "category_closed": "Kategorie geschlossen",
-      "service_failing": "Dienst gestört",
-      "checks_overdue": "Prüfung überfällig",
-      "account_conflict": "Kontokonflikt",
-      "account_failed": "Kontoänderung fehlgeschlagen",
-      "account_deviation": "Auf dem Server geändert",
-      "account_without_password": "Konto ohne Passwort",
-      "library_unmapped": "Bibliothek ohne Kategorie",
-      "library_stale": "Bibliothek verschwunden",
-      "album_unlisted": "Album nicht aufgeführt",
-      "albums_not_found": "Nicht gefunden",
-      "own_service_failed": "Problem gemeldet",
-      "own_service_silent": "Meldet sich nicht",
-      "own_service_paused": "Sortierer pausiert",
-      "albums_not_recognised": "Nicht erkannt",
-      "writes_paused": "Schreibzugriffe pausiert",
-      "held": "Angehalten",
-      "account_plan_held": "Plan wartet",
-      "setup": "Einrichtung",
-      "album_question": "Frage zu Dateien"
+    "yours": {
+      "old_one": "{{count}} alte Datei käme in den Papierkorb. Ihre Sterne, Wiedergaben und Playlist-Einträge auf {{servers}} können verloren gehen.",
+      "old_other": "{{count}} alte Dateien kämen in den Papierkorb. Ihre Sterne, Wiedergaben und Playlist-Einträge auf {{servers}} können verloren gehen.",
+      "there": "Nimmst du sie, kommen die jetzigen Dateien in den Papierkorb. Ihre Sterne, Wiedergaben und Playlist-Einträge auf {{servers}} können verloren gehen.",
+      "replace": "Die neuen nehmen",
+      "keep": "Alte behalten"
     },
-    "starr": "Starr",
-    "open": "Öffnen",
-    "openLabel": "Details von {{title}} öffnen",
-    "back": "Zurück zum Eingang",
-    "detailLabel": "Details",
+    "answers": {
+      "taken_one": "{{count}} übernommen",
+      "taken_other": "{{count}} übernommen",
+      "outdated_one": "{{count}} hatte sich inzwischen geändert",
+      "outdated_other": "{{count}} hatten sich inzwischen geändert",
+      "impossible_one": "{{count}} ging nicht",
+      "impossible_other": "{{count}} gingen nicht",
+      "changed": "Nicht übernommen: Bei „{{title}}“ hatte sich inzwischen etwas geändert.",
+      "done": {
+        "take": "„{{title}}“ wird so genommen.",
+        "again": "„{{title}}“ wird neu geholt.",
+        "back": "Was für „{{title}}“ gekommen ist, geht zurück.",
+        "keep_old": "Für „{{title}}“ bleiben die alten Dateien."
+      },
+      "undone": "Rückgängig gemacht, die Fragen sind wieder da."
+    },
+    "retry": {
+      "action": "Erneut versuchen",
+      "label": "{{title}} erneut sortieren",
+      "one": "Der Sortierer versucht es mit „{{title}}“ noch einmal. Klappt es nicht, steht es wieder hier.",
+      "nothing": "Bei „{{title}}“ gab es nichts mehr zu versuchen.",
+      "all_one": "Der Sortierer versucht es mit {{count}} Album noch einmal. Klappt es nicht, steht es wieder hier.",
+      "all_other": "Der Sortierer versucht es mit {{count}} Alben noch einmal. Klappt es nicht, steht es wieder hier.",
+      "none": "Gerade gibt es nichts noch einmal zu versuchen."
+    },
     "technicalDetails": "Technische Details",
     "approve": "Freigeben",
     "approveLabel": "{{title}} freigeben",
@@ -2669,7 +2698,6 @@
     "rowError": "Das hat nicht geklappt: {{message}}",
     "private": {
       "hidden": "Details bleiben verborgen, bis du sie einblendest.",
-      "lead": "Diese Anfrage gehört zur privaten Kategorie. Namen und Bilder bleiben verborgen, bis du sie auf diesem Bildschirm einblendest.",
       "show": "Ansehen",
       "showLabel": "Details der privaten Anfrage #{{id}} einblenden",
       "confirm": "Zeigt Bilder und Namen der privaten Kategorie auf diesem Bildschirm, bis die Anzeige nach 30 Minuten ohne Aktivität schließt oder du sie schließt.",
@@ -2677,21 +2705,17 @@
       "group": "Private Details einblenden"
     },
     "select": "{{title}} auswählen",
-    "selectAll": "Alle wartenden Anfragen auswählen",
     "selected_one": "{{count}} ausgewählt",
     "selected_other": "{{count}} ausgewählt",
     "approveSelected": "Auswahl freigeben",
     "declineSelected": "Auswahl ablehnen",
+    "approveAll_one": "{{count}} freigeben",
+    "approveAll_other": "Alle {{count}} freigeben",
+    "approveSome_one": "{{count}} freigeben",
+    "approveSome_other": "{{count}} freigeben",
     "clearSelection": "Auswahl aufheben",
     "who": {
-      "requestedBy": "Angefragt von",
-      "category": "Kategorie",
-      "since": "Seit",
-      "requested": "Angefragt",
-      "goesTo": "Geht an",
-      "source": "Quelle",
-      "service": "Dienst",
-      "member": "Mitglied"
+      "requested": "Angefragt"
     },
     "approval": {
       "follows": "folgt auch neuen Staffeln"
@@ -2701,9 +2725,11 @@
       "sentence": "Bei {{source}} hat es nicht geklappt.",
       "sentence_wishlist": "Starr konnte es nicht übernehmen.",
       "sentenceRemoved": "Die Quelle wurde entfernt.",
-      "next": "Behebe in {{source}}, was die technischen Details nennen, und reiche es dann erneut ein.",
-      "next_wishlist": "Die technischen Details nennen den Grund. Reiche es danach erneut ein.",
-      "nextRemoved": "Reiche es erneut ein: Es geht dann an die jetzige Quelle der Kategorie. Gibt es keine, wähl zuerst eine.",
+      "next": "Der Pfeil zeigt den Grund. Behebe ihn in {{source}} und reiche es erneut ein.",
+      "nextHidden": "Behebe den Grund in {{source}} und reiche es erneut ein.",
+      "next_wishlist": "Der Pfeil zeigt den Grund. Behebe ihn und reiche es erneut ein.",
+      "nextRemoved": "Reiche es erneut ein: Es geht dann an die jetzige Quelle der Kategorie.",
+      "noSource": "Hat die Kategorie keine Quelle, wähl zuerst eine.",
       "submit": "Erneut einreichen",
       "submitLabel": "{{title}} erneut einreichen",
       "submitted": "Erneut eingereicht: {{title}}",
@@ -2711,15 +2737,16 @@
       "openDownload": "Download öffnen"
     },
     "stuck": {
-      "sentence": "Hängt in {{source}} fest: Der Download kommt nicht voran.",
-      "next": "Sieh in {{source}} nach. Sobald er dort fehlschlägt, reich ihn hier erneut ein.",
+      "sentence": "Der Download bei {{source}} kommt nicht voran. Sieh dort nach.",
+      "next": "Sobald er in {{source}} fehlschlägt, reich ihn hier erneut ein.",
       "openDownload": "Download öffnen"
     },
     "closed": {
       "title": "Anfragen für {{category}} sind geschlossen",
-      "incomplete": "Wähle ein Qualitätsprofil und einen Stammordner von {{source}}, um Anfragen zu öffnen. Eine frühere Auswahl kann verloren gehen, zum Beispiel wenn sich die Adresse ändert.",
-      "incompleteMusic": "Wähle ein Qualitätsprofil, ein Metadatenprofil und einen Stammordner von {{source}}, um Anfragen zu öffnen. Eine frühere Auswahl kann verloren gehen, zum Beispiel wenn sich die Adresse ändert.",
-      "incompletePodcasts": "Wähle eine Bibliothek und einen Ordner von {{source}}, um Anfragen zu öffnen. Eine frühere Auswahl kann verloren gehen, zum Beispiel wenn sich die Adresse ändert.",
+      "incomplete": "Wähle ein Qualitätsprofil und einen Stammordner von {{source}}, um Anfragen zu öffnen.",
+      "incompleteMusic": "Wähle ein Qualitätsprofil, ein Metadatenprofil und einen Stammordner von {{source}}, um Anfragen zu öffnen.",
+      "incompletePodcasts": "Wähle eine Bibliothek und einen Ordner von {{source}}, um Anfragen zu öffnen.",
+      "lost": "Eine frühere Auswahl kann verloren gehen, zum Beispiel wenn sich die Adresse ändert.",
       "noSource": "Die Kategorie {{category}} hat keine Quelle. Füge eine hinzu, um Anfragen zu öffnen.",
       "open": "Quelle von {{category}} öffnen"
     },
@@ -2741,6 +2768,8 @@
       "title": "Konto für {{username}} in {{service}}",
       "nameTaken": "Der Name ist in {{service}} schon vergeben, deshalb wurde kein Konto angelegt.",
       "how": "So löst du es",
+      "decideLabel": "{{title}}: entscheiden",
+      "decide": "Entscheiden",
       "link": "{{username}} mit dem bestehenden Konto verknüpfen",
       "none": "Kein Konto in {{service}} für {{username}}",
       "apply": "Anwenden",
@@ -2781,17 +2810,21 @@
       "title_other": "{{service}} hat ein Problem mit {{count}} Alben",
       "says": "Meldung: „{{message}}“",
       "text": "Die Alben werden weiter gesucht. Der Eintrag verschwindet, sobald der Dienst meldet, dass es weitergeht.",
-      "noFiles": "Als geliefert gemeldet, aber ohne fertigen Ordner. Prüfe, ob dein Dienst und der Sortierer denselben Eingangsordner nutzen und ob der Dienst „.done“ anlegt.",
-      "sorter": "Er versucht es von selbst wieder. Der Eintrag verschwindet, sobald es klappt."
+      "noReason": "Einen Grund nennt der Dienst nicht. Sieh in seinem Protokoll nach.",
+      "noFiles": "Als geliefert gemeldet, aber ohne fertigen Ordner. Prüfe, ob dein Dienst und der Sortierer denselben Eingangsordner nutzen.",
+      "done": "Der Dienst muss in dem Ordner auch „.done“ anlegen.",
+      "sorter": "Er versucht es von selbst wieder.",
+      "goes": "Der Eintrag verschwindet, sobald es klappt."
     },
     "ownSilent": {
       "title": "{{service}} meldet sich nicht mehr",
       "never": "{{service}} hat sich noch nie gemeldet",
-      "last": "Der letzte Aufruf war {{when}}.",
       "waiting_one": "{{count}} Album wartet.",
       "waiting_other": "{{count}} Alben warten.",
-      "text": "Prüfe, ob der Dienst läuft und Starr erreicht. Wenn du ihn nicht mehr nutzt, pausiere oder entferne ihn.",
-      "text_sorter": "Prüfe, ob sein Container läuft und Starr erreicht. Wenn du ihn nicht mehr nutzt, entferne ihn.",
+      "text": "Prüfe, ob der Dienst läuft und Starr erreicht.",
+      "text_sorter": "Prüfe, ob sein Container läuft und Starr erreicht.",
+      "unused_sorter": "Wenn du ihn nicht mehr nutzt, entferne ihn.",
+      "unused": "Wenn du ihn nicht mehr nutzt, pausiere oder entferne ihn.",
       "open": "Dienste öffnen",
       "toSorter": "Zum Sortierer"
     },
@@ -2802,7 +2835,8 @@
     "notRecognised": {
       "title_one": "{{count}} Album auf deinem Musikserver nicht erkannt",
       "title_other": "{{count}} Alben auf deinem Musikserver nicht erkannt",
-      "text": "Die Dateien sollten da sein, aber Starr findet die Musik auf deinem Musikserver nicht oder nicht ganz. Meistens haben die Dateien keine MusicBrainz-Tags. Bei der Anfrage steht, ob der Server seitdem gescannt hat."
+      "text": "Die Dateien sollten da sein, aber dein Musikserver zeigt sie nicht oder nicht ganz. Meistens fehlen ihnen die MusicBrainz-Tags.",
+      "scanned": "Bei der Anfrage steht, ob der Server seitdem gescannt hat."
     },
     "missing": {
       "title": "{{artist}} – {{album}}",
@@ -2825,8 +2859,8 @@
         "tracks": "Anzahl der Tracks"
       },
       "same": "Alles stimmt überein, aber Starr ist nicht sicher genug, um allein zu entscheiden, zum Beispiel weil ein weiteres Album passt oder schon eine Zuordnung abgelehnt wurde.",
-      "more_one": "{{count}} weiteres. Öffne den Eintrag, um alle zu sehen.",
-      "more_other": "{{count}} weitere. Öffne den Eintrag, um alle zu sehen.",
+      "more_one": "Noch {{count}} zeigen",
+      "more_other": "Noch {{count}} zeigen",
       "suggested": {
         "listed": "Auf {{service}}",
         "confirm": "Das ist es",

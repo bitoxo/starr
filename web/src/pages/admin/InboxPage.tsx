@@ -1,155 +1,159 @@
-import { useIsMutating } from '@tanstack/react-query'
+import { CheckIcon, InboxIcon, RotateCwIcon, XIcon } from 'lucide-react'
 import {
-  ArrowLeftIcon,
-  CheckIcon,
-  CircleCheckIcon,
-  InboxIcon,
-  RotateCwIcon,
-  XIcon,
-} from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+  type ReactNode,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { z } from 'zod'
 
-import {
-  type AttentionItem,
-  type AttentionSection,
-  useAttention,
-  useDropAttentionItems,
-} from '@/api/attention'
+import { useAcquisitionServices } from '@/api/acquisitionServices'
+import { type AttentionItem, useAttention, useDropAttentionItems } from '@/api/attention'
 import { useApiErrorMessage } from '@/api/errors'
 import { type AdminRequest, refOf, useApproveRequests } from '@/api/requests'
 import { ActionButton } from '@/components/ActionButton'
 import { CategoryDot } from '@/components/CategoryDot'
+import { Details, Disclosure } from '@/components/Disclosure'
 import { EmptyState } from '@/components/EmptyState'
 import { MotionRow } from '@/components/MotionRow'
 import { QueryError } from '@/components/QueryError'
 import { SelectionBar } from '@/components/SelectionBar'
 import { Skeleton } from '@/components/Skeleton'
-import { JourneyCard } from '@/components/StatusJourney'
-import { DESKTOP, useMediaQuery, WIDE } from '@/components/shell/useSidebar'
+import { DESKTOP, useMediaQuery } from '@/components/shell/useSidebar'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { bySection, inboxLink, nextAfter, SECTIONS } from '@/lib/attention'
-import { formatDateTime, formatTime } from '@/lib/format'
-import { albumTitles, onlyAlbum, useJourneyTitle } from '@/lib/journey'
+import { formatTime } from '@/lib/format'
+import { byPlace, nextAfter, type Place, PLACES, requestKey } from '@/lib/inbox'
 import { pressSubject } from '@/lib/pressGuard'
 import { focusElement } from '@/lib/returnFocus'
 import { commonMotion, type RowMotion, useRows } from '@/lib/rows'
 import { useUrlState } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
 
-import { AdminDocsLink } from './AdminDocsLink'
 import { useApprovalFeedback } from './approvals'
-import { ItemActions, ItemBody, ItemThumb, ItemWho, KindChip } from './inbox/InboxItem'
-import { itemTopic, useCategoryLabel, useItemTitle } from './inbox/items'
+import { Fresh, More } from './inbox/albums'
+import { ItemActions, ItemBody, ItemMore, ItemThumb, ItemWho } from './inbox/InboxItem'
+import { hasDetails, ItemDetails } from './inbox/ItemDetails'
+import { useCategoryLabel, useItemTitle } from './inbox/items'
+import { Suggestions } from './inbox/Suggestions'
 import { useActionError } from './inbox/useActionError'
+import { focusRow, rowOf, useKeptFocus } from './inbox/useKeptFocus'
+import { usePicks } from './inbox/usePicks'
 import { LeavingLidarrLine } from './LeavingLidarr'
 import { ReasonDialog } from './ReasonDialog'
 
 /*
- * The admin Inbox, rows plus a detail panel: everything that needs an admin in four sections,
- * Decide · Fix · Paused · Setup, each with its count and empty ones folded into one "nothing
- * waiting" line. Rows act in place without gold; "Open" and bell links show the item's detail panel
- * (`?open=`) with exactly one gold action. At ≥ 1280 px the panel sits beside the sections, below
- * it replaces them with "Back to inbox". The one count comes from the attention list and drops at
- * once when something is resolved.
+ * The admin Inbox, one column by what an entry wants: suggestions to accept together, what only the
+ * admin knows, requests to approve, and what is stuck, paused or not set up. What is empty is not
+ * there. Everything is answered in place; an arrow opens what few need, and links from the bell and
+ * from mails (`?open=`) open it at their entry. The one count comes from the attention list and
+ * drops at once when something is resolved; what settles itself is told below and does not count.
  */
 
 /** Where focus goes once the page re-rendered after an action. */
-type FocusTarget =
-  | { kind: 'row'; id: string }
-  | { kind: 'open'; id: string }
-  | { kind: 'panel' }
-  | { kind: 'heading' }
+type FocusTarget = { kind: 'row' | 'opened'; id: string } | { kind: 'heading' }
 
 export default function InboxPage() {
   const { t } = useTranslation(['admin', 'common'])
   const attention = useAttention()
+  const services = useAcquisitionServices()
   const errorMessage = useApiErrorMessage()
-  const [open, setOpen] = useUrlState('open', z.string(), '')
-  const wide = useMediaQuery(WIDE)
+  const [linked, setLinked] = useUrlState('open', z.string(), '')
+  const { key: visit } = useLocation()
   const drop = useDropAttentionItems()
   const heading = useRef<HTMLHeadingElement>(null)
   // Set by an action, used after the next render (no state: nothing to render for it).
   const pendingFocus = useRef<FocusTarget | null>(null)
-  // The next panel opens by itself while the admin is at something else.
-  const keepFocus = useRef(false)
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const items = attention.data?.items ?? []
-  // The new list comes before the answer's feedback: until then the panel stays as it is. Any
-  // change under way counts, which at worst keeps a settled entry a moment longer.
-  const answering = useIsMutating() > 0
-  const listed = items.find((i) => i.id === open) ?? null
-  const [lastOpen, setLastOpen] = useState(listed)
-  if (listed && listed !== lastOpen) setLastOpen(listed)
-  const openItem = listed ?? (answering && lastOpen?.id === open ? lastOpen : null)
   const total = attention.data?.total ?? 0
-  // What is open when an answer comes in, not when it was given; `null`: another page.
-  const openNow = useRef<string | null>(null)
-  useLayoutEffect(() => {
-    openNow.current = open
-    return () => {
-      openNow.current = null
-    }
-  })
+  // What Starr suggests depends on it, so the questions come with it and do not change place.
+  const looks = services.data?.some((s) => s.role === 'adapter' && s.state !== 'paused') ?? true
+  const pending =
+    attention.isPending || (services.isPending && items.some((i) => i.albumQuestion != null))
+  const picks = usePicks(pending ? undefined : attention.data?.items, looks)
+  const places = byPlace(items, looks)
+  const ordered = PLACES.flatMap((place) => places[place])
+  const ready = !pending && !attention.isError
 
   useEffect(() => {
     const focus = pendingFocus.current
     if (!focus) return
     pendingFocus.current = null
-    const row = (id: string, what: string) =>
-      document.querySelector<HTMLElement>(`[data-item="${CSS.escape(id)}"] ${what}`)
-    const target =
-      focus.kind === 'heading'
-        ? heading.current
-        : focus.kind === 'panel'
-          ? document.getElementById('inbox-detail-heading')
-          : focus.kind === 'open'
-            ? row(focus.id, '[data-open]')
-            : row(focus.id, ':is(button:not([disabled]), a[href], input)')
-    if (target) focusElement(target)
+    const row = focus.kind === 'heading' ? null : rowOf(focus.id)
+    if (row) focusRow(row, focus.kind === 'opened' ? '[data-open-row], summary' : undefined)
     else if (heading.current) focusElement(heading.current)
   })
 
+  useKeptFocus(places, heading)
+
+  // A link leads to its entry, also if it is followed once more. If the entry comes later, the
+  // focus stays where the admin has gone meanwhile.
+  const there = ready && linked !== '' && items.some((i) => i.id === linked)
+  const arrived = useRef<string | null>(null)
+  const follow = useEffectEvent((now: boolean) => {
+    setOpened((ids) => new Set([...ids, linked]))
+    const active = document.activeElement
+    if (now || !active || active === document.body || active === heading.current) {
+      pendingFocus.current = { kind: 'opened', id: linked }
+    }
+  })
+  useEffect(() => {
+    if (!ready) return
+    const now = arrived.current !== visit
+    arrived.current = visit
+    if (there) follow(now)
+  }, [ready, there, visit])
+
+  const toggle = (id: string) => {
+    const open = opened.has(id)
+    setOpened((ids) => {
+      const next = new Set(ids)
+      if (open) next.delete(id)
+      else next.add(id)
+      return next
+    })
+    if (open && id === linked) setLinked('')
+  }
+
+  const here = useRef(false)
+  useLayoutEffect(() => {
+    here.current = true
+    return () => {
+      here.current = false
+    }
+  }, [])
+
   /**
-   * Items are done (one, or a bulk action's): out of the list at once, selection and focus move on
-   * past all of them, unless the admin has opened something else meanwhile.
+   * Items are done (one, or several together): out of the list at once. The focus moves on from
+   * them; anywhere else the admin has put it there. `from`: the bar or button for several.
    */
-  const resolvedMany = (ids: string[]) => {
+  const resolvedMany = (ids: string[], from?: string) => {
     if (ids.length === 0) return
     const left = drop(ids)
-    const opened = openNow.current
-    if (opened === null) return
-    const isOpen = ids.includes(opened)
-    const gone = new Set([
-      ...ids,
-      ...items.filter((i) => !left.some(({ id }) => id === i.id)).map(({ id }) => id),
-    ])
-    const next =
-      nextAfter(items, isOpen ? opened : ids[0], gone) ??
-      // What came in meanwhile.
-      left[0]?.id
-    // The focus moves on from what is done; anywhere else the admin has put it there.
+    // Another page by now.
+    if (!here.current) return
+    if (ids.includes(linked)) setLinked('')
     const active = document.activeElement
-    const place = active?.closest<HTMLElement>('[data-item], [data-press-subject]')
-    const at = place?.dataset.item ?? place?.dataset.pressSubject
+    const at = active?.closest<HTMLElement>('[data-item]')?.dataset.item
     const moves =
       !active ||
       active === document.body ||
       (at !== undefined && ids.includes(at)) ||
-      active.closest('[role="dialog"], [data-selection-bar]') !== null
-    if (isOpen) setOpen(next ?? '')
-    if (!moves) keepFocus.current = isOpen && next !== undefined
-    else if (!next) pendingFocus.current = { kind: 'heading' }
-    else pendingFocus.current = isOpen ? { kind: 'panel' } : { kind: 'row', id: next }
-  }
-  const resolved = (id: string) => resolvedMany([id])
-
-  const closePanel = () => {
-    const id = open
-    setOpen('')
-    pendingFocus.current = { kind: 'open', id }
+      active.closest('[role="dialog"]') !== null ||
+      (from === 'selection' && active.closest('[data-selection-bar]') !== null) ||
+      (from !== undefined && active.closest(`[data-together="${from}"]`) !== null)
+    if (!moves) return
+    const stay = new Set(left.map(({ id }) => id))
+    const gone = new Set([...ids, ...items.filter(({ id }) => !stay.has(id)).map(({ id }) => id)])
+    const first = ids[0]
+    const next = (first && nextAfter(ordered, first, gone)) ?? left[0]?.id
+    pendingFocus.current = next ? { kind: 'row', id: next } : { kind: 'heading' }
   }
 
   const [refreshing, setRefreshing] = useState(false)
@@ -196,7 +200,7 @@ export default function InboxPage() {
     </div>
   )
 
-  if (attention.isPending) {
+  if (pending) {
     return (
       <>
         {header}
@@ -222,29 +226,16 @@ export default function InboxPage() {
     )
   }
 
-  const panel = openItem && (
-    <DetailPanel
-      // Nothing begun for one item carries over to the next.
-      key={openItem.id}
-      item={openItem}
-      narrow={!wide}
-      onOpened={(title) => {
-        if (!keepFocus.current) focusElement(title)
-        keepFocus.current = false
-      }}
-      onBack={closePanel}
-      onResolved={resolved}
-    />
-  )
-  const gone = open !== '' && !openItem
-  const sections = (
-    <div className="flex flex-col">
-      {gone && (
+  const shared = { looks, isOpen: (id: string) => opened.has(id), onToggle: toggle }
+  return (
+    <>
+      {header}
+      {linked !== '' && !items.some((i) => i.id === linked) && (
         <p role="status" className="mt-4 text-sm text-text-2">
           {t('inbox.openGone')}
         </p>
       )}
-      {items.length === 0 ? (
+      {items.length === 0 && (
         <EmptyState
           className="mt-6"
           icon={InboxIcon}
@@ -256,28 +247,87 @@ export default function InboxPage() {
             </Button>
           }
         />
-      ) : (
-        <Sections items={items} openId={open} onResolved={resolved} onResolvedMany={resolvedMany} />
+      )}
+      <Suggestions items={places.suggested} picks={picks} onResolved={resolvedMany} {...shared} />
+      <Section
+        place="yours"
+        items={places.yours}
+        isFresh={picks.isFresh}
+        onResolved={resolvedMany}
+        {...shared}
+      />
+      <Approvals
+        items={places.approve}
+        isFresh={picks.isFresh}
+        onResolved={resolvedMany}
+        {...shared}
+      />
+      <Section
+        place="stuck"
+        items={places.stuck}
+        isFresh={picks.isFresh}
+        onResolved={resolvedMany}
+        {...shared}
+      />
+      <Section place="paused" items={places.paused} onResolved={resolvedMany} {...shared} />
+      <Section place="setup" items={places.setup} onResolved={resolvedMany} {...shared} />
+      {places.quiet.length > 0 && (
+        <section aria-label={t('inbox.quiet')} className="mt-7 flex flex-col gap-2 px-1">
+          {places.quiet.map((item) => (
+            <QuietLine
+              key={item.id}
+              item={item}
+              looks={looks}
+              open={opened.has(item.id)}
+              onToggle={(open) => {
+                if (open !== opened.has(item.id)) toggle(item.id)
+              }}
+            />
+          ))}
+        </section>
       )}
       {attention.data.decidedThisWeek && <DecidedByStarr {...attention.data.decidedThisWeek} />}
       <LeavingLidarrLine />
-    </div>
-  )
-
-  return (
-    <>
-      {header}
-      {openItem && !wide ? (
-        panel
-      ) : openItem ? (
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)] items-start gap-6">
-          {sections}
-          <div className="sticky top-[calc(var(--header-room)+--spacing(4))] mt-6">{panel}</div>
-        </div>
-      ) : (
-        sections
-      )}
     </>
+  )
+}
+
+/** A fault that settles itself: one line that wants nothing, with the rest behind it. */
+function QuietLine({
+  item,
+  looks,
+  open,
+  onToggle,
+}: {
+  item: AttentionItem
+  looks: boolean
+  open: boolean
+  onToggle: (open: boolean) => void
+}) {
+  const { t } = useTranslation('admin')
+  const title = useItemTitle(item)
+  return (
+    <div data-item={item.id}>
+      <Details
+        open={open}
+        onToggle={onToggle}
+        className="text-sm text-text-2"
+        summaryClassName="w-fit max-lg:py-3 hover:text-text"
+        summary={t('inbox.settles', { title })}
+      >
+        <div className="flex flex-col items-start gap-2 pt-2 pl-4">
+          <ItemBody item={item} looks={looks} />
+          <ItemMore item={item} />
+          <ItemActions
+            item={item}
+            looks={looks}
+            open={open}
+            onToggle={() => onToggle(!open)}
+            onResolved={() => undefined}
+          />
+        </div>
+      </Details>
+    </div>
   )
 }
 
@@ -302,148 +352,208 @@ function DecidedByStarr({ albums, replaced }: { albums: number; replaced: number
   )
 }
 
-function Sections({
-  items,
-  openId,
-  onResolved,
-  onResolvedMany,
-}: {
-  items: AttentionItem[]
-  openId: string
-  onResolved: (id: string) => void
-  onResolvedMany: (ids: string[]) => void
-}) {
-  const groups = bySection(items)
-  return (
-    <>
-      {SECTIONS.map((section) => (
-        <Section
-          key={section}
-          section={section}
-          items={groups[section]}
-          openId={openId}
-          onResolved={onResolved}
-          onResolvedMany={onResolvedMany}
-        />
-      ))}
-    </>
-  )
+interface Shared {
+  looks: boolean
+  isOpen: (id: string) => boolean
+  onToggle: (id: string) => void
+  onResolved: (ids: string[], from?: string) => void
 }
 
+/** The entries of one place, while there are some. */
 function Section({
-  section,
+  place,
   items,
-  openId,
+  isFresh,
+  actions,
+  above,
+  select,
   onResolved,
-  onResolvedMany,
-}: {
-  section: AttentionSection
+  isOpen,
+  onToggle,
+  looks,
+}: Shared & {
+  place: Exclude<Place, 'suggested' | 'quiet'>
   items: AttentionItem[]
-  openId: string
-  onResolved: (id: string) => void
-  onResolvedMany: (ids: string[]) => void
+  isFresh?: (item: AttentionItem) => boolean
+  /** For all of them, beside the heading. */
+  actions?: ReactNode
+  above?: ReactNode
+  /** The box before a row, if it can be chosen with others. */
+  select?: (item: AttentionItem) => ReactNode
 }) {
   const { t } = useTranslation('admin')
-  const id = `inbox-${section}`
-  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const id = `inbox-${place}`
   const rows = useRows(items, (item) => item.id)
+  if (rows.length === 0) return null
   const empty = items.length === 0
   // All back again (undo while the last ones were leaving): the section opens with them.
   const returns = !empty && commonMotion(rows) === 'opening'
-  // The line takes the place of the section while its last rows go, and gives it back.
-  const nothing = (empty || returns) && (
+  return (
     <MotionRow
       as="section"
-      motion={returns ? 'leaving' : rows.length > 0 ? 'opening' : 'still'}
-      aria-labelledby={returns ? undefined : id}
-      className="mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-panel border border-dashed border-line px-4 py-2.5"
+      motion={empty ? 'leaving' : returns ? 'opening' : 'still'}
+      aria-labelledby={empty ? undefined : id}
+      className="mt-7"
     >
-      <h2
-        id={returns ? undefined : id}
-        className="flex items-center gap-2 text-base font-semibold text-text-2"
-      >
-        <CircleCheckIcon aria-hidden className="size-4 text-ok" />
-        {t(`inbox.sections.${section}`)}
-      </h2>
-      <p className="text-sm text-text-3">{t('inbox.nothingWaiting')}</p>
-    </MotionRow>
-  )
-  // Only approvals the admin can see are chosen together (never blind).
-  const selectable = (i: AttentionItem) =>
-    section === 'decide' && i.request != null && !i.request.redacted
-  const chosen = items.filter((i) => selectable(i) && selected.has(i.id))
-  return (
-    <>
-      {rows.length > 0 && (
-        <MotionRow
-          as="section"
-          motion={empty ? 'leaving' : returns ? 'opening' : 'still'}
-          aria-labelledby={empty ? undefined : id}
-          className="mt-7"
+      <div className="mb-2.5 flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h2
+          id={empty ? undefined : id}
+          className="type-display flex items-center gap-2.5 text-xl font-bold text-text"
         >
-          <div className="mb-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h2
-              id={empty ? undefined : id}
-              className="type-display flex items-center gap-2.5 text-xl font-bold text-text"
-            >
-              {t(`inbox.sections.${section}`)}
-              <span
-                aria-hidden
-                className="type-data rounded-full border border-line bg-night-2 px-2 py-0.5 text-xs font-semibold text-text"
-              >
-                {items.length}
-              </span>
-              <span className="sr-only">{t('inbox.itemsCount', { count: items.length })}</span>
-            </h2>
-            <p className="text-sm text-text-3">{t(`inbox.sectionHint.${section}`)}</p>
-          </div>
-          {section === 'decide' && (
-            <BulkBar
-              items={chosen}
-              onClear={() => setSelected(new Set())}
-              onResolved={(ids) => {
-                setSelected(new Set())
-                onResolvedMany(ids)
-              }}
-            />
-          )}
-          <ul className="flex flex-col divide-y divide-line rounded-panel border border-line bg-night-1 max-md:gap-3 max-md:divide-y-0 max-md:border-0 max-md:bg-transparent">
-            {rows.map(({ key, item, motion }) => (
-              <Row
-                key={key}
-                item={item}
-                // It opens with its section.
-                motion={returns ? 'still' : motion}
-                current={item.id === openId}
-                selectable={selectable(item)}
-                selected={selected.has(item.id)}
-                onSelect={(on) =>
-                  setSelected((current) => {
-                    const next = new Set(current)
-                    if (on) next.add(item.id)
-                    else next.delete(item.id)
-                    return next
-                  })
-                }
-                onResolved={(rid) => {
-                  setSelected((current) => {
-                    const next = new Set(current)
-                    next.delete(rid)
-                    return next
-                  })
-                  onResolved(rid)
-                }}
-              />
-            ))}
-          </ul>
-        </MotionRow>
-      )}
-      {nothing}
-    </>
+          {t(`inbox.places.${place}`)}
+          <span
+            aria-hidden
+            className="type-data rounded-full border border-line bg-night-2 px-2 py-0.5 text-xs font-semibold text-text"
+          >
+            {items.length}
+          </span>
+          <span className="sr-only">{t('inbox.itemsCount', { count: items.length })}</span>
+        </h2>
+        {actions}
+      </div>
+      {above}
+      <ul className="flex flex-col divide-y divide-line rounded-panel border border-line bg-night-1 max-md:gap-3 max-md:divide-y-0 max-md:border-0 max-md:bg-transparent">
+        {rows.map(({ key, item, motion }) => (
+          <Row
+            key={key}
+            place={place}
+            item={item}
+            looks={looks}
+            // It opens with its section.
+            motion={returns ? 'still' : motion}
+            fresh={isFresh?.(item) ?? false}
+            box={select?.(item)}
+            open={isOpen(item.id)}
+            onToggle={() => onToggle(item.id)}
+            onResolved={(rid) => onResolved([rid])}
+          />
+        ))}
+      </ul>
+    </MotionRow>
   )
 }
 
-/** What to do with the chosen Decide rows, while some are. */
+/** Requests that wait for a yes: one by one, several, or all the admin has seen. */
+function Approvals({
+  items,
+  isFresh,
+  ...shared
+}: Shared & { items: AttentionItem[]; isFresh: (item: AttentionItem) => boolean }) {
+  const { t } = useTranslation('admin')
+  const { onResolved } = shared
+  // As they were when ticked: one that a member adds to is another one.
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const approve = useApproveRequests()
+  const feedback = useApprovalFeedback()
+  const { error, clear, fail } = useActionError()
+  // Only what the admin can see is approved together (never blind).
+  const open = items.filter((i) => i.request != null && !i.request.redacted)
+  const all = open.filter((i) => !isFresh(i)).slice(0, MOST)
+  // The error belongs to the requests it came with.
+  if (error && items.length === 0) clear()
+  const approveAll = () => {
+    clear()
+    const requests = all.flatMap((i) => i.request ?? [])
+    approve.mutateAsync(requests.map(refOf)).then(
+      (result) => {
+        onResolved([...result.decided, ...result.skipped].map(approvalId), 'approve')
+        feedback(requests, result)
+      },
+      (e: unknown) => fail(e, null),
+    )
+  }
+  return (
+    <Section
+      place="approve"
+      items={items}
+      isFresh={isFresh}
+      {...shared}
+      onResolved={(ids) => {
+        const done = items.filter(({ id }) => ids.includes(id)).map(requestKey)
+        setSelected((now) => new Set([...now].filter((key) => !done.includes(key))))
+        onResolved(ids)
+      }}
+      actions={
+        all.length > 1 && (
+          <span data-together="approve" {...pressSubject(all.map(requestKey).join())}>
+            <ActionButton
+              size="sm"
+              variant="ghost"
+              busy={approve.isPending}
+              onClick={approveAll}
+              icon={<CheckIcon aria-hidden className="text-ok" />}
+            >
+              {t(all.length === items.length ? 'inbox.approveAll' : 'inbox.approveSome', {
+                count: all.length,
+              })}
+            </ActionButton>
+          </span>
+        )
+      }
+      above={
+        <>
+          {error && (
+            <p role="alert" className="mb-2 text-sm text-bad">
+              {t('inbox.rowError', { message: error })}
+            </p>
+          )}
+          <BulkBar
+            items={open.filter((i) => selected.has(requestKey(i)))}
+            onClear={() => setSelected(new Set())}
+            onResolved={(ids) => {
+              setSelected(new Set())
+              onResolved(ids, 'selection')
+            }}
+          />
+        </>
+      }
+      select={(item) =>
+        open.length > 1 &&
+        open.includes(item) && (
+          <SelectBox
+            item={item}
+            selected={selected.has(requestKey(item))}
+            onSelect={(on) =>
+              setSelected((now) => {
+                const next = new Set(now)
+                if (on) next.add(requestKey(item))
+                else next.delete(requestKey(item))
+                return next
+              })
+            }
+          />
+        )
+      }
+    />
+  )
+}
+
+/** What the server takes in one call. */
+const MOST = 200
+
+const approvalId = (requestId: number) => `approval:${requestId}`
+
+function SelectBox({
+  item,
+  selected,
+  onSelect,
+}: {
+  item: AttentionItem
+  selected: boolean
+  onSelect: (on: boolean) => void
+}) {
+  const { t } = useTranslation('admin')
+  const title = useItemTitle(item)
+  return (
+    <Checkbox
+      aria-label={t('inbox.select', { title })}
+      checked={selected}
+      onCheckedChange={(on) => onSelect(on === true)}
+    />
+  )
+}
+
+/** What to do with the chosen requests, while some are. */
 function BulkBar({
   items,
   onClear,
@@ -461,7 +571,6 @@ function BulkBar({
   const [declining, setDeclining] = useState<AdminRequest[] | null>(null)
   const requests = items.flatMap((i) => (i.request ? [i.request] : []))
   const count = items.length
-  const idOf = (requestId: number) => `approval:${requestId}`
   // The error belongs to the selection it came with.
   if (error && count === 0) clear()
   return (
@@ -489,7 +598,7 @@ function BulkBar({
             clear()
             approve.mutateAsync(requests.map(refOf)).then(
               (result) => {
-                onResolved([...result.decided, ...result.skipped].map(idOf))
+                onResolved([...result.decided, ...result.skipped].map(approvalId))
                 feedback(requests, result)
               },
               (e: unknown) => fail(e, null),
@@ -510,7 +619,7 @@ function BulkBar({
         onDone={(declined) => {
           const done = declining ?? []
           setDeclining(null)
-          if (declined) onResolved(done.map((r) => idOf(r.id)))
+          if (declined) onResolved(done.map((r) => approvalId(r.id)))
         }}
       />
     </>
@@ -518,84 +627,120 @@ function BulkBar({
 }
 
 function Row({
+  place,
   item,
+  looks,
   motion,
-  current,
-  selectable,
-  selected,
-  onSelect,
+  fresh,
+  box,
+  open,
+  onToggle,
   onResolved,
 }: {
+  place: Place
   item: AttentionItem
+  looks: boolean
   motion: RowMotion
-  current: boolean
-  selectable: boolean
-  selected: boolean
-  onSelect: (on: boolean) => void
+  fresh: boolean
+  box?: ReactNode
+  open: boolean
+  onToggle: () => void
   onResolved: (id: string) => void
 }) {
-  const { t } = useTranslation('admin')
   const title = useItemTitle(item)
-  const openLink = (
-    <Button asChild size="sm" variant="ghost">
-      <Link
-        to={inboxLink(item.id)}
-        data-open
-        aria-label={t('inbox.openLabel', { title })}
-        aria-current={current || undefined}
-      >
-        {t('inbox.open')}
-      </Link>
-    </Button>
-  )
+  const detailsId = useId()
+  // What is stuck counts, not since when: that is under the arrow.
+  const dated = place === 'stuck'
+  // The title of overdue checks says so itself.
+  const since = dated && item.kind !== 'checks_overdue' && item.since != null
+  const more = hasDetails(item) || since
   return (
     <MotionRow
       motion={motion}
       data-item={item.id}
       className={cn(
-        // Thumb, who-and-when and actions are centred against the row; only the text block
-        // keeps its lines top-aligned inside (design README, "Rows").
-        'flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5 md:[&>[data-actions]]:ml-auto md:[&>[data-actions]]:min-w-80 md:[&>[data-actions]]:justify-end',
+        'relative px-4 py-3.5',
         'max-md:rounded-panel max-md:border max-md:border-line max-md:bg-night-1 max-md:p-4',
-        // With its reasons open a row is tall: the answers stay beside the question.
-        item.albumQuestion && 'has-[[aria-expanded=true]]:items-start',
-        (current || selected) && 'bg-night-2/50',
       )}
     >
-      <div className="flex shrink-0 items-center gap-3">
-        {selectable && (
-          <Checkbox
-            aria-label={t('inbox.select', { title })}
-            checked={selected}
-            onCheckedChange={(on) => onSelect(on === true)}
+      <div className="flex items-center gap-2">
+        {/* Thumb, who-and-when and actions are centred against the row; only the text block keeps
+            its lines top-aligned inside (design README, "Rows"). */}
+        <div
+          className={cn(
+            'flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-3 md:[&>[data-actions]]:ml-auto md:[&>[data-actions]]:justify-end',
+            // On phones in line with the text: what is stuck is read first.
+            dated &&
+              'max-md:gap-y-1 max-md:[&>[data-actions]]:ml-11 max-md:[&>[data-actions]]:flex max-md:[&>[data-actions]>*]:w-auto',
+          )}
+        >
+          <div className="flex shrink-0 items-center gap-3">
+            {box}
+            <ItemThumb item={item} />
+          </div>
+          <div className={cn('min-w-0 flex-1 basis-48', more && 'max-md:pr-9')}>
+            <ItemHeading item={item} title={title} fresh={fresh} />
+            <div className="mt-1">
+              <ItemBody item={item} looks={looks} />
+            </div>
+          </div>
+          {!dated && (
+            <div className="w-28 shrink-0 max-md:w-auto max-md:basis-full">
+              <ItemWho item={item} />
+            </div>
+          )}
+          <ItemActions
+            item={item}
+            looks={looks}
+            open={open}
+            onToggle={onToggle}
+            onResolved={onResolved}
           />
-        )}
-        <ItemThumb item={item} />
-      </div>
-      <div className="min-w-0 flex-1 basis-48">
-        <ItemHeading item={item} title={title} />
-        <div className="mt-1">
-          <ItemBody item={item} />
         </div>
+        {more ? (
+          <More
+            title={title}
+            open={open}
+            controls={detailsId}
+            onToggle={onToggle}
+            className="max-md:absolute max-md:top-2 max-md:right-2"
+          />
+        ) : (
+          // The actions of all rows end at the same line.
+          <span aria-hidden className="size-9 shrink-0 max-lg:size-11 max-md:hidden" />
+        )}
       </div>
-      <div className="w-36 shrink-0 max-md:w-auto max-md:basis-full">
-        <ItemWho item={item} />
-      </div>
-      <ItemActions item={item} onResolved={onResolved} openLink={openLink} />
+      {more && (
+        <div id={detailsId}>
+          <Disclosure open={open}>
+            <ItemDetails
+              item={item}
+              looks={looks}
+              dated={since}
+              onResolved={() => onResolved(item.id)}
+            />
+          </Disclosure>
+        </div>
+      )}
     </MotionRow>
   )
 }
 
-function ItemHeading({ item, title }: { item: AttentionItem; title: string }) {
+function ItemHeading({
+  item,
+  title,
+  fresh,
+}: {
+  item: AttentionItem
+  title: string
+  fresh: boolean
+}) {
   const category = useCategoryLabel()
-  const c =
-    item.request?.category ??
-    item.acquisition?.category ??
-    item.category?.category ??
-    (item.albumQuestion && 'music')
+  const c = item.request?.category ?? item.acquisition?.category ?? item.category?.category
   return (
     <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
       <span className="font-semibold break-words text-text">{title}</span>
+      {fresh && <Fresh />}
       {c && (
         <span className="inline-flex items-center gap-1.5 text-sm text-text-2">
           <CategoryDot category={c} />
@@ -603,115 +748,5 @@ function ItemHeading({ item, title }: { item: AttentionItem; title: string }) {
         </span>
       )}
     </p>
-  )
-}
-
-/** The detail panel of one item: context, journey, technical details, one gold action. */
-function DetailPanel({
-  item,
-  narrow,
-  onOpened,
-  onBack,
-  onResolved,
-}: {
-  item: AttentionItem
-  narrow: boolean
-  /** It is there, with its heading. */
-  onOpened: (heading: HTMLElement) => void
-  onBack: () => void
-  onResolved: (id: string) => void
-}) {
-  const { t } = useTranslation('admin')
-  const title = useItemTitle(item)
-  const category = useCategoryLabel()
-  const journeyTitle = useJourneyTitle()
-  const ref = useRef<HTMLHeadingElement>(null)
-  const request = item.request
-  const topic = itemTopic(item)
-  // Once per entry: the panel is a new one for each.
-  const opened = useRef(onOpened)
-  useEffect(() => {
-    if (ref.current) opened.current(ref.current)
-  }, [])
-  const facts: [string, string][] = []
-  if (request) {
-    facts.push([t('inbox.who.requestedBy'), request.member.displayName])
-    facts.push([t('inbox.who.category'), category(request.category)])
-    facts.push([t('inbox.who.requested'), formatDateTime(request.createdAt)])
-  } else if (item.acquisition) {
-    facts.push([t('inbox.who.source'), item.acquisition.serviceName ?? '–'])
-    facts.push([t('inbox.who.category'), category(item.acquisition.category)])
-  } else if (item.writes) {
-    facts.push([t('inbox.who.service'), item.writes.serviceName])
-  } else if (item.service) {
-    facts.push([t('inbox.who.service'), item.service.serviceName])
-  }
-  if (item.since && !request) facts.push([t('inbox.who.since'), formatDateTime(item.since)])
-  return (
-    <section
-      aria-labelledby="inbox-detail-heading"
-      {...pressSubject(item.id)}
-      className={cn(
-        'flex flex-col gap-4 rounded-panel border border-line bg-night-1 p-5 sm:p-6',
-        narrow && 'mt-4',
-      )}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && narrow) {
-          e.stopPropagation()
-          onBack()
-        }
-      }}
-    >
-      {narrow && (
-        <Button variant="ghost" size="sm" className="-ml-2 self-start" onClick={onBack}>
-          <ArrowLeftIcon aria-hidden />
-          {t('inbox.back')}
-        </Button>
-      )}
-      <div>
-        <KindChip kind={item.kind} />
-      </div>
-      <div className="flex items-start gap-4">
-        <ItemThumb item={item} large />
-        <h2
-          id="inbox-detail-heading"
-          ref={ref}
-          tabIndex={-1}
-          className="type-display min-w-0 text-xl font-bold break-words text-text outline-none"
-        >
-          {title}
-        </h2>
-      </div>
-      {request?.redacted ? (
-        <p className="text-base text-text">{t('inbox.private.lead')}</p>
-      ) : (
-        <ItemBody item={item} />
-      )}
-      {topic && <AdminDocsLink topic={topic} className="-mt-2" />}
-      {facts.length > 0 && (
-        <dl className="grid grid-cols-[max-content_1fr] gap-x-5 gap-y-1.5 text-sm">
-          {facts.map(([label, value]) => (
-            <div key={label} className="contents">
-              <dt className="text-text-3">{label}</dt>
-              <dd className="text-text">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {request && !request.redacted && (
-        <div className="rounded-card border border-line bg-night-0 p-4">
-          <JourneyCard
-            title={journeyTitle(request.title, request.kind, null, onlyAlbum(request.items)?.title)}
-            units={request.items}
-            albums={albumTitles(request.items)}
-            listen={request.kind === 'podcast'}
-            admin
-          />
-        </div>
-      )}
-      <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
-        <ItemActions item={item} primary onResolved={onResolved} />
-      </div>
-    </section>
   )
 }

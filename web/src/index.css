@@ -223,6 +223,11 @@
     }
   }
 
+  /* A dialog takes the presses from the whole page; an Undo still gets them (`toastsReach`). */
+  [data-sonner-toaster] {
+    pointer-events: auto;
+  }
+
   /* Pages scroll away below the ground, not below the clock. Dialogs lie above it. */
   body::before {
     content: '';

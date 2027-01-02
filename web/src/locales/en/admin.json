@@ -2590,55 +2590,84 @@
     "refresh": "Refresh the inbox",
     "loadFailed": "The inbox could not be loaded. Check that Starr is running, then try again.",
     "allClearTitle": "All clear",
-    "allClearDescription": "No approvals, failures or paused writes. New requests show up here and in the bell.",
+    "allClearDescription": "Nothing to decide, nothing stuck. What is new shows up here and in the bell.",
     "openRequests": "Open all requests",
-    "nothingWaiting": "Nothing waiting",
-    "sections": {
-      "decide": "Decide",
-      "fix": "Fix",
+    "places": {
+      "yours": "Only you know",
+      "approve": "Approve",
+      "stuck": "Stuck",
       "paused": "Paused",
       "setup": "Setup"
     },
-    "sectionHint": {
-      "decide": "Requests and albums that wait for your decision",
-      "fix": "Something failed and needs a hand",
-      "paused": "Writes are paused, so requests, account changes or playlists wait",
-      "setup": "Finish setting up Starr"
+    "since": "Since {{when}}",
+    "fresh": "New",
+    "more": "More about {{title}}",
+    "quiet": "Settles by itself",
+    "settles": "{{title}}. It keeps trying by itself.",
+    "suggestions": {
+      "title_one": "Starr isn't sure about {{count}} album",
+      "title_other": "Starr isn't sure about {{count}} albums",
+      "hint": "Accept the suggestions, or untick what you want to leave. The arrow shows other answers.",
+      "all": "Tick all suggestions",
+      "tick": "Accept the suggestion: {{title}}",
+      "answers": "Answer",
+      "group": {
+        "take": "Take as is",
+        "again": "Get it again",
+        "back": "Send it back"
+      },
+      "count": {
+        "take_one": "take {{count}}",
+        "take_other": "take {{count}}",
+        "again_one": "get {{count}} again",
+        "again_other": "get {{count}} again",
+        "back_one": "send {{count}} back",
+        "back_other": "send {{count}} back"
+      },
+      "none": "Nothing ticked",
+      "most_one": "{{count}} at once, the rest after that.",
+      "most_other": "{{count}} at once, the rest after that.",
+      "otherFiles": "The album is there already.",
+      "missing_one": "Missing: {{names}}.",
+      "missing_other": "Missing: {{names}}.",
+      "take": "Take as is.",
+      "takeYear": "Take as is, as the edition of {{year}} with {{tracks}}.",
+      "takeTracks": "Take as is, as the edition with {{tracks}}.",
+      "again": "Get it again.",
+      "back": "Send it back."
     },
-    "sectionCount_one": "{{count}} item",
-    "sectionCount_other": "{{count}} items",
-    "kind": {
-      "approval": "Approval",
-      "album_suggested": "Missing album",
-      "albums_matched": "Is this it?",
-      "failed": "Failed",
-      "stuck": "Stuck",
-      "category_closed": "Category closed",
-      "service_failing": "Service problem",
-      "checks_overdue": "Checks overdue",
-      "account_conflict": "Account conflict",
-      "account_failed": "Account change failed",
-      "account_deviation": "Changed in the server",
-      "account_without_password": "Account without password",
-      "library_unmapped": "Library without category",
-      "library_stale": "Library gone",
-      "album_unlisted": "Album not listed",
-      "albums_not_found": "Not found",
-      "own_service_failed": "Problem reported",
-      "own_service_silent": "Silent",
-      "own_service_paused": "Sorter paused",
-      "albums_not_recognised": "Not recognised",
-      "writes_paused": "Writes paused",
-      "held": "Held",
-      "account_plan_held": "Plan waits",
-      "setup": "Setup",
-      "album_question": "Question about files"
+    "yours": {
+      "old_one": "{{count}} old file would go to the bin. Its stars, play counts and playlist entries on {{servers}} can get lost.",
+      "old_other": "{{count}} old files would go to the bin. Their stars, play counts and playlist entries on {{servers}} can get lost.",
+      "there": "If you take them, the files you have now go to the bin. Their stars, play counts and playlist entries on {{servers}} can get lost.",
+      "replace": "Take the new ones",
+      "keep": "Keep the old ones"
     },
-    "starr": "Starr",
-    "open": "Open",
-    "openLabel": "Open details of {{title}}",
-    "back": "Back to inbox",
-    "detailLabel": "Details",
+    "answers": {
+      "taken_one": "{{count}} taken",
+      "taken_other": "{{count}} taken",
+      "outdated_one": "{{count}} had changed meanwhile",
+      "outdated_other": "{{count}} had changed meanwhile",
+      "impossible_one": "{{count}} wasn't possible",
+      "impossible_other": "{{count}} weren't possible",
+      "changed": "Not taken: something had changed about “{{title}}” meanwhile.",
+      "done": {
+        "take": "“{{title}}” is taken as is.",
+        "again": "“{{title}}” is fetched again.",
+        "back": "What came for “{{title}}” goes back.",
+        "keep_old": "The old files stay for “{{title}}”."
+      },
+      "undone": "Undone, the questions are back."
+    },
+    "retry": {
+      "action": "Try again",
+      "label": "Sort {{title}} again",
+      "one": "The sorter tries “{{title}}” once more. If it fails, it is back here.",
+      "nothing": "There was nothing left to try for “{{title}}”.",
+      "all_one": "The sorter tries {{count}} album once more. If it fails, it is back here.",
+      "all_other": "The sorter tries {{count}} albums once more. If it fails, they are back here.",
+      "none": "There is nothing to try again right now."
+    },
     "technicalDetails": "Technical details",
     "approve": "Approve",
     "approveLabel": "Approve {{title}}",
@@ -2669,7 +2698,6 @@
     "rowError": "That did not work: {{message}}",
     "private": {
       "hidden": "Details stay hidden until you show them.",
-      "lead": "This request is in the private category. Names and images stay hidden until you show them on this screen.",
       "show": "Show to decide",
       "showLabel": "Show the details of private request #{{id}}",
       "confirm": "Shows images and names of the private category on this screen until it closes after 30 minutes without activity, or until you close it.",
@@ -2677,21 +2705,17 @@
       "group": "Show private details"
     },
     "select": "Select {{title}}",
-    "selectAll": "Select all requests that wait",
     "selected_one": "{{count}} selected",
     "selected_other": "{{count}} selected",
     "approveSelected": "Approve selected",
     "declineSelected": "Decline selected",
+    "approveAll_one": "Approve {{count}}",
+    "approveAll_other": "Approve all {{count}}",
+    "approveSome_one": "Approve {{count}}",
+    "approveSome_other": "Approve {{count}}",
     "clearSelection": "Clear selection",
     "who": {
-      "requestedBy": "Requested by",
-      "category": "Category",
-      "since": "Since",
-      "requested": "Requested",
-      "goesTo": "Goes to",
-      "source": "Source",
-      "service": "Service",
-      "member": "Member"
+      "requested": "Requested"
     },
     "approval": {
       "follows": "also follows new seasons"
@@ -2701,9 +2725,11 @@
       "sentence": "{{source}} could not take it.",
       "sentence_wishlist": "Starr could not take it over.",
       "sentenceRemoved": "Its source was removed.",
-      "next": "Fix what the technical details name in {{source}}, then submit again.",
-      "next_wishlist": "The technical details say why. Then submit it again.",
-      "nextRemoved": "Submit it again: it then goes to the category's current source. If there is none, choose one first.",
+      "next": "The arrow shows why. Fix it in {{source}}, then submit it again.",
+      "nextHidden": "Fix the reason in {{source}}, then submit it again.",
+      "next_wishlist": "The arrow shows why. Fix it, then submit it again.",
+      "nextRemoved": "Submit it again: it then goes to the category's current source.",
+      "noSource": "If the category has no source, choose one first.",
       "submit": "Submit again",
       "submitLabel": "Submit {{title}} again",
       "submitted": "Submitted again: {{title}}",
@@ -2711,15 +2737,16 @@
       "openDownload": "Open download"
     },
     "stuck": {
-      "sentence": "Stuck at {{source}}: the download does not move on.",
-      "next": "Check it in {{source}}. Once it fails there, submit it again here.",
+      "sentence": "The download at {{source}} does not move on. Have a look there.",
+      "next": "Once it fails in {{source}}, submit it again here.",
       "openDownload": "Open download"
     },
     "closed": {
       "title": "Requests are closed for {{category}}",
-      "incomplete": "Choose a quality profile and a root folder of {{source}} to open requests. An earlier choice can get lost, for example when the address changes.",
-      "incompleteMusic": "Choose a quality profile, a metadata profile and a root folder of {{source}} to open requests. An earlier choice can get lost, for example when the address changes.",
-      "incompletePodcasts": "Choose a library and a folder of {{source}} to open requests. An earlier choice can get lost, for example when the address changes.",
+      "incomplete": "Choose a quality profile and a root folder of {{source}} to open requests.",
+      "incompleteMusic": "Choose a quality profile, a metadata profile and a root folder of {{source}} to open requests.",
+      "incompletePodcasts": "Choose a library and a folder of {{source}} to open requests.",
+      "lost": "An earlier choice can get lost, for example when the address changes.",
       "noSource": "{{category}} has no source. Add one to open requests.",
       "open": "Open {{category}} source"
     },
@@ -2741,6 +2768,8 @@
       "title": "{{service}} account for {{username}}",
       "nameTaken": "The name is already taken in {{service}}, so no account was created.",
       "how": "How to resolve",
+      "decideLabel": "{{title}}: decide",
+      "decide": "Decide",
       "link": "Link {{username}} to the existing account",
       "none": "No {{service}} account for {{username}}",
       "apply": "Apply",
@@ -2781,17 +2810,21 @@
       "title_other": "{{service}} has a problem with {{count}} albums",
       "says": "It says: “{{message}}”",
       "text": "The albums are still wanted. This goes away once the service reports that it goes on.",
-      "noFiles": "Reported as delivered, but without a finished folder. Check that your service and the sorter use the same incoming folder, and that the service makes “.done”.",
-      "sorter": "It tries again by itself. This goes away once it works."
+      "noReason": "The service gives no reason. Look at its log.",
+      "noFiles": "Reported as delivered, but without a finished folder. Check that your service and the sorter use the same incoming folder.",
+      "done": "The service also has to make “.done” in that folder.",
+      "sorter": "It tries again by itself.",
+      "goes": "The entry goes away once it works."
     },
     "ownSilent": {
       "title": "{{service}} no longer calls",
       "never": "{{service}} has not called yet",
-      "last": "Its last call was {{when}}.",
       "waiting_one": "{{count}} album is waiting.",
       "waiting_other": "{{count}} albums are waiting.",
-      "text": "Check that it is running and reaches Starr. If you don't use it any more, pause or remove it.",
-      "text_sorter": "Check that its container is running and reaches Starr. If you don't use it any more, remove it.",
+      "text": "Check that the service runs and reaches Starr.",
+      "text_sorter": "Check that its container runs and reaches Starr.",
+      "unused_sorter": "If you don't use it any more, remove it.",
+      "unused": "If you don't use it any more, pause or remove it.",
       "open": "Open services",
       "toSorter": "Go to the sorter"
     },
@@ -2802,7 +2835,8 @@
     "notRecognised": {
       "title_one": "{{count}} album not recognised on your music server",
       "title_other": "{{count}} albums not recognised on your music server",
-      "text": "The files should be there, but Starr doesn't find the music on your music server, or not all of it. Usually the files have no MusicBrainz tags. The request says whether the server has scanned since."
+      "text": "The files should be there, but your music server does not show them, or not all. Mostly they lack the MusicBrainz tags.",
+      "scanned": "The request says whether the server has scanned since."
     },
     "missing": {
       "title": "{{artist}} – {{album}}",
@@ -2825,8 +2859,8 @@
         "tracks": "number of tracks"
       },
       "same": "Everything agrees, but Starr isn't certain enough to decide alone, for example because another album fits too or a match was turned down before.",
-      "more_one": "{{count}} more. Open the entry to see all.",
-      "more_other": "{{count}} more. Open the entry to see all.",
+      "more_one": "Show {{count}} more",
+      "more_other": "Show {{count}} more",
       "suggested": {
         "listed": "On {{service}}",
         "confirm": "That's it",
