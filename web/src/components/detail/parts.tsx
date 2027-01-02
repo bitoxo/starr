@@ -52,7 +52,7 @@ import { focusElement } from '@/lib/returnFocus'
 import { formatDay, formatNumber } from '@/lib/format'
 import { followBrings } from '@/lib/follows'
 import { serviceName } from '@/lib/services'
-import type { StateView } from '@/lib/states'
+import { type StateView, unitsState } from '@/lib/states'
 import { toastsAbove } from '@/lib/toastsAbove'
 import { cn } from '@/lib/utils'
 
@@ -423,8 +423,9 @@ export function ArtistPicture({
 }
 
 /**
- * The request card (A7): where the title stands as one chip, a sentence, the one Polaris action
- * (Request, Open in …), the journey inline, "Withdraw request" while allowed and the follow switch.
+ * The request card (A7): where the title stands, as one chip or, for the member's own requests, by
+ * the journey inline (never both for the same state), a sentence, the one Polaris action
+ * (Request, Open in …), "Withdraw request" while allowed and the follow switch.
  * `cardRef` is where focus goes when the action it was on gives way. The scene page shares it with
  * its own `withdraw`.
  */
@@ -444,7 +445,6 @@ export function RequestCard({
   outcome,
   cardRef,
   heading,
-  listen = false,
   summary,
   children,
 }: {
@@ -471,8 +471,6 @@ export function RequestCard({
   cardRef: Ref<HTMLElement>
   /** The card's hidden heading; "Request and status" by default. */
   heading?: string
-  /** Listened to, not watched (a podcast). */
-  listen?: boolean
   /** In place of the journeys' timeline: a short line where they live elsewhere (an artist). */
   summary?: ReactNode
   children?: ReactNode
@@ -480,6 +478,9 @@ export function RequestCard({
   const { t } = useTranslation('member')
   const headingId = useId()
   const targets = useOpenTargets(openIn)
+  // The journeys below say where it is: a chip only for what they don't say.
+  const chip =
+    journeys.length > 0 && !summary && unitsState(journeys)?.key === state?.key ? null : state
   // Requested while the card is open: the status comes in where the button was.
   const [wasRequested] = useState(journeys.length > 0)
   const arrived = journeys.length > 0 && !wasRequested
@@ -492,15 +493,16 @@ export function RequestCard({
       ref={card}
       tabIndex={-1}
       aria-labelledby={headingId}
-      // The follow switch drops its divider when nothing sits above it (heading and live region).
-      className="flex flex-col gap-4 rounded-panel border border-line bg-night-0/60 p-5 outline-none [&>[data-follow]:nth-child(3)]:border-t-0 [&>[data-follow]:nth-child(3)]:pt-0"
+      // Status and follow switch drop their divider when nothing sits above them (only the heading
+      // and the empty live region do).
+      className="flex flex-col gap-4 rounded-panel border border-line bg-night-0/60 p-5 outline-none [&>:empty:nth-child(2)+.border-t]:border-t-0 [&>:empty:nth-child(2)+.border-t]:pt-0"
     >
       <Heading id={headingId} className="sr-only">
         {heading ?? t('detail.requestCard')}
       </Heading>
-      {(state || note) && (
+      {(chip || note) && (
         <div className="flex flex-col items-start gap-2">
-          {state && <StateChip state={state} className={arrived ? RESULT_IN : undefined} />}
+          {chip && <StateChip state={chip} className={arrived ? RESULT_IN : undefined} />}
           {note && <p className="text-sm text-text-2">{note}</p>}
         </div>
       )}
@@ -541,7 +543,6 @@ export function RequestCard({
             albums={albums}
             layout="column"
             heading={false}
-            listen={listen}
           />
         </div>
       )}

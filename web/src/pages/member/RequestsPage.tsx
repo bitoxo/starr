@@ -1,8 +1,8 @@
 import i18n from 'i18next'
 import {
-  CheckIcon,
   ChevronDownIcon,
   CircleMinusIcon,
+  ExternalLinkIcon,
   EyeIcon,
   EyeOffIcon,
   FilterXIcon,
@@ -12,15 +12,7 @@ import {
   Undo2Icon,
   XIcon,
 } from 'lucide-react'
-import {
-  type ComponentProps,
-  type MouseEvent,
-  type ReactNode,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from 'react'
+import { type MouseEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { flushSync } from 'react-dom'
 import { Link, type To, useSearchParams } from 'react-router'
@@ -35,12 +27,11 @@ import {
   type MyRequest,
 } from '@/api/discover'
 import { followCutoff, useFollows, useUnfollow, type Follow } from '@/api/follows'
-import { unitsLabel } from '@/api/requests'
 import { useApiErrorMessage } from '@/api/errors'
 import { ActionButton } from '@/components/ActionButton'
 import { PageHeader } from '@/components/AppShell'
 import { Marker } from '@/components/Marker'
-import { InBrowser, OpenInAnchor, useOpenTargets } from '@/components/OpenIn'
+import { OpenInAnchor, useOpenTargets } from '@/components/OpenIn'
 import { MissingAlbums } from '@/components/albumNotes/MissingAlbums'
 import { CategoryDot } from '@/components/CategoryDot'
 import { Disclosure } from '@/components/Disclosure'
@@ -50,9 +41,9 @@ import { MotionRow } from '@/components/MotionRow'
 import { Cover } from '@/components/Poster'
 import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
-import { ProgressBar, RequestStateChip } from '@/components/RequestStatus'
 import { StateCell, ThumbSlot } from '@/components/RowCells'
-import { JourneyChip, SmallBeads } from '@/components/StatusJourney'
+import { RowMenu, type RowMenuItem } from '@/components/RowMenu'
+import { JourneyChip } from '@/components/StatusJourney'
 import { StateChip } from '@/components/StateChip'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
@@ -65,92 +56,28 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import type { BeadStep } from '@/lib/beads'
 import { waitingForApproval } from '@/lib/detail'
-import { formatDate, formatDay, formatDayMonth, formatPercent } from '@/lib/format'
+import { formatDate, formatDay, formatDayMonth } from '@/lib/format'
 import { albumTitles, onlyAlbum, useJourneyTitle } from '@/lib/journey'
 import { privateToast } from '@/lib/privateGate'
 import { scrollBehavior } from '@/lib/motion'
 import {
   REQUEST_CATEGORIES,
   type RequestCategory,
-  type RequestGroup,
   requestCategories,
   requestGroup,
   shownRequests,
 } from '@/lib/requestFilters'
 import { useFocusNextOnRemoval } from '@/lib/returnFocus'
 import { commonMotion, type RowMotion, useRows } from '@/lib/rows'
-import { requestState, type StateKey, stateLabel, type StateView, unitsState } from '@/lib/states'
+import { memberLines, unitNames } from '@/lib/memberLine'
+import { memberRequestState, type StateView, stateWord, unitsState } from '@/lib/states'
 import { useUrlState } from '@/lib/urlState'
 import { useTitleLink } from '@/lib/useTitleSheet'
 import { cn } from '@/lib/utils'
 
 /** `?request=<id>`: the request a notification points to (a number, never a title). */
 const ID = z.coerce.number().int().positive()
-
-function Items({ request }: { request: MyRequest }) {
-  const { t } = useTranslation(['member', 'common'])
-  const journeyTitle = useJourneyTitle()
-  // A movie, a scene or a podcast is one unit: a bar while it loads, nothing else.
-  if (request.kind === 'movie' || request.kind === 'scene' || request.kind === 'podcast') {
-    const progress = request.items[0]?.progress
-    // A stage means nothing is left to load: the chip says it, no bar at 100%.
-    return request.state === 'in_progress' && !request.stage && progress != null ? (
-      <ProgressBar value={progress} />
-    ) : null
-  }
-  // All seasons or albums where the request is: the chip above says it, list them only.
-  const uniform = request.items.every((i) => i.state === request.state && i.progress == null)
-  if (uniform) {
-    return (
-      <p className={cn('text-sm text-text-2', request.kind !== 'artist' && 'type-data')}>
-        {unitsLabel(request.items)}
-      </p>
-    )
-  }
-  return (
-    <ul
-      aria-label={t(request.kind === 'artist' ? 'requests.albumsLabel' : 'requests.itemsLabel', {
-        title: request.title,
-      })}
-      className="flex flex-wrap gap-x-5 gap-y-2"
-    >
-      {request.items.map((item) => (
-        // Wraps at 320 px instead of scrolling the page sideways (WCAG 1.4.10).
-        <li
-          key={item.album?.id ?? item.season ?? 0}
-          className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"
-        >
-          {item.album ? (
-            <AlbumLink album={item.album} className="text-sm text-text-2" />
-          ) : (
-            <span className="type-data text-sm text-text-2">
-              {t('title.seasonLabel', { number: item.season ?? 0 })}
-            </span>
-          )}
-          <JourneyChip
-            title={journeyTitle(request.title, request.kind, item.season, item.album?.title)}
-            units={[item]}
-            openIn={item.openIn ?? request.openIn}
-            listen={request.kind === 'podcast'}
-          >
-            <RequestStateChip
-              units={[item]}
-              state={item.state}
-              stage={item.stage}
-              arrivingIn={request.arrivingIn}
-            />
-          </JourneyChip>
-          {item.state === 'in_progress' && !item.stage && item.progress != null && (
-            <ProgressBar value={item.progress} />
-          )}
-        </li>
-      ))}
-    </ul>
-  )
-}
 
 /** Text variant of a request whose albums no download service gets. */
 function onWishlist(request: MyRequest | null): 'wishlist' | undefined {
@@ -245,19 +172,15 @@ function LabelLink({ label, id }: { label: string; id: string | null }) {
 function AlbumLink({
   album,
   className,
-  pill = false,
 }: {
   album: { id: string; title: string }
   className?: string
-  /** Inside a 22 px pill: the hit area reaches 44 px around it (touch rule), the title truncates. */
-  pill?: boolean
 }) {
   return (
     <TitleLink
       target={{ kind: 'album', titleId: album.id }}
       title={album.title}
       className={className}
-      pill={pill}
     />
   )
 }
@@ -267,27 +190,23 @@ function TitleLink({
   target: ref,
   title,
   className,
-  pill = false,
 }: {
   target: Pick<MyRequest, 'kind' | 'titleId'>
   title: string
   className?: string
-  pill?: boolean
 }) {
   const target = useDetailsTarget(ref)
-  const text = pill ? <span className="truncate">{title}</span> : title
-  if (!target) return <span className={cn(pill && 'flex min-w-0', className)}>{text}</span>
+  if (!target) return <span className={className}>{title}</span>
   return (
     <Link
       to={target.to}
       onClick={target.onClick}
       className={cn(
         'underline decoration-text-3 underline-offset-4 transition-colors hover:text-text hover:decoration-text',
-        pill && 'relative flex min-w-0 after:absolute after:-inset-x-1 after:-inset-y-3',
         className,
       )}
     >
-      {text}
+      {title}
     </Link>
   )
 }
@@ -365,15 +284,9 @@ function doneAt(request: MyRequest, kinds: string[]): string | null {
   return null
 }
 
-/** The request's state as one view (the one state table). */
+/** The request's word: Requested, Coming, There, or how it ended. */
 function viewOf(request: MyRequest): StateView {
-  const view =
-    unitsState(request.items) ?? requestState(request.state, request.stage, request.arrivingIn)
-  // Without journey steps a single unit still has its downloaded share.
-  const progress = request.items.length === 1 ? request.items[0]?.progress : null
-  return view.key === 'downloading' && view.percent == null && progress != null
-    ? { ...view, percent: progress }
-    : view
+  return unitsState(request.items) ?? memberRequestState(request.state)
 }
 
 /**
@@ -397,81 +310,13 @@ function nextSectionControl(row: HTMLElement): HTMLElement | null {
   return null
 }
 
-/** A ready request's state: available, or how much of it is there ("1 of 2 seasons", "11 of 12 tracks"). */
-function readyView(request: MyRequest): StateView {
-  if (request.state === 'available') return { key: 'available' }
-  const units = request.items.length
-  if (units < 2) {
-    const view = unitsState(request.items)
-    return view?.key === 'partlyAvailable' ? view : { key: 'partlyAvailable' }
-  }
-  return {
-    key: 'partlyAvailable',
-    have: request.items.filter((i) => i.state === 'available').length,
-    total: units,
-    unit: request.kind === 'artist' ? 'albums' : 'seasons',
-  }
-}
-
-/** States on the way that the journey bar shows, by their step of `barSteps`. */
-const BAR_STEP: Partial<Record<StateKey, number>> = {
-  approved: 1,
-  queued: 1,
-  searching: 1,
-  downloading: 2,
-  importing: 2,
-  arriving: 2,
-}
-
-/** Requested, approved, getting it, ready: how far a row's request is, for its string of beads. */
-function barSteps({ key, percent }: StateView, current: number): BeadStep[] {
-  // The state at the live dot decides how far the line ahead of it is filled.
-  const live =
-    key === 'downloading' || key === 'importing' || key === 'arriving' ? key : 'searching'
-  return (['requested', 'approved', live, 'ready'] as const).map((step, i) => ({
-    step: i === current ? live : step,
-    status: i < current ? 'done' : i === current ? 'current' : 'upcoming',
-    progress: i === current ? percent : null,
-  }))
-}
-
-/**
- * On its way, under the state chip: a small, still string of beads (requested, approved, getting
- * it, ready), filled by the downloaded share, then the step and the share: one line like the other
- * sections' detail, wrapping only in a narrow column.
- * The chip above names the state, so the bar's name is the step and the share.
- */
-function JourneyBar({ view, step }: { view: StateView; step: number }) {
-  const { t } = useTranslation('member')
-  const share = view.key === 'downloading' && view.percent != null ? view.percent : null
-  const steps = barSteps(view, step)
-  const position = t('requests.journeyStep', { step: step + 1, total: steps.length })
-  return (
-    <div
-      role="img"
-      aria-label={share != null ? `${position}, ${formatPercent(share)}` : position}
-      className="flex min-h-5 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-text-3"
-    >
-      <SmallBeads steps={steps} className="w-28 min-w-12 shrink" />
-      <span aria-hidden className="whitespace-nowrap">
-        {position}
-      </span>
-      {share != null && (
-        <span aria-hidden className="type-data font-medium text-text-2">
-          {formatPercent(share)}
-        </span>
-      )}
-    </div>
-  )
-}
-
 /**
  * Every row's grid, requests and follows alike: one 48 × 72 thumb slot, title and meta, the state
- * (chip over one detail line), and one fixed action column. Phone: the thumb beside title and
- * state, the actions in a row below them.
+ * (its word, then a line where there is more to say), and one fixed action column. Phone: the thumb
+ * beside title and state, the one button below them, the menu at the right edge.
  */
 const ROW =
-  'grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3.5 gap-y-2 border-b border-line py-4 md:grid-cols-[auto_minmax(0,1.15fr)_minmax(0,1fr)_19rem] md:gap-x-5'
+  'grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3.5 gap-y-2 border-b border-line py-4 md:grid-cols-[auto_minmax(0,1.15fr)_minmax(0,1fr)_19rem] md:gap-x-5'
 
 /**
  * The thumb slot, 48 × 72 in every row: a 2:3 poster fills it, a square music cover sits centred in
@@ -502,140 +347,41 @@ function Thumb({
 }
 
 /**
- * The action column: the row's actions right-aligned, then the hide slot, reserved in every row
- * so nothing shifts between rows with and without it. Phone: a row under title and state.
+ * The action column: the row's one button right-aligned, then its menu, whose place is reserved in
+ * every row so the buttons line up. Phone: the button under title and state, the menu beside them
+ * all; what is missing takes no room.
  */
-function RowActions({
-  children,
-  hide,
-  empty = false,
-}: {
-  children?: ReactNode
-  hide?: ReactNode
-  /** No control at all: the phone layout leaves the row out instead of an empty strip. */
-  empty?: boolean
-}) {
+function RowActions({ children, menu }: { children?: ReactNode; menu?: ReactNode }) {
   return (
-    <div
-      data-actions
-      className={cn(
-        'col-start-2 flex min-w-0 items-center gap-1 md:col-start-auto',
-        empty && 'max-md:hidden',
-      )}
-    >
-      {/* Two actions (rare: partly there and still cancellable) wrap instead of overflowing. */}
-      <div className="-ml-1 flex min-w-0 flex-1 flex-wrap items-center gap-1 md:ml-0 md:justify-end">
+    <div data-actions className="flex min-w-0 items-center gap-1 max-md:contents">
+      <div
+        className={cn(
+          'col-start-2 flex min-w-0 items-center md:flex-1 md:justify-end',
+          !children && 'max-md:hidden',
+        )}
+      >
         {children}
       </div>
-      <div data-hide-slot className="grid size-8.5 shrink-0 place-items-center max-lg:size-11">
-        {hide}
+      <div
+        data-menu-slot
+        className={cn(
+          'col-start-3 row-start-1 grid size-10 shrink-0 place-items-center max-lg:size-11 max-md:-mr-2.5',
+          children ? 'row-span-3' : 'row-span-2',
+          !menu && 'max-md:hidden',
+        )}
+      >
+        {menu}
       </div>
     </div>
   )
 }
 
-/** An icon-only row action (hide, show again): a name for assistive technology and a tooltip. */
-function IconAction({
-  label,
-  tooltip,
-  ...props
-}: Omit<ComponentProps<typeof ActionButton>, 'aria-label'> & { label: string; tooltip: string }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <ActionButton
-          size="icon"
-          variant="ghost"
-          aria-label={label}
-          className="size-8.5"
-          {...props}
-        />
-      </TooltipTrigger>
-      <TooltipContent>{tooltip}</TooltipContent>
-    </Tooltip>
-  )
-}
-
 const ROW_ACTION = { size: 'sm', variant: 'secondary' } as const
 
-/** A labelled row action: all of them in the same quiet style, icon and label. */
-function RowAction({ className, ...props }: ComponentProps<typeof Button>) {
-  return <Button {...ROW_ACTION} className={cn('min-w-0', className)} {...props} />
-}
-
-/** Partly there: one pill per season or album, the ready ones marked. */
-function UnitPills({ request }: { request: MyRequest }) {
-  const { t } = useTranslation('member')
-  return (
-    <ul
-      aria-label={t(request.kind === 'artist' ? 'requests.albumsLabel' : 'requests.itemsLabel', {
-        title: request.title,
-      })}
-      className="mt-2 flex flex-wrap gap-1"
-    >
-      {request.items.map((item) => {
-        const view = unitsState([item]) ?? requestState(item.state, item.stage)
-        const ready = view.key === 'available'
-        const share = view.key === 'downloading' ? (view.percent ?? item.progress ?? null) : null
-        return (
-          <li
-            key={item.album?.id ?? item.season ?? 0}
-            className={cn(
-              'type-data inline-flex h-5.5 max-w-full items-center gap-1 rounded-full px-2 text-xs font-medium',
-              ready
-                ? 'bg-[color-mix(in_oklab,var(--color-ok)_16%,var(--color-night-1))] text-[color-mix(in_oklab,var(--color-ok)_25%,white)]'
-                : 'bg-night-2 text-text-2',
-            )}
-          >
-            {ready && <CheckIcon aria-hidden className="size-3 text-ok" strokeWidth={2.25} />}
-            {item.album ? (
-              <AlbumLink album={item.album} pill />
-            ) : (
-              <span aria-hidden className="truncate">
-                {t('requests.seasonShort', { number: item.season ?? 0 })}
-              </span>
-            )}
-            <span className="sr-only">
-              {item.album ? '' : t('title.seasonLabel', { number: item.season ?? 0 })}:{' '}
-              {stateLabel(view)}
-            </span>
-            {!ready && (
-              <span aria-hidden>· {share != null ? formatPercent(share) : stateLabel(view)}</span>
-            )}
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-/** A sentence for the member under the state: what happens next, in their words. */
-function rowNote(request: MyRequest, view: StateView, group: RequestGroup): string | null {
-  const t = i18n.t
-  // Names the action of the row's button, and only when there is one.
-  if (group === 'waiting') {
-    if (waitingForApproval(request)) return t('member:requests.notes.canWithdraw')
-    return request.canCancel
-      ? t('member:requests.notes.canCancel', { context: onWishlist(request) })
-      : null
-  }
-  if (view.key === 'stuckAtImport' || view.key === 'needsAttention') {
-    return t('member:requests.notes.stuck')
-  }
-  if (view.key === 'failed')
-    return t('member:requests.notes.failed', { context: onWishlist(request) })
-  if (group === 'ready') {
-    const at = doneAt(request, ['ready'])
-    return at ? t('member:requests.notes.readySince', { date: shortDay(at) }) : null
-  }
-  if (view.key === 'withdrawn') {
-    const at = doneAt(request, ['withdrawn', 'cancelled'])
-    return at
-      ? t('member:requests.notes.withdrawnOn', { date: shortDay(at) })
-      : t('member:requests.notes.withdrawn')
-  }
-  if (view.key === 'removed') return t('member:requests.notes.removed')
-  return null
+/** When it was taken back, the one thing its word does not say. */
+function withdrawnOn(request: MyRequest): string | null {
+  const at = doneAt(request, ['withdrawn', 'cancelled'])
+  return at ? i18n.t('member:requests.notes.withdrawnOn', { date: shortDay(at) }) : null
 }
 
 function RequestRow({
@@ -649,7 +395,7 @@ function RequestRow({
 }: {
   request: MyRequest
   motion: RowMotion
-  group: RequestGroup
+  group: Phase
   onCancel: (request: MyRequest) => void
   /** A notification pointed here (`?request=`): marked. */
   highlighted?: boolean
@@ -686,53 +432,76 @@ function RequestRow({
     onFocused?.()
   }, [focusNow, onFocused])
 
-  // Ready says what is there, even while a further season is still on its way.
-  const view = group === 'ready' ? readyView(request) : viewOf(request)
-  const barStep = group === 'active' ? BAR_STEP[view.key] : undefined
-  const note = rowNote(request, view, group)
-  const multi = request.kind !== 'movie' && request.kind !== 'scene' && request.items.length > 1
-  // All units where the request is: the units line in the meta says it all.
-  const uniform = request.items.every((i) => i.state === request.state && i.progress == null)
+  const view = viewOf(request)
+  const multi = request.items.length > 1
+  // All of it was taken back: when. Else what became of each part.
+  const takenBack = request.items.every((i) => i.state === 'cancelled') && withdrawnOn(request)
+  const lines = takenBack ? [takenBack] : memberLines(request.items, stateWord(view))
   // Where it can be watched or listened to: the request's link, else a music album's.
-  const [openIn] = useOpenTargets(
-    request.openIn.length > 0
-      ? request.openIn
-      : (request.items.find((i) => i.openIn?.length)?.openIn ?? []),
-  )
-  // Waiting for approval only: withdraw. Approved and not downloading: cancel (the whole request).
-  const withdrawable = waitingForApproval(request)
-  const hasControls =
-    (group === 'ready' && openIn !== undefined) ||
-    withdrawable ||
-    request.canCancel ||
-    request.canHide
+  const from = request.openIn.length > 0 ? null : request.items.find((i) => i.openIn?.length)
+  const [openIn] = useOpenTargets(from?.openIn ?? request.openIn)
+  const opens = group === 'ready' ? openIn : undefined
+  const name = album?.title ?? request.title
 
-  // The chip is the state; on its way the bar below carries the downloaded share.
-  const chip =
-    group === 'ready' ? (
-      <StateChip state={view} />
-    ) : (
-      <JourneyChip
-        title={journeyTitle(request.title, request.kind, null, album?.title)}
-        units={request.items}
-        openIn={request.openIn}
-        albums={albumTitles(request.items)}
-        listen={request.kind === 'podcast'}
-      >
-        <StateChip state={view.key === 'downloading' ? { key: 'downloading' } : view} />
-      </JourneyChip>
-    )
+  const menu: RowMenuItem[] = (opens?.web ?? []).map((page) => ({
+    label: t('common:openApp.browser'),
+    icon: <ExternalLinkIcon aria-hidden />,
+    href: page.url,
+  }))
+  // Waiting for approval only: withdraw. Approved and not there yet: cancel (the whole request).
+  if (waitingForApproval(request)) {
+    menu.push({
+      label: t('requests.withdraw'),
+      icon: <Undo2Icon aria-hidden />,
+      onSelect: () => {
+        // Withdrawn, the row moves to "Closed": focus goes on to the next row.
+        arm()
+        // Not `mutate` with callbacks: the row may be gone by then, and they with it.
+        withdraw.mutateAsync(request.id).then(
+          () => notify(t('requests.withdrawn')),
+          (error: unknown) => {
+            disarm()
+            notifyError(errorMessage(error))
+          },
+        )
+      },
+    })
+  } else if (request.canCancel) {
+    menu.push({
+      label: t('requests.cancel'),
+      icon: <XIcon aria-hidden />,
+      onSelect: () => {
+        // Cancelled, the row moves to "Closed" after the dialog gave focus back here.
+        arm()
+        onCancel(request)
+      },
+    })
+  }
+  if (request.canHide) {
+    menu.push({
+      label: t(request.hidden ? 'requests.unhide' : 'requests.hide'),
+      icon: request.hidden ? <EyeIcon aria-hidden /> : <EyeOffIcon aria-hidden />,
+      onSelect: () => {
+        if (!request.hidden) arm()
+        hide.mutateAsync({ id: request.id, hidden: !request.hidden }).then(
+          () => {
+            if (!request.hidden) notify(t('requests.hidden'))
+          },
+          (error: unknown) => {
+            disarm()
+            notifyError(errorMessage(error))
+          },
+        )
+      },
+    })
+  }
 
   return (
     <MotionRow
       ref={rowRef}
       motion={motion}
       data-highlighted={highlighted || undefined}
-      className={cn(
-        ROW,
-        highlighted &&
-          '-mx-3 rounded-card bg-night-1 px-3 ring-1 ring-line [--beads-ground:var(--color-night-1)]',
-      )}
+      className={cn(ROW, highlighted && '-mx-3 rounded-card bg-night-1 px-3 ring-1 ring-line')}
     >
       <Thumb
         onClick={() => link.current?.click()}
@@ -777,14 +546,11 @@ function RequestRow({
           </span>
           {album && <TitleLink target={request} title={request.title} className="text-text-2" />}
           {multi &&
-            !(group === 'ready') &&
-            (request.kind === 'artist'
-              ? // Albums in different states are listed with theirs below: named once.
-                (uniform || group === 'closed') && <AlbumLinks items={request.items} />
-              : unitsLabel(request.items) && (
-                  <span className="type-data">{unitsLabel(request.items)}</span>
-                ))}
-          <span>{t('requests.requestedOn', { date: formatDate(request.createdAt) })}</span>
+            (request.kind === 'artist' ? (
+              <AlbumLinks items={request.items} />
+            ) : (
+              <span>{unitNames(request.items)}</span>
+            ))}
           {request.follow && (
             <span className="flex items-center gap-1.5">
               <RepeatIcon aria-hidden className="size-3.5" strokeWidth={1.75} />
@@ -803,10 +569,19 @@ function RequestRow({
         </p>
       </div>
       <StateCell className="col-start-2 md:col-start-auto">
-        {/* Always two lines: the chip, then one detail (the bar, a sentence, a reason). */}
-        {chip}
-        {barStep !== undefined && <JourneyBar view={view} step={barStep} />}
-        {note && <p className="text-sm text-text-2">{note}</p>}
+        <JourneyChip
+          title={journeyTitle(request.title, request.kind, null, album?.title)}
+          units={request.items}
+          openIn={request.openIn}
+          albums={albumTitles(request.items)}
+        >
+          <StateChip state={view} word />
+        </JourneyChip>
+        {lines.map((line) => (
+          <p key={line} className="text-sm text-text-2">
+            {line}
+          </p>
+        ))}
         {request.rejectReason && (
           <p className="max-w-prose border-l-2 border-line pl-2.5 text-sm text-text-2">
             {t('requests.rejectReason', { reason: request.rejectReason })}
@@ -817,99 +592,32 @@ function RequestRow({
             {t('requests.revokeReason', { reason: request.revokeReason })}
           </p>
         )}
-        {multi && group === 'ready' ? (
-          <UnitPills request={request} />
-        ) : (
-          multi && group !== 'closed' && !uniform && <Items request={request} />
-        )}
       </StateCell>
       {/* The actions in one fixed column, never gold: rows are of equal rank. */}
       <RowActions
-        empty={!hasControls}
-        hide={
-          request.canHide &&
-          (request.hidden ? (
-            <IconAction
-              label={t('requests.unhideLabel', { title: request.title })}
-              tooltip={t('requests.unhide')}
-              busy={hide.isPending}
-              onClick={() =>
-                hide.mutate(
-                  { id: request.id, hidden: false },
-                  { onError: (error) => notifyError(errorMessage(error)) },
-                )
-              }
-              icon={<EyeIcon aria-hidden />}
+        menu={
+          menu.length > 0 && (
+            <RowMenu
+              label={t('requests.more', { title: name })}
+              items={menu}
+              busy={withdraw.isPending || hide.isPending}
             />
-          ) : (
-            <IconAction
-              label={t('requests.hideLabel', { title: request.title })}
-              tooltip={t('requests.hideTooltip')}
-              busy={hide.isPending}
-              onClick={() => {
-                arm()
-                hide.mutateAsync({ id: request.id, hidden: true }).then(
-                  () => notify(t('requests.hidden')),
-                  (error: unknown) => {
-                    disarm()
-                    notifyError(errorMessage(error))
-                  },
-                )
-              }}
-              icon={<EyeOffIcon aria-hidden />}
-            />
-          ))
+          )
         }
       >
-        {group === 'ready' && openIn && (
-          // A long server name truncates rather than pushing the column wider.
-          <RowAction asChild className="max-w-full shrink">
-            <OpenInAnchor to={openIn}>
-              <PlayIcon aria-hidden className="fill-current" />
-              <span className="truncate">{t('title.openIn', { service: openIn.name })}</span>
-            </OpenInAnchor>
-          </RowAction>
-        )}
-        {group === 'ready' && openIn && (
-          <InBrowser targets={[openIn]} className="px-2 max-lg:min-h-11" />
-        )}
-        {withdrawable ? (
-          <ActionButton
-            {...ROW_ACTION}
-            className="min-w-0"
-            busy={withdraw.isPending}
-            doing="withdrawing"
-            aria-label={t('requests.withdrawLabel', { title: request.title })}
-            onClick={() => {
-              // Withdrawn, the row moves to "Closed": focus goes on to the next row.
-              arm()
-              // Not `mutate` with callbacks: the row may be gone by then, and they with it.
-              withdraw.mutateAsync(request.id).then(
-                () => notify(t('requests.withdrawn')),
-                (error: unknown) => {
-                  disarm()
-                  notifyError(errorMessage(error))
-                },
-              )
-            }}
-            icon={<Undo2Icon aria-hidden />}
-          >
-            {t('requests.withdraw')}
-          </ActionButton>
-        ) : (
-          request.canCancel && (
-            <RowAction
-              aria-label={t('requests.cancelLabel', { title: request.title })}
-              onClick={() => {
-                // Cancelled, the row moves to "Closed" after the dialog gave focus back here.
-                arm()
-                onCancel(request)
-              }}
+        {opens && (
+          <Button {...ROW_ACTION} asChild>
+            <OpenInAnchor
+              to={opens}
+              aria-label={t('requests.openLabel', {
+                title: from?.album?.title ?? name,
+                service: opens.name,
+              })}
             >
-              <XIcon aria-hidden />
-              {t('requests.cancel')}
-            </RowAction>
-          )
+              <PlayIcon aria-hidden className="fill-current" />
+              {t('requests.open')}
+            </OpenInAnchor>
+          </Button>
         )}
       </RowActions>
     </MotionRow>
@@ -1147,11 +855,18 @@ export default function RequestsPage() {
 }
 
 /** The page's sections in order; "Closed" starts collapsed. */
-const PHASES: RequestGroup[] = ['active', 'waiting', 'ready', 'closed']
+const PHASES = ['active', 'ready', 'closed'] as const
+type Phase = (typeof PHASES)[number]
+
+/** What waits for approval is on its way too; its row says so. */
+function phaseOf(request: MyRequest): Phase {
+  const group = requestGroup(request)
+  return group === 'waiting' ? 'active' : group
+}
 
 const CATEGORY = z.enum(['all', ...REQUEST_CATEGORIES])
 
-/** One phase: its heading with the count, a line on what it means, its rows. */
+/** One phase: its heading with the count, its rows. */
 function PhaseSection({
   group,
   motion,
@@ -1161,7 +876,7 @@ function PhaseSection({
   onToggle,
   children,
 }: {
-  group: RequestGroup
+  group: Phase
   motion: RowMotion
   count: number
   /** Closed only: whether its rows show. */
@@ -1217,7 +932,9 @@ function PhaseSection({
           label
         )}
       </h2>
-      <p className="mt-1 text-sm text-text-3">{t(`requests.groups.${group}.lead`)}</p>
+      {group === 'closed' && (
+        <p className="mt-1 text-sm text-text-3">{t('requests.groups.closed.lead')}</p>
+      )}
       <Disclosure open={open} instant={instant}>
         <ul id={`${id}-rows`} className="mt-3 border-t border-line">
           {children}
@@ -1228,8 +945,8 @@ function PhaseSection({
 }
 
 /**
- * Movies, series and music, grouped by phase: on its way, waiting for approval, ready,
- * then the closed ones collapsed; jump links with counts on top. The category lives in the URL
+ * Movies, series and music, grouped by phase: on its way, there, then the closed ones
+ * collapsed; jump links with counts on top. The category lives in the URL
  * (`?category=`); `?request=` marks the row a notification points to and opens "Closed" for it.
  */
 function AllRequests({
@@ -1252,10 +969,8 @@ function AllRequests({
   const all = requests.data ?? []
   const shown = shownRequests(all, { state: 'all', category })
   const categories = requestCategories(all)
-  const byGroup = (group: RequestGroup) => shown.filter((r) => requestGroup(r.state) === group)
-  const highlightedClosed = shown.some(
-    (r) => r.id === highlight.id && requestGroup(r.state) === 'closed',
-  )
+  const byGroup = (group: Phase) => shown.filter((r) => phaseOf(r) === group)
+  const highlightedClosed = shown.some((r) => r.id === highlight.id && phaseOf(r) === 'closed')
   // Untouched, "Closed" opens for a closed request a notification points to; then the toggle
   // decides.
   const [closedChoice, setClosedOpen] = useState<boolean | null>(null)
@@ -1263,13 +978,13 @@ function AllRequests({
   // The toggle was the last to change it: only then it moves.
   const [toggled, setToggled] = useState(false)
   // One that goes to another phase leaves the one and opens its place in the other.
-  const rows = useRows(shown, (r) => `${requestGroup(r.state)}-${r.id}`, {
+  const rows = useRows(shown, (r) => `${phaseOf(r)}-${r.id}`, {
     scope: `${category} ${showHidden} ${requests.data !== undefined}`,
     opens: (r, before) => before.some(({ id }) => id === r.id),
   })
   // A jump link: open "Closed" first if needed, then scroll its section into view and move
   // focus there.
-  const jumpTo = (group: RequestGroup) => {
+  const jumpTo = (group: Phase) => {
     if (group === 'closed') {
       flushSync(() => {
         setToggled(false)
@@ -1364,7 +1079,7 @@ function AllRequests({
             ))}
           </nav>
           {PHASES.map((group) => {
-            const here = rows.filter(({ item }) => requestGroup(item.state) === group)
+            const here = rows.filter(({ item }) => phaseOf(item) === group)
             if (here.length === 0) return null
             const motion = commonMotion(here)
             const closed = group === 'closed'

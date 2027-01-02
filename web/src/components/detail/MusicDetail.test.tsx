@@ -47,11 +47,11 @@ const album = (byWord: components['schemas']['ByWord'] | undefined) =>
   }) satisfies components['schemas']['AlbumDetails']
 
 it.each([
-  [undefined, 'Ready to listen to in Server A.', true],
-  ['matched', 'Ready to listen to in Server A.', true],
-  ['marked', "An admin says it's there.", false],
-  ['gone', "It was in Server A, but can't be found there right now.", false],
-] as const)('calls an album that is there by %s no more than it is', async (word, says, ready) => {
+  [undefined, null],
+  ['matched', null],
+  ['marked', "An admin says it's there."],
+  ['gone', "It was in Server A, but can't be found there right now."],
+] as const)('calls an album that is there by %s no more than it is', async (word, says) => {
   vi.mocked(api.GET).mockImplementation(((path: string) =>
     Promise.resolve(ok(path.includes('/albums/') ? album(word) : []))) as never)
   renderWithProviders(
@@ -61,6 +61,8 @@ it.each([
       </DialogContent>
     </Dialog>,
   )
-  expect(await screen.findByText(says)).toBeTruthy()
-  expect(screen.queryAllByText(/^This is ready to listen to/)).toHaveLength(ready ? 1 : 0)
+  // The word once, and beside it only what it leaves out.
+  expect(await screen.findAllByText('There')).toHaveLength(1)
+  if (says) expect(screen.getByText(says)).toBeTruthy()
+  else expect(screen.queryByText(/Server A|admin/)).toBeNull()
 })

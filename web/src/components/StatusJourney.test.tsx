@@ -7,33 +7,32 @@ import {
   JourneyCard,
   JourneyChip,
   JourneyStatusChip,
-  SmallBeads,
   type Journey,
   type UnitJourney,
 } from './StatusJourney'
 import { StatusChip } from './StatusChip'
 
-const ARRIVING: Journey = {
+const COMING: Journey = {
   library: 'Jellyfin',
   source: null,
   steps: [
     { step: 'requested', status: 'done', at: '2026-11-02T15:12:00Z' },
-    { step: 'approved', status: 'done', at: '2026-11-02T16:30:00Z' },
-    { step: 'getting_it', status: 'done' },
-    { step: 'arriving', status: 'current' },
+    { step: 'coming', status: 'current' },
     { step: 'ready', status: 'upcoming' },
   ],
 }
 
+const LATE = "Takes a little longer. You don't have to do anything."
+
 function chip(units: UnitJourney[], admin = false) {
   return render(
     <JourneyChip title="Verity · Movie" units={units} admin={admin}>
-      <StatusChip tone="info">Almost ready</StatusChip>
+      <StatusChip tone="info">Coming</StatusChip>
     </JourneyChip>,
   )
 }
 
-const trigger = () => screen.getByRole('button', { name: 'Almost ready' })
+const trigger = () => screen.getByRole('button', { name: 'Coming' })
 
 /** Tab onto the chip: a key press first, so the focus counts as keyboard focus. */
 function keyboardFocus() {
@@ -45,7 +44,7 @@ describe('JourneyChip', () => {
   afterEach(() => vi.useRealTimers())
 
   it('opens on keyboard focus with the steps left to right and what happens now', () => {
-    chip([{ journey: ARRIVING }])
+    chip([{ journey: COMING }])
     expect(screen.queryByRole('dialog')).toBeNull()
     keyboardFocus()
     const card = screen.getByRole('dialog', { name: 'Status of Verity · Movie' })
@@ -54,16 +53,12 @@ describe('JourneyChip', () => {
       .map((li) => li.textContent ?? '')
     expect(steps.map((s) => s.split(' (')[0])).toEqual([
       expect.stringContaining('Requested'),
-      expect.stringContaining('Approved'),
-      expect.stringContaining('Downloaded'),
-      expect.stringContaining('Arriving in Jellyfin'),
-      expect.stringContaining('Ready'),
+      expect.stringContaining('Coming'),
+      expect.stringContaining('There'),
     ])
-    expect(within(card).getAllByRole('listitem')[3]?.getAttribute('aria-current')).toBe('step')
+    expect(within(card).getAllByRole('listitem')[1]?.getAttribute('aria-current')).toBe('step')
     expect(within(card).getByText('now')).toBeTruthy()
-    expect(
-      within(card).getByText("It's downloaded. Jellyfin usually picks it up within minutes."),
-    ).toBeTruthy()
+    expect(within(card).getByText("Starr tells you when it's there.")).toBeTruthy()
     // Focus stays on the chip; Escape closes.
     expect(document.activeElement).toBe(trigger())
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
@@ -74,8 +69,8 @@ describe('JourneyChip', () => {
     const onRowClick = vi.fn()
     render(
       <div onClick={onRowClick}>
-        <JourneyChip title="Verity · Movie" units={[{ journey: ARRIVING }]}>
-          <StatusChip tone="info">Almost ready</StatusChip>
+        <JourneyChip title="Verity · Movie" units={[{ journey: COMING }]}>
+          <StatusChip tone="info">Coming</StatusChip>
         </JourneyChip>
       </div>,
     )
@@ -97,7 +92,7 @@ describe('JourneyChip', () => {
   })
 
   it('opens on a tap (no hover on touch) and closes on the next', () => {
-    chip([{ journey: ARRIVING }])
+    chip([{ journey: COMING }])
     fireEvent.pointerDown(trigger(), { pointerType: 'touch' })
     fireEvent.click(trigger(), { detail: 1 })
     expect(screen.getByRole('dialog')).toBeTruthy()
@@ -109,7 +104,7 @@ describe('JourneyChip', () => {
 
   it('opens on hover only after a short delay', () => {
     vi.useFakeTimers()
-    chip([{ journey: ARRIVING }])
+    chip([{ journey: COMING }])
     fireEvent.pointerEnter(trigger(), { pointerType: 'mouse' })
     expect(screen.queryByRole('dialog')).toBeNull()
     act(() => vi.advanceTimersByTime(400))
@@ -122,7 +117,7 @@ describe('JourneyChip', () => {
   it('stays a plain chip without a journey', () => {
     chip([])
     expect(screen.queryByRole('button')).toBeNull()
-    expect(screen.getByText('Almost ready')).toBeTruthy()
+    expect(screen.getByText('Coming')).toBeTruthy()
   })
 
   it('shows a declined request ending with the reason, and the admin who declined only to admins', () => {
@@ -162,22 +157,25 @@ describe('JourneyChip', () => {
     ).toBeTruthy()
   })
 
-  it('tells members a stuck import without the source message', () => {
+  it('tells members that it takes longer, never why', () => {
     const stuck: Journey = {
+      source: 'Radarr',
+      library: 'Jellyfin',
       steps: [
         { step: 'requested', status: 'done' },
-        { step: 'approved', status: 'done' },
-        { step: 'importing', status: 'warning', note: 'stuck_at_import' },
-        { step: 'arriving', status: 'upcoming' },
+        // A reason is never sent to members; not shown to them even if it were.
+        { step: 'coming', status: 'current', note: 'takes_longer', detail: 'No space left' },
         { step: 'ready', status: 'upcoming' },
       ],
     }
     chip([{ journey: stuck }])
     keyboardFocus()
-    expect(screen.getByText('Stuck at import.')).toBeTruthy()
+    const card = screen.getByRole('dialog')
+    expect(within(card).getByText(LATE)).toBeTruthy()
+    expect(card.textContent).not.toMatch(/soon|almost|space|Radarr|Jellyfin/i)
   })
 
-  it('says which day an album waits for the metadata, for members and admins', () => {
+  it('says which day an album waits for the metadata, for admins', () => {
     const waiting: Journey = {
       source: 'Lidarr',
       steps: [
@@ -193,23 +191,15 @@ describe('JourneyChip', () => {
         { step: 'ready', status: 'upcoming' },
       ],
     }
-    const { unmount } = chip([{ album: 'late', journey: waiting }])
-    keyboardFocus()
-    expect(
-      screen.getByText(
-        'Waiting until this album is known in the music data (day 3 of 30). Starr tries again every day.',
-      ),
-    ).toBeTruthy()
-    expect(screen.queryByText(/hands it on in a moment/)).toBeNull()
-    unmount()
     chip([{ album: 'late', journey: waiting }], true)
     keyboardFocus()
     expect(
       screen.getByText(/Waiting for Lidarr's metadata to know this album \(day 3 of 30\)/),
     ).toBeTruthy()
+    expect(screen.queryByText(/hands it on in a moment/)).toBeNull()
   })
 
-  it('says that Starr tries again: when and why to admins, neither to members', () => {
+  it('says that Starr tries again: when and why', () => {
     const trying = (step: Partial<Journey['steps'][number]>, source?: string): Journey => ({
       source,
       steps: [
@@ -220,12 +210,6 @@ describe('JourneyChip', () => {
         { step: 'ready', status: 'upcoming' },
       ],
     })
-    const member = chip([{ journey: trying({}) }])
-    keyboardFocus()
-    expect(
-      screen.getByText('Approved. Handing it on takes longer than usual; Starr keeps trying.'),
-    ).toBeTruthy()
-    member.unmount()
     const detail = 'transient failure: connection refused'
     const ahead = new Date(Date.now() + 8 * 60_000).toISOString()
     const admin = chip([{ journey: trying({ nextAt: ahead, detail }, 'Radarr') }], true)
@@ -245,7 +229,7 @@ describe('JourneyChip', () => {
     expect(screen.getByText(/The next try goes out within minutes\.$/)).toBeTruthy()
   })
 
-  it('says that an album was not found: plainly to members, with the searches to admins', () => {
+  it('says that an album was not found: with the searches to admins', () => {
     const at = (day: number) => `2026-11-${String(day).padStart(2, '0')}T12:00:00Z`
     const searching = (step: Partial<Journey['steps'][number]>, source?: string): Journey => ({
       source,
@@ -262,11 +246,6 @@ describe('JourneyChip', () => {
       unmount()
       return text
     }
-    const member = said(searching({ note: 'not_found_yet' }), false)
-    expect(member).toContain('Nothing has been found yet. Starr keeps looking.')
-    expect(member).not.toContain('good release')
-    expect(said(searching({ note: 'not_found' }), false)).not.toContain('keeps looking')
-
     const notFound = {
       searches: 3,
       lastAt: at(4),
@@ -295,7 +274,7 @@ describe('JourneyChip', () => {
     )
   })
 
-  it('heads each album with its title and says music is ready to listen to', () => {
+  it('heads each album with its title and says of none what the track says already', () => {
     const ready: Journey = {
       steps: [
         { step: 'requested', status: 'done' },
@@ -308,7 +287,7 @@ describe('JourneyChip', () => {
         title="Radiohead · Artist"
         units={[
           { album: 'ok', journey: ready },
-          { album: { id: 'pool' }, journey: ARRIVING },
+          { album: { id: 'pool' }, journey: COMING },
         ]}
         albums={{ ok: 'OK Computer', pool: 'A Moon Shaped Pool' }}
       >
@@ -319,11 +298,10 @@ describe('JourneyChip', () => {
     const card = screen.getByRole('dialog', { name: 'Status of Radiohead · Artist' })
     expect(within(card).getByRole('heading', { name: 'OK Computer' })).toBeTruthy()
     expect(within(card).getByRole('heading', { name: 'A Moon Shaped Pool' })).toBeTruthy()
-    expect(within(card).getByText('Ready to listen to.')).toBeTruthy()
-    expect(within(card).queryByText(/Ready to watch/)).toBeNull()
+    expect(within(card).queryByText(/Ready|tells you/)).toBeNull()
   })
 
-  it('names the music library and opens each available album there', () => {
+  it('opens each album that is there in the music library', () => {
     const ready: Journey = {
       library: 'Navidrome',
       steps: [
@@ -342,7 +320,7 @@ describe('JourneyChip', () => {
         title="Radiohead · Artist"
         units={[
           { album: { id: 'ok' }, journey: ready, openIn: [link('ok')] },
-          { album: { id: 'pool' }, journey: { ...ARRIVING, library: 'Navidrome' }, openIn: [] },
+          { album: { id: 'pool' }, journey: { ...COMING, library: 'Navidrome' }, openIn: [] },
         ]}
         albums={{ ok: 'OK Computer', pool: 'A Moon Shaped Pool' }}
       >
@@ -351,32 +329,27 @@ describe('JourneyChip', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Partly available' }))
     const card = screen.getByRole('dialog', { name: 'Status of Radiohead · Artist' })
-    expect(within(card).getByText('Ready to listen to in Navidrome.')).toBeTruthy()
     const links = within(card).getAllByRole('link', { name: 'Open in Navidrome' })
     expect(links.map((l) => l.getAttribute('href'))).toEqual([link('ok').url])
-    // The arriving album says where it will show up.
-    expect(within(card).getByText(/Navidrome usually picks it up/)).toBeTruthy()
   })
 
   it('shows one row per season of a series', () => {
     const waiting: Journey = {
       steps: [
-        { step: 'requested', status: 'done' },
-        { step: 'awaiting_approval', status: 'current', note: 'can_withdraw' },
-        { step: 'getting_it', status: 'upcoming' },
-        { step: 'arriving', status: 'upcoming' },
+        { step: 'awaiting_approval', status: 'current' },
+        { step: 'coming', status: 'upcoming' },
         { step: 'ready', status: 'upcoming' },
       ],
     }
     chip([
-      { season: 1, journey: ARRIVING },
+      { season: 1, journey: COMING },
       { season: 2, journey: waiting },
     ])
     keyboardFocus()
     const card = screen.getByRole('dialog')
     expect(within(card).getByRole('heading', { name: 'Season 1' })).toBeTruthy()
     expect(within(card).getByRole('heading', { name: 'Season 2' })).toBeTruthy()
-    expect(within(card).getByText("You can withdraw until it's approved.")).toBeTruthy()
+    expect(within(card).getByText('Waiting for approval')).toBeTruthy()
   })
 })
 
@@ -395,9 +368,9 @@ describe('journey endings', () => {
     ])
     keyboardFocus()
     const card = screen.getByRole('dialog')
-    expect(within(card).getByText('An admin revoked this request.')).toBeTruthy()
+    expect(within(card).getByText('Revoked')).toBeTruthy()
     expect(within(card).getByText('Reason: Not on this server')).toBeTruthy()
-    expect(within(card).queryByText('Something went wrong on the way.')).toBeNull()
+    expect(within(card).queryByText(/work out/)).toBeNull()
   })
 
   it('ends a removed item quietly, saying it can be requested again', () => {
@@ -416,9 +389,7 @@ describe('journey endings', () => {
     keyboardFocus()
     const card = screen.getByRole('dialog')
     expect(within(card).getByText(/No longer in the library/, { selector: 'span' })).toBeTruthy()
-    expect(
-      within(card).getByText('No longer in the library — you can request it again.'),
-    ).toBeTruthy()
+    expect(within(card).getByText('You can request it again.')).toBeTruthy()
   })
 
   it('ends a cancelled item muted', () => {
@@ -439,8 +410,8 @@ describe('journey endings', () => {
 
 describe('JourneyStatusChip', () => {
   it('names where the journey stands', () => {
-    render(<JourneyStatusChip journey={ARRIVING} />)
-    expect(screen.getByText('Arriving in Jellyfin')).toBeTruthy()
+    render(<JourneyStatusChip journey={COMING} />)
+    expect(screen.getByText('Coming')).toBeTruthy()
   })
 })
 
@@ -465,17 +436,13 @@ describe('an album without a download service', () => {
   }
 
   it('waits for files while only the admin brings them, and claims no search or download', () => {
-    const member = card(steps({}), false)
-    expect(member).toContain("It's waiting for its files. Starr tells you when it's there.")
     const admin = card(steps({}), true)
     expect(admin).toContain('Waiting for files until it is in Navidrome. You add them yourself.')
-    for (const text of [member, admin]) {
-      expect(text).toContain('Waiting for files')
-      expect(text).not.toMatch(/search|download|Starr wishlist|getting/i)
-    }
+    expect(admin).toContain('Waiting for files')
+    expect(admin).not.toMatch(/search|download|Starr wishlist|getting/i)
   })
 
-  it('shows what a service of the admin reports: to members like any progress', () => {
+  it('shows what a service of the admin reports', () => {
     const reported = (
       step: Journey['steps'][number]['step'],
       live: Partial<Journey['steps'][number]>,
@@ -488,15 +455,6 @@ describe('an album without a download service', () => {
         { step: 'ready', status: 'upcoming' },
       ],
     })
-    const mine = card(reported('downloading', { progress: 0.6 }), false)
-    expect(mine).toContain('Downloading, 60% done.')
-    expect(card(reported('searching', { note: 'not_found' }), false)).toContain(
-      'Nothing has been found yet.',
-    )
-    // True whoever looks for it, and nothing of a service.
-    const wanted = card(reported('searching', {}), false)
-    expect(wanted).toContain("It isn't there yet. Starr tells you as soon as it is.")
-    expect(wanted).not.toMatch(/release|service/i)
     const at = '2026-11-02T12:00:00Z'
     // Never sent to members; not shown to them even if it were.
     const stray = reported('downloading', { reported: { status: 'downloading', at } })
@@ -537,9 +495,8 @@ describe('an album without a download service', () => {
       expect(card(there(word), false)).not.toMatch(/Starr|source|service|sorter|recognise/i)
     }
     expect(card(there('marked'), false)).toContain("An admin says it's there.")
-    expect(card(there('marked'), false)).not.toContain('Ready to listen')
-    expect(card(there('matched'), false)).toContain('Ready to listen to in Navidrome.')
-    expect(card(there('gone'), false)).not.toContain('Ready to listen')
+    expect(card(there('matched'), false)).not.toMatch(/admin|Navidrome/)
+    expect(card(there('gone'), false)).toContain('found there right now')
   })
 
   it('has its own words before and after, too', () => {
@@ -556,7 +513,6 @@ describe('an album without a download service', () => {
     expect(card(at('approved', 'current'), true)).toContain(
       'Approved. Starr takes it over in a moment.',
     )
-    expect(card(at('approved', 'current'), false)).toContain('It goes on in a moment.')
     expect(card(at('cancelled', 'ended'), true)).toContain(
       'Cancelled. Nobody looks for it any more.',
     )
@@ -592,7 +548,7 @@ describe('the string of beads', () => {
     ],
   }
   const card = (journey: Journey, title = 'Verity') => (
-    <JourneyCard title={title} units={[{ journey }]} layout="column" heading={false} />
+    <JourneyCard title={title} units={[{ journey }]} layout="column" heading={false} admin />
   )
   const steps = () => screen.getAllByRole('listitem')
   const fills = () => steps().map((li) => li.style.getPropertyValue('--fill'))
@@ -602,7 +558,9 @@ describe('the string of beads', () => {
   it.each(['row', 'column'] as const)(
     'draws one line from every dot to the next, placed against the step itself (%s)',
     (layout) => {
-      render(<JourneyCard title="Verity" units={[{ journey: at('searching') }]} layout={layout} />)
+      render(
+        <JourneyCard title="Verity" units={[{ journey: at('searching') }]} layout={layout} admin />,
+      )
       const lines = steps().map((li) => li.querySelectorAll('.beads-line'))
       expect(lines.map((l) => l.length)).toEqual([1, 1, 1, 1, 0])
       // In the dot's column it would end before the step's padding does.
@@ -659,7 +617,7 @@ describe('the string of beads', () => {
           />
         </section>
         <JourneyChip title="Verity" units={[{ journey: at('arriving') }]}>
-          <StatusChip tone="info">Almost ready</StatusChip>
+          <StatusChip tone="info">Coming</StatusChip>
         </JourneyChip>
       </>,
     )
@@ -708,6 +666,25 @@ describe('the string of beads', () => {
     expect(paused()).toBe('true')
   })
 
+  it('fills the same way for members, and stands still when it takes longer', () => {
+    const coming = (more: Partial<Journey['steps'][number]>) => (
+      <JourneyCard
+        title="Verity"
+        units={[
+          { journey: { steps: COMING.steps.map((s, i) => (i === 1 ? { ...s, ...more } : s)) } },
+        ]}
+        layout="column"
+      />
+    )
+    const { rerender } = render(coming({ progress: 0.62 }))
+    expect(fills()).toEqual(['1', '0.62', '0'])
+    expect(work()).toEqual([undefined, 'flow', undefined])
+    expect(screen.queryByText(/%/)).toBeNull()
+    rerender(coming({ note: 'takes_longer' }))
+    expect(fills()).toEqual(['1', '0', '0'])
+    expect(moving()).toEqual([])
+  })
+
   it('reads the same to screen readers', () => {
     render(card(at('downloading', { progress: 0.62 })))
     expect(steps().map((li) => li.textContent?.replace(/Nov.*/, ''))).toEqual([
@@ -719,28 +696,5 @@ describe('the string of beads', () => {
     ])
     for (const part of Array.from(document.querySelectorAll('.beads-line, .beads-rail')))
       expect(part.getAttribute('aria-hidden')).toBe('true')
-  })
-})
-
-describe('SmallBeads', () => {
-  const at = (progress: number) => (
-    <SmallBeads
-      steps={[
-        { step: 'requested', status: 'done' },
-        { step: 'downloading', status: 'current', progress },
-        { step: 'ready', status: 'upcoming' },
-      ]}
-    />
-  )
-
-  it('glides forwards, and is there at once when the next season has less', () => {
-    const { container, rerender } = render(at(0.4))
-    const string = container.firstElementChild as HTMLElement
-    rerender(at(0.8))
-    expect(string.hasAttribute('data-fell')).toBe(false)
-    rerender(at(0.1))
-    expect(string.hasAttribute('data-fell')).toBe(true)
-    rerender(at(0.2))
-    expect(string.hasAttribute('data-fell')).toBe(false)
   })
 })

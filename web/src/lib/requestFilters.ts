@@ -17,7 +17,7 @@ const GROUP: Record<RequestState, RequestGroup> = {
   approved: 'active',
   submitted: 'active',
   in_progress: 'active',
-  // An admin has been told; it is not over for the member.
+  // An admin has been told; it is not over for the member. With a part there: see `requestGroup`.
   failed: 'active',
   partially_available: 'ready',
   available: 'ready',
@@ -27,8 +27,10 @@ const GROUP: Record<RequestState, RequestGroup> = {
   removed: 'closed',
 }
 
-export function requestGroup(state: RequestState): RequestGroup {
-  return GROUP[state]
+/** Where a request belongs: as soon as a part of it is there, with what is there. */
+export function requestGroup({ state, items }: Pick<MyRequest, 'state' | 'items'>): RequestGroup {
+  const partly = items.some((i) => i.state === 'available' || i.state === 'partially_available')
+  return state === 'failed' && partly ? 'ready' : GROUP[state]
 }
 
 /** Categories of the public requests page; private requests never appear there. */
@@ -40,20 +42,19 @@ export type RequestFilter = {
   category: RequestCategory | 'all'
 }
 
-export type FilterableRequest = Pick<MyRequest, 'id' | 'state' | 'category' | 'updatedAt'>
+export type FilterableRequest = Pick<MyRequest, 'id' | 'state' | 'items' | 'category' | 'updatedAt'>
 
 /** The requests the filter lets through, actionable first, newest change first in a group. */
 export function shownRequests<R extends FilterableRequest>(list: R[], filter: RequestFilter): R[] {
   return list
     .filter(
       (r) =>
-        (filter.state === 'all' || requestGroup(r.state) === filter.state) &&
+        (filter.state === 'all' || requestGroup(r) === filter.state) &&
         (filter.category === 'all' || r.category === filter.category),
     )
     .sort(
       (a, b) =>
-        REQUEST_GROUPS.indexOf(requestGroup(a.state)) -
-          REQUEST_GROUPS.indexOf(requestGroup(b.state)) ||
+        REQUEST_GROUPS.indexOf(requestGroup(a)) - REQUEST_GROUPS.indexOf(requestGroup(b)) ||
         b.updatedAt.localeCompare(a.updatedAt) ||
         b.id - a.id,
     )

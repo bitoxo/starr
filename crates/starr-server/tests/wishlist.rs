@@ -391,9 +391,8 @@ async fn an_approved_album_is_on_the_list_until_the_music_server_has_it() {
     assert_eq!(
         steps(&res.body["request"]["items"][0]),
         [
-            ("requested", "done"),
             ("awaiting_approval", "current"),
-            ("listed", "upcoming"),
+            ("coming", "upcoming"),
             ("ready", "upcoming")
         ]
     );
@@ -409,8 +408,7 @@ async fn an_approved_album_is_on_the_list_until_the_music_server_has_it() {
         steps(&mine[0]["items"][0]),
         [
             ("requested", "done"),
-            ("approved", "done"),
-            ("listed", "current"),
+            ("coming", "current"),
             ("ready", "upcoming")
         ]
     );
@@ -455,8 +453,12 @@ async fn an_approved_album_is_on_the_list_until_the_music_server_has_it() {
     let mine = s.my_requests(&s.m.mia).await;
     assert_eq!(mine[0]["items"][0]["state"], "partially_available");
     assert_eq!(
-        steps(&mine[0]["items"][0])[2..],
-        [("getting_it", "done"), ("ready", "current")]
+        steps(&mine[0]["items"][0]),
+        [
+            ("requested", "done"),
+            ("coming", "done"),
+            ("ready", "current")
+        ]
     );
     assert_eq!(s.wishlist().await[0]["state"], "partially_available");
 
@@ -604,6 +606,13 @@ async fn an_album_that_is_not_out_yet_waits_on_the_list() {
     assert_eq!(released("OK Computer"), Some(json!(false)));
     assert_eq!(released("A Moon Shaped Pool"), Some(json!(true)));
     assert!(list.iter().all(|e| e["state"] == "submitted"), "{list:?}");
+    // Members read when it comes out, and nothing about the other.
+    let mine = s.my_requests(&s.noah).await;
+    let coming = |i: usize| mine[0]["items"][i]["journey"]["steps"][1].clone();
+    assert_eq!(coming(0)["step"], "coming");
+    assert_eq!(coming(0)["note"], "not_out_yet", "{mine}");
+    assert_eq!(coming(0)["release"], "2031-05-09");
+    assert_eq!(coming(1)["note"], Value::Null);
 }
 
 /// Weeks on the list are no failed search: nobody is told that nothing was
@@ -624,9 +633,12 @@ async fn an_album_long_on_the_list_is_not_reported_as_not_found() {
     s.run("acquisitions.sync").await;
     let detail = s.admin(get(&format!("/api/v1/admin/requests/{id}"))).await;
     let mine = s.my_requests(&s.noah).await;
-    for item in [&detail.body["request"]["items"][0], &mine[0]["items"][0]] {
+    for (item, step) in [
+        (&detail.body["request"]["items"][0], "listed"),
+        (&mine[0]["items"][0], "coming"),
+    ] {
         let steps = item["journey"]["steps"].as_array().unwrap();
-        assert!(steps.iter().any(|s| s["step"] == "listed"), "{item}");
+        assert!(steps.iter().any(|s| s["step"] == step), "{item}");
         for step in steps {
             assert!(
                 step["note"].is_null() && step["notFound"].is_null(),

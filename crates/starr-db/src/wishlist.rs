@@ -350,6 +350,19 @@ impl Database {
     /// The albums on the wishlist, those waiting longest first, with those
     /// an admin marked as arrived and no music server is seen to have.
     pub async fn wishlist(&self) -> Result<Vec<WishlistEntry>, DbError> {
+        self.wishlist_entries(None).await
+    }
+
+    /// [`Self::wishlist`], only the acquisitions `ids`.
+    pub async fn wishlist_among(&self, ids: &[i64]) -> Result<Vec<WishlistEntry>, DbError> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.wishlist_entries(Some(ids)).await
+    }
+
+    async fn wishlist_entries(&self, among: Option<&[i64]>) -> Result<Vec<WishlistEntry>, DbError> {
+        let among = among.map(serde_json::to_string).transpose()?;
         let rows: Vec<EntryRow> = sqlx::query_as(concat!(
             "SELECT a.id, coalesce(p.title, c.title) AS artist, c.title,
                     json_extract(c.metadata, '$.primaryType') AS primary_type,
@@ -397,12 +410,13 @@ impl Database {
              LEFT JOIN server_album_match m ON m.catalog_item_id = c.id
                   AND m.state = 'confirmed' AND a.state = 'available'
              LEFT JOIN service_instance v ON v.id = m.service_instance_id
-             WHERE (",
+             WHERE (?1 IS NULL OR a.id IN (SELECT value FROM json_each(?1))) AND ((",
             on_the_list!(),
             ") OR (",
             only_marked!(),
-            ") ORDER BY since, a.id"
+            ")) ORDER BY since, a.id"
         ))
+        .bind(among)
         .fetch_all(self.pool())
         .await?;
         crate::readable(rows.into_iter().map(entry))

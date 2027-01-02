@@ -21,7 +21,7 @@ import { Button } from '@/components/ui/button'
 import { useCarousel } from '@/lib/carousel'
 import { scrollBehavior, useReducedMotion } from '@/lib/motion'
 import { plaqueDetail } from '@/lib/plaque'
-import { cardState } from '@/lib/states'
+import { cardState, isThere } from '@/lib/states'
 import { useTitleSheet } from '@/lib/useTitleSheet'
 import { cn } from '@/lib/utils'
 
@@ -379,9 +379,9 @@ function Slide({
   const { t } = useTranslation('member')
   const detailsButton = useRef<HTMLButtonElement>(null)
   const state = cardState(item)
-  // Available or partly available: the hero offers no request then (further seasons are chosen in
+  // All of it or a part there: the hero offers no request then (further seasons are chosen in
   // the detail view), so opening it is the slide's one gold action (A4).
-  const ready = state?.key === 'available' || state?.key === 'partlyAvailable'
+  const ready = isThere(state)
   const links = (ready && details?.openIn) || []
   const [openIn] = useOpenTargets(links)
   return (

@@ -47,8 +47,7 @@
         "inService": "in {{service}}",
         "inServiceSince": "in {{service}} since {{date}}",
         "requested": "requested {{date}}",
-        "since": "since {{date}}",
-        "downloaded": "{{percent}} downloaded"
+        "since": "since {{date}}"
       }
     },
     "kind": {
@@ -72,7 +71,7 @@
       "rating": "Rating",
       "certification": "Rated {{rating}}",
       "about": "About {{title}}",
-      "stateIn": "{{state}} in {{service}}"
+      "stateIn": "{{state}} · {{service}}"
     },
     "browseOnly": "Browse what people listen to and see what is already in your library.",
     "peek": {
@@ -367,7 +366,6 @@
     "chooseHint": "Tick the albums you want; Starr gets exactly those.",
     "select": "Choose {{title}}",
     "thisAlbum": "this album",
-    "isAvailable": "This is ready to listen to.",
     "discography": "Discography",
     "similarArtists": "Similar artists",
     "similarFollow": "Follow: {{brings}}",
@@ -468,7 +466,7 @@
       "looking": "Noted",
       "found": "Found",
       "over_quota": "Found, quota used up",
-      "available": "Available",
+      "available": "There",
       "closed": "Closed",
       "text_looking": "Starr requests it as soon as that is possible.",
       "text_found": "Starr requests it within the hour.",
@@ -562,12 +560,11 @@
     "requestedApproved": "Approved: Starr tells you when it's there.",
     "skipped": "Left out:",
     "skipReason": {
-      "available": "{{unit}} is available already",
+      "available": "{{unit}} is there already",
       "already_requested": "you asked for {{unit}} already"
     },
     "seeRequests": "See your requests",
     "notRequestable": "Requests in this category aren't open yet.",
-    "isAvailable": "This is available to watch.",
     "isRequestedByMe": "You asked for this. Follow it under Requests.",
     "isRequestedByOthers": "Someone asked for this already. Request it too to follow it under Requests.",
     "seasonLabel": "Season {{number}}",
@@ -587,13 +584,14 @@
     "emptyTitle": "No requests yet",
     "emptyDescription": "Find something on Discover or search for it, then request it.",
     "toDiscover": "Go to Discover",
+    "open": "Open",
+    "openLabel": "Open {{title}} in {{service}}",
+    "more": "More for {{title}}",
     "withdraw": "Withdraw",
-    "withdrawLabel": "Withdraw the pending part of {{title}}",
     "withdrawn": "Request withdrawn.",
     "rejectReason": "Reason: {{reason}}",
     "revokeReason": "Revoked by an admin. Reason: {{reason}}",
     "cancel": "Cancel request",
-    "cancelLabel": "Cancel the request for {{title}}",
     "cancelTitle": "Cancel {{title}}?",
     "cancelDescription": "Starr stops asking for it. Nothing is deleted, and seasons already downloading stay. You can request it again later.",
     "cancelDescription_wishlist": "Nothing is deleted. You can request it again later.",
@@ -601,38 +599,23 @@
     "cancelConfirm": "Cancel request",
     "cancelled": "Request cancelled.",
     "hide": "Hide",
-    "hideLabel": "Hide {{title}} from this list",
     "hidden": "Hidden from your list.",
     "unhide": "Show again",
-    "unhideLabel": "Show {{title}} in this list again",
     "hiddenChip": "Hidden",
     "showHidden": "Show hidden",
     "following": "Following new seasons",
     "followingArtist": "Following this artist",
     "newOnLabel": "New on label {{label}}",
     "foundByFollow": "Asked for by a follow",
-    "requestedOn": "Requested {{date}}",
-    "itemsLabel": "Seasons of {{title}}",
-    "albumsLabel": "Albums of {{title}}",
-    "hideTooltip": "Hide from this list",
-    "seasonShort": "S{{number}}",
-    "journeyStep": "step {{step}} of {{total}}",
     "jumpLabel": "Jump to a group",
     "groups": {
       "active": {
         "title": "On its way",
-        "lead": "Approved and on the way to your library.",
         "jump": "on its way"
       },
-      "waiting": {
-        "title": "Waiting for approval",
-        "lead": "An admin still has to say yes.",
-        "jump": "waiting for approval"
-      },
       "ready": {
-        "title": "Ready",
-        "lead": "In your library, all of it or a part. Enjoy.",
-        "jump": "ready"
+        "title": "There",
+        "jump": "there"
       },
       "closed": {
         "title": "Closed",
@@ -641,16 +624,7 @@
       }
     },
     "notes": {
-      "canWithdraw": "You can withdraw it until an admin approves it.",
-      "canCancel": "You can cancel what isn't downloading yet.",
-      "canCancel_wishlist": "You can cancel what isn't there yet.",
-      "stuck": "Taking longer than usual. Your admin has been told – nothing to do for you.",
-      "failed": "Starr couldn’t get it this time. Your admin has been told and will look into it.",
-      "failed_wishlist": "This didn't work out. Your admin has been told and will look into it.",
-      "readySince": "Ready since {{date}}",
-      "withdrawnOn": "You withdrew it on {{date}}.",
-      "withdrawn": "You withdrew it.",
-      "removed": "You can request it again."
+      "withdrawnOn": "You withdrew it on {{date}}."
     },
     "filters": {
       "state": "Show requests",
@@ -658,9 +632,9 @@
       "allCategories": "All",
       "states": {
         "all": "All",
-        "waiting": "Waiting for approval",
+        "waiting": "Requested",
         "active": "On its way",
-        "ready": "Ready",
+        "ready": "There",
         "closed": "Closed"
       },
       "noneTitle": "No requests match these filters",
@@ -796,7 +770,7 @@
     "performers": "Performers",
     "back": "Back",
     "requestsClosed": "Requests are not open in this area yet. You can browse, but not ask for anything.",
-    "skippedToast": "{{count}} left out: available already or asked for by you",
+    "skippedToast": "{{count}} left out: there already or asked for by you",
     "select": "Select {{title}}",
     "selection": "{{count}} selected",
     "selectionHint": "Select up to {{max}} scenes to request them together.",
@@ -844,7 +818,6 @@
     "sceneSide": "Request and more scenes",
     "requestScene": "Request scene",
     "requestedByOthers": "Someone asked for this scene already.",
-    "isAvailable": "This scene is in the library of this area.",
     "openInHint": "Opens the library of this area; the scene itself may take a moment to show up there.",
     "description_heading": "Description",
     "showMore": "Show more",
@@ -952,8 +925,8 @@
       "selected_one": "{{count}} season selected",
       "selected_other": "{{count}} seasons selected",
       "selectHint": "Select the seasons you want to request.",
-      "allAvailable": "Everything is available.",
-      "allTaken": "Everything is available or requested already.",
+      "allAvailable": "All of it is there.",
+      "allTaken": "All of it is there already or requested.",
       "episodes": "Episodes",
       "episodesOf": "Episodes of {{season}}",
       "noEpisodes": "No episodes listed yet.",
@@ -963,8 +936,8 @@
       "selected_one": "{{count}} album selected",
       "selected_other": "{{count}} albums selected",
       "selectHint": "Select the albums you want to request.",
-      "allTaken": "Everything is available or requested already.",
-      "allAvailable": "Everything is available.",
+      "allTaken": "All of it is there already or requested.",
+      "allAvailable": "All of it is there.",
       "deezerOnly": "Some albums can't be requested yet."
     },
     "tracks": {

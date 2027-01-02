@@ -550,53 +550,37 @@ async fn members_see_progress_and_only_the_music_server_ends_it() {
     s.listed(&s.noah, OK_COMPUTER).await;
     let key = s.new_key().await;
     let id = ids(&s.wanted(&key, None).await)[0];
-    let done = [("requested", "done"), ("approved_automatically", "done")];
-    let ahead = [("arriving", "upcoming"), ("ready", "upcoming")];
     let text = "<b>source 7</b>\nis\u{202e} slow";
-    for (report, expected) in [
+    for (mut report, progress, note) in [
+        (json!({ "status": "accepted" }), None, None),
+        (json!({ "status": "searching" }), None, None),
         (
-            json!({ "status": "accepted", "message": text }),
-            [&[("searching", "current")][..], &ahead].concat(),
+            json!({ "status": "downloading", "progress": 0.6 }),
+            Some(0.6),
+            None,
         ),
-        (
-            json!({ "status": "searching", "message": text }),
-            [&[("searching", "current")][..], &ahead].concat(),
-        ),
-        (
-            json!({ "status": "downloading", "progress": 0.6, "message": text }),
-            [&[("downloading", "current")][..], &ahead].concat(),
-        ),
-        (
-            json!({ "status": "importing", "message": text }),
-            [&[("importing", "current")][..], &ahead].concat(),
-        ),
-        (
-            json!({ "status": "delivered", "message": text }),
-            vec![
-                ("getting_it", "done"),
-                ("arriving", "current"),
-                ("ready", "upcoming"),
-            ],
-        ),
-        (
-            json!({ "status": "failed", "message": text }),
-            [&[("searching", "current")][..], &ahead].concat(),
-        ),
+        (json!({ "status": "importing" }), Some(1.0), None),
+        (json!({ "status": "delivered" }), Some(1.0), None),
+        (json!({ "status": "failed" }), None, Some("takes_longer")),
         // Backwards, and twice the same: the last word counts.
         (
-            json!({ "status": "downloading", "progress": 0.2, "message": text }),
-            [&[("downloading", "current")][..], &ahead].concat(),
+            json!({ "status": "downloading", "progress": 0.2 }),
+            Some(0.2),
+            None,
         ),
         (
-            json!({ "status": "downloading", "progress": 0.2, "message": text }),
-            [&[("downloading", "current")][..], &ahead].concat(),
+            json!({ "status": "downloading", "progress": 0.2 }),
+            Some(0.2),
+            None,
         ),
         // The only service: nobody else gets it, and it rests.
         (
-            json!({ "status": "not_found", "message": text }),
-            [&[("searching", "current")][..], &ahead].concat(),
+            json!({ "status": "not_found" }),
+            None,
+            Some("not_found_yet"),
         ),
     ] {
+        report["message"] = json!(text);
         let status = report["status"].clone();
         let before = s.stored().await;
         s.reported(&key, id, report, "open").await;
@@ -605,8 +589,18 @@ async fn members_see_progress_and_only_the_music_server_ends_it() {
         // Nothing but the display changed.
         assert_eq!(mine.body[0]["state"], "submitted", "{status}");
         let item = &mine.body[0]["items"][0];
-        assert_eq!(steps(item)[..2], done, "{status}");
-        assert_eq!(steps(item)[2..], expected, "{status}");
+        assert_eq!(
+            steps(item),
+            [
+                ("requested", "done"),
+                ("coming", "current"),
+                ("ready", "upcoming")
+            ],
+            "{status}"
+        );
+        let coming = &item["journey"]["steps"][1];
+        assert_eq!(coming["progress"], json!(progress), "{status}");
+        assert_eq!(coming["note"], json!(note), "{status}");
         for hidden in ["source 7", "\"reported\":{", "service"] {
             assert!(
                 !mine.raw.contains(hidden),

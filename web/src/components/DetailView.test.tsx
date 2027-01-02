@@ -497,11 +497,12 @@ describe('DetailView: movie', () => {
     expect(within(panel).queryByRole('link')).toBeNull()
   })
 
-  it('says when a requested movie is arriving', async () => {
+  it('says no more of someone else’s request than that there is one', async () => {
     serve({ title: movie({ status: 'requested', stage: 'arriving', arrivingIn: 'Jellyfin' }) })
     host('/?title=movie-27205')
     const dialog = await screen.findByRole('dialog', { name: 'Inception' })
-    expect(within(dialog).getByText('Arriving in Jellyfin')).toBeTruthy()
+    expect(within(dialog).getByText('Requested by someone')).toBeTruthy()
+    expect(within(dialog).queryByText(/Jellyfin/)).toBeNull()
   })
 
   it('makes "Open in" the gold action once it is there, with no dead Request', async () => {
@@ -595,7 +596,7 @@ describe('DetailView: series', () => {
     host('/?title=series-1399')
     const dialog = await screen.findByRole('dialog', { name: 'Game of Thrones' })
     fireEvent.mouseDown(within(dialog).getByRole('tab', { name: 'Seasons' }))
-    expect(within(dialog).getByText('Everything is available.')).toBeTruthy()
+    expect(within(dialog).getByText('All of it is there.')).toBeTruthy()
     expect(within(dialog).queryByRole('checkbox')).toBeNull()
   })
 
@@ -750,7 +751,6 @@ describe('DetailView: series', () => {
   it('shows the journey inline and withdraws while it waits', async () => {
     const waiting = {
       steps: [
-        { step: 'requested' as const, status: 'done' as const },
         { step: 'awaiting_approval' as const, status: 'current' as const },
         { step: 'ready' as const, status: 'upcoming' as const },
       ],
@@ -765,7 +765,8 @@ describe('DetailView: series', () => {
     const card = within(dialog).getByRole('region', { name: 'Request and status' })
     // No popover: the steps are right there.
     expect(within(card).getByText('Requested')).toBeTruthy()
-    expect(within(card).queryByRole('button', { name: /Waiting for approval/ })).toBeNull()
+    expect(within(card).getByText('Waiting for approval')).toBeTruthy()
+    expect(within(card).queryByRole('button', { name: 'Requested' })).toBeNull()
     fireEvent.click(await within(card).findByRole('button', { name: 'Withdraw request' }))
     await waitFor(() =>
       expect(api.POST).toHaveBeenCalledWith('/api/v1/requests/{id}/withdraw', {
@@ -778,10 +779,7 @@ describe('DetailView: series', () => {
 describe('DetailView: withdraw after the refetch', () => {
   it('says so and keeps focus in the card although the button is gone', async () => {
     const waiting = {
-      steps: [
-        { step: 'requested' as const, status: 'done' as const },
-        { step: 'awaiting_approval' as const, status: 'current' as const },
-      ],
+      steps: [{ step: 'awaiting_approval' as const, status: 'current' as const }],
     }
     let withdrawn = false
     api.GET.mockImplementation((path: string) => {
@@ -908,7 +906,7 @@ describe('DetailView: music', () => {
       expect.stringContaining('Kid A'),
       expect.stringContaining('OK Computer'),
     ])
-    expect(within(dialog).getByText('Available')).toBeTruthy()
+    expect(within(dialog).getByText('There')).toBeTruthy()
     fireEvent.click(albums[1]!)
     await waitFor(() => expect(location).toBe(`?title=album-${OK_COMPUTER}`))
   })
@@ -1065,7 +1063,7 @@ describe('DetailView: music', () => {
       const row = await within(dialog).findByRole('list', { name: 'Similar artists' })
       expect(within(dialog).getByRole('heading', { name: 'Similar artists' })).toBeTruthy()
       const close = within(row).getByRole('button', { name: 'Close Neighbours' })
-      const middle = within(row).getByRole('button', { name: /Available.*Middle Ground/ })
+      const middle = within(row).getByRole('button', { name: /There.*Middle Ground/ })
       expect(
         within(row)
           .getAllByRole('button')
@@ -1219,10 +1217,7 @@ describe('DetailView: music', () => {
 
   it('sums up the requested albums on the artist page, linked, instead of their timelines', async () => {
     const waiting = {
-      steps: [
-        { step: 'requested' as const, status: 'done' as const },
-        { step: 'awaiting_approval' as const, status: 'current' as const },
-      ],
+      steps: [{ step: 'awaiting_approval' as const, status: 'current' as const }],
     }
     serve({
       artist: {
@@ -1238,7 +1233,7 @@ describe('DetailView: music', () => {
     const card = within(dialog).getByRole('region', { name: 'Request and status' })
     expect(within(card).getByText('2 albums requested')).toBeTruthy()
     // No timeline here: it lives on each album's page.
-    expect(within(card).queryByText('Requested')).toBeNull()
+    expect(card.querySelector('.beads')).toBeNull()
     fireEvent.click(within(card).getByRole('button', { name: 'Kid A' }))
     expect(await screen.findByRole('dialog', { name: 'OK Computer' })).toBeTruthy()
     expect(api.GET).toHaveBeenCalledWith('/api/v1/albums/{id}', {
@@ -1248,10 +1243,7 @@ describe('DetailView: music', () => {
 
   it('keeps the timeline of an album on the album’s page', async () => {
     const waiting = {
-      steps: [
-        { step: 'requested' as const, status: 'done' as const },
-        { step: 'awaiting_approval' as const, status: 'current' as const },
-      ],
+      steps: [{ step: 'awaiting_approval' as const, status: 'current' as const }],
     }
     serve({
       album: {
@@ -1269,10 +1261,7 @@ describe('DetailView: music', () => {
 
   it('names every album a withdrawal from an album’s page takes back', async () => {
     const waiting = {
-      steps: [
-        { step: 'requested' as const, status: 'done' as const },
-        { step: 'awaiting_approval' as const, status: 'current' as const },
-      ],
+      steps: [{ step: 'awaiting_approval' as const, status: 'current' as const }],
     }
     serve({
       album: {
@@ -1621,7 +1610,7 @@ describe('DetailView: podcast', () => {
     })
     host('/?title=podcast-1200361736')
     const dialog = await screen.findByRole('dialog', { name: 'The Daily' })
-    expect(within(dialog).getAllByText('Available').length).toBeGreaterThan(0)
+    expect(within(dialog).getAllByText('There').length).toBeGreaterThan(0)
     expect(
       within(dialog)
         .getByRole('link', { name: /Open in Audiobookshelf/ })
@@ -1668,13 +1657,12 @@ describe('DetailView: podcast', () => {
     )
   })
 
-  it('shows the journey and reads "listen" once it is ready', async () => {
+  it('shows the journey and says once that it is there', async () => {
     const ready = {
       library: 'Audiobookshelf',
       steps: [
         { step: 'requested' as const, status: 'done' as const },
-        { step: 'approved_automatically' as const, status: 'done' as const },
-        { step: 'getting_it' as const, status: 'done' as const },
+        { step: 'coming' as const, status: 'done' as const },
         { step: 'ready' as const, status: 'done' as const },
       ],
     }
@@ -1690,7 +1678,7 @@ describe('DetailView: podcast', () => {
     host('/?title=podcast-1200361736')
     const dialog = await screen.findByRole('dialog', { name: 'The Daily' })
     const card = within(dialog).getByRole('region', { name: 'Request and status' })
-    expect(within(card).getByText('Ready to listen to in Audiobookshelf.')).toBeTruthy()
+    expect(within(card).getAllByText('There')).toHaveLength(1)
     expect(within(card).queryByRole('button', { name: 'Request podcast' })).toBeNull()
     // The journey leads: Apple steps back.
     expect(

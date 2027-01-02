@@ -308,7 +308,7 @@ describe('Search', () => {
       serve(RESULTS, [], ALL, found([song('Lighthouse', here), there]))
       renderAt('/search?q=harbor')
       const row = await screen.findByRole('button', { name: /Lighthouse/ })
-      expect(within(row).getByText('Available')).toBeTruthy()
+      expect(within(row).getByText('There')).toBeTruthy()
       expect(
         within(screen.getByRole('button', { name: /^Pier/ })).getByText(
           'In your library on “Live at the Pier”',

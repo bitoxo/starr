@@ -201,14 +201,14 @@ Content-Type: application/json
 
 | `status` | When | What members see |
 | --- | --- | --- |
-| `accepted` | You have taken the album on. | Searching |
-| `searching` | You are looking for it. | Searching |
-| `downloading` | It is on its way; with `progress` from 0 to 1 if you know it. | Downloading 60% |
-| `importing` | You are tagging or moving the files. | Importing |
-| `delivered` | The files are complete and [where they belong](#where-the-files-go). You are done. | Arriving in Navidrome (the name of your music server), until the server has it |
-| `not_found` | You found nothing now, maybe later. The next service gets the album. | Searching |
-| `unavailable` | You can't get this album at all. The next service gets it. | Searching |
-| `failed` | Something went wrong, and you will try again. The album stays yours. | Searching; admins see "Needs attention" |
+| `accepted` | You have taken the album on. | Coming |
+| `searching` | You are looking for it. | Coming |
+| `downloading` | It is on its way; with `progress` from 0 to 1 if you know it. | Coming; the line of the request fills with it |
+| `importing` | You are tagging or moving the files. | Coming |
+| `delivered` | The files are complete and [where they belong](#where-the-files-go). You are done. | Coming, until your music server has it; after an hour "Takes a little longer" |
+| `not_found` | You found nothing now, maybe later. The next service gets the album. | Coming; "Not found yet" once no service found it |
+| `unavailable` | You can't get this album at all. The next service gets it. | Coming; "It can't be had at the moment" once no service can get it |
+| `failed` | Something went wrong, and you will try again. The album stays yours. | Coming, "Takes a little longer"; admins see "Needs attention" |
 
 `message` is optional: one line of plain text, at most 200 characters, for admins only. Put no secrets in it. Other fields are refused.
 

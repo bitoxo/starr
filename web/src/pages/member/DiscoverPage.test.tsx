@@ -171,12 +171,12 @@ describe('Discover', () => {
     renderWithProviders(<DiscoverPage />)
     const lane = (await screen.findByRole('list', { name: 'Movies: Trending' })) as HTMLElement
     const inception = await within(lane).findByRole('button', {
-      name: 'Inception (2010), Available',
+      name: 'Inception (2010), There',
     })
     // No title or year under the cover; the name and the chip carry them.
     expect(within(lane).queryByText('Inception')).toBeNull()
     expect(within(lane).queryByText('2010')).toBeNull()
-    expect(within(lane).getByText('Available')).toBeTruthy()
+    expect(within(lane).getByText('There')).toBeTruthy()
     // New titles stay bare in lanes.
     expect(within(lane).queryByText('New')).toBeNull()
     expect(inception).toBeTruthy()
@@ -259,7 +259,7 @@ describe('Discover', () => {
     renderWithProviders(<DiscoverPage />)
     const lane = (await screen.findByRole('list', { name: 'Movies: Trending' })) as HTMLElement
     const inception = await within(lane).findByRole('button', {
-      name: 'Inception (2010), Available',
+      name: 'Inception (2010), There',
     })
     const parasite = within(lane).getByRole('button', { name: 'Parasite (2019)' })
     // One stop per lane, the chip is no control of its own.
@@ -275,7 +275,7 @@ describe('Discover', () => {
     expect(within(strip).getByText('A thief who steals secrets through dreams.')).toBeTruthy()
     expect(within(strip).getByText('8.4')).toBeTruthy()
     expect(within(strip).getByText('Action, Science Fiction')).toBeTruthy()
-    expect(within(strip).getByText('Available')).toBeTruthy()
+    expect(within(strip).getByText('There')).toBeTruthy()
     fireEvent.keyDown(inception, { key: 'ArrowRight' })
     expect(document.activeElement).toBe(parasite)
     const next = screen.getByRole('group', { name: 'About Parasite' })
@@ -305,7 +305,7 @@ describe('Discover', () => {
         <Search />
       </>,
     )
-    const cover = await screen.findByRole('button', { name: 'Inception (2010), Available' })
+    const cover = await screen.findByRole('button', { name: 'Inception (2010), There' })
     keyboardFocus(cover)
     const strip = screen.getByRole('group', { name: 'About Inception' })
     fireEvent.click(within(strip).getByRole('button', { name: 'Details of Inception' }))
@@ -316,7 +316,7 @@ describe('Discover', () => {
   it('focuses a clicked cover, so closing the detail view can return there', async () => {
     serve([MOVIES])
     renderWithProviders(<DiscoverPage />)
-    const cover = await screen.findByRole('button', { name: 'Inception (2010), Available' })
+    const cover = await screen.findByRole('button', { name: 'Inception (2010), There' })
     fireEvent.click(cover)
     expect(document.activeElement).toBe(cover)
   })
@@ -364,7 +364,7 @@ describe('Discover', () => {
   it('opens the next card after 90 ms while browsing (intent timing)', async () => {
     serve([MOVIES])
     renderWithProviders(<DiscoverPage />)
-    const inception = await screen.findByRole('button', { name: 'Inception (2010), Available' })
+    const inception = await screen.findByRole('button', { name: 'Inception (2010), There' })
     const parasite = screen.getByRole('button', { name: 'Parasite (2019)' })
     vi.useFakeTimers()
     const first = inception.closest('li') as HTMLElement
@@ -389,7 +389,7 @@ describe('Discover', () => {
     renderWithProviders(<DiscoverPage />)
     const lane = (await screen.findByRole('list', { name: 'Movies: Trending' })) as HTMLElement
     const inception = await within(lane).findByRole('button', {
-      name: 'Inception (2010), Available',
+      name: 'Inception (2010), There',
     })
     const parasite = within(lane).getByRole('button', { name: 'Parasite (2019)' })
     vi.useFakeTimers()
@@ -413,7 +413,7 @@ describe('Discover', () => {
   it('offers "Open in" as the gold action of an available title', async () => {
     serve([MOVIES])
     renderWithProviders(<DiscoverPage />)
-    const cover = await screen.findByRole('button', { name: 'Inception (2010), Available' })
+    const cover = await screen.findByRole('button', { name: 'Inception (2010), There' })
     vi.useFakeTimers()
     fireEvent.pointerEnter(cover.closest('li') as HTMLElement, { pointerType: 'mouse' })
     act(() => vi.advanceTimersByTime(PREVIEW_DELAY))
@@ -423,7 +423,7 @@ describe('Discover', () => {
     expect(open.className).toContain('bg-polaris')
     expect(open.getAttribute('href')).toBe('https://jf.example/item/1')
     expect(open.tabIndex).toBe(-1)
-    expect(within(card).getByText('Available in Jellyfin')).toBeTruthy()
+    expect(within(card).getByText('There · Jellyfin')).toBeTruthy()
     // Only an available title asks for its details.
     expect(api.GET).toHaveBeenCalledWith('/api/v1/titles/{kind}/{id}', {
       params: { path: { kind: 'movie', id: '27205' } },
@@ -437,7 +437,7 @@ describe('Discover', () => {
     expect(within(strip).getByRole('link', { name: 'Open in Jellyfin' })).toBeTruthy()
   })
 
-  it('shows a downloading title with its bar', async () => {
+  it('shows a title on its way with its word, without a bar', async () => {
     serve([MOVIES], {
       items: [
         {
@@ -453,7 +453,7 @@ describe('Discover', () => {
               journey: {
                 steps: [
                   { step: 'requested', status: 'done' },
-                  { step: 'downloading', status: 'current', progress: 0.62 },
+                  { step: 'coming', status: 'current', progress: 0.62 },
                 ],
               },
             },
@@ -463,13 +463,13 @@ describe('Discover', () => {
       next: null,
     })
     renderWithProviders(<DiscoverPage />)
-    const cover = await screen.findByRole('button', { name: /^Arrival \(2016\), Downloading/ })
+    const cover = await screen.findByRole('button', { name: /^Arrival \(2016\), Coming$/ })
     vi.useFakeTimers()
     fireEvent.pointerEnter(cover.closest('li') as HTMLElement, { pointerType: 'mouse' })
     act(() => vi.advanceTimersByTime(PREVIEW_DELAY))
     const card = document.querySelector<HTMLElement>('[data-preview-card]') as HTMLElement
-    const bar = within(card).getByRole('progressbar', { hidden: true })
-    expect(bar.getAttribute('aria-valuenow')).toBe('62')
+    expect(within(card).getByText('Coming')).toBeTruthy()
+    expect(within(card).queryByRole('progressbar', { hidden: true })).toBeNull()
     expect(within(card).queryByRole('button', { name: 'Request', hidden: true })).toBeNull()
   })
 
@@ -502,7 +502,7 @@ describe('Discover', () => {
     fireEvent.pointerEnter(tile, { pointerType: 'mouse' })
     act(() => vi.advanceTimersByTime(PREVIEW_DELAY))
     expect(coverIn(tile).style.opacity).toBe('0')
-    const other = screen.getByRole('button', { name: 'Inception (2010), Available' })
+    const other = screen.getByRole('button', { name: 'Inception (2010), There' })
     fireEvent.pointerLeave(tile, { relatedTarget: other })
     fireEvent.pointerEnter(other.closest('li') as HTMLElement, { pointerType: 'mouse' })
     act(() => vi.advanceTimersByTime(BROWSE_DELAY))
@@ -592,7 +592,7 @@ describe('Discover', () => {
       </>,
     )
     const parasite = await screen.findByRole('button', { name: 'Parasite (2019)' })
-    const inception = screen.getByRole('button', { name: 'Inception (2010), Available' })
+    const inception = screen.getByRole('button', { name: 'Inception (2010), There' })
     vi.useFakeTimers()
     const hover = (cover: HTMLElement) => {
       fireEvent.pointerEnter(cover.closest('li') as HTMLElement, { pointerType: 'mouse' })
@@ -657,7 +657,7 @@ describe('Discover', () => {
     await waitFor(() => expect(api.POST).toHaveBeenCalled())
     expect(screen.getByTestId('search').textContent).toBe('')
     fireEvent.keyDown(document, { key: 'Escape' })
-    const inception = screen.getByRole('button', { name: 'Inception (2010), Available' })
+    const inception = screen.getByRole('button', { name: 'Inception (2010), There' })
     vi.useFakeTimers()
     fireEvent.pointerEnter(inception.closest('li') as HTMLElement, { pointerType: 'mouse' })
     act(() => vi.advanceTimersByTime(PREVIEW_DELAY))
@@ -739,12 +739,12 @@ describe('Discover', () => {
       next: null,
     })
     renderWithProviders(<DiscoverPage />)
-    const cover = await screen.findByRole('button', { name: 'Dune (2021), Waiting for approval' })
+    const cover = await screen.findByRole('button', { name: 'Dune (2021), Requested' })
     vi.useFakeTimers()
     fireEvent.pointerEnter(cover.closest('li') as HTMLElement, { pointerType: 'mouse' })
     act(() => vi.advanceTimersByTime(PREVIEW_DELAY))
     const card = document.querySelector<HTMLElement>('[data-preview-card]') as HTMLElement
-    expect(within(card).getByText('Waiting for approval')).toBeTruthy()
+    expect(within(card).getByText('Requested')).toBeTruthy()
     expect(card.querySelector('.bg-polaris')).toBeNull()
     keyboardFocus(cover)
     const strip = screen.getByRole('group', { name: 'About Dune' })

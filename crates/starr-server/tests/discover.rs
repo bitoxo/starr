@@ -629,10 +629,7 @@ async fn title_journeys_are_the_members_own() {
         .await;
     let journeys = &find(&noah.body["items"], MOVIE)["journeys"];
     assert_eq!(journeys[0]["season"], Value::Null);
-    assert_eq!(
-        journeys[0]["journey"]["steps"][1]["step"],
-        "approved_automatically"
-    );
+    assert_eq!(journeys[0]["journey"]["steps"][1]["step"], "coming");
     let details = s
         .as_member(&s.noah, get(&format!("/api/v1/titles/movie/{MOVIE}")))
         .await;
