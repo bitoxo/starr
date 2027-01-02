@@ -4045,7 +4045,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
 name = "starr-adapter-audiobookshelf"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "secrecy",
  "serde",
@@ -4062,7 +4062,7 @@ dependencies = [
 
 [[package]]
 name = "starr-adapter-deezer"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "chrono",
  "secrecy",
@@ -4077,7 +4077,7 @@ dependencies = [
 
 [[package]]
 name = "starr-adapter-emby"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "secrecy",
  "starr-adapter-kit",
@@ -4089,7 +4089,7 @@ dependencies = [
 
 [[package]]
 name = "starr-adapter-itunes"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "chrono",
  "secrecy",
@@ -4105,7 +4105,7 @@ dependencies = [
 
 [[package]]
 name = "starr-adapter-jellyfin"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "secrecy",
  "starr-adapter-kit",
@@ -4117,7 +4117,7 @@ dependencies = [
 
 [[package]]
 name = "starr-adapter-kit"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "chrono",
  "governor",
@@ -4137,7 +4137,7 @@ dependencies = [
 
 [[package]]
 name = "starr-adapter-lidarr"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "secrecy",
  "serde",
@@ -4152,7 +4152,7 @@ dependencies = [
 
 [[package]]
 name = "starr-adapter-musicbrainz"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "chrono",
  "secrecy",
@@ -4168,7 +4168,7 @@ dependencies = [
 
 [[package]]
 name = "starr-adapter-navidrome"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "chrono",
  "secrecy",
@@ -4186,7 +4186,7 @@ dependencies = [
 
 [[package]]
 name = "starr-adapter-radarr"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "secrecy",
  "serde",
@@ -4200,7 +4200,7 @@ dependencies = [
 
 [[package]]
 name = "starr-adapter-sonarr"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "chrono",
  "secrecy",
@@ -4216,7 +4216,7 @@ dependencies = [
 
 [[package]]
 name = "starr-adapter-stashdb"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "chrono",
  "secrecy",
@@ -4233,7 +4233,7 @@ dependencies = [
 
 [[package]]
 name = "starr-adapter-tmdb"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "chrono",
  "secrecy",
@@ -4248,7 +4248,7 @@ dependencies = [
 
 [[package]]
 name = "starr-adapter-whisparr"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "secrecy",
  "serde",
@@ -4265,7 +4265,7 @@ dependencies = [
 
 [[package]]
 name = "starr-audio"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "ebur128",
  "realfft",
@@ -4280,7 +4280,7 @@ dependencies = [
 
 [[package]]
 name = "starr-core"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "chrono",
  "jiff",
@@ -4293,7 +4293,7 @@ dependencies = [
 
 [[package]]
 name = "starr-db"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "chrono",
  "serde",
@@ -4308,7 +4308,7 @@ dependencies = [
 
 [[package]]
 name = "starr-mix"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "chrono",
  "serde",
@@ -4318,7 +4318,7 @@ dependencies = [
 
 [[package]]
 name = "starr-secrets"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "age",
  "secrecy",
@@ -4327,7 +4327,7 @@ dependencies = [
 
 [[package]]
 name = "starr-server"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "anyhow",
  "argon2",
@@ -4380,7 +4380,7 @@ dependencies = [
 
 [[package]]
 name = "starr-sort"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "chrono",
  "lofty",
@@ -4395,7 +4395,7 @@ dependencies = [
 
 [[package]]
 name = "starr-worker"
-version = "0.16.0"
+version = "0.17.0-beta.1"
 dependencies = [
  "chrono",
  "lettre",

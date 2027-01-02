@@ -5,14 +5,12 @@ import { fileURLToPath } from 'node:url'
 
 const source = new URL('../configuration.md', import.meta.url)
 const page = new URL('./src/content/docs/configuration.md', import.meta.url)
-const manifest = new URL('../../Cargo.toml', import.meta.url)
+const changelog = new URL('../../CHANGELOG.md', import.meta.url)
 
-// The workspace version is raised by the release pull request, so it names the
-// latest release at any time.
-export const release = readFileSync(manifest, 'utf8').match(
-  /^\[workspace\.package\][^[]*?^version = "([^"]+)"/m,
-)?.[1]
-if (!release) throw new Error('No workspace version in Cargo.toml')
+// The topmost release in the changelog. Only final releases have an entry
+// there, while the version in Cargo.toml can also be that of a beta.
+export const release = readFileSync(changelog, 'utf8').match(/^## (\d+\.\d+\.\d+) /m)?.[1]
+if (!release) throw new Error('No release in CHANGELOG.md')
 
 /** docs/configuration.md as a page: its title and note move to the front matter. */
 function writeConfigurationPage() {

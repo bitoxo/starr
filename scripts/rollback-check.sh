@@ -53,7 +53,8 @@
 #                   then the binary where Cargo put it, which follows
 #                   CARGO_TARGET_DIR)
 #   ROLLBACK_IMAGE  image to roll back to (default: ghcr.io/bitoxo/starr:<x.y.z>
-#                   of the newest v* tag before HEAD)
+#                   of the newest v* tag before HEAD that is not a
+#                   pre-release such as v0.17.0-beta.1)
 #   ROLLBACK_PORT   host port for both runs (default 7989)
 #
 # Needs docker, curl, jq and python3 (its sqlite3 module). The ghcr package is private: `docker login ghcr.io`
@@ -139,11 +140,12 @@ wait_healthy() {
 image=${ROLLBACK_IMAGE:-}
 if [ -z "$image" ]; then
   # The newest release tag strictly before HEAD, so a tagged HEAD compares
-  # against the release before it. With no earlier release in this history
+  # against the release before it. Pre-releases (a hyphen in the tag) do not
+  # count: the way back leads to the last final release. With none in this history
   # (the first commit, or a fresh clone without tags) there is nothing to
   # roll back to: skip instead of failing.
-  if ! prev_tag=$(git -C "$repo" describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null); then
-    echo "skip: no release before HEAD in this history, nothing to roll back to"
+  if ! prev_tag=$(git -C "$repo" describe --tags --abbrev=0 --match 'v*' --exclude '*-*' HEAD^ 2>/dev/null); then
+    echo "skip: no final release before HEAD in this history, nothing to roll back to"
     echo "      (missing tags? git fetch --tags; or set ROLLBACK_IMAGE=<image>)"
     exit 0
   fi
