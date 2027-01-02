@@ -458,7 +458,10 @@
       "not_found": "Der Sortierer hat keine Dateien dieses Albums mehr. Sieh dir das Album noch einmal an.",
       "outdated": "Der Sortierer fragt inzwischen etwas anderes oder nichts mehr. Sieh noch einmal nach und entscheide dann.",
       "nothing_to_replace": "Es sind keine alten Dateien mehr im Weg. Sieh dir das Album noch einmal an.",
-      "edition_not_offered": "Diese Ausgabe kommt für die Dateien nicht mehr in Frage. Sieh noch einmal nach."
+      "edition_not_offered": "Diese Ausgabe kommt für die Dateien nicht mehr in Frage. Sieh noch einmal nach.",
+      "no_old_files": "Es sind keine alten Dateien mehr im Weg, also gibt es nichts zu behalten. Sieh dir das Album noch einmal an.",
+      "answers_invalid": "Starr konnte deine Antworten nicht lesen. Lade die Seite neu und versuch es noch einmal.",
+      "too_late": "Zum Rückgängigmachen ist es zu spät: Deine Antworten gelten schon."
     }
   },
   "backToAdmin": {

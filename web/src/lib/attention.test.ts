@@ -67,6 +67,14 @@ describe('the attention model', () => {
     expect(withoutItems(DATA, ['approval:1', 'approval:2']).sections.decide).toBe(0)
   })
 
+  it('lists what settles itself without counting it', () => {
+    const quiet = { ...item('own-service-failed:1', 'fix'), settlesItself: true }
+    const after = withoutItems({ ...DATA, items: [...ITEMS, quiet] }, ['approval:1'])
+    expect(after.items).toContain(quiet)
+    expect(after.total).toBe(3)
+    expect(after.sections.fix).toBe(1)
+  })
+
   it('moves the selection to the next item, else the previous one', () => {
     expect(nextAfter(ITEMS, 'approval:2')).toBe('failed:5')
     expect(nextAfter(ITEMS, 'setup')).toBe('failed:5')

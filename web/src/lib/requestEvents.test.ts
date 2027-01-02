@@ -40,6 +40,7 @@ const STORED = [
   '“Night Bus” is wanted again',
   '“Night Bus” is the wrong album, wanted again',
   '“Night Bus” is there with the files an admin put back',
+  '“Night Bus” is there with the old files an admin kept',
   '“Night Bus” recognised on Server A without a MusicBrainz ID (“Night Bus” by X, 2017)',
   '“Night Bus” is not the album on Server A (“Night Bus (Live)” by X, 2017)',
   '“Night Bus” is not the album on Server A (“Night Bus (Live)”)',

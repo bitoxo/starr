@@ -11,6 +11,7 @@ use starr_sort::There;
 use starr_sort::choose;
 use starr_sort::report;
 
+use super::decisions::Wanted;
 use super::text::start;
 use super::verdict::{code, title};
 
@@ -26,7 +27,7 @@ pub fn basis(mark: &str, look: u64) -> String {
 }
 
 /// `changed`: the admin had decided about another state of the files.
-pub fn findings(problem: &Problem, basis: String, changed: bool) -> Findings {
+pub fn findings(problem: &Problem, wanted: &Wanted, basis: String, changed: bool) -> Findings {
     let candidates = match problem {
         Problem::Unclear { candidates, .. } | Problem::WrongAlbum { candidates, .. } => candidates,
         _ => &Vec::new(),
@@ -37,7 +38,7 @@ pub fn findings(problem: &Problem, basis: String, changed: bool) -> Findings {
         candidates: candidates
             .iter()
             .take(MAX_CANDIDATES)
-            .map(candidate)
+            .map(|found| candidate(found, wanted))
             .collect(),
         replacement: replacement(problem),
     }
@@ -121,9 +122,10 @@ pub fn other_editions(offers: &starr_sort::Offers) -> OtherEditions {
     }
 }
 
-fn candidate(found: &choose::Candidate) -> Candidate {
+fn candidate(found: &choose::Candidate, wanted: &Wanted) -> Candidate {
     Candidate {
         edition: found.release,
+        date: wanted.date(found.release),
         tracks: count(found.tracks),
         fit: count(found.fit),
         missing: names(&found.missing.iter().map(title).collect::<Vec<_>>()),
@@ -192,12 +194,13 @@ mod tests {
             candidates: vec![candidate; 12],
             lengths: Vec::new(),
         };
-        let found = findings(&unclear, basis("mark", 7), true);
+        let found = findings(&unclear, &Wanted::default(), basis("mark", 7), true);
         assert_eq!(found.check(), Ok(()));
         assert_eq!(found.candidates[0].missing.count, 50);
         assert!(serde_json::to_string(&found).unwrap().len() < 200_000);
         let found = findings(
             &in_the_way(vec!["a\u{61c}b".to_owned(); 1_000]),
+            &Wanted::default(),
             basis("mark", 7),
             false,
         );

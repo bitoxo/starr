@@ -56,10 +56,12 @@ export function bySection(items: AttentionItem[]): Record<AttentionSection, Atte
 export function withoutItems(data: AdminAttention, ids: readonly string[]): AdminAttention {
   const items = data.items.filter((i) => !ids.includes(i.id))
   if (items.length === data.items.length) return data
-  const groups = bySection(items)
+  // As the server counts: what settles itself is listed only.
+  const counted = items.filter((i) => !i.settlesItself)
+  const groups = bySection(counted)
   return {
     ...data,
-    total: items.length,
+    total: counted.length,
     sections: {
       decide: groups.decide.length,
       fix: groups.fix.length,

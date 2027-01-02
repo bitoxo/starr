@@ -97,7 +97,8 @@ pub struct DecidedAlbums {
 impl Database {
     /// The albums at which the sorter waits for an admin: all, or those of the
     /// acquisitions `ids`. Also while it tries the files of the admin once
-    /// more, whose question then keeps its code.
+    /// more, whose question then keeps its code. Not while the answer can still
+    /// be undone.
     pub async fn albums_asked_about(
         &self,
         ids: Option<&[i64]>,
@@ -132,6 +133,9 @@ impl Database {
              LEFT JOIN acquisition_service b ON b.id = offer.delivered_by AND v.id IS NULL
              WHERE (offer.status IN ('unclear', 'rejected')
                     OR offer.status = 'sorting' AND offer.code IS NOT NULL)
+               AND NOT ",
+            answer_waits!("a.id"),
+            "
                AND (?1 IS NULL OR a.id IN (SELECT value FROM json_each(?1)))
                AND a.id IN ",
             wanted_ids!(),

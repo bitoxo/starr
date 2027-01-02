@@ -21,6 +21,7 @@ export type StarrsLine =
   | 'foundNote'
   | 'foundScene'
   | 'foundSeason'
+  | 'keptOld'
   | 'monitored'
   | 'moved'
   | 'movedMany'
@@ -67,6 +68,7 @@ const LINES: [RegExp, StarrsLine | null][] = [
   [/^“(?<title>.+)” (?:is wanted again|put back on the wishlist)$/, 'wantedAgain'],
   [/^“(?<title>.+)” is the wrong album, wanted again$/, 'wrongAlbum'],
   [/^“(?<title>.+)” is there with the files an admin put back$/, 'putBack'],
+  [/^“(?<title>.+)” is there with the old files an admin kept$/, 'keptOld'],
   [/^“(?<title>.+)” recognised on (?<server>.+) without a MusicBrainz ID \(.*\)$/, 'recognised'],
   [
     /^“(?<title>.+)” is not the album on (?<server>.+) \(“(?<found>.+?)”(?: by |, |\)).*$/,

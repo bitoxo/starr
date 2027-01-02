@@ -5,6 +5,7 @@
 
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::Serialize;
+use starr_core::service_report::ReportStatus;
 use starr_core::sorting::Candidate;
 use starr_db::requests::AcquisitionRecord;
 use starr_db::sorter_questions::{AskedAlbum, Came, NewestDecision};
@@ -13,6 +14,7 @@ use utoipa::ToSchema;
 
 use super::catalog::file_name;
 use super::decisions::DecisionKindDto;
+use super::sorting::NamesDto;
 use super::wishlist::WishlistReport;
 
 /// The sorter reported this about an album that was delivered, while there is
@@ -95,6 +97,9 @@ pub struct AlbumQuestion {
     /// Better files than those that are there are looked for. That ends once
     /// these are sorted.
     searching: bool,
+    /// The sorter has given these files up: `POST /api/v1/admin/sorting/retry`
+    /// has it try them again.
+    retry: bool,
     /// What the files can be taken as; absent when they cannot be sorted as
     /// they are.
     answer: Option<QuestionAnswer>,
@@ -146,21 +151,28 @@ pub struct QuestionAnswer {
 pub struct SuggestedEdition {
     /// Its release ID at `MusicBrainz`.
     id: String,
+    /// When it came out: `1997`, `1997-06` or `1997-06-16`; absent when the
+    /// sorter did not say it.
+    date: Option<String>,
     /// Tracks it has.
     tracks: u32,
     /// Files that are one of them.
     fit: u32,
     /// Files that are none.
     left: u32,
+    /// Tracks without a file: the album would lack them.
+    missing: NamesDto,
 }
 
-impl From<&Candidate> for SuggestedEdition {
-    fn from(candidate: &Candidate) -> Self {
+impl From<Candidate> for SuggestedEdition {
+    fn from(candidate: Candidate) -> Self {
         Self {
             id: candidate.edition.to_string(),
             tracks: candidate.tracks,
             fit: candidate.fit,
             left: candidate.left.count,
+            date: candidate.date,
+            missing: candidate.missing.into(),
         }
     }
 }
@@ -170,11 +182,12 @@ impl From<AskedAlbum> for AlbumQuestion {
         let album = NamedAlbum::from(&asked);
         let answer = asked.question.and_then(|(question, found)| {
             let old_files = found.replacement.map(|old| old.files.len());
-            let edition = found.candidates.first().map(Into::into);
+            let editions = found.candidates.len();
+            let edition = found.candidates.into_iter().next().map(Into::into);
             (old_files.is_some() || edition.is_some()).then_some(QuestionAnswer {
                 question,
                 edition,
-                editions: found.candidates.len(),
+                editions,
                 old_files,
             })
         });
@@ -188,6 +201,7 @@ impl From<AskedAlbum> for AlbumQuestion {
             service: asked.service,
             came: asked.came.into(),
             searching: asked.searching,
+            retry: asked.report.status == ReportStatus::Rejected,
             answer,
         }
     }

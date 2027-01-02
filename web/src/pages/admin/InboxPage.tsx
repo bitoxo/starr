@@ -244,7 +244,7 @@ export default function InboxPage() {
           {t('inbox.openGone')}
         </p>
       )}
-      {total === 0 ? (
+      {items.length === 0 ? (
         <EmptyState
           className="mt-6"
           icon={InboxIcon}

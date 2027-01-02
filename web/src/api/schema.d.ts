@@ -1145,6 +1145,73 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/admin/sorting/answers': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * EXPERIMENTAL. Answer what the sorter asks about several albums. Each
+     *     answer stands for itself: one that comes too late holds up no other. They
+     *     count after ten seconds, whether or not anybody asks again; until then
+     *     they can be undone, nobody is asked about these albums, and the sorter
+     *     does nothing with them. An answer comes to nothing if its question has
+     *     changed by then.
+     */
+    post: operations['give_answers']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/sorting/answers/{id}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * EXPERIMENTAL. Undo the answers given in one call, within ten seconds. The
+     *     questions are open again, as they were.
+     */
+    delete: operations['undo_answers']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/admin/sorting/retry': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * EXPERIMENTAL. Let the sorter try again what it could not sort, once the
+     *     cause is gone. Without an album: all whose folder it did not find, and
+     *     what it waits with because of a fault it told, such as a full disk. It
+     *     also goes on by itself: it looks for a missing folder every 30 seconds,
+     *     and tries again 1 to 30 minutes after another fault.
+     */
+    post: operations['sort_again']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/admin/wishlist': {
     parameters: {
       query?: never
@@ -4832,6 +4899,8 @@ export interface components {
       take?: components['schemas']['AcquisitionTake'] | null
     }
     AcquisitionCandidate: {
+      /** @description When it came out: `1997`, `1997-06` or `1997-06-16`, if known. */
+      date?: string | null
       /** @description Its release ID at `MusicBrainz`. */
       edition: string
       /**
@@ -5348,7 +5417,8 @@ export interface components {
       /**
        * Format: int32
        * @description Items in all sections: the one count for the Inbox badge, heading,
-       *     `document.title` and the admin bell. Neutral private rows count.
+       *     `document.title` and the admin bell. Neutral private rows count, items
+       *     that settle themselves (`settlesItself`) do not.
        */
       total: number
       /**
@@ -5745,6 +5815,11 @@ export interface components {
       /** @description The sorter's own words, in English. */
       message?: string | null
       /**
+       * @description The sorter has given these files up: `POST /api/v1/admin/sorting/retry`
+       *     has it try them again.
+       */
+      retry: boolean
+      /**
        * @description Better files than those that are there are looked for. That ends once
        *     these are sorted.
        */
@@ -6044,6 +6119,12 @@ export interface components {
       request?: components['schemas']['AdminRequest'] | null
       section: components['schemas']['AttentionSection']
       service?: components['schemas']['FailingService'] | null
+      /**
+       * @description Nobody has to do anything: a service that brings albums had trouble
+       *     with some, and it or the next one tries again. Listed, but not counted
+       *     in `total` and `sections`. Absent when it is not so.
+       */
+      settlesItself?: boolean
       setup?: components['schemas']['SetupStep'][] | null
       /**
        * Format: date-time
@@ -6665,7 +6746,7 @@ export interface components {
       /** Format: date-time */
       at: string
       /**
-       * @description The admin's username, with `admin_chose` and `admin_replaced`; absent
+       * @description The admin's username, with the kinds `admin_…`; absent
        *     if it was not kept.
        */
       by?: string | null
@@ -10272,7 +10353,7 @@ export interface components {
       | 'mixtape'
       | 'demo'
       | 'field_recording'
-    /** @description Items per section. */
+    /** @description Items per section, without those that settle themselves. */
     SectionCounts: {
       /** Format: int32 */
       decide: number
@@ -10702,6 +10783,20 @@ export interface components {
     SongPage: {
       items: components['schemas']['SongCard'][]
     }
+    SortAgain: {
+      /**
+       * Format: int64
+       * @description Only this album, whatever kept the sorter from sorting it.
+       */
+      acquisitionId?: number | null
+    }
+    SortedAgain: {
+      /**
+       * Format: int64
+       * @description So many are tried again.
+       */
+      albums: number
+    }
     /**
      * @description A decision and what it rests on. What does not belong to its kind is
      *     empty.
@@ -10758,8 +10853,9 @@ export interface components {
      *     `too_little`, `not_all_fit`, `wrong_album`, `damaged`, `no_audio`,
      *     `rejected_before` (the same files were not wanted for this album),
      *     `not_better` (better files than those there are wanted).
-     *     `admin_chose` (the edition) and `admin_replaced` (the old files could go for
-     *     the new ones: `old`) are an admin's word (`by`) and never the sorter's.
+     *     `admin_chose` (the edition), `admin_replaced` (the old files could go for
+     *     the new ones: `old`) and `admin_kept_old` (they stay instead of the new
+     *     ones: `old`) are an admin's word (`by`) and never the sorter's.
      * @enum {string}
      */
     SorterDecisionKind:
@@ -10782,6 +10878,7 @@ export interface components {
       | 'not_better'
       | 'admin_chose'
       | 'admin_replaced'
+      | 'admin_kept_old'
     /** @description A delivery as it came, and what was decided about it. */
     SorterDelivery: {
       /** Format: int64 */
@@ -10816,6 +10913,68 @@ export interface components {
        *     they were in place.
        */
       settledAt?: string | null
+    }
+    /**
+     * @description `take`: the files are this edition, one of the question's candidates.
+     *     `again`: they are another album; the service that brought them gets it
+     *     again. `keep_old`: the old files named in the question stay and are right,
+     *     and the album is there with them; the new ones are not needed.
+     */
+    SortingAnswer:
+      | {
+          /** Format: int64 */
+          acquisitionId: number
+          /** @enum {string} */
+          answer: 'take'
+          /** @description The release ID of the edition. */
+          edition: string
+          /** @description The ID of the question. */
+          question: string
+        }
+      | {
+          /** Format: int64 */
+          acquisitionId: number
+          /** @enum {string} */
+          answer: 'again'
+          /**
+           * Format: int64
+           * @description The number of the delivery that is asked about.
+           */
+          delivery: number
+        }
+      | {
+          /** Format: int64 */
+          acquisitionId: number
+          /** @enum {string} */
+          answer: 'keep_old'
+          /** @description The ID of the question. */
+          question: string
+        }
+    /**
+     * @description `outdated`: somebody answered already, or the sorter asks something else
+     *     by now, or nothing.
+     * @enum {string}
+     */
+    SortingAnswerOutcome: 'taken' | 'outdated' | 'impossible'
+    SortingAnswerResult: {
+      /** Format: int64 */
+      acquisitionId: number
+      /**
+       * @description With `impossible`: `sorting.edition_not_offered`,
+       *     `sorting.no_old_files`, `acquisitions.correction_open` (the sorter has
+       *     not done what was said before) or `acquisitions.files_in_use`.
+       */
+      code?: string | null
+      result: components['schemas']['SortingAnswerOutcome']
+    }
+    SortingAnswers: {
+      /** @description 1 to 200, each about another album. */
+      answers: components['schemas']['SortingAnswer'][]
+    }
+    SortingAnswersTaken: {
+      /** @description One for each answer, in their order. */
+      results: components['schemas']['SortingAnswerResult'][]
+      undo?: components['schemas']['SortingUndo'] | null
     }
     /** @description An edition, and what comes of choosing it. */
     SortingCandidate: {
@@ -10900,6 +11059,15 @@ export interface components {
       files: string[]
       /** @description In the music folder. */
       folder: string
+    }
+    SortingUndo: {
+      /** @description For `DELETE /api/v1/admin/sorting/answers/{id}`. */
+      id: string
+      /**
+       * Format: int64
+       * @description So long from now.
+       */
+      seconds: number
     }
     /**
      * @description A `podcast` library of a podcast source (Audiobookshelf) with its
@@ -11099,6 +11267,11 @@ export interface components {
     }
     SuggestedEdition: {
       /**
+       * @description When it came out: `1997`, `1997-06` or `1997-06-16`; absent when the
+       *     sorter did not say it.
+       */
+      date?: string | null
+      /**
        * Format: int32
        * @description Files that are one of them.
        */
@@ -11110,6 +11283,8 @@ export interface components {
        * @description Files that are none.
        */
       left: number
+      /** @description Tracks without a file: the album would lack them. */
+      missing: components['schemas']['SortingNames']
       /**
        * Format: int32
        * @description Tracks it has.
@@ -15688,6 +15863,169 @@ export interface operations {
       }
       /** @description `requests.not_found` */
       404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  give_answers: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SortingAnswers']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SortingAnswersTaken']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `sorting.answers_invalid`: none was taken */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  undo_answers: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        /** @description `undo.id` of the answers */
+        id: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description None of them counts */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `sorting.too_late`: they count by now, or were undone before */
+      409: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  sort_again: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SortAgain']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['SortedAgain']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
         headers: {
           [name: string]: unknown
         }

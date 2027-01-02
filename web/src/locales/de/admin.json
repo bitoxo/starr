@@ -1725,6 +1725,7 @@
       "notMonitored": "{{source}} überwacht den Titel nicht, obwohl Starr das eingeschaltet hat.",
       "wantedAgain": "„{{title}}“ wird wieder gesucht.",
       "putBack": "„{{title}}“ ist mit den zurückgeholten Dateien da.",
+      "keptOld": "„{{title}}“ ist mit den alten Dateien da.",
       "recognised": "„{{title}}“ wurde auf {{server}} erkannt.",
       "removedSource": "eine entfernte Quelle",
       "restarted": "Der Titel wird wieder gesucht: Eine andere Anfrage dafür wurde freigegeben.",
@@ -1773,6 +1774,8 @@
       "rejected_before": "{{service}} brachte noch einmal Dateien, die für dieses Album schon abgelehnt waren. Starr hat sie zurückgeschickt.",
       "not_better": "Was {{service}} brachte, ist nicht besser als die vorhandenen Dateien. Starr hat es zurückgeschickt.",
       "admin_chose": "{{by}} hat die Ausgabe gewählt: {{edition}}.",
+      "admin_kept_old_one": "{{by}} hat die alte Datei behalten. Die neuen werden nicht gebraucht.",
+      "admin_kept_old_other": "{{by}} hat die {{count}} alten Dateien behalten. Die neuen werden nicht gebraucht.",
       "admin_replaced_one": "{{by}} hat erlaubt, eine alte Datei zu ersetzen.",
       "admin_replaced_other": "{{by}} hat erlaubt, {{count}} alte Dateien zu ersetzen."
     },

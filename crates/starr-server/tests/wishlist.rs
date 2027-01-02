@@ -7,6 +7,8 @@
 
 mod common;
 
+#[path = "wishlist/answers.rs"]
+mod answers;
 #[path = "wishlist/arrived_wrong.rs"]
 mod arrived_wrong;
 #[path = "wishlist/as_requests.rs"]
