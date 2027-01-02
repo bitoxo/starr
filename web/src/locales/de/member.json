@@ -699,8 +699,8 @@
     "inBell": "In der Glocke",
     "emailListLabel": "Zusätzlich per E-Mail senden",
     "bellListLabel": "Was dir die Glocke meldet",
-    "historyTitle": "Alle Benachrichtigungen",
-    "historyDescription": "Alles, was dir die Glocke gemeldet hat, das Neueste zuerst. Öffne eine Benachrichtigung, um zu ihrem Titel zu gelangen.",
+    "historyTitle": "Alle Meldungen",
+    "historyDescription": "Alles, was dir die Glocke gemeldet hat, das Neueste zuerst. Öffne eine Meldung, um zu ihrem Titel zu gelangen.",
     "emailTitle": "Per E-Mail"
   },
   "follows": {

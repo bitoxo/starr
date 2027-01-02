@@ -484,13 +484,13 @@
   "overQuota_one": "Kontingent überschritten: {{used}} von {{limit}} in den letzten 24 Stunden",
   "overQuota_other": "Kontingent überschritten: {{used}} von {{limit}} in den letzten {{count}} Tagen",
   "notifications": {
-    "bell": "Benachrichtigungen",
-    "bellUnread_one": "Benachrichtigungen, {{count}} ungelesen",
-    "bellUnread_other": "Benachrichtigungen, {{count}} ungelesen",
-    "title": "Benachrichtigungen",
+    "bell": "Meldungen",
+    "bellUnread_one": "Meldungen, {{count}} ungelesen",
+    "bellUnread_other": "Meldungen, {{count}} ungelesen",
+    "title": "Meldungen",
     "markAllRead": "Alle als gelesen markieren",
     "unread": "ungelesen",
-    "loadFailed": "Benachrichtigungen konnten nicht geladen werden.",
+    "loadFailed": "Meldungen konnten nicht geladen werden.",
     "emptyTitle": "Alles ruhig",
     "emptyMember": "Wird eine Anfrage freigegeben, abgelehnt oder ist sie bereit zum Anschauen oder Anhören, erfährst du es hier.",
     "emptyAdmin": "Wartende Freigaben, fehlgeschlagene Downloads, blockierte Importe, Konten, die auf dich warten, und gestörte Dienste erscheinen hier.",
@@ -520,8 +520,8 @@
       "service_failing": "Funktioniert nicht",
       "service_recovered": "Funktioniert wieder"
     },
-    "bellAttention_one": "Benachrichtigungen, {{count}} Sache wartet auf dich",
-    "bellAttention_other": "Benachrichtigungen, {{count}} Sachen warten auf dich",
+    "bellAttention_one": "Meldungen, {{count}} Sache wartet auf dich",
+    "bellAttention_other": "Meldungen, {{count}} Sachen warten auf dich",
     "needYou_one": "{{count}} Sache wartet auf dich",
     "needYou_other": "{{count}} Sachen warten auf dich",
     "nothingNeedsYou": "Gerade wartet nichts auf dich",
@@ -533,10 +533,10 @@
     "earlier": "Früher",
     "repeated_one": "+{{count}} weitere dieser Art",
     "repeated_other": "+{{count}} weitere dieser Art",
-    "seeAll": "Alle Benachrichtigungen ansehen",
+    "seeAll": "Alle Meldungen ansehen",
     "showOlder": "Ältere anzeigen",
     "newTab": "(öffnet in einem neuen Tab)",
-    "olderFailed": "Ältere Benachrichtigungen konnten nicht geladen werden. Versuch es noch einmal."
+    "olderFailed": "Ältere Meldungen konnten nicht geladen werden. Versuch es noch einmal."
   },
   "journey": {
     "cardLabel": "Status von {{title}}",

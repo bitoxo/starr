@@ -1,1 +1,1 @@
-- **Sidebar**: the number beside notifications lines up with the others, also where the word is long.
+- **Sidebar**: the number beside notifications lines up with the others; in German the entry is now called “Meldungen”, which fits beside it.
