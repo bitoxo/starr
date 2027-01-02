@@ -651,7 +651,9 @@ function Row({
   const detailsId = useId()
   // What is stuck counts, not since when: that is under the arrow.
   const dated = place === 'stuck'
-  const more = hasDetails(item) || (dated && item.since != null)
+  // The title of overdue checks says so itself.
+  const since = dated && item.kind !== 'checks_overdue' && item.since != null
+  const more = hasDetails(item) || since
   return (
     <MotionRow
       motion={motion}
@@ -664,7 +666,14 @@ function Row({
       <div className="flex items-center gap-2">
         {/* Thumb, who-and-when and actions are centred against the row; only the text block keeps
             its lines top-aligned inside (design README, "Rows"). */}
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-3 md:[&>[data-actions]]:ml-auto md:[&>[data-actions]]:justify-end">
+        <div
+          className={cn(
+            'flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-3 md:[&>[data-actions]]:ml-auto md:[&>[data-actions]]:justify-end',
+            // On phones in line with the text: what is stuck is read first.
+            dated &&
+              'max-md:gap-y-1 max-md:[&>[data-actions]]:ml-11 max-md:[&>[data-actions]]:flex max-md:[&>[data-actions]>*]:w-auto',
+          )}
+        >
           <div className="flex shrink-0 items-center gap-3">
             {box}
             <ItemThumb item={item} />
@@ -707,7 +716,7 @@ function Row({
             <ItemDetails
               item={item}
               looks={looks}
-              dated={dated}
+              dated={since}
               onResolved={() => onResolved(item.id)}
             />
           </Disclosure>

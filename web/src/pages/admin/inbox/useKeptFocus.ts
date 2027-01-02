@@ -8,12 +8,11 @@ import { focusElement } from '@/lib/returnFocus'
 export const rowOf = (id: string) =>
   document.querySelector<HTMLElement>(`[data-item="${CSS.escape(id)}"]:not([inert])`)
 
-export function focusRow(
-  row: HTMLElement,
-  control = ':is(button:not([disabled]), a[href], input)',
-) {
+/** What a row can be used by. */
+const CONTROL = ':is(button:not([disabled]), a[href], input)'
+
+export const focusRow = (row: HTMLElement, control = CONTROL) =>
   focusElement(row.querySelector<HTMLElement>(control) ?? row)
-}
 
 interface Was {
   element: Element
@@ -36,7 +35,7 @@ function was(target: EventTarget | null): Was | null {
 /**
  * The list changes by itself: an entry goes, changes its place, or a button for several is no
  * longer needed. If the focus was on what goes, it moves to the entry's new row, else to the next
- * one, else to `heading`.
+ * one, else to `heading`. To the row itself: a key meant for what went must not act on another one.
  */
 export function useKeptFocus(
   places: Record<Place, AttentionItem[]>,
@@ -79,7 +78,7 @@ export function useKeptFocus(
       : (PLACES.flatMap((place) => (place === from.together ? places[place] : []))[0] ?? ordered[0])
           ?.id
     const row = next ? rowOf(next) : null
-    if (row) focusRow(row)
-    else if (heading.current) focusElement(heading.current)
+    const to = row ?? heading.current
+    if (to) focusElement(to, { quiet: true })
   })
 }

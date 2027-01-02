@@ -52,7 +52,17 @@ import { MemberLinkEffects } from '../AccountChanges'
 import { Actions } from './Actions'
 import { AlbumMatches } from './AlbumMatches'
 import { AlbumActions, AlbumMatter } from './albums'
-import { aboutSorter, albumName, KIND, requestLink, useCategoryLabel, useItemTitle } from './items'
+import {
+  aboutSorter,
+  albumName,
+  hasChoice,
+  KEEPS_TRYING,
+  KIND,
+  reasonOf,
+  requestLink,
+  useCategoryLabel,
+  useItemTitle,
+} from './items'
 import { LibraryActions } from './LibraryActions'
 import { InboxEntry, useActionError } from './useActionError'
 
@@ -93,7 +103,7 @@ export function ItemThumb({ item }: { item: AttentionItem }) {
   if (request || acquisition || question) {
     return <PosterThumb file={poster} title={title} category={category} />
   }
-  const { icon: Icon } = KIND[item.kind]
+  const Icon = KIND[item.kind]
   return (
     <span
       aria-hidden
@@ -114,40 +124,6 @@ function Technical({ children }: { children: ReactNode }) {
       </pre>
     </div>
   )
-}
-
-/** What a failed or stuck download says itself; nothing of a private one. */
-const reasonOf = ({ kind, acquisition }: AttentionItem) =>
-  !acquisition || acquisition.redacted
-    ? null
-    : (kind === 'failed'
-        ? [acquisition.lastError, acquisition.errorCode].filter(Boolean).join('\n')
-        : acquisition.sourceMessage) || null
-
-const KEEPS_TRYING = ['transient', 'throttled']
-
-/** Whether `ItemMore` has something to say. */
-export const hasMore = (item: AttentionItem) => {
-  const { kind, acquisition, service, accountFailure, category, album } = item
-  switch (kind) {
-    case 'failed':
-      return reasonOf(item) !== null || acquisition?.serviceName == null
-    case 'service_failing':
-      return (service?.waiting ?? 0) > 0
-    case 'category_closed':
-      return category?.sourceName != null
-    case 'account_failed':
-      return Boolean(accountFailure?.detail)
-    case 'album_unlisted':
-      return album != null
-    case 'stuck':
-    case 'own_service_failed':
-    case 'own_service_silent':
-    case 'albums_not_recognised':
-      return true
-    default:
-      return false
-  }
 }
 
 /** The rest about something stuck: its row only says what is wrong and what to do. */
@@ -199,7 +175,7 @@ export function ItemMore({ item }: { item: AttentionItem }) {
           ) : sorter ? (
             <p>{t('inbox.ownFailed.goes')}</p>
           ) : (
-            item.count && <p>{t('inbox.ownFailed.text')}</p>
+            item.message && item.count && <p>{t('inbox.ownFailed.text')}</p>
           )}
         </>
       )
@@ -264,7 +240,7 @@ export function ItemBody({ item, looks }: { item: AttentionItem; looks: boolean 
         } else if (acquisition.errorCode === ARTIST_OFF) {
           text = artistOff(source)
         } else {
-          text = `${t('inbox.failed.sentence', { source, context })} ${reasonOf(item) ? t('inbox.failed.next', { context }) : t('inbox.failed.nextHidden')}`
+          text = `${t('inbox.failed.sentence', { source, context })} ${reasonOf(item) ? t('inbox.failed.next', { source, context }) : t('inbox.failed.nextHidden', { source })}`
         }
       }
       return <p className="text-sm text-text-2">{text}</p>
@@ -378,7 +354,10 @@ export function ItemBody({ item, looks }: { item: AttentionItem; looks: boolean 
             ? t('inbox.ownFailed.noFiles')
             : [
                 item.message && t('inbox.ownFailed.says', { message: item.message }),
-                sorter && t('inbox.ownFailed.sorter'),
+                sorter
+                  ? t('inbox.ownFailed.sorter')
+                  : !item.message &&
+                    t(item.count ? 'inbox.ownFailed.text' : 'inbox.ownFailed.noReason'),
               ]
                 .filter(Boolean)
                 .join(' ')}
@@ -1151,10 +1130,6 @@ function OpenChoice({
     </Actions>
   )
 }
-
-/** An account of that name is there already: link it, or have none. */
-export const hasChoice = ({ conflict }: AttentionItem) =>
-  conflict?.kind === 'nameTaken' && conflict.remoteId != null
 
 export function ConflictChoice({ item, onResolved }: { item: AttentionItem; onResolved: Done }) {
   const { t } = useTranslation('admin')

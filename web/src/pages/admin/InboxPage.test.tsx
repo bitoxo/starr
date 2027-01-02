@@ -136,6 +136,14 @@ const FAILING: AttentionItem = {
   service: { serviceId: 5, serviceName: 'Navidrome', error: 'transient', waiting: 0 },
 }
 
+const CHECKS: AttentionItem = {
+  id: 'checks-overdue',
+  kind: 'checks_overdue',
+  section: 'fix',
+  since: '2026-11-04T10:00:00Z',
+  redacted: false,
+}
+
 const FAILING_DOWNLOAD: AttentionItem = {
   id: 'failed:3',
   kind: 'failed',
@@ -467,6 +475,25 @@ describe('Inbox', () => {
         '/admin/media/services#own-services',
       )
     }
+  })
+
+  it('claims no albums for a service that only asks for the admin', async () => {
+    const own: AttentionItem = {
+      id: 'own-service-failed:1',
+      kind: 'own_service_failed',
+      section: 'fix',
+      redacted: false,
+      ownService: 'First',
+      ownServiceRole: 'adapter',
+    }
+    serve([own, CHECKS])
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    const row = (await screen.findByText('First needs you')).closest('li')!
+    expect(within(row).getByText(/gives no reason/)).toBeTruthy()
+    expect(within(row).queryByText(/albums/)).toBeNull()
+    // Its title says since when: nothing is left for an arrow.
+    const checks = document.querySelector<HTMLElement>('[data-item="checks-overdue"]')!
+    expect(within(checks).queryByRole('button', { name: /^More about/ })).toBeNull()
   })
 
   it('says what is stuck in a line or two, and the rest under the arrow', async () => {
@@ -1242,8 +1269,19 @@ describe('Inbox', () => {
       await waitFor(() =>
         expect(toast).toHaveBeenCalledWith('Approved: Inception', { id: undefined }),
       )
-      expect(document.activeElement?.matches('[data-item="approval:2"] :is(button, input)')).toBe(
-        true,
+      expect(document.activeElement?.closest('[data-item="approval:2"]')).toBeTruthy()
+    })
+
+    it('puts the focus on no action of another entry when one goes by itself', async () => {
+      const inbox = serve([approval(INCEPTION), approval(THRONES)])
+      const { client } = renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+      const approve = await screen.findByRole('button', { name: 'Approve Inception' })
+      approve.focus()
+      inbox.set([approval(THRONES)])
+      await act(() => client.invalidateQueries({ queryKey: ATTENTION_KEY }))
+      await waitFor(() => expect(document.querySelector('[data-item="approval:1"]')).toBeNull())
+      await waitFor(() =>
+        expect(document.activeElement).toBe(document.querySelector('[data-item="approval:2"]')),
       )
     })
   })
@@ -1266,7 +1304,10 @@ describe('Inbox', () => {
       } as unknown as AttentionItem['acquisition'],
     })
     const cases: [object, RegExp][] = [
-      [{}, /^Lidarr could not take it\. Fix there what the arrow shows, then submit it again\.$/],
+      [
+        {},
+        /^Lidarr could not take it\. The arrow shows why\. Fix it in Lidarr, then submit it again\.$/,
+      ],
       [
         { errorCode: 'artist_not_monitored' },
         /Lidarr monitors the album, but not its artist.*Turn on monitoring of the artist in Lidarr, then submit it again\./,

@@ -14,7 +14,10 @@ import {
 import { onlyBack } from '@/lib/albumQuestion'
 import { ATTENTION_KEY } from '@/lib/attention'
 import { askedKey } from '@/lib/inbox'
+import { firstHeading, focusElement } from '@/lib/returnFocus'
 import { showUndoToast } from '@/lib/undo'
+
+import { rowOf } from './useKeptFocus'
 
 export interface Given {
   answer: AlbumAnswer
@@ -39,7 +42,7 @@ export function useAnswers(onSettled: (acquisitionIds: number[]) => void) {
     void client.invalidateQueries({ queryKey: REQUESTS })
   }
 
-  const takeBack = async (id: string) => {
+  const takeBack = async (id: string, acquisitionIds: number[]) => {
     try {
       await takeBackAnswers.mutateAsync(id)
       toast(t('inbox.answers.undone'))
@@ -47,9 +50,17 @@ export function useAnswers(onSettled: (acquisitionIds: number[]) => void) {
       // Too late is no fault, and its text says so.
       if (errorCode(error) === 'sorting.too_late') toast(errorMessage(error))
       else toast.error(errorMessage(error))
-    } finally {
-      readAgain()
     }
+    void client.invalidateQueries({ queryKey: REQUESTS })
+    await client.invalidateQueries({ queryKey: ATTENTION_KEY })
+    // The press was on the message, which goes: on to the first question that is back, once drawn.
+    setTimeout(() => {
+      const active = document.activeElement
+      if (active && active !== document.body && !active.closest('[data-sonner-toast]')) return
+      const back = acquisitionIds.map((one) => rowOf(`album-question:${one}`)).find(Boolean)
+      const to = back ?? firstHeading()
+      if (to) focusElement(to, { quiet: true })
+    })
   }
 
   /** One album by its name and what becomes of it, several by their number. */
@@ -103,7 +114,11 @@ export function useAnswers(onSettled: (acquisitionIds: number[]) => void) {
     if (given.length > 1 || reasons.size === 0) {
       const text = message(given, taken, of('outdated').length, reasons.size)
       if (undo && undo.until > Date.now() + 1000) {
-        showUndoToast({ message: text, until: undo.until, onUndo: () => void takeBack(undo.id) })
+        showUndoToast({
+          message: text,
+          until: undo.until,
+          onUndo: () => void takeBack(undo.id, taken),
+        })
       } else toast(text)
     }
     return reasons

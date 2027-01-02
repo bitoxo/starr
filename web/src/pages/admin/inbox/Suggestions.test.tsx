@@ -6,7 +6,7 @@ import type { AttentionItem } from '@/api/attention'
 import type { AlbumQuestion, SortingCandidate } from '@/api/sorting'
 import { ATTENTION_KEY } from '@/lib/attention'
 import { expectFocusNotOnBody } from '@/test/focus'
-import { fail, ok, renderWithProviders } from '@/test/render'
+import { fail, nothingAt, ok, renderWithProviders } from '@/test/render'
 import { question } from '@/test/sorting'
 
 import InboxPage from '../InboxPage'
@@ -114,7 +114,7 @@ function serve(items: AttentionItem[], adapter = true) {
         }),
       )
     }
-    return Promise.resolve(ok([]))
+    return Promise.resolve(ok(nothingAt(path)))
   })
   return {
     set: (next: AttentionItem[]) => {
@@ -284,6 +284,7 @@ describe('suggestions', () => {
     fireEvent.click(await screen.findByRole('checkbox', { name: /Album 2/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Take 1' }))
     await waitFor(() => expect(undo.showUndoToast).toHaveBeenCalled())
+    ;(document.activeElement as HTMLElement).blur()
     await act(async () => undoOf().onUndo())
     expect(api.DELETE).toHaveBeenCalledWith(`${ANSWERS}/{id}`, {
       params: { path: { id: 'u-1' } },
@@ -294,6 +295,10 @@ describe('suggestions', () => {
     )
     expect(screen.getByRole('checkbox', { name: /Album 2/ }).getAttribute('data-state')).toBe(
       'unchecked',
+    )
+    // The press was on the message, which is gone.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(document.querySelector('[data-item$=":1"]')),
     )
   })
 

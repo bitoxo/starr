@@ -10,8 +10,8 @@ import { albumTitles, onlyAlbum, useJourneyTitle } from '@/lib/journey'
 
 import { AdminDocsLink } from '../AdminDocsLink'
 import { AlbumRest } from './albums'
-import { ConflictChoice, hasChoice, hasMore, ItemMore } from './InboxItem'
-import { itemTopic } from './items'
+import { ConflictChoice, ItemMore } from './InboxItem'
+import { hasChoice, hasMore, itemTopic } from './items'
 import { InboxEntry } from './useActionError'
 
 /** Whether there is more to an entry than its row says. */

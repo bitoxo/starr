@@ -424,6 +424,9 @@ function EditionChoice({
           {t('common:apiErrors.sorting.outdated')}
         </p>
       )}
+      {question?.changed && same && (
+        <p className="text-sm text-warn">{t('decisions.asked.take.changed')}</p>
+      )}
       {question && same && (
         <Editions
           question={question}
