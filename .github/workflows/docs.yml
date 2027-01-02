@@ -10,8 +10,9 @@ name: Docs
 # this workflow by hand (Actions > Docs > Run workflow).
 #
 # The paths are what the site is built from: its folder, the configuration
-# reference, and CHANGELOG.md for the number of the release it describes; and the
-# pages the app links to (web/src/lib/docs), which the check compares with it.
+# reference, and CHANGELOG.md and Cargo.toml for the numbers of the releases it
+# describes; and the pages the app links to (web/src/lib/docs), which the check
+# compares with it.
 on:
   push:
     branches: [main]
@@ -19,6 +20,7 @@ on:
       - 'docs/site/**'
       - 'docs/configuration.md'
       - 'CHANGELOG.md'
+      - 'Cargo.toml'
       - 'web/src/lib/docs/**'
       - '.github/workflows/docs.yml'
   pull_request:

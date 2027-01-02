@@ -130,6 +130,7 @@ docker logs starr-worker
 - The setup token and everything about sign-in are in the log of `starr-web`; jobs and your services are in that of `starr-worker`.
 - Commands go to the web container: `docker exec starr-web starr admin recover admin`.
 - A [backup](/backups/#make-a-backup) needs the folders `worker-key` and `web-key` too.
+- [The sorter](/sorter/#with-two-containers), if you run it, talks to `starr-web`.
 - Always update both together, to the same version. The database is changed only once.
 - Only one worker runs jobs at a time. A second one on the same folder does no harm: it waits, and takes over within about 15 seconds when the first stops, or a little over a minute after a crash.
 - Keep backups that contain `secret.key` out of `config`, because the web container can read everything in there.

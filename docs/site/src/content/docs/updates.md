@@ -62,6 +62,7 @@ That is all. The database stays as it is, and nothing you did since the update i
 
 - **From 0.17.0 back to 0.16.0, if music uses Starr instead of Lidarr:** first [go back to Lidarr](/leaving-lidarr/#go-back) and move the open albums there. 0.16.0 doesn't know music without Lidarr: it takes no music requests, and open albums seem to be searched for without end. If you are on 0.16.0 already, update again, or choose Lidarr as the source of music there; the open albums wait until you update.
 - **If music has used Starr before,** the log of 0.16.0 can say that the secret key doesn't match, even if you went back to Lidarr first. The key is fine: leave `secret.key` as it is.
+- **If you run the [sorter](/sorter/):** put the same number there too. 0.16.0 and older have no sorter. So before you go back to one of them, [remove it](/sorter/#going-back) in Starr and stop its container, then take it out of `compose.yaml`, and only then change the number.
 - With `latest` in the file there is no way back: write the number.
 - "One release" means the entry directly below in the changelog, even if only the last number differs.
 - Check afterwards as after an update.
@@ -130,7 +131,7 @@ Before a large release there can be a beta, such as `0.17.0-beta.1`: what the re
 2. Write the full number into `compose.yaml`, for example `ghcr.io/bitoxo/starr:0.17.0-beta.1`. Replace `latest` too, in every place where the image of Starr stands: with [two containers](/two-containers/) in both, and for the [sorter](/sorter/) if you run it.
 3. Go on as with any [update](#3-get-the-new-version), and [check it](#4-check-it).
 
-**To go back,** write the number of the last final release, for example `0.16.0` after `0.17.0-beta.1`, and follow [Go back one release](#go-back-one-release). If music uses Starr instead of Lidarr, take the step described there first. 0.16.0 has no sorter: if you run one, [remove it](/sorter/#going-back) and stop its container before you change the number, then take it out of `compose.yaml`. The way back to the last final release is tested as for a release; going back from one beta to an earlier one is not.
+**To go back,** write the number of the last final release, for example `0.16.0` after `0.17.0-beta.1`, and follow [Go back one release](#go-back-one-release). If music uses Starr instead of Lidarr, take the step described there first. The same goes for the sorter. The way back to the last final release is tested as for a release; going back from one beta to an earlier one is not.
 
 **To go on,** write the number of the next beta, or of the final release once it is out, and update as usual. Don't change to `latest` before that: it would take you back to the last final release.
 

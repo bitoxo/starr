@@ -117,9 +117,9 @@ GET /api/v1/acquisition/wanted?since=<next>
 | `released` | `false` only if the date changed to a later one after you got the album. |
 | `tracks` | How many tracks the album should have: if the sorter has sorted a part of it, as many as that edition has. May be `null`. |
 | `tracksOnServer` | How many of them your music server has already. More than 0 means that only a part is missing, or that yours is another edition. |
-| `quality` | What the admin chose under **Quality**: `best` (the best you can get), `lossless` (lossless or nothing) or `compact` (compressed, to save space). If you can't get it so, report `not_found`. |
+| `quality` | What the admin chose under **Quality**: `best` (the best you can get, also MP3 or another lossy format if there is nothing better), `lossless` (lossless or nothing) or `compact` (compressed, to save space). If you can't get it so, report `not_found`. |
 | `status` | What you reported last. `null` if the album is new to you, or came back. |
-| `again` | Usually `null`. Otherwise you delivered this album before and it wasn't right: `reason` is `wrong_album` or `incomplete`, and `message` may say more. Bring something else. If that isn't right either, the next service gets the album. |
+| `again` | Usually `null`. Otherwise you delivered this album before and it wasn't right: `reason` is `wrong_album` or `incomplete`, and `message` may say more. Bring something else. If that isn't right either, the next service gets the album. See [When an album comes back](#when-an-album-comes-back). |
 
 Starr can add fields without a new version, so ignore those you don't know.
 
@@ -134,6 +134,25 @@ So that you miss nothing:
 - Go by `id`, since an album can come more than once.
 
 Albums you no longer have are not announced, and neither is a change to a field: the whole list has the current values. You learn it from the answer to your next report, or because the whole list no longer has the album.
+
+### When an album comes back
+
+It has the same `id` as before, and `status` is `null`. What `again` says depends on why it is back:
+
+| Why | `again` |
+| --- | --- |
+| The sorter sent your files back. | `wrong_album` or `incomplete`, with a `message` that says why |
+| An admin said that it is the **Wrong album**, or selected **Get it again**. | `wrong_album`, without a `message` |
+| An admin wants better files (**Poor quality**). | `incomplete`, without a `message` |
+| You passed it on, by a report, by 24 hours of silence or because your files went back twice, and it is your turn again. | `null`, or still what was said when files of yours went back last |
+| You brought only a part of it, and it is your turn again. | the same; `tracksOnServer` is more than 0 |
+| All services had their turn, the sorter asked about the best of what came, and an admin selected **Get it again**. | `null` |
+| An admin [started the album over](/music-without-lidarr/#call-starrs-api). | `null` |
+| The request was revoked, and the album requested again. | `null` |
+
+So with `again`, a delivery of yours wasn't right. **Without it, you can't tell** whether an album you delivered before was wrong or is only wanted once more: Starr doesn't say. Unless only a part is missing, look for something other than what you brought for this `id` before, and if there is nothing, bring the same again. That is what the [sample adapter](/build-an-adapter/) does.
+
+Don't remember that you found nothing: look anew each time.
 
 ## Look closely at one album
 
@@ -243,6 +262,22 @@ It depends on whether you run [Starr's sorter](/sorter/).
 Use only folders named after an `id` you got. The folder `own` beside them is the admin's: never write or delete anything there.
 
 Run your service as the same user as the sorter, which has to move your files. Use FLAC, MP3, M4A, Ogg Vorbis or Opus. Tags help, above all MusicBrainz IDs; otherwise name the files with number and title, such as `01 - Airbag.flac`.
+
+### What the sorter accepts
+
+The sorter compares your files with the album's editions, the same ones you get when you [look closely at one album](#look-closely-at-one-album). So you can check most of this before you deliver:
+
+| Rule | If not, it comes back as |
+| --- | --- |
+| **Length:** every file is at most 12 seconds shorter or longer than its track (`lengthMs`). One file that is clearly a track by its ID or title, but not by its length, sends the whole album back. Tracks for which no edition has a length aren't checked. | `incomplete` |
+| **Which track it is:** each file has a MusicBrainz track or recording ID in its tags, or a title that fits, along with the number or the length. Number and length alone count within 3 seconds; if more than a quarter of the files have no more than that, there must be at least three, and they must fit no other edition. | `wrong_album` |
+| **Names:** album and artist in the tags, if there are any, are those of the order, and so is a release group ID (`releaseGroup`). Additions such as "(Deluxe Edition)" don't matter, but others can make it another album. A file with the right track or recording ID may have other names. | `wrong_album` |
+| **Enough of it:** the files have every track of one edition, or at least three quarters of them belong to one. Missing tracks are no fault, unless better files are wanted. Files that are left over stay in the folder. | `wrong_album` |
+| **Whole files:** none is damaged, and at least one is in a format named above. | `incomplete` |
+| **Better, if an admin wants better files:** they have every track of the edition and every one that is there now, and aren't of lower quality. | `incomplete` |
+| **Not the same again:** the files weren't refused for this album before. | as the first time |
+
+There are exceptions, such as a length that two services bring. [How it decides](/sorter/#how-it-decides) has them. What [the sorter can't sort](/sorter/#it-cant-sort-them), such as too many files, doesn't come back: it waits for the admin. With [old music in the way](/sorter/#old-music-in-the-way), an album may wait for the admin too.
 
 If the files aren't right, the album comes back to you with [`again`](#get-your-albums). The sorter has then moved the old ones away. If a folder for the order is there all the same when you begin, empty it before you report `downloading`, and take away `.done` before anything else.
 
