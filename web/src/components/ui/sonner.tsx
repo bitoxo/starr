@@ -1,6 +1,7 @@
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
 
 import { useToastsClearOfPressed } from '@/lib/toastsClear'
+import { useToastsInReach } from '@/lib/toastsReach'
 
 // Clear of the menu, of a selection bar, of the screen's edges (`index.css`) and of the button just
 // pressed.
@@ -8,6 +9,7 @@ const BOTTOM = 'max(var(--toast-bottom), var(--over-pressed, 0px))'
 
 export function Toaster(props: ToasterProps) {
   useToastsClearOfPressed()
+  useToastsInReach()
   return (
     <Sonner
       theme="dark"

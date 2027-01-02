@@ -1,1 +1,1 @@
-- **Albums the sorter isn't sure about**: a line says what is wrong and what Starr suggests. Take the files as they are, use your own, or get the album again.
+- **Albums the sorter isn't sure about**: you read what is wrong and what Starr suggests. Take the files, keep your old ones, use others, or get the album again.

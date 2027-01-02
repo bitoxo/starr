@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { albumStory } from '@/lib/albumStory'
 import { type Answer, answersTo, onlyBack } from '@/lib/albumQuestion'
 
+import { AnswerButton } from '../inbox/AnswerButton'
 import { AnswerDialog } from './AnswerDialog'
 import { DecisionReasons } from './DecisionReasons'
 import { useDecisionText } from './text'
@@ -17,7 +18,7 @@ import { Why } from './Why'
 
 /*
  * An album at which the sorter waits for an admin: one question, a suggestion and at most three
- * answers. The Inbox shows it as a card, the request at its album; both with what is here.
+ * answers, as the opened request shows it. The Inbox has its lines in `../inbox/albums.tsx`.
  */
 
 /** Until the services are known, one of them is taken to look: the buttons shall not jump. */
@@ -99,7 +100,7 @@ function AskedReasons({ question }: { question: AlbumQuestion }) {
 
 /**
  * The answers as buttons, the suggested one first. Each opens a dialog that says what happens to
- * the files before anything does. `onAnswered`: the question is settled.
+ * the files before anything does; only that old files stay needs none, as it can be undone. `onAnswered`: the question is settled.
  */
 export function AskedAnswers({
   question,
@@ -116,8 +117,11 @@ export function AskedAnswers({
   const [open, setOpen] = useState<Answer | null>(null)
   // What the admin saw on opening: the answer is to that, also if the sorter asks anew meanwhile.
   const [seen, setSeen] = useState<{ answer: Answer; question: AlbumQuestion } | null>(null)
+  const old = question.answer?.oldFiles != null
   const action = (answer: Answer) =>
-    t(`decisions.asked.${answer === 'again' && onlyBack(question) ? 'back' : answer}.action`)
+    answer === 'take' && old
+      ? t('inbox.yours.replace')
+      : t(`decisions.asked.${answer === 'again' && onlyBack(question) ? 'back' : answer}.action`)
   const buttons: ReactNode[] = offered.map((answer) => (
     <Button
       key={answer}
@@ -135,6 +139,19 @@ export function AskedAnswers({
       {action(answer)}
     </Button>
   ))
+  if (old) {
+    buttons.splice(
+      offered.indexOf('take') + 1,
+      0,
+      <AnswerButton
+        key="keep_old"
+        word="keep_old"
+        question={question}
+        looks={looks}
+        onResolved={onAnswered}
+      />,
+    )
+  }
   return (
     <>
       {buttons}

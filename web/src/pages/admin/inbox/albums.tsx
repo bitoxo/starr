@@ -4,13 +4,11 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 
-import { useApiErrorMessage } from '@/api/errors'
-import { type AlbumAnswer, type AlbumQuestion, useSortAgain } from '@/api/sorting'
+import { type AlbumQuestion, useSortAgain } from '@/api/sorting'
 import { ActionButton } from '@/components/ActionButton'
 import { Button } from '@/components/ui/button'
-import { answersTo, onlyBack } from '@/lib/albumQuestion'
-import { askedKey, type Collected, type TakenEdition } from '@/lib/inbox'
-import { pressSubject } from '@/lib/pressGuard'
+import { answersTo } from '@/lib/albumQuestion'
+import type { Collected, TakenEdition } from '@/lib/inbox'
 import { cn } from '@/lib/utils'
 
 import { AnswerDialog } from '../decisions/AnswerDialog'
@@ -18,9 +16,9 @@ import { AskedWhy } from '../decisions/AskedAlbum'
 import { useServerNames } from '../decisions/servers'
 import { useDecisionText, useNames } from '../decisions/text'
 import { Actions } from './Actions'
+import { AnswerButton, type Word } from './AnswerButton'
 import { requestLink } from './items'
 import { useActionError } from './useActionError'
-import { useAnswers } from './useAnswers'
 
 /*
  * An album at which the sorter waits, as the Inbox shows it: what is the matter in a line, and its
@@ -250,8 +248,6 @@ export function AlbumMatter({ question, looks }: { question: AlbumQuestion; look
   )
 }
 
-type Word = 'take' | 'keep_old' | 'again'
-
 /** The answers of a row of its own: two at once, the others under the arrow. */
 function useRowAnswers(question: AlbumQuestion, looks: boolean) {
   const { offered, suggested } = answersTo(question, looks)
@@ -284,7 +280,7 @@ export function AlbumActions({
           word={word}
           question={question}
           looks={looks}
-          main={index === 0 && !own && !question.retry}
+          variant={index === 0 && !own && !question.retry ? 'secondary' : undefined}
           onResolved={onResolved}
         />
       ))}
@@ -315,97 +311,5 @@ export function AlbumRest({
       ))}
       {!own && <OwnFiles question={question} looks={looks} />}
     </AlbumDetails>
-  )
-}
-
-function AnswerButton({
-  word,
-  question,
-  looks,
-  main = false,
-  onResolved,
-}: {
-  word: Word
-  question: AlbumQuestion
-  looks: boolean
-  main?: boolean
-  onResolved: () => void
-}) {
-  const { t } = useTranslation('admin')
-  const errorMessage = useApiErrorMessage()
-  const { send, stillAsks, busy } = useAnswers(onResolved)
-  const { error, clear, fail } = useActionError()
-  // An error belongs to the question it came with.
-  const key = askedKey(question, looks)
-  const [about, setAbout] = useState(key)
-  if (about !== key) {
-    setAbout(key)
-    clear()
-  }
-  // What the admin saw on opening: the answer is to that, also if the sorter asks anew meanwhile.
-  const [seen, setSeen] = useState<AlbumQuestion | null>(null)
-  const [open, setOpen] = useState(false)
-  const { acquisitionId, delivery, answer, title } = question
-  const label =
-    word === 'again'
-      ? t(`decisions.asked.${onlyBack(question) ? 'back' : 'again'}.action`)
-      : word === 'keep_old'
-        ? t('inbox.yours.keep')
-        : t(answer?.oldFiles != null ? 'inbox.yours.replace' : 'decisions.asked.take.action')
-
-  const give = async (given: AlbumAnswer) => {
-    clear()
-    try {
-      const reasons = await send([{ answer: given, question }])
-      const reason = reasons.get(acquisitionId)
-      if (!reason) return
-      if (stillAsks(question, looks)) fail(reason, title)
-      else {
-        toast.error(title, { description: t('inbox.rowError', { message: errorMessage(reason) }) })
-      }
-    } catch (e) {
-      fail(e, title)
-    }
-  }
-  const press = () => {
-    if (word === 'again') void give({ answer: word, acquisitionId, delivery })
-    else if (word === 'keep_old') {
-      if (answer) void give({ answer: word, acquisitionId, question: answer.question })
-    } else {
-      setSeen(question)
-      setOpen(true)
-    }
-  }
-  return (
-    <>
-      <ActionButton
-        size="sm"
-        variant={main ? 'secondary' : 'ghost'}
-        busy={busy}
-        {...pressSubject(key)}
-        aria-label={t('decisions.asked.label', { answer: label, title })}
-        onClick={press}
-      >
-        {label}
-      </ActionButton>
-      {error && (
-        <p role="alert" className="basis-full text-sm text-bad">
-          {t('inbox.rowError', { message: error })}
-        </p>
-      )}
-      {seen && (
-        <AnswerDialog
-          answer="take"
-          question={seen}
-          searched={looks}
-          open={open}
-          onClose={() => setOpen(false)}
-          onAnswered={() => {
-            setOpen(false)
-            onResolved()
-          }}
-        />
-      )}
-    </>
   )
 }

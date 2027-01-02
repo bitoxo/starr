@@ -198,9 +198,9 @@ The same question stands at the album when you open the request, also if the alb
 | **Use my files** | Names the folder for [files of your own](#sort-files-of-your-own), and how the sorter learns that they are there. |
 | **Get it again** | What came isn't right: it goes back, and [your services search again](#the-files-arent-right). Not for files you brought yourself. If the album is there and nobody looks for better files, the button is **Send it back**, and nobody searches. |
 
-Where old files are in the way, the Inbox has **Take the new ones** and **Keep the old ones** instead. If you keep them, they are right for Starr, and nobody searches for others.
+Where old files are in the way, the answers are **Take the new ones** and **Keep the old ones**, and you can still get the album again. If you keep them, they are right for Starr, and nobody searches for others.
 
-Only the answers that work for the question are there. Before your files would move, Starr names them and asks once more. All other answers in the Inbox can be undone for 10 seconds. The code is under **Why?** → **Technical details** as the sorter's message, and in its log, `docker logs starr-sort`.
+Only the answers that work for the question are there. Before your files would move, Starr names them and asks once more. All other answers in the Inbox, and **Keep the old ones** in the request too, can be undone for 10 seconds. The code is under **Why?** → **Technical details** as the sorter's message, and in its log, `docker logs starr-sort`.
 
 After you have changed something in `incoming/<id>/` or `incoming/own/<id>/`, delete the file `.done` there and make it again: `touch incoming/<id>/.done`. The sorter then tries once more, and these files stay where they are if they still aren't right. It also tries again after a restart, twice a day, and when you select **Try again** in the Inbox.
 

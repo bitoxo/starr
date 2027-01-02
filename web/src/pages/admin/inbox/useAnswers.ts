@@ -14,7 +14,7 @@ import {
 import { onlyBack } from '@/lib/albumQuestion'
 import { ATTENTION_KEY } from '@/lib/attention'
 import { askedKey } from '@/lib/inbox'
-import { firstHeading, focusElement } from '@/lib/returnFocus'
+import { focusBack } from '@/lib/returnFocus'
 import { showUndoToast } from '@/lib/undo'
 
 import { rowOf } from './useKeptFocus'
@@ -58,8 +58,7 @@ export function useAnswers(onSettled: (acquisitionIds: number[]) => void) {
       const active = document.activeElement
       if (active && active !== document.body && !active.closest('[data-sonner-toast]')) return
       const back = acquisitionIds.map((one) => rowOf(`album-question:${one}`)).find(Boolean)
-      const to = back ?? firstHeading()
-      if (to) focusElement(to, { quiet: true })
+      focusBack(null, () => back ?? null)
     })
   }
 
