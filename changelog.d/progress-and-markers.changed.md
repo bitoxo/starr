@@ -1,1 +1,1 @@
-- **Progress and tabs**: progress bars glide to their new value, your requests show a small string of beads, and the marker of tabs and filters glides to your choice. (#80)
+- **Progress and tabs**: progress bars glide to their new value, and the marker of tabs and filters glides to your choice. (#80)

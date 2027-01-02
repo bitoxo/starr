@@ -428,7 +428,7 @@ async fn a_request_the_source_did_not_take_yet_says_that_starr_tries_again() {
     // The member: that it takes longer, not where or why.
     let mine = s.as_member(&s.noah, get("/api/v1/requests")).await;
     let current = step(&mine.body[0]["items"][0]);
-    assert_eq!(current["note"], "trying_again", "{}", mine.raw);
+    assert_eq!(current["note"], "takes_longer", "{}", mine.raw);
     assert_eq!(current["detail"], Value::Null);
     assert_eq!(current["nextAt"], Value::Null);
     assert!(!mine.raw.contains("refused") && !mine.raw.contains("radarr"));

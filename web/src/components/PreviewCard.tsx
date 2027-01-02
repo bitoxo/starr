@@ -17,7 +17,6 @@ import { cachedMusicDetails, type TitleCard, useOpenIn } from '@/api/discover'
 import { InBrowser, OpenInAnchor, useOpenTargets } from '@/components/OpenIn'
 import { Cover } from '@/components/Poster'
 import { QuickRequest } from '@/components/QuickRequest'
-import { ProgressBar } from '@/components/RequestStatus'
 import { Skeleton } from '@/components/Skeleton'
 import { TitleFacts } from '@/components/TitleFacts'
 import { Button } from '@/components/ui/button'
@@ -25,7 +24,14 @@ import { cssTime, useReducedMotion } from '@/lib/motion'
 import { type Peek, type PeekFact, peekOf } from '@/lib/peek'
 import type { PreviewAnchor } from '@/lib/preview'
 import { safeInsets } from '@/lib/safeArea'
-import { cardState, STATES, stateLabel, type StateTone, type StateView } from '@/lib/states'
+import {
+  cardState,
+  isThere,
+  STATES,
+  stateLabel,
+  type StateTone,
+  type StateView,
+} from '@/lib/states'
 import { sampleCoverTint } from '@/lib/tint'
 import { cn } from '@/lib/utils'
 
@@ -525,7 +531,7 @@ function PreviewActions({
 }) {
   const { t } = useTranslation('member')
   const state = cardState(card)
-  const ready = state?.key === 'available' || state?.key === 'partlyAvailable'
+  const ready = isThere(state)
   const openIn = useOpenIn(card, ready)
   const [target] = useOpenTargets(openIn.links)
   return (
@@ -560,9 +566,6 @@ function PreviewActions({
         <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1">
           <InBrowser targets={[target]} tabIndex={-1} />
         </div>
-      )}
-      {state?.key === 'downloading' && state.percent != null && (
-        <ProgressBar value={state.percent} className="mt-2.5 w-full [&>span:first-child]:flex-1" />
       )}
     </>
   )

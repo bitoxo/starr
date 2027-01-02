@@ -39,7 +39,7 @@ A library belongs to one category. A category can have several libraries, such a
 
 Look at a movie you have, as a member.
 
-**You see** **Available**, and **Open in** with the name of your server.
+**You see** **There** (before 0.17.0 **Available**), and **Open in** with the name of your server.
 
 **If it goes wrong:**
 

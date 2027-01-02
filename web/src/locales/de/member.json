@@ -47,8 +47,7 @@
         "inService": "in {{service}}",
         "inServiceSince": "in {{service}} seit {{date}}",
         "requested": "angefragt am {{date}}",
-        "since": "seit {{date}}",
-        "downloaded": "{{percent}} heruntergeladen"
+        "since": "seit {{date}}"
       }
     },
     "kind": {
@@ -72,7 +71,7 @@
       "rating": "Bewertung",
       "certification": "Altersfreigabe {{rating}}",
       "about": "Über {{title}}",
-      "stateIn": "{{state}} in {{service}}"
+      "stateIn": "{{state}} · {{service}}"
     },
     "browseOnly": "Stöbere darin, was andere hören, und sieh, was schon in deiner Bibliothek ist.",
     "peek": {
@@ -367,7 +366,6 @@
     "chooseHint": "Hak die Alben an, die du willst; Starr besorgt genau diese.",
     "select": "{{title}} auswählen",
     "thisAlbum": "dieses Album",
-    "isAvailable": "Das ist bereit zum Anhören.",
     "discography": "Diskografie",
     "similarArtists": "Ähnliche Künstler",
     "similarFollow": "Folgen: {{brings}}",
@@ -468,7 +466,7 @@
       "looking": "Notiert",
       "found": "Gefunden",
       "over_quota": "Gefunden, Kontingent aufgebraucht",
-      "available": "Verfügbar",
+      "available": "Da",
       "closed": "Geschlossen",
       "text_looking": "Starr fragt es an, sobald das möglich ist.",
       "text_found": "Starr fragt es innerhalb der nächsten Stunde an.",
@@ -562,12 +560,11 @@
     "requestedApproved": "Freigegeben: Starr sagt Bescheid, wenn es da ist.",
     "skipped": "Ausgelassen:",
     "skipReason": {
-      "available": "{{unit}} ist schon verfügbar",
+      "available": "{{unit}} ist schon da",
       "already_requested": "{{unit}} ist schon von dir angefragt"
     },
     "seeRequests": "Deine Anfragen ansehen",
     "notRequestable": "Anfragen in dieser Kategorie sind noch nicht offen.",
-    "isAvailable": "Das ist bereit zum Anschauen.",
     "isRequestedByMe": "Das hast du angefragt. Verfolge es unter Anfragen.",
     "isRequestedByOthers": "Das hat schon jemand angefragt. Frag es auch an, um es unter Anfragen zu verfolgen.",
     "seasonLabel": "Staffel {{number}}",
@@ -587,13 +584,14 @@
     "emptyTitle": "Noch keine Anfragen",
     "emptyDescription": "Finde etwas unter Entdecken oder such danach, und frag es dann an.",
     "toDiscover": "Zu Entdecken",
+    "open": "Öffnen",
+    "openLabel": "{{title}} in {{service}} öffnen",
+    "more": "Mehr zu {{title}}",
     "withdraw": "Zurückziehen",
-    "withdrawLabel": "Den offenen Teil von {{title}} zurückziehen",
     "withdrawn": "Anfrage zurückgezogen.",
     "rejectReason": "Grund: {{reason}}",
     "revokeReason": "Von einem Admin widerrufen. Grund: {{reason}}",
     "cancel": "Anfrage abbrechen",
-    "cancelLabel": "Anfrage für {{title}} abbrechen",
     "cancelTitle": "Anfrage für {{title}} abbrechen?",
     "cancelDescription": "Starr fragt nicht mehr danach. Nichts wird gelöscht, und Staffeln, die schon heruntergeladen werden, bleiben. Du kannst es später noch einmal anfragen.",
     "cancelDescription_wishlist": "Nichts wird gelöscht. Du kannst es später noch einmal anfragen.",
@@ -601,38 +599,23 @@
     "cancelConfirm": "Anfrage abbrechen",
     "cancelled": "Anfrage abgebrochen.",
     "hide": "Ausblenden",
-    "hideLabel": "{{title}} in dieser Liste ausblenden",
     "hidden": "Aus deiner Liste ausgeblendet.",
     "unhide": "Wieder einblenden",
-    "unhideLabel": "{{title}} wieder in dieser Liste zeigen",
     "hiddenChip": "Ausgeblendet",
     "showHidden": "Ausgeblendete zeigen",
     "following": "Du folgst neuen Staffeln",
     "followingArtist": "Du folgst diesem Künstler",
     "newOnLabel": "Neu auf dem Label {{label}}",
     "foundByFollow": "Angefragt, weil du folgst",
-    "requestedOn": "Angefragt am {{date}}",
-    "itemsLabel": "Staffeln von {{title}}",
-    "albumsLabel": "Alben von {{title}}",
-    "hideTooltip": "In dieser Liste ausblenden",
-    "seasonShort": "S{{number}}",
-    "journeyStep": "Schritt {{step}} von {{total}}",
     "jumpLabel": "Zu einer Gruppe springen",
     "groups": {
       "active": {
         "title": "Unterwegs",
-        "lead": "Freigegeben und auf dem Weg in deine Bibliothek.",
         "jump": "unterwegs"
       },
-      "waiting": {
-        "title": "Wartet auf Freigabe",
-        "lead": "Ein Admin muss noch zustimmen.",
-        "jump": "zur Freigabe"
-      },
       "ready": {
-        "title": "Bereit",
-        "lead": "In deiner Bibliothek, ganz oder zum Teil. Viel Spaß.",
-        "jump": "bereit"
+        "title": "Da",
+        "jump": "da"
       },
       "closed": {
         "title": "Abgeschlossen",
@@ -641,16 +624,7 @@
       }
     },
     "notes": {
-      "canWithdraw": "Du kannst sie zurückziehen, bis ein Admin sie freigibt.",
-      "canCancel": "Du kannst abbrechen, was noch nicht heruntergeladen wird.",
-      "canCancel_wishlist": "Du kannst abbrechen, was noch nicht da ist.",
-      "stuck": "Dauert länger als üblich. Dein Admin weiß Bescheid – du musst nichts tun.",
-      "failed": "Starr konnte es diesmal nicht besorgen. Dein Admin weiß Bescheid und schaut es sich an.",
-      "failed_wishlist": "Das hat nicht geklappt. Dein Admin weiß Bescheid und schaut es sich an.",
-      "readySince": "Bereit seit {{date}}",
-      "withdrawnOn": "Du hast sie am {{date}} zurückgezogen.",
-      "withdrawn": "Du hast sie zurückgezogen.",
-      "removed": "Du kannst es noch einmal anfragen."
+      "withdrawnOn": "Du hast sie am {{date}} zurückgezogen."
     },
     "filters": {
       "state": "Anfragen zeigen",
@@ -658,9 +632,9 @@
       "allCategories": "Alle",
       "states": {
         "all": "Alle",
-        "waiting": "Wartet auf Freigabe",
+        "waiting": "Angefragt",
         "active": "Unterwegs",
-        "ready": "Bereit",
+        "ready": "Da",
         "closed": "Abgeschlossen"
       },
       "noneTitle": "Keine Anfragen passen zu diesen Filtern",
@@ -796,7 +770,7 @@
     "performers": "Darsteller",
     "back": "Zurück",
     "requestsClosed": "Anfragen sind in diesem Bereich noch nicht offen. Du kannst stöbern, aber nichts anfragen.",
-    "skippedToast": "{{count}} ausgelassen: schon verfügbar oder schon von dir angefragt",
+    "skippedToast": "{{count}} ausgelassen: schon da oder schon von dir angefragt",
     "select": "{{title}} auswählen",
     "selection": "{{count}} ausgewählt",
     "selectionHint": "Wähle bis zu {{max}} Szenen aus, um sie zusammen anzufragen.",
@@ -844,7 +818,6 @@
     "sceneSide": "Anfrage und weitere Szenen",
     "requestScene": "Szene anfragen",
     "requestedByOthers": "Diese Szene hat schon jemand angefragt.",
-    "isAvailable": "Diese Szene ist in der Bibliothek dieses Bereichs.",
     "openInHint": "Öffnet die Bibliothek dieses Bereichs; bis die Szene selbst dort erscheint, kann es einen Moment dauern.",
     "description_heading": "Beschreibung",
     "showMore": "Mehr zeigen",
@@ -952,8 +925,8 @@
       "selected_one": "{{count}} Staffel ausgewählt",
       "selected_other": "{{count}} Staffeln ausgewählt",
       "selectHint": "Wähle die Staffeln aus, die du anfragen willst.",
-      "allAvailable": "Alles ist verfügbar.",
-      "allTaken": "Alles ist schon verfügbar oder angefragt.",
+      "allAvailable": "Alles ist da.",
+      "allTaken": "Alles ist schon da oder angefragt.",
       "episodes": "Folgen",
       "episodesOf": "Folgen von {{season}}",
       "noEpisodes": "Noch keine Folgen aufgeführt.",
@@ -963,8 +936,8 @@
       "selected_one": "{{count}} Album ausgewählt",
       "selected_other": "{{count}} Alben ausgewählt",
       "selectHint": "Wähle die Alben aus, die du anfragen willst.",
-      "allTaken": "Alles ist schon verfügbar oder angefragt.",
-      "allAvailable": "Alles ist verfügbar.",
+      "allTaken": "Alles ist schon da oder angefragt.",
+      "allAvailable": "Alles ist da.",
       "deezerOnly": "Manche Alben lassen sich noch nicht anfragen."
     },
     "tracks": {

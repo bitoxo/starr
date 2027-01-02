@@ -202,7 +202,7 @@ describe('Hero "Bühne" (A4, A5)', () => {
         body: { kind: 'movie', titleId: '1' },
       }),
     )
-    expect(await within(current()).findByText('Waiting for approval')).toBeTruthy()
+    expect(await within(current()).findByText('Requested')).toBeTruthy()
     expect(toast).toHaveBeenCalledWith(
       "Requested “Glass Harbor”. It waits for your admin's approval.",
     )
@@ -228,7 +228,7 @@ describe('Hero "Bühne" (A4, A5)', () => {
     await screen.findByRole('region', { name: 'Top 10 this week' })
     fireEvent.click(screen.getAllByRole('tab')[2] as HTMLElement)
     const plaque = current().querySelector<HTMLElement>('[data-status-plaque]') as HTMLElement
-    expect(within(plaque).getByText('Available')).toBeTruthy()
+    expect(within(plaque).getByText('There')).toBeTruthy()
     // The detail line names the server once the details say where it opens.
     expect(await within(plaque).findByText('in Wohnzimmer')).toBeTruthy()
     const link = within(current()).getByRole('link', { name: /Open in Wohnzimmer/ })
@@ -273,7 +273,7 @@ describe('Hero "Bühne" (A4, A5)', () => {
     localStorage.removeItem('starr.app.watch')
   })
 
-  it('shows a download as a ring with its share, and when a request was made', async () => {
+  it('says in one word where a request is, and when it was made or what it waits for', async () => {
     // Only the clock: a date of this year shows without its year.
     vi.useFakeTimers({ now: new Date('2026-11-07T10:00:00Z'), toFake: ['Date'] })
     serve([
@@ -285,7 +285,7 @@ describe('Hero "Bühne" (A4, A5)', () => {
             journey: {
               steps: [
                 { step: 'requested', status: 'done', at: '2026-11-02T10:00:00Z' },
-                { step: 'downloading', status: 'current', progress: 0.62 },
+                { step: 'coming', status: 'current', progress: 0.62 },
               ],
             },
           },
@@ -297,10 +297,7 @@ describe('Hero "Bühne" (A4, A5)', () => {
         journeys: [
           {
             journey: {
-              steps: [
-                { step: 'requested', status: 'done', at: '2026-11-02T10:00:00Z' },
-                { step: 'awaiting_approval', status: 'current' },
-              ],
+              steps: [{ step: 'awaiting_approval', status: 'current', at: '2026-11-02T10:00:00Z' }],
             },
           },
         ],
@@ -315,22 +312,18 @@ describe('Hero "Bühne" (A4, A5)', () => {
     renderWithProviders(<Hero onOpen={vi.fn()} />)
     await screen.findByRole('region', { name: 'Top 10 this week' })
     const plaque = () => current().querySelector<HTMLElement>('[data-status-plaque]') as HTMLElement
-    // Downloading: the ring carries the number, the lines say it in words.
-    expect(within(plaque()).getByText('Downloading')).toBeTruthy()
-    expect(within(plaque()).getByText('62% downloaded')).toBeTruthy()
+    expect(plaque().textContent).toBe('Comingrequested Nov 2')
     expect(plaque().querySelector('svg')).not.toBeNull()
-    // Waiting: when it was requested.
     fireEvent.click(screen.getAllByRole('tab')[1] as HTMLElement)
-    expect(within(plaque()).getByText('Waiting for approval')).toBeTruthy()
-    expect(within(plaque()).getByText('requested Nov 2')).toBeTruthy()
+    expect(plaque().textContent).toBe('RequestedWaiting for approval')
     // Nothing more known: one line.
     fireEvent.click(screen.getAllByRole('tab')[2] as HTMLElement)
     expect(plaque().textContent).toBe('Requested by someone')
     // No gold where there is nothing to request or open.
     expect(current().querySelector('.bg-polaris')).toBeNull()
-    // Partly available: the plaque, and opening it is the one gold action.
+    // A part is there: the plaque, and opening it is the one gold action.
     fireEvent.click(screen.getAllByRole('tab')[3] as HTMLElement)
-    expect(within(plaque()).getByText('Partly available')).toBeTruthy()
+    expect(within(plaque()).getByText('There, in part')).toBeTruthy()
     expect(await within(plaque()).findByText('in Wohnzimmer')).toBeTruthy()
     const open = within(current()).getByRole('link', { name: /Open in Wohnzimmer/ })
     expect(open.className).toContain('bg-polaris')

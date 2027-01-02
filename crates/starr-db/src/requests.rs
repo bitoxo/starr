@@ -22,6 +22,7 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use sqlx::SqliteConnection;
+use starr_core::album_notes::Released;
 use starr_core::categories::{MinimumAvailability, is_private};
 use starr_core::journey::ByWord;
 use starr_core::members::{Category, RequestMode};
@@ -283,6 +284,8 @@ pub struct RequestItemRecord {
     pub season_number: Option<u32>,
     /// Music: the album.
     pub album: Option<ItemAlbum>,
+    /// When the movie, season, album, podcast or scene came or comes out.
+    pub released: Option<Released>,
     pub decision: Decision,
     pub state: RequestState,
     pub decided_at: Option<DateTime<Utc>>,
@@ -1793,6 +1796,8 @@ struct ItemRow {
     unit_title: String,
     unit_year: Option<i64>,
     unit_poster: Option<String>,
+    release_date: Option<String>,
+    date_precision: Option<String>,
     release_group: Option<String>,
     decision: String,
     decided_at: Option<DateTime<Utc>>,
@@ -1887,6 +1892,16 @@ impl ItemRow {
                 catalog_item_id: self.catalog_item_id,
                 season_number: season(self.season_number),
                 album,
+                released: self
+                    .release_date
+                    .and_then(|d| d.parse().ok())
+                    .map(|date| Released {
+                        date,
+                        precision: self
+                            .date_precision
+                            .and_then(|p| serde_json::from_value(p.into()).ok())
+                            .unwrap_or_default(),
+                    }),
                 state: rules::item_state(decision, acquisition.as_ref().map(|a| a.state)),
                 decision,
                 decided_at: self.decided_at,
@@ -2816,10 +2831,49 @@ impl Database {
             .fetch_all(self.pool())
             .await?;
         let ids: Vec<i64> = rows.iter().map(|r| r.id).collect();
+        let mut by_request = self.request_items(&ids).await?;
+        crate::readable(rows.into_iter().map(|row| {
+            Ok(RequestRecord {
+                items: by_request.remove(&row.id).unwrap_or_default(),
+                id: row.id,
+                member_id: row.member_id,
+                member_username: row.username,
+                member_display_name: row.display_name,
+                catalog_item_id: row.catalog_item_id,
+                kind: item_kind(&row.kind)?,
+                title: row.title,
+                year: row.year.and_then(|y| i32::try_from(y).ok()),
+                poster_path: row.poster_path,
+                tmdb_id: unsigned(row.tmdb_id),
+                mb_artist: mbid(row.mb_artist.as_deref()),
+                stash_scene: mbid(row.stash_scene.as_deref()),
+                itunes_podcast: podcast_id(row.itunes_podcast.as_deref()),
+                category: category(&row.category)?,
+                state: request_state(&row.state)?,
+                reject_reason: row.reject_reason,
+                revoke_reason: row.revoke_reason,
+                hidden_at: row.hidden_at,
+                follow: row.follow,
+                follow_label: row.follow_label,
+                follow_label_id: mbid(row.follow_label_id.as_deref()),
+                adapters: row.adapters,
+                created_at: row.created_at,
+                updated_at: row.updated_at,
+            })
+        }))
+    }
+
+    /// The items of `requests` by request, in the order of their seasons.
+    async fn request_items(
+        &self,
+        requests: &[i64],
+    ) -> Result<BTreeMap<i64, Vec<RequestItemRecord>>, DbError> {
         let items: Vec<ItemRow> = sqlx::query_as(concat!(
             "SELECT i.id, i.request_id, i.catalog_item_id, i.season_number,
                     u.kind AS unit_kind, u.title AS unit_title, u.year AS unit_year,
-                    u.poster_path AS unit_poster, ",
+                    u.poster_path AS unit_poster,
+                    coalesce(u.metadata ->> 'releaseDate', u.metadata ->> 'airDate') AS release_date,
+                    u.metadata ->> 'datePrecision' AS date_precision, ",
             mb_release_group_key!("u.id"),
             " AS release_group, i.decision,
                     i.decided_at, i.ended_at, a.id AS acquisition_id, a.state AS acquisition_state,
@@ -2853,42 +2907,14 @@ impl Database {
              WHERE i.request_id IN (SELECT value FROM json_each(?))
              ORDER BY i.season_number, i.id"
         ))
-        .bind(serde_json::to_string(&ids)?)
+        .bind(serde_json::to_string(requests)?)
         .fetch_all(self.pool())
         .await?;
         let mut by_request: BTreeMap<i64, Vec<RequestItemRecord>> = BTreeMap::new();
         for (request_id, record) in crate::readable(items.into_iter().map(ItemRow::into_record))? {
             by_request.entry(request_id).or_default().push(record);
         }
-        crate::readable(rows.into_iter().map(|row| {
-            Ok(RequestRecord {
-                items: by_request.remove(&row.id).unwrap_or_default(),
-                id: row.id,
-                member_id: row.member_id,
-                member_username: row.username,
-                member_display_name: row.display_name,
-                catalog_item_id: row.catalog_item_id,
-                kind: item_kind(&row.kind)?,
-                title: row.title,
-                year: row.year.and_then(|y| i32::try_from(y).ok()),
-                poster_path: row.poster_path,
-                tmdb_id: unsigned(row.tmdb_id),
-                mb_artist: mbid(row.mb_artist.as_deref()),
-                stash_scene: mbid(row.stash_scene.as_deref()),
-                itunes_podcast: podcast_id(row.itunes_podcast.as_deref()),
-                category: category(&row.category)?,
-                state: request_state(&row.state)?,
-                reject_reason: row.reject_reason,
-                revoke_reason: row.revoke_reason,
-                hidden_at: row.hidden_at,
-                follow: row.follow,
-                follow_label: row.follow_label,
-                follow_label_id: mbid(row.follow_label_id.as_deref()),
-                adapters: row.adapters,
-                created_at: row.created_at,
-                updated_at: row.updated_at,
-            })
-        }))
+        Ok(by_request)
     }
 
     /// One request with owner and items.

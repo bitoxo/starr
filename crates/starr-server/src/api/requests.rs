@@ -55,7 +55,9 @@ use super::corrections::{AlbumCorrection, AlbumFiles};
 use super::decisions::SorterDelivery;
 use super::error::{ApiError, ErrorBody};
 use super::follows::follow_series;
-use super::journey::{JourneyDto, acquisition_journey, item_journey, metadata_wait_day};
+use super::journey::{
+    JourneyDto, acquisition_journey, item_journey, metadata_wait_day, stuck_albums,
+};
 use super::notifications;
 use super::privacy;
 use super::stations::{AlbumWhereabouts, Stations};
@@ -331,13 +333,15 @@ fn request_poster(r: &RequestRecord) -> Option<String> {
 
 impl MyRequest {
     /// `open_in`: the title's links (movies, series); `albums`: the albums'
-    /// links by release group (music); `users`: the member's own ids.
+    /// links by release group (music); `users`: the member's own ids;
+    /// `stuck`: see [`stuck_albums`].
     fn new(
         r: RequestRecord,
         events: &[RequestEvent],
         open_in: Vec<OpenInLink>,
         albums: &BTreeMap<uuid::Uuid, Vec<starr_db::inventory::TitleLink>>,
         users: &OwnUserIds,
+        stuck: &BTreeSet<i64>,
     ) -> Option<Self> {
         let kind = media(r.kind)?;
         let album_links = |item: &RequestItemRecord| -> Vec<OpenInLink> {
@@ -359,7 +363,7 @@ impl MyRequest {
         let journeys: Vec<JourneyDto> = r
             .items
             .iter()
-            .map(|i| item_journey(Audience::Member, &r, i, events))
+            .map(|i| item_journey(Audience::Member, &r, i, events, stuck))
             .collect();
         let poster = request_poster(&r);
         let title_id = title_id_of(&r);
@@ -982,6 +986,7 @@ pub(crate) async fn my_requests(
         .filter_map(|i| i.album.as_ref().map(|a| a.release_group))
         .collect();
     let albums = state.db.album_links(&release_groups).await?;
+    let stuck = stuck_albums(state, &requests).await?;
     Ok(requests
         .into_iter()
         .filter_map(|request| {
@@ -997,7 +1002,7 @@ pub(crate) async fn my_requests(
             } else {
                 Vec::new()
             };
-            MyRequest::new(request, &history, open_in, &albums, &users)
+            MyRequest::new(request, &history, open_in, &albums, &users, &stuck)
         })
         .collect())
 }
@@ -1713,7 +1718,7 @@ impl AdminRequest {
         let journeys: Vec<JourneyDto> = r
             .items
             .iter()
-            .map(|i| item_journey(Audience::Admin, &r, i, events))
+            .map(|i| item_journey(Audience::Admin, &r, i, events, &BTreeSet::new()))
             .collect();
         let whereabouts: Vec<_> = r.items.iter().map(|i| stations.of(i)).collect();
         let poster = request_poster(&r);
@@ -2674,6 +2679,7 @@ mod tests {
             catalog_item_id: i64::from(n),
             season_number: Some(n),
             album: None,
+            released: None,
             decision: Decision::Approved,
             state,
             decided_at: None,

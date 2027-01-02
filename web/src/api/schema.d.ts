@@ -7418,9 +7418,9 @@ export interface components {
     JourneyNote:
       | 'by_follow'
       | 'new_on_label'
-      | 'can_withdraw'
       | 'admin_told'
-      | 'stuck_at_import'
+      | 'takes_longer'
+      | 'not_out_yet'
       | 'partly_ready'
       | 'request_again'
       | 'awaiting_metadata'
@@ -7453,22 +7453,30 @@ export interface components {
       note?: components['schemas']['JourneyNote'] | null
       /**
        * Format: double
-       * @description Downloading: downloaded fraction 0–1.
+       * @description Downloading and coming: downloaded fraction 0–1.
        */
       progress?: number | null
+      /**
+       * @description With note `not_out_yet`: `2027`, `2027-03` or `2027-03-12`, only as
+       *     precisely as it is known.
+       */
+      release?: string | null
       reported?: components['schemas']['Reported'] | null
       status: components['schemas']['JourneyStepStatus']
       step: components['schemas']['JourneyStepKind']
       tracks?: components['schemas']['TracksThere'] | null
       /**
        * Format: int32
-       * @description With note `awaiting_metadata`: the day of the wait, from 1.
+       * @description Admins only, with note `awaiting_metadata`: the day of the wait, from
+       *     1.
        */
       waitDay?: number | null
     }
     /**
-     * @description One point of a status journey. `getting_it` stands for searching,
-     *     downloading and importing while none of them is current.
+     * @description One point of a status journey. Members see `requested` (or
+     *     `awaiting_approval`), `coming` and `ready`, or how it ended; the other
+     *     steps are for admins. `getting_it` stands for searching, downloading
+     *     and importing while none of them is current.
      * @enum {string}
      */
     JourneyStepKind:
@@ -7485,6 +7493,7 @@ export interface components {
       | 'getting_it'
       | 'arriving'
       | 'listed'
+      | 'coming'
       | 'ready'
       | 'cancelled'
       | 'revoked'

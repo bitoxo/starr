@@ -9,6 +9,7 @@ import {
   acquisitionState,
   cardState,
   type JourneyUnit,
+  memberRequestState,
   requestState,
   unitsState,
 } from '@/lib/states'
@@ -21,7 +22,7 @@ import { cn } from '@/lib/utils'
  */
 
 /**
- * What a member sees of a title or season: their current step, else what the library has, or
+ * What a member sees of a title or season: where their request is, else what the library has, or
  * "Requested by someone" for others' requests. Nothing for titles nobody asked for.
  */
 export function AvailabilityChip({
@@ -59,7 +60,9 @@ export function RequestStateChip({
   admin?: boolean
   className?: string
 }) {
-  const view = unitsState(units, { admin }) ?? requestState(state, stage, arrivingIn)
+  const view =
+    unitsState(units, { admin }) ??
+    (admin ? requestState(state, stage, arrivingIn) : memberRequestState(state))
   return <StateChip state={view} className={className} />
 }
 

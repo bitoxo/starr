@@ -174,7 +174,7 @@ In the private window, open a movie and select **Request movie**.
 
 Go back to the window where you are the admin, open the **Inbox**, and select **Approve** beside the movie.
 
-**You see** "Approved:" with the title. A few seconds later the movie is in Radarr: monitored, with your quality profile and root folder. Radarr starts looking for it at once. The member sees **Searching** under **Requests**.
+**You see** "Approved:" with the title. A few seconds later the movie is in Radarr: monitored, with your quality profile and root folder. Radarr starts looking for it at once. The member sees **Coming** (before 0.17.0 **Searching**) under **Requests**.
 
 **If it goes wrong:** a request that Radarr refuses comes back to the **Inbox** under **Fix**, with the reason. If the movie stands in Radarr but nothing gets downloaded, see [Approved, but nothing arrives](/troubleshooting/#approved-but-nothing-arrives).
 

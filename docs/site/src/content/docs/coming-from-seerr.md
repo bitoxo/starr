@@ -44,7 +44,7 @@ Follow the [quick start](/quick-start/). Use the Radarr you already have. Nothin
 1. Add Sonarr and [set up series](/movies-and-series/).
 2. Add your media server and [assign its libraries](/jellyfin-and-emby/).
 
-**You see**, as a member, **Available** on titles you have.
+**You see**, as a member, **There** (before 0.17.0 **Available**) on titles you have.
 
 **If it goes wrong:** Starr goes by IDs, and reads the libraries every hour. See [How Starr recognizes a title](/jellyfin-and-emby/#how-starr-recognizes-a-title).
 

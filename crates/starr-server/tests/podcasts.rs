@@ -592,8 +592,7 @@ async fn members_request_a_podcast_once_audiobookshelf_is_the_source() {
     assert_eq!(again.status, StatusCode::CONFLICT, "{}", again.raw);
     assert_eq!(again.code(), "requests.already_requested");
 
-    // The page shows it requested, with its journey (no arriving step:
-    // Audiobookshelf is the library too).
+    // The page shows it requested, with its journey.
     let page = p.mia(get(&url)).await;
     assert_eq!(page.body["status"], "requested", "{}", page.raw);
     assert_eq!(page.body["requestedByMe"], true);
@@ -603,8 +602,7 @@ async fn members_request_a_podcast_once_audiobookshelf_is_the_source() {
         .iter()
         .map(|s| s["step"].as_str().unwrap())
         .collect();
-    assert!(steps.contains(&"awaiting_approval"), "{steps:?}");
-    assert!(!steps.contains(&"arriving"), "{steps:?}");
+    assert_eq!(steps, ["awaiting_approval", "coming", "ready"]);
     let mine = p.mia(get("/api/v1/requests")).await;
     assert_eq!(mine.body[0]["kind"], "podcast", "{}", mine.raw);
 

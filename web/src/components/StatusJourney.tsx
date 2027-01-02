@@ -17,13 +17,15 @@ import {
   workingJourney,
 } from '@/lib/beads'
 import { formatDateTime, formatDayMonth, formatTime } from '@/lib/format'
-import { useFell } from '@/lib/progress'
+import { memberLine } from '@/lib/memberLine'
 import {
   focusStep,
   type Journey,
   type JourneyStep,
   journeyState,
+  memberStepState,
   stateLabel,
+  stateWord,
   stepState,
 } from '@/lib/states'
 import { LAYER_MOTION } from '@/lib/motion'
@@ -309,8 +311,12 @@ export function JourneyCard({
             ) : (
               <Track journey={unit.journey} admin={admin} runs={runs} />
             )}
-            {(single || hasNews(unit.journey)) && (
-              <Now journey={unit.journey} admin={admin} music={album != null || listen} />
+            {!admin ? (
+              <MemberNow journey={unit.journey} single={single} />
+            ) : (
+              (single || hasNews(unit.journey)) && (
+                <Now journey={unit.journey} music={album != null || listen} />
+              )
             )}
             {!single && openIn.length === 0 && isWatchable(unit.journey) && (
               <OpenInLinks links={unit.openIn ?? []} />
@@ -383,13 +389,15 @@ function useStepLabel(journey: Journey, admin: boolean) {
   const { t } = useTranslation()
   const names = useNames(journey)
   return (s: JourneyStep): string => {
+    // Members read their three words, as everywhere.
+    if (!admin || s.step === 'coming') return stateWord(memberStepState(s))
     // Where the journey stands reads exactly like the chip.
-    if (LIVE.includes(s.status)) return stateLabel(stepState(s, journey, admin))
+    if (LIVE.includes(s.status)) return stateLabel(stepState(s, journey))
     if (s.step === 'getting_it' && s.status === 'done') {
       return t('journey.step.getting_it_done', { context: names.context })
     }
     // A service the admin runs only reports: it is not named as the source.
-    if (admin && !journey.wishlist && (s.step === 'searching' || s.step === 'arriving')) {
+    if (!journey.wishlist && (s.step === 'searching' || s.step === 'arriving')) {
       return t(`journey.adminStep.${s.step}`, names)
     }
     return t(`journey.step.${s.step}`)
@@ -430,36 +438,6 @@ function beadProps(steps: JourneyStep[], index: number, runs: boolean) {
  */
 function beadKey(step: JourneyStep, index: number) {
   return step.step === 'ready' ? 'ready' : index
-}
-
-/**
- * The string of beads for a list row: small and always still, without labels. What it shows stands
- * in the text beside it, so it is hidden from assistive technology.
- */
-export function SmallBeads({ steps, className }: { steps: BeadStep[]; className?: string }) {
-  const live = steps.findIndex((s) => s.status !== 'done')
-  // Another season taking over with less done: the line is there at once, it never runs back.
-  const fell = useFell(live < 0 ? steps.length : live + lineFill(steps, live))
-  return (
-    <ol
-      aria-hidden
-      data-layout="row"
-      data-small
-      data-fell={fell || undefined}
-      className={cn('beads flex', className)}
-    >
-      {steps.map((s, i) => (
-        <li
-          key={i}
-          data-status={s.status}
-          style={{ '--fill': lineFill(steps, i) } as CSSProperties}
-          className="flex-1 last:flex-none"
-        >
-          <Bead steps={steps} index={i} />
-        </li>
-      ))}
-    </ol>
-  )
 }
 
 type TrackProps = {
@@ -604,14 +582,35 @@ function notFoundText(
   return sentences.join(' ')
 }
 
-/** One sentence on what happens now, plus the step's note, reason or source message. */
+/**
+ * Members: what the three words above leave out, if anything, and why it was refused. A single one
+ * on its way also says that nobody has to look again.
+ */
+function MemberNow({ journey, single }: { journey: Journey; single: boolean }) {
+  const { t } = useTranslation()
+  const step = focusStep(journey)
+  const coming = single && step?.step === 'coming' && step.status === 'current'
+  const line = memberLine(journey) ?? (coming ? t('journey.line.coming') : null)
+  if (!line && !step?.detail) return null
+  const refused = step?.step === 'declined' || step?.step === 'revoked'
+  return (
+    <div className="flex flex-col gap-1 text-sm text-text-2">
+      {line && <p>{line}</p>}
+      {refused && step.detail && (
+        <p className="border-l-2 border-bad pl-2.5 text-text">
+          {t('journey.reason', { reason: step.detail })}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Admins: one sentence on what happens now, plus the step's note, reason or source message. */
 function Now({
   journey,
-  admin,
   music = false,
 }: {
   journey: Journey
-  admin: boolean
   /** An album or a podcast: listened to; ready in its library, or from the source's files without one. */
   music?: boolean
 }) {
@@ -620,27 +619,26 @@ function Now({
   const step = focusStep(journey)
   if (!step) return null
   const percent = step.progress != null ? Math.round(step.progress * 100) : null
-  const ns = admin ? 'adminExplain' : 'explain'
   let sentence: string | null
   // Declined and revoked end red with a reason, not as "something went wrong".
   const refused = step.step === 'declined' || step.step === 'revoked'
-  if (admin && step.reported) {
-    // Admins only: a service of theirs said so, not Starr.
+  if (step.reported) {
+    // A service of theirs said so, not Starr.
     sentence =
       step.reported.status === 'downloading' && percent != null
         ? t('journey.reported.downloadingPercent', { percent })
         : t(`journey.reported.${step.reported.status}`, names)
   } else if (step.status === 'failed' && !refused) {
-    sentence = t(`journey.${ns}.failed`, names)
+    sentence = t('journey.adminExplain.failed', names)
   } else if (step.step === 'importing' && step.status === 'warning') {
-    sentence = admin ? t('journey.adminExplain.importingStuck', names) : null
-  } else if (step.step === 'downloading' && step.status === 'warning' && admin) {
+    sentence = t('journey.adminExplain.importingStuck', names)
+  } else if (step.step === 'downloading' && step.status === 'warning') {
     sentence = t('journey.adminExplain.downloadingWarning', names)
   } else if (step.step === 'downloading') {
     sentence =
       percent != null
-        ? t(`journey.${ns}.downloading`, { ...names, percent })
-        : t(`journey.${ns}.downloadingUnknown`, names)
+        ? t(`journey.adminExplain.downloading`, { ...names, percent })
+        : t(`journey.adminExplain.downloadingUnknown`, names)
   } else if (step.step === 'ready') {
     const ready = step.status === 'current' ? 'ready_partly' : 'ready'
     // Music reads "listen"; with a music library it names it, else the source has it.
@@ -648,17 +646,17 @@ function Now({
     const suffix = music ? (inLibrary ? '_music_in' : '_music') : ''
     sentence =
       journey.byWord && step.status !== 'current'
-        ? t(`journey.${ns}.byWord.${journey.byWord}`, names)
-        : t(`journey.${ns}.${ready}${suffix}`, names)
+        ? t(`journey.adminExplain.byWord.${journey.byWord}`, names)
+        : t(`journey.adminExplain.${ready}${suffix}`, names)
   } else if (step.step === 'held') {
-    sentence = admin ? t('journey.adminExplain.held', names) : null
-  } else if (step.step === 'getting_it' || step.step === 'requested') {
+    sentence = t('journey.adminExplain.held', names)
+  } else if (step.step === 'getting_it' || step.step === 'requested' || step.step === 'coming') {
     sentence = null
   } else if (step.note === 'awaiting_metadata') {
-    sentence = t(`journey.${ns}.awaiting_metadata`, { ...names, day: step.waitDay ?? 1 })
+    sentence = t(`journey.adminExplain.awaiting_metadata`, { ...names, day: step.waitDay ?? 1 })
   } else if (step.note === 'trying_again') {
-    sentence = t(`journey.${ns}.trying_again`, names)
-    if (admin && step.nextAt) {
+    sentence = t(`journey.adminExplain.trying_again`, names)
+    if (step.nextAt) {
       const ahead = new Date(step.nextAt).getTime() > Date.now()
       sentence += ` ${
         ahead
@@ -671,30 +669,14 @@ function Now({
     step.note === 'not_found' ||
     step.note === 'unavailable'
   ) {
-    sentence = admin
-      ? step.notFound
-        ? notFoundText(step.notFound, names.source, t)
-        : null
-      : t(`journey.explain.${step.note}`)
+    sentence = step.notFound ? notFoundText(step.notFound, names.source, t) : null
   } else {
-    sentence = t(`journey.${ns}.${step.step}`, names)
+    sentence = t(`journey.adminExplain.${step.step}`, names)
   }
-  const note =
-    step.note &&
-    step.note !== 'by_follow' &&
-    step.note !== 'new_on_label' &&
-    step.note !== 'partly_ready' &&
-    step.note !== 'awaiting_metadata' &&
-    step.note !== 'trying_again' &&
-    step.note !== 'not_found_yet' &&
-    step.note !== 'not_found' &&
-    step.note !== 'unavailable'
-      ? step.note
-      : null
   return (
     <div className="flex flex-col gap-1 text-sm text-text-2">
       {sentence && <p>{sentence}</p>}
-      {note && <p>{t(`journey.note.${note}`)}</p>}
+      {step.note === 'request_again' && <p>{t('journey.line.request_again')}</p>}
       {/* Why a try did not work is the error of a program: only for who looks into it. */}
       {step.detail && step.note === 'trying_again' && <TechnicalDetails text={step.detail} />}
       {step.detail && step.note !== 'new_on_label' && step.note !== 'trying_again' && (
@@ -711,7 +693,7 @@ function Now({
           {refused ? t('journey.reason', { reason: step.detail }) : step.detail}
         </p>
       )}
-      {admin && step.reported && (
+      {step.reported && (
         <p className="text-text-3">
           {t('journey.reported.at', { when: formatDateTime(step.reported.at) })}
         </p>

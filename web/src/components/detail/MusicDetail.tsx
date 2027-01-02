@@ -202,14 +202,9 @@ function AlbumView({ album }: { album: AlbumDetails }) {
     deezerNote ??
     (!album.requestable
       ? t('music.notRequestable')
-      : album.status === 'available' && album.openIn.length === 0
-        ? // Where an admin has only said so, its own journey says as much as is known.
-          album.journeys.some(({ journey }) => journey.byWord && journey.byWord !== 'matched')
-          ? null
-          : t('music.isAvailable')
-        : album.status === 'requested' && !album.requestedByMe && album.journeys.length === 0
-          ? t('title.isRequestedByOthers')
-          : null)
+      : album.status === 'requested' && !album.requestedByMe && album.journeys.length === 0
+        ? t('title.isRequestedByOthers')
+        : null)
 
   const artistLink = (className?: string) =>
     album.artistId ? (
@@ -511,7 +506,7 @@ function ArtistView({
   const order = anyListens ? chosenOrder : 'newest'
   const groups = discographyGroups(artist.albums, expanded, order)
   const anyChoosable = artist.albums.some(choosable)
-  const state = unitsState(artist.journeys, { tracks: false })
+  const state = unitsState(artist.journeys)
 
   // Showing fewer drops the hidden albums from the choice: nothing goes out unseen.
   const collapse = () => {

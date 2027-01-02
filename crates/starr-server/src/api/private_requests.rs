@@ -166,7 +166,7 @@ pub(crate) async fn scene_journey(
         .items
         .iter()
         .find(|i| matches!(i.decision, Decision::PendingApproval | Decision::Approved))
-        .map(|i| item_journey(Audience::Member, request, i, &events)))
+        .map(|i| item_journey(Audience::Member, request, i, &events, &BTreeSet::new())))
 }
 
 /// Where an available scene opens: the private category's libraries.

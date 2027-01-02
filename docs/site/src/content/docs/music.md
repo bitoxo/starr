@@ -68,7 +68,7 @@ Starr recognizes an album on your music server by the MusicBrainz ID in its file
 
 To be sure that files Lidarr already has get their tags, select **Preview Retag** on the artist's page and confirm. That works with every setting.
 
-Without this, a finished album stays at "Arriving in Navidrome" (the name of your music server) for the member. After about an hour the Inbox lists it under "Albums no music library lists".
+Without this, a finished album stays at "Coming" for the member. After about an hour it says that it takes a little longer, and the Inbox lists it under "Albums no music library lists".
 
 ### 7. Request the first album
 
@@ -76,7 +76,7 @@ Without this, a finished album stays at "Arriving in Navidrome" (the name of you
 2. As the member, search for an album, open it and select **Request album**.
 3. If the member's requests need your approval, approve it in the **Inbox**.
 
-**You see** the album in Lidarr, monitored and searched for. The rest of the artist stays as it was. If the artist was in Lidarr before and isn't monitored, [the request fails](/what-starr-touches/#radarr-sonarr-and-lidarr): turn on monitoring of the artist in Lidarr, then submit the request again in the **Inbox**. Once Lidarr has the files and your music server has scanned them, the member's request changes to **Available**, with a link to open it.
+**You see** the album in Lidarr, monitored and searched for. The rest of the artist stays as it was. If the artist was in Lidarr before and isn't monitored, [the request fails](/what-starr-touches/#radarr-sonarr-and-lidarr): turn on monitoring of the artist in Lidarr, then submit the request again in the **Inbox**. Once Lidarr has the files and your music server has scanned them, the member's request changes to **There** (before 0.17.0 **Available**), with a link to open it.
 
 **If it goes wrong:** an album Lidarr doesn't know yet is tried again once a day for 30 days. **From 0.17.0** Starr also has Lidarr search again for albums it didn't find: after 1, 3, 7, 14 and 30 days, then every 30 days.
 
@@ -86,7 +86,7 @@ Without this, a finished album stays at "Arriving in Navidrome" (the name of you
 - **Search** for artists, albums and songs.
 - **Artist pages** with albums and similar artists. Members can follow an artist; Starr then requests what comes out, by the member's usual approval and quota.
 - **For you**: what they listened to, and playlists made from it. See [Plays, mixes and sound analysis](/plays-and-mixes/) for your part.
-- **Available** or **Partly available** on albums you have. An album counts as partly available while your server has fewer tracks than most releases of it at MusicBrainz.
+- **There** on albums you have, or **There, in part** (before 0.17.0 **Available** and **Partly available**). An album is there in part while your server has fewer tracks than most releases of it at MusicBrainz.
 
 ## Music you already have
 

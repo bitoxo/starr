@@ -13,21 +13,35 @@ function req(
   state: FilterableRequest['state'],
   patch: Partial<FilterableRequest> = {},
 ): FilterableRequest {
-  return { id, state, category: 'movies', updatedAt: `2026-11-0${id}T12:00:00Z`, ...patch }
+  return {
+    id,
+    state,
+    items: [],
+    category: 'movies',
+    updatedAt: `2026-11-0${id}T12:00:00Z`,
+    ...patch,
+  }
 }
 
 describe('request filters', () => {
   it('groups every request state', () => {
-    expect(requestGroup('pending_approval')).toBe('waiting')
+    expect(requestGroup(req(1, 'pending_approval'))).toBe('waiting')
     for (const s of ['approved', 'submitted', 'in_progress', 'failed'] as const) {
-      expect(requestGroup(s)).toBe('active')
+      expect(requestGroup(req(1, s))).toBe('active')
     }
-    expect(requestGroup('partially_available')).toBe('ready')
-    expect(requestGroup('available')).toBe('ready')
+    expect(requestGroup(req(1, 'partially_available'))).toBe('ready')
+    expect(requestGroup(req(1, 'available'))).toBe('ready')
     for (const s of ['rejected', 'cancelled', 'revoked', 'removed'] as const) {
-      expect(requestGroup(s)).toBe('closed')
+      expect(requestGroup(req(1, s))).toBe('closed')
     }
     expect(REQUEST_GROUPS).toEqual(['waiting', 'active', 'ready', 'closed'])
+  })
+
+  it('puts a request with what is there as soon as a part of it is, whatever became of the rest', () => {
+    const item = (state: FilterableRequest['state']) => ({ state, journey: { steps: [] } })
+    const items = [item('available'), item('failed')]
+    expect(requestGroup(req(1, 'failed', { items }))).toBe('ready')
+    expect(requestGroup(req(1, 'failed', { items: [item('failed')] }))).toBe('active')
   })
 
   it('puts what the member can act on first, newest first within a group', () => {

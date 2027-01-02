@@ -177,7 +177,7 @@ function SceneRequestCard({
   const note =
     status === 'available'
       ? openIn.length === 0
-        ? t('private.isAvailable')
+        ? null
         : t('private.openInHint')
       : !requestable
         ? status === 'new'

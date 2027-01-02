@@ -179,7 +179,6 @@ function PodcastView({ podcast }: { podcast: PodcastDetails }) {
             journeys={podcast.journeys}
             openIn={podcast.openIn}
             openInPrimary={!canRequest}
-            listen
             quota={
               canRequest && (
                 <QuotaNote
