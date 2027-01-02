@@ -432,6 +432,26 @@ describe('Inbox', () => {
     }
   })
 
+  it('still lists what settles itself when nothing else is there', async () => {
+    const item: AttentionItem = {
+      id: 'own-service-failed:1',
+      kind: 'own_service_failed',
+      section: 'fix',
+      since: '2026-11-04T10:00:00Z',
+      redacted: false,
+      settlesItself: true,
+      ownService: 'First',
+      ownServiceRole: 'adapter',
+      count: 3,
+    }
+    const sections = { decide: 0, fix: 0, paused: 0, setup: 0 }
+    serve([item], {}, { total: 0, sections })
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    expect(await screen.findByText('First has a problem with 3 albums')).toBeTruthy()
+    expect(screen.getByText('Nothing needs you right now')).toBeTruthy()
+    expect(screen.queryByText('All clear')).toBeNull()
+  })
+
   it('calls the sorter by what it is and leads to its own place', async () => {
     const own = (kind: AttentionItem['kind'], over: Partial<AttentionItem>): AttentionItem => ({
       id: kind,

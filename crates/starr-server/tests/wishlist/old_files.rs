@@ -29,7 +29,7 @@ fn longer() -> Value {
 }
 
 /// `SECOND` has a track of its own at the end.
-fn second(n: u32) -> String {
+pub fn second(n: u32) -> String {
     match n {
         4 => "04 Something of its own.flac".to_owned(),
         n => better(n),
@@ -39,7 +39,7 @@ fn second(n: u32) -> String {
 impl Shop {
     /// The files of the album are from before it was wanted. `known`: the
     /// sorter put them there.
-    async fn has_it_already(&mut self, known: bool) -> Vec<Vec<u8>> {
+    pub async fn has_it_already(&mut self, known: bool) -> Vec<Vec<u8>> {
         self.sorted().await;
         for table in [
             "DELETE FROM acquisition_sorting",

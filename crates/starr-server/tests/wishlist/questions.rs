@@ -20,10 +20,27 @@ impl Setup {
         self.of_kind("album_question").await
     }
 
+    /// How many entries about albums call for an admin: what the numbers of the
+    /// Inbox say, without the rest that no test here sets up.
+    pub async fn calls(&self) -> u64 {
+        let body = self.attention().await;
+        let items = body["items"].as_array().unwrap();
+        let about_albums = |item: &&Value| {
+            let kind = item["kind"].as_str().unwrap();
+            kind.starts_with("album") || kind.starts_with("own_service")
+        };
+        let others = items.len() - items.iter().filter(about_albums).count();
+        body["total"].as_u64().unwrap() - u64::try_from(others).unwrap()
+    }
+
     async fn of_kind(&self, kind: &str) -> Vec<Value> {
         let body = self.attention().await;
         let items = body["items"].as_array().unwrap();
-        assert_eq!(body["total"], items.len());
+        let counted = items.iter().filter(|i| i["settlesItself"] != true);
+        assert_eq!(body["total"], counted.count());
+        let sections = body["sections"].as_object().unwrap().values();
+        let sum: u64 = sections.map(|n| n.as_u64().unwrap()).sum();
+        assert_eq!(body["total"], sum);
         items
             .iter()
             .filter(|i| i["kind"] == kind)
@@ -92,7 +109,13 @@ async fn an_album_that_waits_for_the_admin_is_a_question_of_its_own() {
     assert_eq!(asked["came"], "own");
     assert_eq!(asked["service"], Value::Null);
     assert_eq!(asked["available"], false);
-    let edition = json!({ "id": FIRST, "tracks": 4, "fit": 2, "left": 2 });
+    assert_eq!(asked["retry"], false);
+    let mut asked = asked;
+    let missing = asked["answer"]["edition"]["missing"].take();
+    assert_eq!(missing["count"], 2, "{missing}");
+    assert_eq!(missing["first"].as_array().unwrap().len(), 2);
+    let edition = json!({ "id": FIRST, "date": "1997-06-16", "tracks": 4, "fit": 2, "left": 2,
+                          "missing": null });
     assert_eq!(
         asked["answer"],
         json!({ "question": question, "edition": edition, "editions": 1, "oldFiles": null })
@@ -334,6 +357,7 @@ async fn a_fault_of_the_set_up_is_told_once_at_the_sorter() {
     assert_eq!(item["ownServiceRole"], "sorter");
     assert_eq!(item["code"], "no_files");
     assert_eq!(item["count"], 2);
+    assert_eq!(item["settlesItself"], Value::Null);
     assert_eq!(item["albums"].as_array().unwrap().len(), 2);
 
     // What the sorter itself needs comes first: it may be why.
@@ -359,6 +383,19 @@ async fn what_a_service_could_not_get_is_named() {
     assert_eq!(album["acquisitionId"], order);
     assert_eq!(album["title"], "OK Computer");
     assert!(album["requestId"].is_number(), "{item}");
+
+    // It tries again by itself: listed, but nobody is called for it.
+    assert_eq!(item["settlesItself"], true);
+    assert_eq!(s.calls().await, 0);
+    // Unless it asks for the admin.
+    for (state, settles) in [("attention", false), ("ready", true)] {
+        let req = post("/api/v1/acquisition/hello", json!({ "state": state }));
+        let res = s.send(as_service(req, &adapter.key)).await;
+        assert!(res.status.is_success(), "{}", res.raw);
+        let item = s.of_kind("own_service_failed").await.remove(0);
+        assert_eq!(item["settlesItself"] == true, settles);
+        assert_eq!(s.calls().await, u64::from(!settles));
+    }
 
     s.says(&adapter, order, "delivered").await;
     s.m.env.app.clock.advance(chrono::TimeDelta::hours(2));

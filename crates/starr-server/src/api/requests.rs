@@ -2286,6 +2286,7 @@ pub async fn get_request(
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<Json<AdminRequestDetail>, ApiError> {
+    state.db.settle_answers(state.clock.now()).await?;
     let request = state
         .db
         .get_request(id)

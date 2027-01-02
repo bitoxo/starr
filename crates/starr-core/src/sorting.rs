@@ -44,6 +44,10 @@ pub struct Findings {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Candidate {
     pub edition: Uuid,
+    /// When it came out, as far as the catalog says it. Not in questions of an
+    /// older release.
+    #[serde(default)]
+    pub date: Option<String>,
     /// Tracks it has, and how many of them the files are.
     pub tracks: u32,
     pub fit: u32,
@@ -243,7 +247,10 @@ impl Findings {
     /// Refuses what the admin could not be shown as it is.
     pub fn check(&self) -> Result<(), InvalidReport> {
         let candidate = |candidate: &Candidate| {
-            candidate.missing.check() && candidate.left.check() && is_word(&candidate.reason)
+            candidate.missing.check()
+                && candidate.left.check()
+                && is_word(&candidate.reason)
+                && candidate.date.as_deref().is_none_or(is_date)
         };
         let replacement = |old: &Replacement| {
             is_opaque(&old.token)
@@ -305,6 +312,9 @@ pub enum DecisionKind {
     AdminChose,
     /// An admin let the old files go for the new ones. Never by the sorter.
     AdminReplaced,
+    /// An admin kept the old files instead of the new ones. Never by the
+    /// sorter.
+    AdminKeptOld,
 }
 
 impl DecisionKind {
@@ -329,7 +339,7 @@ impl DecisionKind {
             | Self::NoAudio
             | Self::RejectedBefore
             | Self::NotBetter => Some(ReportStatus::Returned),
-            Self::AdminChose | Self::AdminReplaced => None,
+            Self::AdminChose | Self::AdminReplaced | Self::AdminKeptOld => None,
         }
     }
 }
@@ -591,6 +601,7 @@ mod tests {
             changed: false,
             candidates: vec![Candidate {
                 edition: Uuid::from_u128(1),
+                date: Some("1997-06".to_owned()),
                 tracks: 12,
                 fit: 11,
                 missing: names(1, &["1-12 Last"]),
@@ -609,13 +620,13 @@ mod tests {
     #[test]
     fn a_decision_belongs_to_its_report_and_can_be_shown() {
         type Change = fn(&mut SorterDecision);
-        use DecisionKind::{AdminChose, AdminReplaced, FilesLeft, OtherLength};
+        use DecisionKind::{AdminChose, AdminKeptOld, AdminReplaced, FilesLeft, OtherLength};
         let check = |decision: SorterDecision, status| check_decisions(&[decision], status).is_ok();
         let of = |kind| SorterDecision::new(kind, 12);
         let (sorted, returned) = (ReportStatus::Sorted, ReportStatus::Returned);
         assert!(check(of(FilesLeft), sorted) && !check(of(FilesLeft), returned));
         assert!(check(of(OtherLength), returned) && !check(of(OtherLength), sorted));
-        for admins in [AdminChose, AdminReplaced] {
+        for admins in [AdminChose, AdminReplaced, AdminKeptOld] {
             assert!(!check(of(admins), sorted) && !check(of(admins), returned));
         }
         let edition = |date: &str, fit| {
@@ -699,7 +710,7 @@ mod tests {
     fn a_list_the_admin_agrees_to_is_whole_and_readable() {
         type Change = fn(&mut Findings);
         assert_eq!(findings().check(), Ok(()));
-        let bad: [Change; 9] = [
+        let bad: [Change; 10] = [
             |f| f.replacement.as_mut().unwrap().files.clear(),
             |f| f.replacement.as_mut().unwrap().files = vec!["a".to_owned(); MAX_OLD_FILES + 1],
             |f| f.replacement.as_mut().unwrap().files = vec!["a".repeat(4_000); 26],
@@ -709,6 +720,7 @@ mod tests {
             |f| f.candidates = vec![f.candidates[0].clone(); MAX_CANDIDATES + 1],
             |f| f.candidates[0].left.count = 0,
             |f| f.candidates[0].reason = "Two words".to_owned(),
+            |f| f.candidates[0].date = Some("<b>1".to_owned()),
         ];
         for (at, change) in bad.into_iter().enumerate() {
             let mut found = findings();

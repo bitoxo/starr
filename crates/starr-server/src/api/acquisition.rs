@@ -911,6 +911,8 @@ pub struct CandidateDto {
     /// Its release ID at `MusicBrainz`.
     #[schema(value_type = String)]
     edition: Uuid,
+    /// When it came out: `1997`, `1997-06` or `1997-06-16`, if known.
+    date: Option<String>,
     /// Tracks it has.
     tracks: u32,
     /// Files that are one of them.
@@ -949,6 +951,7 @@ impl From<FindingsDto> for Findings {
                 .into_iter()
                 .map(|candidate| Candidate {
                     edition: candidate.edition,
+                    date: candidate.date,
                     tracks: candidate.tracks,
                     fit: candidate.fit,
                     missing: candidate.missing.into(),

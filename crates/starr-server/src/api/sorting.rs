@@ -183,6 +183,7 @@ pub async fn get_sorting(
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<Json<AlbumSorting>, ApiError> {
+    state.db.settle_answers(state.clock.now()).await?;
     let found = state.db.sorting(id).await?.ok_or(NOT_FOUND)?;
     let editions = match &found.question {
         Some((_, asked)) if !asked.candidates.is_empty() || asked.replacement.is_some() => {

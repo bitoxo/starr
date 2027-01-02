@@ -463,7 +463,10 @@
       "not_found": "The sorter no longer has files of this album. Look at the album again.",
       "outdated": "The sorter asks something else by now, or nothing any more. Look again and decide then.",
       "nothing_to_replace": "No old files are in the way any more. Look at the album again.",
-      "edition_not_offered": "This edition is no longer one of those the files can be. Look again."
+      "edition_not_offered": "This edition is no longer one of those the files can be. Look again.",
+      "no_old_files": "No old files are in the way any more, so there is nothing to keep. Look at the album again.",
+      "answers_invalid": "Starr could not read your answers. Reload the page and try again.",
+      "too_late": "It is too late to undo that: your answers count already."
     }
   },
   "backToAdmin": {

@@ -272,6 +272,11 @@ pub struct AttentionItem {
     /// About the private category while this session has not unlocked it:
     /// names nothing; show "Private category · request #12".
     redacted: bool,
+    /// Nobody has to do anything: a service that brings albums had trouble
+    /// with some, and it or the next one tries again. Listed, but not counted
+    /// in `total` and `sections`. Absent when it is not so.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    settles_itself: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     request: Option<AdminRequest>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -338,6 +343,7 @@ impl AttentionItem {
             section: kind.section(),
             since,
             redacted: false,
+            settles_itself: false,
             request: None,
             acquisition: None,
             category: None,
@@ -365,7 +371,7 @@ impl AttentionItem {
     }
 }
 
-/// Items per section.
+/// Items per section, without those that settle themselves.
 #[derive(Debug, Default, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SectionCounts {
@@ -380,7 +386,8 @@ pub struct SectionCounts {
 #[serde(rename_all = "camelCase")]
 pub struct AdminAttention {
     /// Items in all sections: the one count for the Inbox badge, heading,
-    /// `document.title` and the admin bell. Neutral private rows count.
+    /// `document.title` and the admin bell. Neutral private rows count, items
+    /// that settle themselves (`settlesItself`) do not.
     total: u32,
     sections: SectionCounts,
     /// By section (decide, fix, paused, setup), oldest first within one.
@@ -416,6 +423,7 @@ pub async fn admin_attention(
     AdminSession(session): AdminSession,
     State(state): State<AppState>,
 ) -> Result<Json<AdminAttention>, ApiError> {
+    state.db.settle_answers(state.clock.now()).await?;
     let mut items = Vec::new();
     approvals(&state, &session, &mut items).await?;
     downloads(&state, &session, &mut items).await?;
@@ -467,7 +475,9 @@ pub async fn admin_attention(
             })
     });
     let mut sections = SectionCounts::default();
-    for item in &items {
+    let mut total = 0;
+    for item in items.iter().filter(|item| !item.settles_itself) {
+        total += 1;
         match item.section {
             AttentionSection::Decide => sections.decide += 1,
             AttentionSection::Fix => sections.fix += 1,
@@ -476,7 +486,7 @@ pub async fn admin_attention(
         }
     }
     Ok(Json(AdminAttention {
-        total: u32::try_from(items.len()).unwrap_or(u32::MAX),
+        total,
         sections,
         items,
         sound_analysis_hint: super::audio_analysis::hint(&state).await?,
@@ -728,6 +738,9 @@ async fn own_services(
         if service.role == ServiceRole::Sorter && needs.is_none() {
             item.code = Some(NO_FILES.to_owned());
         }
+        // It says it tries again, and a day without news gives the album to
+        // the next one.
+        item.settles_itself = service.role == ServiceRole::Adapter && needs.is_none();
         item.message = needs
             .and_then(|hello| hello.text)
             .or_else(|| latest.and_then(|r| r.text.clone()));

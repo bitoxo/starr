@@ -256,102 +256,12 @@ impl Database {
         now: DateTime<Utc>,
     ) -> Result<Said, DbError> {
         let mut tx = self.begin_write().await?;
-        // Said of the files in the folder (`run`), it is no answer to a
-        // question about others; and the other way round, those that are
-        // there stay what they are.
-        let asks = is_asked(&mut tx, id).await?;
-        let brought = brought_in_question(&mut tx, id).await?;
-        if asked.is_some() && asked != brought {
-            return Ok(Said::Outdated);
+        let said = refuse_there(&mut tx, id, fault, run, asked, actor, now).await?;
+        if matches!(said, Said::Taken { .. }) {
+            give_out(&mut tx, now).await?;
+            tx.commit().await?;
         }
-        let of_question = asks && run.is_none();
-        let there = by_hand::is_there(&mut tx, id).await?;
-        let others_only =
-            fault == Fault::Wrong && of_question && (there || is_part_there(&mut tx, id).await?);
-        let arrived = match fault {
-            Fault::Wrong if !others_only => by_hand::reopen(&mut tx, id, actor, now).await?,
-            _ => there,
-        };
-        if !arrived && !is_wanted(&mut tx, id).await? {
-            return Ok(Said::NotFound);
-        }
-        if fault == Fault::Poor && poor_is_open(&mut tx, id).await? {
-            return Ok(Said::Open);
-        }
-        if !arrived && run.is_none() && !was_delivered(&mut tx, id).await? {
-            return Ok(Said::NothingDelivered);
-        }
-        if asked.is_some() && of_question && fault == Fault::Wrong {
-            end_take(&mut tx, id).await?;
-        }
-        if let Some(said) = stands_in_the_way(&mut tx, id, run).await? {
-            return Ok(said);
-        }
-        // Better files take the place of those the admin saw.
-        if fault == Fault::Poor && run != stored_run(&mut tx, id).await? {
-            return Ok(Said::Outdated);
-        }
-        let moves = fault == Fault::Wrong && run.is_some() && sorter(&mut tx).await?.is_some();
-        let (kind, why) = match fault {
-            Fault::Wrong => (CorrectionKind::Wrong, Again::WrongAlbum),
-            Fault::Poor => (CorrectionKind::Poor, Again::Incomplete),
-        };
-        let new = New {
-            kind,
-            // Said of what a service brought, that goes back, and not what is
-            // in the folder.
-            delivery: brought.filter(|_| of_question && fault == Fault::Wrong),
-            run,
-            edition: None,
-            // That better ones are wanted is open until they are there.
-            open: moves || fault == Fault::Poor,
-        };
-        if !others_only {
-            end_poor(&mut tx, id, "ended").await?;
-        }
-        let correction = say(&mut tx, id, new, actor.name, now).await?;
-        // Those the sorter asks about, or those in the folder.
-        sqlx::query(
-            "UPDATE sorter_delivery SET refused = ?2 WHERE acquisition_id = ?1
-               AND iif(?3, ?2 = 'wrong' AND place IS NULL AND delivery =
-                       (SELECT delivery FROM acquisition_sorting WHERE acquisition_id = ?1),
-                       place IS 'music')",
-        )
-        .bind(id)
-        .bind(kind.as_str())
-        .bind(of_question)
-        .execute(&mut *tx)
-        .await?;
-        if of_question || !asks {
-            send_back(&mut tx, id, why, None, arrived && !others_only, now).await?;
-        }
-        if of_question && fault == Fault::Wrong {
-            search_anew(&mut tx, id).await?;
-        }
-        if fault == Fault::Wrong && !others_only {
-            refuse_files(&mut tx, id, now).await?;
-            sqlx::query(
-                "UPDATE acquisition_sorting SET wrong_since = refused_at, replaced_at = NULL
-                 WHERE acquisition_id = ?",
-            )
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
-        }
-        if !others_only {
-            sqlx::query(
-                "UPDATE acquisition_sorting SET kept_since = NULL WHERE acquisition_id = ?",
-            )
-            .bind(id)
-            .execute(&mut *tx)
-            .await?;
-        }
-        give_out(&mut tx, now).await?;
-        tx.commit().await?;
-        Ok(Said::Taken {
-            id: correction,
-            moves,
-        })
+        Ok(said)
     }
 
     /// What went to the bin last for album `id` returns, and what is there
@@ -842,6 +752,115 @@ fn parse(id: &str) -> Option<Uuid> {
     id.parse().ok()
 }
 
+/// See [`Database::refuse_files_there`]. What it changed is to be rolled back
+/// but for [`Said::Taken`]; then the order is to be given out.
+pub(crate) async fn refuse_there(
+    conn: &mut SqliteConnection,
+    id: i64,
+    fault: Fault,
+    run: Option<Uuid>,
+    asked: Option<i64>,
+    actor: Actor<'_>,
+    now: DateTime<Utc>,
+) -> Result<Said, DbError> {
+    // Said of the files in the folder (`run`), it is no answer to a
+    // question about others; and the other way round, those that are
+    // there stay what they are.
+    let asks = is_asked(conn, id).await?;
+    let brought = brought_in_question(conn, id).await?;
+    if asked.is_some() && asked != brought {
+        return Ok(Said::Outdated);
+    }
+    // Of neither: nobody is asked at the moment.
+    if asked.is_none() && run.is_none() && waits_to_count(conn, id).await? {
+        return Ok(Said::Outdated);
+    }
+    let of_question = asks && run.is_none();
+    let there = by_hand::is_there(conn, id).await?;
+    let others_only =
+        fault == Fault::Wrong && of_question && (there || is_part_there(conn, id).await?);
+    let arrived = match fault {
+        Fault::Wrong if !others_only => by_hand::reopen(conn, id, actor, now).await?,
+        _ => there,
+    };
+    if !arrived && !is_wanted(conn, id).await? {
+        return Ok(Said::NotFound);
+    }
+    if fault == Fault::Poor && poor_is_open(conn, id).await? {
+        return Ok(Said::Open);
+    }
+    if !arrived && run.is_none() && !was_delivered(conn, id).await? {
+        return Ok(Said::NothingDelivered);
+    }
+    if asked.is_some() && of_question && fault == Fault::Wrong {
+        end_take(conn, id).await?;
+    }
+    if let Some(said) = stands_in_the_way(conn, id, run).await? {
+        return Ok(said);
+    }
+    // Better files take the place of those the admin saw.
+    if fault == Fault::Poor && run != stored_run(conn, id).await? {
+        return Ok(Said::Outdated);
+    }
+    let moves = fault == Fault::Wrong && run.is_some() && sorter(conn).await?.is_some();
+    let (kind, why) = match fault {
+        Fault::Wrong => (CorrectionKind::Wrong, Again::WrongAlbum),
+        Fault::Poor => (CorrectionKind::Poor, Again::Incomplete),
+    };
+    let new = New {
+        kind,
+        // Said of what a service brought, that goes back, and not what is
+        // in the folder.
+        delivery: brought.filter(|_| of_question && fault == Fault::Wrong),
+        run,
+        edition: None,
+        // That better ones are wanted is open until they are there.
+        open: moves || fault == Fault::Poor,
+    };
+    if !others_only {
+        end_poor(conn, id, "ended").await?;
+    }
+    let correction = say(conn, id, new, actor.name, now).await?;
+    // Those the sorter asks about, or those in the folder.
+    sqlx::query(
+        "UPDATE sorter_delivery SET refused = ?2 WHERE acquisition_id = ?1
+           AND iif(?3, ?2 = 'wrong' AND place IS NULL AND delivery =
+                   (SELECT delivery FROM acquisition_sorting WHERE acquisition_id = ?1),
+                   place IS 'music')",
+    )
+    .bind(id)
+    .bind(kind.as_str())
+    .bind(of_question)
+    .execute(&mut *conn)
+    .await?;
+    if of_question || !asks {
+        send_back(conn, id, why, None, arrived && !others_only, now).await?;
+    }
+    if of_question && fault == Fault::Wrong {
+        search_anew(conn, id).await?;
+    }
+    if fault == Fault::Wrong && !others_only {
+        refuse_files(conn, id, now).await?;
+        sqlx::query(
+            "UPDATE acquisition_sorting SET wrong_since = refused_at, replaced_at = NULL
+             WHERE acquisition_id = ?",
+        )
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    }
+    if !others_only {
+        sqlx::query("UPDATE acquisition_sorting SET kept_since = NULL WHERE acquisition_id = ?")
+            .bind(id)
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(Said::Taken {
+        id: correction,
+        moves,
+    })
+}
+
 struct New {
     kind: CorrectionKind,
     delivery: Option<i64>,
@@ -1141,17 +1160,27 @@ async fn is_asked(conn: &mut SqliteConnection, id: i64) -> Result<bool, DbError>
     .await?)
 }
 
-/// The number of the delivery the sorter asks about, if a service brought it.
+/// Whether an answer about order `id` can still be undone.
+async fn waits_to_count(conn: &mut SqliteConnection, id: i64) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(concat!("SELECT ", answer_waits!("?")))
+        .bind(id)
+        .fetch_one(conn)
+        .await?)
+}
+
+/// The number of the delivery the sorter asks about, if a service brought it
+/// and no answer waits.
 async fn brought_in_question(conn: &mut SqliteConnection, id: i64) -> Result<Option<i64>, DbError> {
-    let brought: Option<Option<i64>> = sqlx::query_scalar(
+    let brought: Option<Option<i64>> = sqlx::query_scalar(concat!(
         "SELECT iif(v.id IS NOT NULL AND v.service IS NULL, NULL, q.delivery)
          FROM acquisition_offer o
          JOIN acquisition_sorting q ON q.acquisition_id = o.acquisition_id
          LEFT JOIN sorter_delivery v ON v.id =
               (SELECT max(id) FROM sorter_delivery
                WHERE acquisition_id = q.acquisition_id AND delivery = q.delivery)
-         WHERE o.acquisition_id = ? AND o.status IN ('unclear', 'rejected')",
-    )
+         WHERE o.acquisition_id = ? AND o.status IN ('unclear', 'rejected') AND NOT ",
+        answer_waits!("o.acquisition_id")
+    ))
     .bind(id)
     .fetch_optional(conn)
     .await?;
@@ -1459,12 +1488,11 @@ async fn allow_those_there(conn: &mut SqliteConnection, id: i64) -> Result<(), D
     Ok(())
 }
 
-/// What `by` put back is what order `id` shall have: nobody looks for
-/// anything else, and what it replaces is not taken again.
-async fn are_right(
+/// The files in the folder of order `id` are right, says an admin, whatever was
+/// said of them before: nobody looks for better ones.
+pub(crate) async fn are_to_stay(
     conn: &mut SqliteConnection,
     id: i64,
-    by: &str,
     now: DateTime<Utc>,
 ) -> Result<(), DbError> {
     end_poor(conn, id, "ended").await?;
@@ -1476,11 +1504,23 @@ async fn are_right(
     .bind(id)
     .execute(&mut *conn)
     .await?;
-    allow_those_there(conn, id).await?;
+    allow_those_there(conn, id).await
+}
+
+/// What `by` put back is what order `id` shall have: nobody looks for
+/// anything else, and what it replaces is not taken again.
+async fn are_right(
+    conn: &mut SqliteConnection,
+    id: i64,
+    by: &str,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    are_to_stay(conn, id, now).await?;
     refuse_the_bin(conn, id).await?;
     // Nor is anything that waits for the sorter needed.
     forget_turns(conn, id).await?;
-    by_hand::arrive_put_back(conn, id, by, now).await
+    let how = "is there with the files an admin put back";
+    by_hand::arrive_with(conn, id, by, how, now).await
 }
 
 /// Order `id` is the edition from before again, or the later one: that lifts

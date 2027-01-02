@@ -809,7 +809,15 @@ impl Sorter {
             let id = listed.id;
             let open = before.remove(&id).or_else(|| self.orders.remove(&id));
             let mut open = match open {
-                Some(open) if open.is_as(&listed) => open,
+                Some(mut open) if open.is_as(&listed) => {
+                    if !whole {
+                        // In the list once more without any news: the admin
+                        // wants it tried now.
+                        open.not_before = None;
+                        self.unfinished.not_before = None;
+                    }
+                    open
+                }
                 open => Open {
                     begun: open.and_then(|open| open.begun),
                     ..Open::new(&listed)
@@ -1489,7 +1497,7 @@ impl Sorter {
                     (Verdict::Stays(report), Err(problem)) => {
                         // Of files it did not read, at least whose they are.
                         report.delivered = Some(delivered(&seen, own));
-                        ask(report, problem, basis, changed);
+                        ask(report, problem, wanted, basis, changed);
                     }
                     (Verdict::Back { report, question }, Err(problem)) => {
                         report.decisions = returned(problem, &seen, wanted).into_iter().collect();
@@ -1498,7 +1506,7 @@ impl Sorter {
                         report.delivered = Some(delivered(&seen, own));
                         if let Some(question) = question {
                             question.delivered = came;
-                            ask(question, problem, basis, changed);
+                            ask(question, problem, wanted, basis, changed);
                         }
                     }
                     _ => {}
@@ -1764,7 +1772,7 @@ impl Verdict {
 }
 
 /// Adds to an `unclear` what the admin can decide.
-fn ask(report: &mut Report, problem: &Problem, state: String, changed: bool) {
+fn ask(report: &mut Report, problem: &Problem, wanted: &Wanted, state: String, changed: bool) {
     if report.status != "unclear" {
         return;
     }
@@ -1773,7 +1781,7 @@ fn ask(report: &mut Report, problem: &Problem, state: String, changed: bool) {
         let text = format!("{CHANGED}{text}");
         *report = Report::new(report.status, report.code, Some(&text));
     }
-    report.findings = Some(findings(problem, state, changed));
+    report.findings = Some(findings(problem, wanted, state, changed));
 }
 
 /// How many of the names were in no line yet, and the lines that name them
@@ -1834,7 +1842,13 @@ mod tests {
         let Verdict::Stays(mut report) = verdict(&Err(problem.clone()), asked) else {
             panic!("it stays");
         };
-        ask(&mut report, &problem, "a".to_owned(), true);
+        ask(
+            &mut report,
+            &problem,
+            &Wanted::default(),
+            "a".to_owned(),
+            true,
+        );
         let text = report.message.unwrap();
         assert!(text.starts_with(CHANGED), "{text}");
         assert!(text.ends_with("/The Album (1997)"), "{text}");

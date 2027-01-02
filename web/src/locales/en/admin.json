@@ -1653,6 +1653,7 @@
       "notMonitored": "{{source}} doesn't monitor it, although Starr turned that on.",
       "wantedAgain": "“{{title}}” is wanted again.",
       "putBack": "“{{title}}” is there with the files that were put back.",
+      "keptOld": "“{{title}}” is there with the old files.",
       "recognised": "“{{title}}” was recognised on {{server}}.",
       "removedSource": "a source that was removed",
       "restarted": "It is wanted again: another request for it was approved.",
@@ -1701,6 +1702,8 @@
       "rejected_before": "{{service}} brought files again that were not wanted for this album before. Starr sent them back.",
       "not_better": "What {{service}} brought is no better than the files that are there. Starr sent it back.",
       "admin_chose": "{{by}} chose the edition: {{edition}}.",
+      "admin_kept_old_one": "{{by}} kept the old file. The new ones are not needed.",
+      "admin_kept_old_other": "{{by}} kept the {{count}} old files. The new ones are not needed.",
       "admin_replaced_one": "{{by}} allowed one old file to be replaced.",
       "admin_replaced_other": "{{by}} allowed {{count}} old files to be replaced."
     },

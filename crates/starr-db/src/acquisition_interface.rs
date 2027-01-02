@@ -94,7 +94,8 @@ pub struct SorterOrders {
     /// and those nobody has files for or loads any.
     pub open: Vec<i64>,
     /// An adapter loaded them, and nobody has them now: what lies there
-    /// is left over. Or an admin sent back what the sorter had.
+    /// is left over. Or an admin sent back what the sorter had, or kept the
+    /// old files.
     pub abandoned: Vec<i64>,
 }
 
@@ -226,6 +227,7 @@ impl Database {
         since: i64,
         now: DateTime<Utc>,
     ) -> Result<WantedPage, DbError> {
+        self.settle_answers(now).await?;
         let mut tx = self.begin_write().await?;
         give_out(&mut tx, now).await?;
         let (last,): (i64,) = sqlx::query_as(
@@ -256,6 +258,7 @@ impl Database {
         id: i64,
         now: DateTime<Utc>,
     ) -> Result<Option<WantedAlbum>, DbError> {
+        self.settle_answers(now).await?;
         let mut tx = self.begin_write().await?;
         give_out(&mut tx, now).await?;
         let found = orders(&mut tx, caller, 0, Some(id)).await?.pop();
@@ -308,6 +311,7 @@ impl Database {
         report: &ServiceReport,
         word: &SorterWord,
     ) -> Result<Option<OrderState>, DbError> {
+        self.settle_answers(report.at).await?;
         let mut tx = self.begin_write().await?;
         // Before the time is looked at: news that come after a day are news,
         // as long as nobody else has the album.
@@ -417,6 +421,7 @@ impl Database {
         caller: Caller,
         now: DateTime<Utc>,
     ) -> Result<SorterOrders, DbError> {
+        self.settle_answers(now).await?;
         let mut tx = self.begin_write().await?;
         give_out(&mut tx, now).await?;
         let orders = SorterOrders {
@@ -429,6 +434,7 @@ impl Database {
 
     /// Give out what nobody has, and take back what a service left lying.
     pub async fn give_out_orders(&self, now: DateTime<Utc>) -> Result<(), DbError> {
+        self.settle_answers(now).await?;
         let mut tx = self.begin_write().await?;
         give_out(&mut tx, now).await?;
         tx.commit().await?;
@@ -532,9 +538,10 @@ async fn rests_after_silence(
 ///   from another installation.
 /// - A sorter had it. Then this is what it left there on purpose, or files
 ///   the admin was asked about and may have changed. Unless the admin sent
-///   them back and nobody wants the album, so that no service gets the folder
-///   again. What went back before and was taken out once more stays: the admin
-///   may take it again, and the sorter looks for it there.
+///   them back, or kept the old files, and nobody wants the album, so that no
+///   service gets the folder again. What went back before and was taken out
+///   once more stays: the admin may take it again, and the sorter looks for
+///   it there.
 /// - It is older than the sorter. An adapter may have delivered it when there
 ///   was none, and the incoming folder may have been the library.
 /// - It rests, but an adapter that only said nothing may still go on with it
@@ -554,7 +561,12 @@ async fn abandoned(conn: &mut SqliteConnection, caller: Caller) -> Result<Vec<i6
                 OR EXISTS (SELECT 1 FROM sorter_delivery v
                            JOIN acquisition_sorting q ON q.acquisition_id = v.acquisition_id
                                 AND q.delivery = v.delivery
-                           WHERE v.acquisition_id = a.id AND v.refused = 'wrong'
+                           WHERE v.acquisition_id = a.id
+                             AND (v.refused = 'wrong'
+                                  OR EXISTS (SELECT 1 FROM sorter_decision d
+                                             WHERE d.acquisition_id = a.id
+                                               AND d.delivery = v.delivery
+                                               AND d.kind = 'admin_kept_old'))
                              AND q.revived IS NULL AND v.place IS NULL
                              AND v.service IS NOT NULL
                              AND v.at >= me.created_at)

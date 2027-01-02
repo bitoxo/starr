@@ -1,7 +1,9 @@
 //! Audit log. Each entry is written on its own (autocommit) so it survives a
-//! failed or rolled-back operation.
+//! failed or rolled-back operation; only what Starr does later for an admin is
+//! written with it.
 
 use chrono::{DateTime, Utc};
+use sqlx::SqliteExecutor;
 
 use crate::{Database, DbError, ts};
 
@@ -47,22 +49,30 @@ pub struct AuditRecord {
     pub details: Option<String>,
 }
 
+pub(crate) async fn write(
+    to: impl SqliteExecutor<'_>,
+    entry: &AuditEntry<'_>,
+    now: DateTime<Utc>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "INSERT INTO audit_log (at, actor_kind, actor_name, action, target, details)
+         VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(ts(now))
+    .bind(entry.actor_kind.as_str())
+    .bind(entry.actor_name)
+    .bind(entry.action)
+    .bind(entry.target)
+    .bind(entry.details)
+    .execute(to)
+    .await?;
+    Ok(())
+}
+
 impl Database {
     /// Append an entry to the audit log.
     pub async fn audit(&self, entry: &AuditEntry<'_>, now: DateTime<Utc>) -> Result<(), DbError> {
-        sqlx::query(
-            "INSERT INTO audit_log (at, actor_kind, actor_name, action, target, details)
-             VALUES (?, ?, ?, ?, ?, ?)",
-        )
-        .bind(ts(now))
-        .bind(entry.actor_kind.as_str())
-        .bind(entry.actor_name)
-        .bind(entry.action)
-        .bind(entry.target)
-        .bind(entry.details)
-        .execute(&self.pool)
-        .await?;
-        Ok(())
+        write(&self.pool, entry, now).await
     }
 
     /// The most recent audit entries, newest first.

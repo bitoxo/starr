@@ -88,7 +88,11 @@ const press = async (name: string) => {
 describe('the answers', () => {
   const none = { answer: null }
   const few = {
-    answer: { question: 'q', editions: 1, edition: { id: 'e', tracks: 12, fit: 3, left: 0 } },
+    answer: {
+      question: 'q',
+      editions: 1,
+      edition: { id: 'e', tracks: 12, fit: 3, left: 0, missing: { count: 9, first: [] } },
+    },
   }
   it.each<[string, Partial<AlbumQuestion>, boolean, string[], string | null]>([
     ['most of an edition', {}, true, ['take', 'own', 'again'], 'take'],
