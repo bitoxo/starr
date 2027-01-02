@@ -1,5 +1,5 @@
-import { ChevronDownIcon, FolderInputIcon, RotateCwIcon } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { ChevronDownIcon, RotateCwIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -11,7 +11,7 @@ import { answersTo } from '@/lib/albumQuestion'
 import type { Collected, TakenEdition } from '@/lib/inbox'
 import { cn } from '@/lib/utils'
 
-import { AnswerDialog } from '../decisions/AnswerDialog'
+import { OwnFilesButton } from '../decisions/AnswerDialog'
 import { AskedWhy } from '../decisions/AskedAlbum'
 import { useServerNames } from '../decisions/servers'
 import { useDecisionText, useNames } from '../decisions/text'
@@ -144,45 +144,6 @@ export function AlbumDetails({
   )
 }
 
-/** The way for files of the admin's own, where they help. */
-export function OwnFiles({
-  question,
-  looks,
-  main = false,
-}: {
-  question: AlbumQuestion
-  looks: boolean
-  main?: boolean
-}) {
-  const { t } = useTranslation('admin')
-  const [open, setOpen] = useState(false)
-  if (!answersTo(question, looks).offered.includes('own')) return null
-  return (
-    <>
-      <Button
-        size="sm"
-        variant={main ? 'secondary' : 'ghost'}
-        aria-label={t('decisions.asked.label', {
-          answer: t('decisions.asked.own.action'),
-          title: question.title,
-        })}
-        onClick={() => setOpen(true)}
-      >
-        <FolderInputIcon aria-hidden />
-        {t('decisions.asked.own.action')}
-      </Button>
-      <AnswerDialog
-        answer="own"
-        question={question}
-        searched={looks}
-        open={open}
-        onClose={() => setOpen(false)}
-        onAnswered={() => setOpen(false)}
-      />
-    </>
-  )
-}
-
 /** The sorter gave up on the files; the admin has put right what was in its way. */
 export function RetrySorting({
   question: { acquisitionId, title },
@@ -257,7 +218,12 @@ function useRowAnswers(question: AlbumQuestion, looks: boolean) {
   if (offered.includes('again')) words.push('again')
   const own = suggested === 'own'
   const first = own || question.retry ? 1 : 2
-  return { shown: words.slice(0, first), rest: words.slice(first), own }
+  return {
+    shown: words.slice(0, first),
+    rest: words.slice(first),
+    own,
+    ownToo: !own && offered.includes('own'),
+  }
 }
 
 export function AlbumActions({
@@ -272,7 +238,7 @@ export function AlbumActions({
   const { shown, own } = useRowAnswers(question, looks)
   return (
     <Actions>
-      {own && <OwnFiles question={question} looks={looks} main />}
+      {own && <OwnFilesButton question={question} variant="secondary" />}
       {question.retry && <RetrySorting question={question} main onResolved={onResolved} />}
       {shown.map((word, index) => (
         <AnswerButton
@@ -297,7 +263,7 @@ export function AlbumRest({
   looks: boolean
   onResolved: () => void
 }) {
-  const { rest, own } = useRowAnswers(question, looks)
+  const { rest, ownToo } = useRowAnswers(question, looks)
   return (
     <AlbumDetails question={question}>
       {rest.map((word) => (
@@ -309,7 +275,7 @@ export function AlbumRest({
           onResolved={onResolved}
         />
       ))}
-      {!own && <OwnFiles question={question} looks={looks} />}
+      {ownToo && <OwnFilesButton question={question} variant="ghost" />}
     </AlbumDetails>
   )
 }

@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { fail, ok, renderWithProviders } from '@/test/render'
+import { setWidth } from '@/test/width'
 
 import AnnouncementsPage from './AnnouncementsPage'
 import NewAnnouncementPage from './NewAnnouncementPage'
@@ -60,6 +61,16 @@ beforeEach(() => {
 })
 
 describe('Announcements', () => {
+  it.each([390, 768, 1024])('shows each value once at %i px', async (width) => {
+    setWidth(width)
+    renderWithProviders(<AnnouncementsPage />)
+    const row = (await screen.findByText('Down on Sunday')).closest('tr') as HTMLElement
+    const heads = screen.getAllByRole('columnheader').map((h) => h.textContent)
+    expect(heads.includes('Sent')).toBe(width !== 768)
+    expect(within(row).getAllByText(/by lena/)).toHaveLength(1)
+    expect(within(row).queryAllByText(/Dec 20, 2026 · by lena/)).toHaveLength(width === 768 ? 1 : 0)
+  })
+
   it('lists what was sent and asks before taking it back', async () => {
     renderWithProviders(<AnnouncementsPage />)
     const row = (await screen.findByText('Down on Sunday')).closest('tr') as HTMLElement

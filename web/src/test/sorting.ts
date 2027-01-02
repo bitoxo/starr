@@ -88,6 +88,7 @@ export function question(patch: Partial<AlbumQuestion> = {}): AlbumQuestion {
     artist: 'The Placeholders',
     title: 'Night Bus',
     code: 'not_all_fit',
+    needs: 'answer',
     message: 'raw words',
     available: false,
     delivery: 3,

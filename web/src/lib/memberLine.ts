@@ -28,7 +28,7 @@ export function memberLine(journey: Journey): string | null {
     case 'ready': {
       if (step.status !== 'current') {
         // Only an admin says so, or it can't be found right now.
-        return journey.byWord && journey.byWord !== 'matched'
+        return journey.byWord === 'marked' || journey.byWord === 'gone'
           ? t(`journey.line.byWord.${journey.byWord}`, {
               library: journey.library ?? t('downloadStage.someLibrary'),
             })

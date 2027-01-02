@@ -1,0 +1,1 @@
+- **Tables**: on tablets and in narrow windows, requests, downloads, invitations, announcements, runs and album notes fit again. Long names wrap, and no column is cut off.

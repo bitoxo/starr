@@ -9,7 +9,7 @@ import { onlyBack } from '@/lib/albumQuestion'
 import { askedKey } from '@/lib/inbox'
 import { pressSubject } from '@/lib/pressGuard'
 
-import { AnswerDialog } from '../decisions/AnswerDialog'
+import { TakeDialog } from '../decisions/AnswerDialog'
 import { useActionError } from './useActionError'
 import { useAnswers } from './useAnswers'
 
@@ -24,12 +24,15 @@ export function AnswerButton({
   question,
   looks,
   variant = 'ghost',
+  describedBy,
   onResolved,
 }: {
   word: Word
   question: AlbumQuestion
   looks: boolean
   variant?: 'primary' | 'secondary' | 'ghost'
+  /** The id of the text that says what comes of it. */
+  describedBy?: string
   onResolved: () => void
 }) {
   const { t } = useTranslation('admin')
@@ -85,6 +88,7 @@ export function AnswerButton({
         busy={busy}
         {...pressSubject(key)}
         aria-label={t('decisions.asked.label', { answer: label, title })}
+        aria-describedby={describedBy}
         onClick={press}
       >
         {label}
@@ -95,10 +99,8 @@ export function AnswerButton({
         </p>
       )}
       {seen && (
-        <AnswerDialog
-          answer="take"
+        <TakeDialog
           question={seen}
-          searched={looks}
           open={open}
           onClose={() => setOpen(false)}
           onAnswered={() => {

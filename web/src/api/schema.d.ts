@@ -5471,6 +5471,9 @@ export interface components {
     AdminNeed:
       | 'approval'
       | 'answer'
+      | 'add_edition'
+      | 'check_music_file'
+      | 'rename_file'
       | 'check_folder'
       | 'confirm_match'
       | 'check_server'
@@ -5553,6 +5556,7 @@ export interface components {
       /** Format: int64 */
       acquisitionId?: number | null
       album?: components['schemas']['RequestAlbum'] | null
+      answered?: components['schemas']['AnswerGiven'] | null
       /** @description Stage `arriving`: the media server(s) it will show up in. */
       arrivingIn?: string | null
       /** Format: date-time */
@@ -5854,6 +5858,8 @@ export interface components {
       delivery: number
       /** @description The sorter's own words, in English. */
       message?: string | null
+      /** @description `answer`, or what has to be done by hand. */
+      needs: components['schemas']['AdminNeed']
       /**
        * @description The sorter has given these files up: `POST /api/v1/admin/sorting/retry`
        *     has it try them again.
@@ -6018,6 +6024,11 @@ export interface components {
       text: string
       title: string
     }
+    /**
+     * @description What an admin answered the sorter, while it can still be undone.
+     * @enum {string}
+     */
+    AnswerGiven: 'take' | 'again' | 'keep_old'
     /**
      * @description An app titles can be opened in. Emby's links differ between iPhone or
      *     iPad and Android.
@@ -6322,7 +6333,7 @@ export interface components {
      * @description Why it counts as there.
      * @enum {string}
      */
-    ByWord: 'marked' | 'matched' | 'gone'
+    ByWord: 'marked' | 'kept' | 'matched' | 'gone'
     /**
      * @description How the files in question got to the sorter.
      *

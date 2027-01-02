@@ -15,6 +15,9 @@ export const itemState = (item: AdminRequestItem): StateView =>
 function neededBeside({ needs, sourceMessage }: AdminRequestItem) {
   switch (needs) {
     case 'answer':
+    case 'add_edition':
+    case 'check_music_file':
+    case 'rename_file':
     case 'check_folder':
     case 'confirm_match':
     case 'check_server':
@@ -47,6 +50,8 @@ export function UnitNow({
     <StateLead state={state}>
       {needed ? (
         <p>{t(`admin:requests.needs.${needed}`)}</p>
+      ) : item.answered ? (
+        <p>{t(`journey.answered.${item.answered}`)}</p>
       ) : failure ? (
         <>
           <p>

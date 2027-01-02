@@ -1,3 +1,4 @@
+import { FolderInputIcon } from 'lucide-react'
 import { Fragment, type ReactNode, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -10,7 +11,6 @@ import {
   type SortingQuestion,
   type SortingReplacement,
   useReplaceOldFiles,
-  useSendBack,
   useSortingQuestion,
   useTakeAsEdition,
 } from '@/api/sorting'
@@ -27,7 +27,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { type Answer, onlyBack, ownFolder } from '@/lib/albumQuestion'
+import { onlyBack, ownFolder } from '@/lib/albumQuestion'
 
 import { useActionError } from '../inbox/useActionError'
 import { EditionFacts } from './ChooseEdition'
@@ -49,39 +49,49 @@ interface Form extends Asked {
   onBusy: (busy: boolean) => void
 }
 
-/** What comes of one answer to the sorter, and the word that makes it so. */
-export function AnswerDialog({
-  answer,
-  open,
-  searched,
-  ...asked
-}: Asked & {
-  answer: Answer
-  open: boolean
-  /** Some service would look for the album again. */
-  searched: boolean
-}) {
+/** What comes of taking the files, and the word that makes it so. */
+export function TakeDialog({ open, ...asked }: Asked & { open: boolean }) {
   // Closed before the server said something, nobody would hear what came of it.
   const [busy, setBusy] = useState(false)
   const onClose = () => !busy && asked.onClose()
-  const form = { ...asked, onClose, onBusy: setBusy }
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="max-w-lg">
-        {answer === 'take' ? (
-          <Take {...form} />
-        ) : answer === 'own' ? (
-          <OwnFiles
-            acquisitionId={asked.question.acquisitionId}
-            title={asked.question.title}
-            asked={asked.question.came === 'own' ? 'again' : 'first'}
-            onClose={asked.onClose}
-          />
-        ) : (
-          <Again {...form} searched={searched} />
-        )}
+        <Take {...asked} onClose={onClose} onBusy={setBusy} />
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** The way for files of the admin's own, in place of those the sorter asks about. */
+export function OwnFilesButton({
+  question: { acquisitionId, title, came },
+  variant,
+}: {
+  question: AlbumQuestion
+  variant: 'primary' | 'secondary' | 'ghost'
+}) {
+  const { t } = useTranslation('admin')
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Button
+        size="sm"
+        variant={variant}
+        aria-label={t('decisions.asked.label', { answer: t('decisions.asked.own.action'), title })}
+        onClick={() => setOpen(true)}
+      >
+        <FolderInputIcon aria-hidden />
+        {t('decisions.asked.own.action')}
+      </Button>
+      <OwnFilesDialog
+        acquisitionId={acquisitionId}
+        title={title}
+        asked={came === 'own' ? 'again' : 'first'}
+        open={open}
+        onClose={() => setOpen(false)}
+      />
+    </>
   )
 }
 
@@ -377,70 +387,14 @@ export function useAgainEffects() {
   ]
 }
 
-/** The files are another album: they go back, and whoever brings albums looks once more. */
-function Again({ question, searched, onClose, onAnswered, onBusy }: Form & { searched: boolean }) {
-  const { t } = useTranslation(['admin', 'common'])
-  const { acquisitionId: id, title, delivery, available } = question
-  const sendBack = useSendBack()
-  // While it is open the dialog says it itself.
-  const { fail } = useActionError()
-  const effects = useAgainEffects()(question, searched)
-  const word = onlyBack(question) ? 'back' : 'again'
-  return (
-    <form
-      noValidate
-      className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (sendBack.isPending) return
-        onBusy(true)
-        void sendBack
-          .mutateAsync({ id, delivery })
-          .then(
-            () => {
-              toast(
-                t(`decisions.correct.${available || !searched ? 'question' : 'wrong'}.done`, {
-                  title,
-                }),
-              )
-              onAnswered()
-            },
-            (e: unknown) => fail(e, title),
-          )
-          .finally(() => onBusy(false))
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>{t(`decisions.asked.${word}.title`, { title })}</DialogTitle>
-        <DialogDescription>{t('decisions.asked.again.text')}</DialogDescription>
-      </DialogHeader>
-      <DialogBody>
-        <EffectBox title={t('decisions.correct.consequences')}>
-          {effects.map((effect) => (
-            <li key={effect}>{effect}</li>
-          ))}
-        </EffectBox>
-        <Problem error={sendBack.error} />
-      </DialogBody>
-      <DialogFooter>
-        <Button type="button" variant="ghost" disabled={sendBack.isPending} onClick={onClose}>
-          {t('common:actions.cancel')}
-        </Button>
-        <ActionButton type="submit" variant="primary" busy={sendBack.isPending}>
-          {t(`decisions.asked.${word}.action`)}
-        </ActionButton>
-      </DialogFooter>
-    </form>
-  )
-}
-
 interface Own {
   acquisitionId: number
   title: string
+  /** The sorter asks about the album; `again`: about files the admin brought. */
+  asked?: 'first' | 'again'
   onClose: () => void
 }
 
-/** The way for the admin's own files while the sorter asks nothing about the album. */
 export function OwnFilesDialog({ open, ...own }: Own & { open: boolean }) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && own.onClose()}>
@@ -452,15 +406,7 @@ export function OwnFilesDialog({ open, ...own }: Own & { open: boolean }) {
 }
 
 /** Where the admin's own files go. Nothing is sent: the sorter finds them. */
-function OwnFiles({
-  acquisitionId,
-  title,
-  asked,
-  onClose,
-}: Own & {
-  /** The sorter asks about the album; `again`: about files the admin brought. */
-  asked?: 'first' | 'again'
-}) {
+function OwnFiles({ acquisitionId, title, asked, onClose }: Own) {
   const { t } = useTranslation(['admin', 'common'])
   const own = asked === 'again'
   const folder = ownFolder(acquisitionId)

@@ -28,6 +28,8 @@ export type Column<T> = {
   /** Width rules, e.g. `w-40` or `min-w-48`. */
   className?: string
   align?: 'start' | 'end'
+  /** Not a column of its own now, as the first one shows its value (`useStackedTable`); it still sorts. */
+  stacked?: boolean
 }
 
 export type Sort = { column: string; direction: 'asc' | 'desc' } | null
@@ -86,7 +88,7 @@ const PHONE = '(width < 48rem)'
 
 export function DataTable<T>({
   label,
-  columns,
+  columns: every,
   rows,
   rowKey,
   sort: controlledSort,
@@ -140,7 +142,8 @@ export function DataTable<T>({
   const query = search?.value.trim() ?? ''
   const all = rows ?? []
   const shown = all.filter((row) => !search?.matches || !query || search.matches(row, query))
-  const sortColumn = columns.find((c) => c.id === sort?.column && c.sortValue)
+  const columns = every.filter((c) => !c.stacked)
+  const sortColumn = every.find((c) => c.id === sort?.column && c.sortValue)
   if (!served && sort && sortColumn?.sortValue) {
     const value = sortColumn.sortValue
     const factor = sort.direction === 'asc' ? 1 : -1
@@ -294,7 +297,7 @@ export function DataTable<T>({
                         : undefined
                     }
                     className={cn(
-                      'type-label px-4 py-2.5 align-middle text-xs whitespace-nowrap text-text-3',
+                      'type-label px-4 py-2.5 md:max-lg:px-3 align-middle text-xs whitespace-nowrap text-text-3',
                       i === 0 && cn('sticky z-[1] bg-night-1', firstLeft),
                       column.align === 'end' && 'text-right',
                       column.className,
@@ -342,7 +345,11 @@ export function DataTable<T>({
                         <td role="cell" className={cn(selectCell, 'bg-night-0 max-md:hidden')} />
                       )}
                       {columns.map((column) => (
-                        <td key={column.id} role="cell" className="px-4 py-3 max-md:block">
+                        <td
+                          key={column.id}
+                          role="cell"
+                          className="px-4 py-3 max-md:block md:max-lg:px-3"
+                        >
                           <Skeleton className="h-4 w-3/4" />
                         </td>
                       ))}
@@ -394,7 +401,7 @@ export function DataTable<T>({
                             role="cell"
                             data-label={column.header}
                             className={cn(
-                              'px-4 py-2.5 align-middle',
+                              'px-4 py-2.5 align-middle md:max-lg:px-3',
                               i === 0 &&
                                 cn(
                                   'sticky z-[1] bg-night-0 max-md:static max-md:bg-transparent',

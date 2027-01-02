@@ -1776,6 +1776,16 @@ macro_rules! by_word {
             "(SELECT coalesce((SELECT iif(m.vanished_at IS NULL, 'matched', 'gone')
                                FROM server_album_match m
                                WHERE m.catalog_item_id = c.id AND m.state = 'confirmed'),
+                              (SELECT 'kept' FROM sorter_decision d
+                               WHERE d.acquisition_id = a.id AND d.kind = 'admin_kept_old'
+                                 AND d.at >= a.available_at
+                                 AND NOT EXISTS (SELECT 1 FROM sorter_delivery v
+                                                 WHERE v.acquisition_id = a.id
+                                                   AND v.place = 'music' AND v.at > d.at)
+                                 AND NOT EXISTS (SELECT 1 FROM sorter_correction k
+                                                 WHERE k.acquisition_id = a.id
+                                                   AND k.moved_at > d.at)
+                               LIMIT 1),
                               'marked')
               FROM catalog_item c JOIN album_match h ON h.catalog_item_id = c.id
               WHERE c.id = u.id AND s.adapter_type = 'wishlist' AND a.state = 'available'
@@ -1870,6 +1880,7 @@ impl ItemRow {
                     by_word: self.by_word.map(|word| match word.as_str() {
                         "matched" => ByWord::Matched,
                         "gone" => ByWord::Gone,
+                        "kept" => ByWord::Kept,
                         _ => ByWord::Marked,
                     }),
                 })

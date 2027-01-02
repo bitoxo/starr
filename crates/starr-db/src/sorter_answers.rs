@@ -56,6 +56,15 @@ impl Word {
     }
 }
 
+/// Which answer was given, as [`Word::kind`] says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[sqlx(rename_all = "snake_case")]
+pub enum Given {
+    Take,
+    Again,
+    KeepOld,
+}
+
 /// What became of an answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Heard {
@@ -150,6 +159,17 @@ impl Database {
             .await?;
         tx.commit().await?;
         Ok(all)
+    }
+
+    /// The acquisitions whose answer does not count yet, each with what it
+    /// was.
+    pub async fn waiting_answers(&self) -> Result<Vec<(i64, Given)>, DbError> {
+        Ok(sqlx::query_as(concat!(
+            "SELECT a.acquisition_id, a.kind FROM sorter_answer a WHERE ",
+            answer_waits!("a.acquisition_id")
+        ))
+        .fetch_all(self.pool())
+        .await?)
     }
 
     /// Drop the answers of `batch`. False if it is too late for that.

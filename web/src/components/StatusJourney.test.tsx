@@ -488,6 +488,9 @@ describe('an album without a download service', () => {
     expect(card(there('marked'), true)).toContain(
       "An admin says it's there. Starr doesn't recognise it in Navidrome, or not all of it.",
     )
+    const kept = card(there('kept'), true)
+    expect(kept).toContain('The old files stay. With them, the album counts as there.')
+    expect(kept).not.toContain("doesn't recognise")
     expect(card(there('matched'), true)).toContain('Available in Navidrome.')
     expect(card(there('gone'), true)).toContain('It was in Navidrome')
     for (const word of ['marked', 'matched', 'gone'] as const) {

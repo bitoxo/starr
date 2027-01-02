@@ -13,6 +13,7 @@ import {
   STATES,
   stateLabel,
   stateWord,
+  unitState,
   unitsState,
 } from '@/lib/states'
 
@@ -303,4 +304,14 @@ describe('request and acquisition states map onto the same table', () => {
       expect(entry.icon).toBeTruthy()
     }
   })
+})
+
+it('leaves an album there while what came for it goes back', () => {
+  const at = (step: 'ready' | 'arriving', status: 'done' | 'current') =>
+    unitState(
+      { answered: 'again', journey: journey([{ step, status }], { library: 'Navidrome' }) },
+      { admin: true },
+    )?.key
+  expect(at('ready', 'done')).toBe('available')
+  expect(at('arriving', 'current')).toBe('searching')
 })

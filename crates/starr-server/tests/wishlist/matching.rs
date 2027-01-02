@@ -99,15 +99,20 @@ impl Setup {
 
     /// Why the album counts as there, the same for the member and the admin.
     pub async fn by_word(&self) -> Value {
+        let [mine, admins] = self.words().await;
+        assert_eq!(mine, admins);
+        mine
+    }
+
+    /// The same for each: the member's word, and the admin's.
+    pub async fn words(&self) -> [Value; 2] {
         let mine = self.my_requests(&self.noah).await[0].clone();
         let id = &mine["id"];
         let res = self
             .admin(get(&format!("/api/v1/admin/requests/{id}")))
             .await;
-        let word = mine["items"][0]["journey"]["byWord"].clone();
-        let item = &res.body["request"]["items"][0];
-        assert_eq!(item["journey"]["byWord"], word, "{}", res.raw);
-        word
+        [&mine["items"][0], &res.body["request"]["items"][0]]
+            .map(|item| item["journey"]["byWord"].clone())
     }
 
     async fn times_told(&self, who: &Member) -> usize {

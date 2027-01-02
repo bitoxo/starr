@@ -77,9 +77,9 @@ const show = (patch: Partial<AlbumQuestion> = {}) => {
   const asked = question(patch)
   return renderWithProviders(
     <>
-      <AskedText question={asked} />
+      <AskedText question={asked} againId="again" />
       <AskedWhy question={asked} />
-      <AskedAnswers question={asked} main="primary" onAnswered={onAnswered} />
+      <AskedAnswers question={asked} againId="again" main="primary" onAnswered={onAnswered} />
     </>,
   )
 }
@@ -127,10 +127,10 @@ describe('the answers', () => {
       'again',
     ],
     ['the same with own files', { ...none, code: 'unknown_files', came: 'own' }, true, [], null],
-    ['no edition at all', { ...none, code: 'no_editions' }, true, ['again'], null],
+    ['no edition at all', { ...none, needs: 'add_edition' }, true, ['again'], null],
     [
       'a name in the way of own files',
-      { ...none, code: 'name_taken', came: 'own' },
+      { ...none, needs: 'rename_file', came: 'own' },
       true,
       [],
       null,
@@ -149,17 +149,17 @@ describe('the answers', () => {
   it.each(['en', 'de'])('have a sentence for each, without a code (%s)', async (lng) => {
     onTestFinished(async () => void (await i18n.changeLanguage('en')))
     await i18n.changeLanguage(lng)
-    for (const code of [
-      'no_editions',
-      'library_unreadable',
-      'name_taken',
-      'other_edition',
-      'wrong_album',
-      'incomplete',
-      'new_code',
-    ]) {
+    for (const [code, needs = 'answer'] of [
+      ['no_editions', 'add_edition'],
+      ['library_unreadable', 'check_music_file'],
+      ['name_taken', 'rename_file'],
+      ['other_edition'],
+      ['wrong_album'],
+      ['incomplete'],
+      ['new_code'],
+    ] as const) {
       for (const patch of kinds) {
-        const view = show({ code, answer: null, available: true, ...patch })
+        const view = show({ code, needs, answer: null, available: true, ...patch })
         const text = view.container.textContent ?? ''
         expect(text).not.toMatch(/_|\{\{|decisions\.|undefined|null|ß/)
         view.unmount()
@@ -323,41 +323,53 @@ describe('"Take as is"', () => {
 })
 
 describe('"Get it again"', () => {
-  it('speaks of the delivery on the card alone', async () => {
-    api.POST.mockResolvedValueOnce(fail('acquisitions.outdated', 409)).mockResolvedValue(ok({}))
+  const AGAIN = 'Get it again: Night Bus'
+
+  it('is given at once and can be undone, with what comes of it said before', async () => {
+    undo.showUndoToast.mockReset()
+    api.POST.mockResolvedValue(
+      ok({
+        results: [{ acquisitionId: 5, result: 'taken' }],
+        undo: { id: 'u-1', seconds: 10 },
+      }),
+    )
     show()
-    const dialog = await press('Get it again')
-    expect(dialog.getByText(/What came goes back\. Files in your music folder stay/)).toBeTruthy()
-    expect(dialog.getByText(/Nobody gets a message/)).toBeTruthy()
-    fireEvent.click(dialog.getByRole('button', { name: 'Get it again' }))
-    expect(await dialog.findByRole('alert')).toBeTruthy()
-    expect(onAnswered).not.toHaveBeenCalled()
-    expect(api.POST.mock.lastCall?.[1].body).toEqual({ reason: 'wrong', delivery: 3 })
+    expect(
+      screen.getByText(/^Get it again: What came goes back\. Files in your music folder stay/),
+    ).toBeTruthy()
+    expect(screen.getByText(/services look once more\. Nobody gets a message/)).toBeTruthy()
+    const again = screen.getByRole('button', { name: AGAIN })
+    const described = document.getElementById(again.getAttribute('aria-describedby') ?? '')
+    expect(described?.textContent).toContain('The same files are not taken for this album again.')
+    fireEvent.click(again)
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledOnce())
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(api.POST).toHaveBeenCalledWith('/api/v1/admin/sorting/answers', {
+      body: { answers: [{ answer: 'again', acquisitionId: 5, delivery: 3 }] },
+    })
+    expect(undo.showUndoToast.mock.calls[0]?.[0].message).toBe('“Night Bus” is fetched again.')
   })
 
   it('promises no search where nobody looks', async () => {
     services = [{ ...ADAPTER, state: 'paused' }, SORTER]
     show()
-    await waitFor(() => expect(api.GET).toHaveBeenCalled())
-    const dialog = await press('Get it again')
-    expect(await dialog.findByText(/none of your services brings albums right now/)).toBeTruthy()
-    expect(dialog.queryByText(/services look once more/)).toBeNull()
-  })
-})
-
-describe('"Send it back"', () => {
-  it('promises no search for an album that is there and nobody wants better', async () => {
-    show({ ...IN_THE_WAY, available: true, came: 'taken' })
-    expect(screen.queryByRole('button', { name: /Get it again/ })).toBeNull()
-    const dialog = await press('Send it back')
-    expect(dialog.getByText('The album stays as it is. Nobody looks for other files.')).toBeTruthy()
-    expect(dialog.queryByText(/search for better files goes on/)).toBeNull()
+    expect(await screen.findByText(/none of your services brings albums right now/)).toBeTruthy()
+    expect(screen.queryByText(/services look once more/)).toBeNull()
   })
 
-  it('is a new search while better files are wanted', async () => {
+  it('goes on with the search while better files are wanted', () => {
     show({ available: true, searching: true })
-    const dialog = await press('Get it again')
-    expect(dialog.getByText(/the search for better files goes on/)).toBeTruthy()
+    expect(screen.getByText(/the search for better files goes on/)).toBeTruthy()
+  })
+
+  it('is "Send it back" for an album that is there and nobody wants better', () => {
+    show({ ...IN_THE_WAY, available: true, came: 'taken' })
+    expect(screen.queryByRole('button', { name: AGAIN })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Send it back: Night Bus' })).toBeTruthy()
+    expect(
+      screen.getByText(/^Send it back: .*The album stays as it is\. Nobody looks for other files/),
+    ).toBeTruthy()
+    expect(screen.queryByText(/search for better files goes on/)).toBeNull()
   })
 })
 

@@ -48,6 +48,7 @@
       "created": "Created",
       "actions": "Actions"
     },
+    "created": "Created {{date}}",
     "by": "by {{name}}",
     "ended": {
       "accepted": "Accepted {{date}}",
@@ -1741,6 +1742,9 @@
     "selectionMixed": "Some selected requests have no action in common; each button names how many it acts on.",
     "needs": {
       "answer": "Waits for your answer",
+      "add_edition": "MusicBrainz lacks an edition: add one",
+      "check_music_file": "A file in the music folder can't be read: look at it",
+      "rename_file": "File name taken: rename the other file",
       "check_folder": "No finished folder: check your service and the sorter",
       "confirm_match": "Waits for your answer",
       "check_server": "Not recognised on your music server",
@@ -2071,9 +2075,9 @@
         "again": "Suggestion: get it again."
       },
       "byHand": {
-        "no_editions": "Add an edition at MusicBrainz, or sort the album by hand. The sorter tries again twice a day.",
-        "library_unreadable": "Look at that file in the music folder; the sorter doesn't touch it. It tries again twice a day.",
-        "name_taken": "Rename the other file, or move it away. The sorter tries again twice a day.",
+        "add_edition": "Add an edition at MusicBrainz, or sort the album by hand. The sorter tries again twice a day.",
+        "check_music_file": "Look at that file in the music folder; the sorter doesn't touch it. It tries again twice a day.",
+        "rename_file": "Rename the other file, or move it away. The sorter tries again twice a day.",
         "old": "Starr can't replace the old files here: the new ones lack a track, or there are too many old ones. Move the old ones away yourself."
       },
       "noReasons": "There is nothing more on record.",
@@ -2107,14 +2111,12 @@
       },
       "again": {
         "action": "Get it again",
-        "title": "Get “{{title}}” again?",
         "text": "You say that what came isn't right.",
         "nobody": "The album stays wanted, but none of your services brings albums right now. Add or resume one, or bring the files yourself.",
         "nobodyThere": "The album stays available. None of your services looks for better files right now."
       },
       "back": {
         "action": "Send it back",
-        "title": "Send back what came for “{{title}}”?",
         "nobody": "The album stays as it is. Nobody looks for other files."
       },
       "own": {

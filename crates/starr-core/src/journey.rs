@@ -206,6 +206,9 @@ pub struct Journey {
 pub enum ByWord {
     /// An admin said so: where it is, and how much of it, Starr cannot see.
     Marked,
+    /// An admin kept the files it had instead of those that came. Members
+    /// read it as [`ByWord::Marked`].
+    Kept,
     /// A music server has an album that was matched with it. It can have other
     /// tracks.
     Matched,
@@ -362,7 +365,10 @@ pub fn journey(facts: &JourneyFacts<'_>) -> Journey {
         source: facts.source.filter(|_| admin).map(str::to_owned),
         library: facts.library.map(str::to_owned),
         wishlist: facts.wishlist,
-        by_word: facts.by_word,
+        by_word: facts.by_word.map(|word| match word {
+            ByWord::Kept if !admin => ByWord::Marked,
+            word => word,
+        }),
     }
 }
 

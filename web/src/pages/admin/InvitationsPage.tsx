@@ -32,6 +32,7 @@ import {
 } from '@/components/members'
 import { StatusChip, type StatusTone } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
+import { useStackedTable } from '@/components/useStackedTable'
 import {
   Dialog,
   DialogBody,
@@ -91,11 +92,12 @@ export default function InvitationsPage() {
   )
   const label = (i: Invitation) => i.presetUsername ?? i.presetEmail ?? t('invitations.anyUsername')
 
+  const stacked = useStackedTable()
   const columns: Column<Invitation>[] = [
     {
       id: 'invitation',
       header: t('invitations.columns.invitation'),
-      className: 'min-w-64',
+      className: 'min-w-40 wrap-anywhere',
       sortValue: label,
       cell: (i) => (
         <div className="flex flex-col leading-tight">
@@ -110,6 +112,11 @@ export default function InvitationsPage() {
                   .filter(Boolean)
                   .join(' · ')}
           </span>
+          {stacked && (
+            <span className="type-data text-sm text-text-3">
+              {t('invitations.created', { date: formatDate(i.createdAt) })}
+            </span>
+          )}
         </div>
       ),
     },
@@ -125,7 +132,7 @@ export default function InvitationsPage() {
     {
       id: 'categories',
       header: t('invitations.columns.categories'),
-      className: 'min-w-48',
+      className: 'min-w-36 lg:min-w-48',
       cell: (i) => (
         <>
           <CategoryList
@@ -151,6 +158,7 @@ export default function InvitationsPage() {
     },
     {
       id: 'created',
+      stacked,
       header: t('invitations.columns.created'),
       className: 'w-36',
       sortValue: (i) => i.createdAt,

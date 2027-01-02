@@ -148,18 +148,6 @@ export function useReplaceOldFiles() {
   )
 }
 
-/** Delivery `delivery`, about which the sorter asks, is another album: it goes back. */
-export function useSendBack() {
-  return useAnswer(({ id, delivery }: { id: number; delivery: number }) =>
-    unwrap(
-      api.POST('/api/v1/admin/acquisitions/{id}/wrong-album', {
-        params: { path: { id } },
-        body: { reason: 'wrong', delivery },
-      }),
-    ),
-  )
-}
-
 export type AlbumAnswer = Schemas['SortingAnswers']['answers'][number]
 
 /**

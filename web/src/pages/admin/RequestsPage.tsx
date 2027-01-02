@@ -23,6 +23,7 @@ import { AcquisitionStateChip, ProgressBar } from '@/components/RequestStatus'
 import { Segmented } from '@/components/Segmented'
 import { JourneyCard } from '@/components/StatusJourney'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { useStackedTable } from '@/components/useStackedTable'
 import { inboxLink } from '@/lib/attention'
 import { formatDateTime, formatRelative } from '@/lib/format'
 import { useJourneyTitle } from '@/lib/journey'
@@ -114,12 +115,14 @@ function AcquisitionsView() {
   const list = acquisitions.data?.filter((a) => shows(a, show))
   const selected = acquisitions.data?.find((a) => a.id === open) ?? null
 
+  const stacked = useStackedTable()
+  const sourceOf = (a: Acquisition) => a.serviceName ?? t('acquisitions.sourceRemoved')
   const columns: Column<Acquisition>[] = [
     {
       id: 'title',
       header: t('acquisitions.columns.title'),
       sortValue: (a) => a.title,
-      className: 'min-w-64',
+      className: 'min-w-48',
       cell: (a) => (
         <TitleCell
           poster={a.poster}
@@ -127,6 +130,7 @@ function AcquisitionsView() {
           year={a.year}
           category={a.category}
           extra={a.album?.title ?? seasonLabel([a.season])}
+          below={stacked && `${sourceOf(a)} · ${t('acquisitions.shared', { count: a.requests })}`}
           onOpen={() => setOpen(a.id, { push: true })}
           openLabel={t('acquisitions.openDetails', {
             title: fullTitle(a.title, a.album?.title ?? seasonLabel([a.season])),
@@ -136,12 +140,13 @@ function AcquisitionsView() {
     },
     {
       id: 'source',
+      stacked,
       header: t('acquisitions.columns.source'),
       sortValue: (a) => a.serviceName ?? '',
-      className: 'w-40',
+      className: 'w-40 min-w-32 wrap-anywhere',
       cell: (a) => (
         <span className="text-sm text-text-2">
-          {a.serviceName ?? t('acquisitions.sourceRemoved')}
+          {sourceOf(a)}
           <span className="type-data block text-xs text-text-3">
             {t('acquisitions.shared', { count: a.requests })}
           </span>
@@ -153,7 +158,7 @@ function AcquisitionsView() {
       header: t('acquisitions.columns.state'),
       className: 'w-56',
       cell: (a) => (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 md:max-w-52">
           <AcquisitionStateChip
             units={[a]}
             state={a.state}
@@ -171,7 +176,7 @@ function AcquisitionsView() {
     {
       id: 'note',
       header: t('acquisitions.columns.note'),
-      className: 'max-w-72',
+      className: 'max-w-72 min-w-32 wrap-anywhere',
       cell: (a) => <AcquisitionNote acquisition={a} />,
     },
     {

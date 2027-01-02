@@ -351,7 +351,12 @@ describe('only the admin knows', () => {
   })
 
   it('tries again where the sorter gave up', async () => {
-    const stuck = unsure(7, { code: 'library_unreadable', answer: undefined, retry: true })
+    const stuck = unsure(7, {
+      code: 'library_unreadable',
+      needs: 'check_music_file',
+      answer: undefined,
+      retry: true,
+    })
     const inbox = serve([stuck])
     api.POST.mockImplementation(() => {
       inbox.set([])

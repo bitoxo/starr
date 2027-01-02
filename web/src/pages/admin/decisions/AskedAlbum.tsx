@@ -1,4 +1,3 @@
-import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useAcquisitionServices } from '@/api/acquisitionServices'
@@ -6,12 +5,11 @@ import { useApiErrorMessage } from '@/api/errors'
 import { useAdminRequest } from '@/api/requests'
 import type { AlbumQuestion } from '@/api/sorting'
 import { TechnicalDetails } from '@/components/TechnicalDetails'
-import { Button } from '@/components/ui/button'
 import { albumStory } from '@/lib/albumStory'
-import { type Answer, answersTo, onlyBack } from '@/lib/albumQuestion'
+import { answersTo, onlyBack } from '@/lib/albumQuestion'
 
 import { AnswerButton } from '../inbox/AnswerButton'
-import { AnswerDialog } from './AnswerDialog'
+import { OwnFilesButton, useAgainEffects } from './AnswerDialog'
 import { DecisionReasons } from './DecisionReasons'
 import { useDecisionText } from './text'
 import { Why } from './Why'
@@ -29,10 +27,18 @@ function useAnswers(question: AlbumQuestion) {
 }
 
 /** What came, what is wrong with it, and what Starr suggests. */
-export function AskedText({ question }: { question: AlbumQuestion }) {
+export function AskedText({
+  question,
+  againId,
+}: {
+  question: AlbumQuestion
+  /** Of the line that describes the button for "get it again". */
+  againId: string
+}) {
   const { t } = useTranslation('admin')
   const text = useDecisionText()
-  const { suggested, byHand } = useAnswers(question)
+  const { offered, suggested, byHand, looks } = useAnswers(question)
+  const againEffects = useAgainEffects()
   const { answer, service, came, available, code } = question
   const edition = answer?.edition
   let suggestion = ''
@@ -58,6 +64,15 @@ export function AskedText({ question }: { question: AlbumQuestion }) {
       {available && <p>{t('decisions.asked.available')}</p>}
       {byHand && <p>{t(`decisions.asked.byHand.${byHand}`)}</p>}
       {suggestion && <p className="text-text">{suggestion}</p>}
+      {/* It is given at once: what comes of it stands here before. */}
+      {offered.includes('again') && (
+        <p id={againId}>
+          {t('decisions.asked.label', {
+            answer: t(`decisions.asked.${onlyBack(question) ? 'back' : 'again'}.action`),
+            title: againEffects(question, looks).join(' '),
+          })}
+        </p>
+      )}
     </div>
   )
 }
@@ -99,75 +114,39 @@ function AskedReasons({ question }: { question: AlbumQuestion }) {
 }
 
 /**
- * The answers as buttons, the suggested one first. Each opens a dialog that says what happens to
- * the files before anything does; only that old files stay needs none, as it can be undone. `onAnswered`: the question is settled.
+ * The answers as buttons, the suggested one first, with the words and the undo of the Inbox.
+ * `onAnswered`: the question is settled.
  */
 export function AskedAnswers({
   question,
   main,
+  againId,
   onAnswered,
 }: {
   question: AlbumQuestion
+  againId: string
   /** Of the suggested one; the others are quiet. */
   main: 'primary' | 'secondary'
   onAnswered: () => void
 }) {
-  const { t } = useTranslation('admin')
   const { offered, suggested, looks } = useAnswers(question)
-  const [open, setOpen] = useState<Answer | null>(null)
-  // What the admin saw on opening: the answer is to that, also if the sorter asks anew meanwhile.
-  const [seen, setSeen] = useState<{ answer: Answer; question: AlbumQuestion } | null>(null)
-  const old = question.answer?.oldFiles != null
-  const action = (answer: Answer) =>
-    answer === 'take' && old
-      ? t('inbox.yours.replace')
-      : t(`decisions.asked.${answer === 'again' && onlyBack(question) ? 'back' : answer}.action`)
-  const buttons: ReactNode[] = offered.map((answer) => (
-    <Button
-      key={answer}
-      size="sm"
-      variant={answer === suggested ? main : 'ghost'}
-      aria-label={t('decisions.asked.label', {
-        answer: action(answer),
-        title: question.title,
-      })}
-      onClick={() => {
-        setSeen({ answer, question })
-        setOpen(answer)
-      }}
-    >
-      {action(answer)}
-    </Button>
-  ))
-  if (old) {
-    buttons.splice(
-      offered.indexOf('take') + 1,
-      0,
+  const words = offered.flatMap((answer) =>
+    answer === 'take' && question.answer?.oldFiles != null ? [answer, 'keep_old' as const] : answer,
+  )
+  return words.map((word) => {
+    const variant = word === suggested ? main : 'ghost'
+    return word === 'own' ? (
+      <OwnFilesButton key={word} question={question} variant={variant} />
+    ) : (
       <AnswerButton
-        key="keep_old"
-        word="keep_old"
+        key={word}
+        word={word}
         question={question}
         looks={looks}
+        describedBy={word === 'again' ? againId : undefined}
+        variant={variant}
         onResolved={onAnswered}
-      />,
+      />
     )
-  }
-  return (
-    <>
-      {buttons}
-      {seen && (
-        <AnswerDialog
-          answer={seen.answer}
-          question={seen.question}
-          searched={looks}
-          open={open !== null}
-          onClose={() => setOpen(null)}
-          onAnswered={() => {
-            setOpen(null)
-            onAnswered()
-          }}
-        />
-      )}
-    </>
-  )
+  })
 }

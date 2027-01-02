@@ -1,3 +1,5 @@
+import { useId } from 'react'
+
 import type { AlbumQuestion } from '@/api/sorting'
 
 import { AskedAnswers, AskedText, AskedWhy } from './AskedAlbum'
@@ -16,11 +18,12 @@ export function QuestionBlock({
   main?: 'primary' | 'secondary'
   onAnswered: () => void
 }) {
+  const againId = useId()
   return (
     <div className="flex flex-col items-start gap-3">
-      <AskedText question={question} />
+      <AskedText question={question} againId={againId} />
       <div className="flex flex-wrap items-center gap-2">
-        <AskedAnswers question={question} main={main} onAnswered={onAnswered} />
+        <AskedAnswers question={question} main={main} againId={againId} onAnswered={onAnswered} />
       </div>
       <AskedWhy question={question} />
     </div>

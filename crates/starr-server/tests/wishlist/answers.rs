@@ -325,13 +325,17 @@ async fn old_files_stay_and_the_album_is_there() {
     assert_eq!(results(&reply), [TAKEN], "{reply}");
     shop.is_quiet().await;
     assert_eq!(shop.at_noah().await, "submitted");
+    assert_eq!(shop.answered().await, "keep_old");
     assert_eq!(shop.s.undo(&reply).await.status, StatusCode::NO_CONTENT);
     assert_eq!(shop.asked().await, asked);
+    assert_eq!(shop.answered().await, Value::Null);
 
     shop.s.answer(json!([keep_old(&asked)])).await;
     shop.s.seconds_pass(10);
     shop.is_quiet_once_it_counts().await;
     assert_eq!(shop.at_noah().await, "available");
+    assert_eq!(shop.answered().await, Value::Null);
+    assert_eq!(shop.s.words().await, [json!("marked"), json!("kept")]);
     // Not called a wrong album.
     assert_eq!(shop.said().await, json!([]));
     let decided = shop.decisions().await;
@@ -364,7 +368,72 @@ async fn old_files_stay_and_the_album_is_there() {
     assert_eq!(ids(&wanted), [shop.order]);
 }
 
+/// Another word since says nothing of old files.
+#[tokio::test]
+async fn an_album_marked_later_is_not_there_because_old_files_stayed() {
+    let mut shop = shop(1).await;
+    let asked = shop.old_in_the_way().await;
+    shop.s.answer(json!([keep_old(&asked)])).await;
+    shop.s.seconds_pass(10);
+    shop.is_quiet_once_it_counts().await;
+    assert_eq!(shop.s.words().await, [json!("marked"), json!("kept")]);
+    shop.says_ok("wrong-album", json!({})).await;
+    shop.s.seconds_pass(1);
+    let res = shop.s.mark("OK Computer").await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    assert_eq!(shop.s.by_word().await, "marked");
+}
+
+/// What came later and went back leaves the old files where they are; what was
+/// sorted or put back since does not.
+#[tokio::test]
+async fn old_files_stay_until_others_are_sorted() {
+    let mut shop = shop(1).await;
+    let asked = shop.old_in_the_way().await;
+    shop.s.answer(json!([keep_old(&asked)])).await;
+    shop.s.seconds_pass(10);
+    shop.is_quiet_once_it_counts().await;
+    let db = shop.s.m.env.app.state.db.clone();
+    let later = |sql: &'static str| sqlx::query(sql).bind(shop.order).execute(db.pool());
+    later(
+        "INSERT INTO sorter_decision (acquisition_id, delivery, kind, detail, at)
+         VALUES (?, 99, 'damaged', '{}', '2999-01-01T00:00:00.000Z')",
+    )
+    .await
+    .unwrap();
+    assert_eq!(shop.s.words().await[1], "kept");
+    later(
+        "INSERT INTO sorter_correction
+             (id, acquisition_id, kind, by_name, at, state, moved_at)
+         VALUES ('back', ?, 'put_back', 'lena', '2999-01-01T00:00:00.000Z', 'done',
+                 '2999-01-01T00:00:00.000Z')",
+    )
+    .await
+    .unwrap();
+    assert_eq!(shop.s.words().await[1], "marked");
+    sqlx::query("DELETE FROM sorter_correction")
+        .execute(db.pool())
+        .await
+        .unwrap();
+    assert_eq!(shop.s.words().await[1], "kept");
+    later(
+        "INSERT INTO sorter_delivery
+             (acquisition_id, delivery, service, brought_at, delivered, at, place)
+         SELECT acquisition_id, 99, 'First', brought_at, delivered,
+                '2999-01-01T00:00:00.000Z', 'music'
+         FROM sorter_delivery WHERE acquisition_id = ? LIMIT 1",
+    )
+    .await
+    .unwrap();
+    assert_eq!(shop.s.words().await[1], "marked");
+}
+
 impl Shop {
+    /// What the list of requests says an admin answered.
+    async fn answered(&self) -> Value {
+        self.detail().await["request"]["items"][0]["answered"].clone()
+    }
+
     async fn is_quiet_once_it_counts(&self) {
         self.not_asked().await;
         assert_eq!(self.s.calls().await, 0);

@@ -210,6 +210,9 @@ pub struct JourneyDto {
 pub enum ByWordDto {
     /// An admin said so. Starr does not see it itself.
     Marked,
+    /// Admins only: an admin kept the files it had instead of those that
+    /// came.
+    Kept,
     /// An album on the music server was matched with it. It can have other
     /// tracks.
     Matched,
@@ -263,6 +266,7 @@ impl From<Journey> for JourneyDto {
             wishlist: j.wishlist,
             by_word: j.by_word.map(|word| match word {
                 rule::ByWord::Marked => ByWordDto::Marked,
+                rule::ByWord::Kept => ByWordDto::Kept,
                 rule::ByWord::Matched => ByWordDto::Matched,
                 rule::ByWord::Gone => ByWordDto::Gone,
             }),
