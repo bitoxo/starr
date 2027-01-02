@@ -2,8 +2,10 @@ import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon, SearchIcon } from 'luci
 import { type ReactNode, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { ActionButton } from '@/components/ActionButton'
 import { QueryError } from '@/components/QueryError'
 import { SelectionBar } from '@/components/SelectionBar'
+import { useMediaQuery } from '@/components/shell/useSidebar'
 import { Skeleton } from '@/components/Skeleton'
 import { Checkbox } from '@/components/ui/checkbox'
 import { compareText, formatNumber } from '@/lib/format'
@@ -13,7 +15,7 @@ import { cn } from '@/lib/utils'
  * Starr's one table for admin lists: sortable headers with `aria-sort`, a search and filter slot,
  * the count of what is shown, loading/empty/error states, a sticky first column with inner
  * horizontal scroll, and stacked cards below 768 px (one DOM: every cell carries its column's name
- * for the card layout). Sort and search are controlled so a page can keep them in the URL
+ * for the card layout), or cards of the page's own (`card`). Sort and search are controlled so a page can keep them in the URL
  * (`useUrlState`); without `onSortChange` the table keeps its own.
  */
 
@@ -46,13 +48,25 @@ export type TableSelection<T> = {
   clearLabel: string
   /** The actions, while something is chosen; gets the chosen rows. */
   bar: (chosen: T[]) => ReactNode
+  /** A remark on what is chosen, on a line of its own. */
+  note?: (chosen: T[]) => ReactNode
 }
 
 export type TableSearch<T> = {
   label: string
   value: string
   onChange: (value: string) => void
-  matches: (row: T, query: string) => boolean
+  /** Without it the server searches (`served`). */
+  matches?: (row: T, query: string) => boolean
+}
+
+/** The server searches, sorts and counts: `rows` are the first of `total`, in their order. */
+export type Served = {
+  total: number
+  /** Absent: the server sends no more. */
+  onMore?: () => void
+  /** More are on their way. */
+  loading: boolean
 }
 
 const isMissing = (v: string | number | null | undefined) => v == null || v === ''
@@ -66,6 +80,9 @@ function compare(a: string | number | null | undefined, b: string | number | nul
 }
 
 const ARIA_SORT = { asc: 'ascending', desc: 'descending' } as const
+
+/** Below `md:`. */
+const PHONE = '(width < 48rem)'
 
 export function DataTable<T>({
   label,
@@ -82,6 +99,8 @@ export function DataTable<T>({
   onRetry,
   empty,
   selection,
+  served,
+  card,
   className,
 }: {
   /** The table's accessible name. */
@@ -98,24 +117,31 @@ export function DataTable<T>({
   /** What to do with the rows shown now, in their order (export them). */
   tools?: (shown: T[]) => ReactNode
   loading?: boolean
+  /**
+   * On a phone a row is this, in place of a card with the name of each column above its value. What
+   * opens the row can span it with `after:absolute after:inset-0`; the checkbox stays on top.
+   */
+  card?: (row: T) => ReactNode
   /** A plain sentence; shown instead of the rows with `onRetry`. */
   error?: string | null
   onRetry?: () => void
   empty?: ReactNode
   selection?: TableSelection<T>
+  served?: Served
   className?: string
 }) {
   const { t } = useTranslation()
   const searchId = useId()
+  const compact = useMediaQuery(PHONE) && card
   const [ownSort, setOwnSort] = useState<Sort>(null)
   const sort = onSortChange ? (controlledSort ?? null) : (controlledSort ?? ownSort)
   const setSort = onSortChange ?? setOwnSort
 
   const query = search?.value.trim() ?? ''
   const all = rows ?? []
-  const shown = all.filter((row) => !search || !query || search.matches(row, query))
+  const shown = all.filter((row) => !search?.matches || !query || search.matches(row, query))
   const sortColumn = columns.find((c) => c.id === sort?.column && c.sortValue)
-  if (sort && sortColumn?.sortValue) {
+  if (!served && sort && sortColumn?.sortValue) {
     const value = sortColumn.sortValue
     const factor = sort.direction === 'asc' ? 1 : -1
     shown.sort((a, b) => {
@@ -193,17 +219,18 @@ export function DataTable<T>({
   }
 
   const busy = loading && rows === undefined
+  const total = served?.total ?? all.length
   return (
     <div className={cn('flex flex-col gap-4', className)}>
       {toolbar}
       {!busy && (
         <p role="status" className="type-data text-xs text-text-3">
-          {shown.length === all.length
-            ? t('table.count', { count: all.length, total: formatNumber(all.length) })
+          {shown.length === total
+            ? t('table.count', { count: total, total: formatNumber(total) })
             : t('table.countFiltered', {
-                count: all.length,
+                count: total,
                 shown: formatNumber(shown.length),
-                total: formatNumber(all.length),
+                total: formatNumber(total),
               })}
         </p>
       )}
@@ -215,6 +242,7 @@ export function DataTable<T>({
           clearLabel={selection.clearLabel}
           onClear={() => selection.onChange(new Set())}
           className="rounded-card"
+          note={chosen.length > 0 && selection.note?.(chosen)}
         >
           {chosen.length > 0 && selection.bar(chosen)}
         </SelectionBar>
@@ -320,62 +348,84 @@ export function DataTable<T>({
                       ))}
                     </tr>
                   ))
-                : shown.map((row) => (
-                    <tr
-                      key={rowKey(row)}
-                      role="row"
-                      className={cn(
-                        'max-md:flex max-md:flex-col max-md:gap-2 max-md:rounded-card max-md:border max-md:border-line max-md:bg-night-1 max-md:p-4',
-                        // With selection: checkbox | title on the first line, every other cell
-                        // across the card below.
-                        selection &&
-                          'max-md:grid max-md:grid-cols-[auto_minmax(0,1fr)] max-md:gap-x-3 max-md:[&>td:nth-child(n+3)]:col-span-2 max-md:[&>td:empty]:hidden max-md:[&>td:empty+td]:col-span-2',
-                      )}
-                    >
-                      {selection && (
-                        <td
-                          role="cell"
-                          className={cn(
-                            selectCell,
-                            'bg-night-0 max-md:static max-md:flex max-md:w-auto max-md:min-w-0 max-md:items-center max-md:bg-transparent max-md:p-0',
-                          )}
-                        >
-                          {checkbox(row)}
+                : compact
+                  ? shown.map((row) => (
+                      <tr
+                        key={rowKey(row)}
+                        role="row"
+                        className="relative flex gap-3 rounded-card border border-line bg-night-1 p-3"
+                      >
+                        {selection && (
+                          <td role="cell" className="z-[1] flex h-12 w-4.5 shrink-0 items-center">
+                            {checkbox(row)}
+                          </td>
+                        )}
+                        <td role="cell" className="min-w-0 flex-1">
+                          {compact(row)}
                         </td>
-                      )}
-                      {columns.map((column, i) => (
-                        <td
-                          key={column.id}
-                          role="cell"
-                          data-label={column.header}
-                          className={cn(
-                            'px-4 py-2.5 align-middle',
-                            i === 0 &&
-                              cn(
-                                'sticky z-[1] bg-night-0 max-md:static max-md:bg-transparent',
-                                firstLeft,
-                              ),
-                            column.align === 'end' && 'md:text-right',
-                            // Phone cards: name above each value, the first cell is the title. A
-                            // column's desktop width never squeezes its card line.
-                            'max-md:flex max-md:w-auto max-md:max-w-none max-md:min-w-0 max-md:items-baseline max-md:justify-between max-md:gap-4 max-md:p-0',
-                            i > 0 &&
-                              'max-md:before:text-xs max-md:before:text-text-3 max-md:before:content-[attr(data-label)]',
-                            i === 0 && 'max-md:text-base max-md:font-medium',
-                            // Actions span the card's width on phones.
-                            // (The selection checkbox and switches keep their size; their hit area grows by itself.)
-                            'max-md:[&_a]:min-h-11 max-md:[&_button:not([role=checkbox]):not([role=switch])]:min-h-11',
-                            column.className,
-                          )}
-                        >
-                          {column.cell(row)}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
+                      </tr>
+                    ))
+                  : shown.map((row) => (
+                      <tr
+                        key={rowKey(row)}
+                        role="row"
+                        className={cn(
+                          'max-md:flex max-md:flex-col max-md:gap-2 max-md:rounded-card max-md:border max-md:border-line max-md:bg-night-1 max-md:p-4',
+                          // With selection: checkbox | title on the first line, every other cell
+                          // across the card below.
+                          selection &&
+                            'max-md:grid max-md:grid-cols-[auto_minmax(0,1fr)] max-md:gap-x-3 max-md:[&>td:nth-child(n+3)]:col-span-2 max-md:[&>td:empty]:hidden max-md:[&>td:empty+td]:col-span-2',
+                        )}
+                      >
+                        {selection && (
+                          <td
+                            role="cell"
+                            className={cn(
+                              selectCell,
+                              'bg-night-0 max-md:static max-md:flex max-md:w-auto max-md:min-w-0 max-md:items-center max-md:bg-transparent max-md:p-0',
+                            )}
+                          >
+                            {checkbox(row)}
+                          </td>
+                        )}
+                        {columns.map((column, i) => (
+                          <td
+                            key={column.id}
+                            role="cell"
+                            data-label={column.header}
+                            className={cn(
+                              'px-4 py-2.5 align-middle',
+                              i === 0 &&
+                                cn(
+                                  'sticky z-[1] bg-night-0 max-md:static max-md:bg-transparent',
+                                  firstLeft,
+                                ),
+                              column.align === 'end' && 'md:text-right',
+                              // Phone cards: name above each value, the first cell is the title. A
+                              // column's desktop width never squeezes its card line.
+                              'max-md:flex max-md:w-auto max-md:max-w-none max-md:min-w-0 max-md:items-baseline max-md:justify-between max-md:gap-4 max-md:p-0',
+                              i > 0 &&
+                                'max-md:before:text-xs max-md:before:text-text-3 max-md:before:content-[attr(data-label)]',
+                              i === 0 && 'max-md:text-base max-md:font-medium',
+                              // Actions span the card's width on phones.
+                              // (The selection checkbox and switches keep their size; their hit area grows by itself.)
+                              'max-md:[&_a]:min-h-11 max-md:[&_button:not([role=checkbox]):not([role=switch])]:min-h-11',
+                              column.className,
+                            )}
+                          >
+                            {column.cell(row)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
             </tbody>
           </table>
         </div>
+      )}
+      {served?.onMore && shown.length > 0 && shown.length < total && (
+        <ActionButton className="self-center" busy={served.loading} onClick={served.onMore}>
+          {t('table.more')}
+        </ActionButton>
       )}
     </div>
   )

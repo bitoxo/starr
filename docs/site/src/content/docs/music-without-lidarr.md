@@ -22,7 +22,7 @@ You need a music server that Starr supports: Navidrome, Jellyfin or Emby. Starr 
 
 ## Work through open albums
 
-**Requests** has a filter **Music**. **All open albums at Starr** shows what still waits for your music server; albums still open at Lidarr are not among them until you [move them](#switch-between-lidarr-and-starr). **Nothing found**, **Needs attention** and **Not out yet** narrow the list down. Open a request to see each album with its link to MusicBrainz, what a service or the sorter said about it, and when your services look again.
+**Requests** lists each album once, with everybody who asked for it. Under **Filter** there is **Music**: **All open albums at Starr** shows what still waits for your music server; albums still open at Lidarr are not among them until you [move them](#switch-between-lidarr-and-starr). **Nothing found**, **Needs attention** and **Not out yet** narrow the list down. Open an album to see where it stands, what a service or the sorter said about it, and when your services look again. Its link to MusicBrainz is under **History and details**.
 
 1. Tag the files of the album (see below) and put them where your music server looks for music. Or let [Starr's sorter](/sorter/#sort-files-of-your-own) do both.
 2. Under **Services**, select **Check library** at your music server: Starr has it scan for new music and reads its albums after that. Above the button you see when it last read them. If the server can't be read or doesn't scan, it says why there.
@@ -44,7 +44,7 @@ If the sorter [replaced old files](/sorter/#old-music-in-the-way) for an open al
 
 **To turn this off,** open the music server under **Services** and switch off **Scan for new albums**. There are no scans either while writes to the server are paused; in Navidrome that is also what pausing the playlists does. Then start them there yourself; **Check library** only reads.
 
-**Export**, in **Requests** once you filter by open albums, saves the albums of the requests shown as a CSV or text file, one line for each, or copies them. It doesn't include the names of members.
+**Export**, in **Requests** once you filter by open albums, saves the albums shown as a CSV or text file, one line for each, or copies them. It doesn't include the names of members.
 
 **Revoke** ends the whole request and needs a reason, which the member sees. If several members asked for an album, Starr looks for it until you have revoked all their requests; you can select several at once. A member's next request for the album needs your approval. Starr deletes no files. If one of your services was loading the album, half of it can be left in its folder. [The sorter usually clears it](/sorter/#what-your-services-leave-behind); without the sorter it stays until you delete it.
 
@@ -56,16 +56,16 @@ If an album is on your music server and its request still open, it is usually on
 
 - **The files have no MusicBrainz tags**, and it isn't clear that they are this album (see below). Answer the question in the **Inbox**, or tag them and scan again.
 - **The music server hasn't scanned the files yet.** Select **Check library**. If you [turned the scans off](#scans-on-your-music-server), start one there first.
-- **It is an edition with fewer tracks** than most releases of the album have, and Starr's sorter didn't sort it. Select **Mark arrived** in the request.
+- **It is an edition with fewer tracks** than most releases of the album have, and Starr's sorter didn't sort it. Select **Change something → Mark arrived** in the request.
 
-After **Mark arrived** the album counts as available until you take that back, and whoever asked for it is told. The filter **Marked by hand** shows these albums. **Take back** undoes it, as long as Starr doesn't recognize the album.
+After **Mark arrived** the album counts as available until you take that back, and whoever asked for it is told. The filter **Marked by hand** shows these albums. **Take back “Mark arrived”** undoes it, as long as Starr doesn't recognize the album.
 
 ### Files without MusicBrainz tags
 
 For an album that is open without Lidarr, Starr also looks at the albums on your music server that have no such ID:
 
-- **It is clear:** artist, title, year and number of tracks agree, and exactly one album and one request fit. The album counts as arrived, and whoever asked for it is told. The filter **Matched by Starr** shows these albums. After **Undo** the album is wanted again, and Starr doesn't match the two again.
-- **It is not clear:** artist and title agree, but the version, year or number of tracks differs or is unknown, or several albums fit. The **Inbox** then shows both sides, and you say whether it is the album. The request leads there, and its **History** keeps your answer. Many music servers show the year of the edition you have, not that of the first release, so remasters often end up here.
+- **It is clear:** artist, title, year and number of tracks agree, and exactly one album and one request fit. The album counts as arrived, and whoever asked for it is told. The filter **Matched by Starr** shows these albums. After **Undo the match** the album is wanted again, and Starr doesn't match the two again.
+- **It is not clear:** artist and title agree, but the version, year or number of tracks differs or is unknown, or several albums fit. The **Inbox** then shows both sides, and you say whether it is the album. The request leads there, and its **History and details** keeps your answer. Many music servers show the year of the edition you have, not that of the first release, so remasters often end up here.
 
 If such an album disappears from your music server, Starr looks for it again. If it finds nothing, it asks you in the **Inbox**; until you answer, the album stays available. Once the files carry the ID, Starr goes by that.
 

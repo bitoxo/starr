@@ -1128,6 +1128,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/admin/requests/titles': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Requests by title with everybody who asked for it, and how many titles
+     *     each view has. Changes nothing.
+     */
+    post: operations['list_request_titles']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/admin/requests/{id}': {
     parameters: {
       query?: never
@@ -5445,6 +5465,20 @@ export interface components {
       username: string
     }
     /**
+     * @description What a requested thing waits for an admin for.
+     * @enum {string}
+     */
+    AdminNeed:
+      | 'approval'
+      | 'answer'
+      | 'check_folder'
+      | 'confirm_match'
+      | 'check_server'
+      | 'resume_sorter'
+      | 'resume_writes'
+      | 'check_source'
+      | 'submit_again'
+    /**
      * @description A request with its owner (lists of others' records show the owner per
      *     row).
      */
@@ -5502,6 +5536,11 @@ export interface components {
       /** @description EXPERIMENTAL. The files of these albums as the sorter left them. */
       files: components['schemas']['AlbumFiles'][]
       /**
+       * @description The other requests for the same title, the newest first; for music
+       *     those with one of its albums. Empty for a `redacted` request.
+       */
+      others: components['schemas']['AdminRequest'][]
+      /**
        * @description EXPERIMENTAL. What a service of your own said last about each of these
        *     albums while it has it, and what the sorter asks; also for an album
        *     that is there while better files are looked for.
@@ -5536,6 +5575,7 @@ export interface components {
       journey: components['schemas']['JourneyDto']
       /** @description The source's reason when the acquisition failed. */
       lastError?: string | null
+      needs?: components['schemas']['AdminNeed'] | null
       overQuota?: components['schemas']['OverQuota'] | null
       /** Format: double */
       progress?: number | null
@@ -6815,6 +6855,8 @@ export interface components {
        */
       replaced: number
     }
+    /** @enum {string} */
+    DecidedWhen: 'week' | 'any'
     DecisionResult: {
       /** @description Requests whose pending items were decided. */
       decided: number[]
@@ -7901,6 +7943,29 @@ export interface components {
        */
       memberPassword?: string | null
     }
+    /** @description What to list. In the body, since a search can name a private title. */
+    ListRequestTitles: {
+      category?: components['schemas']['Category'] | null
+      decided?: components['schemas']['DecidedWhen'] | null
+      /** @description With `sort`. */
+      descending?: boolean
+      /**
+       * Format: int32
+       * @description At most this many titles (1 to 5000, default 200).
+       */
+      limit?: number | null
+      /**
+       * Format: int64
+       * @description Only this member's requests.
+       */
+      memberId?: number | null
+      music?: components['schemas']['MusicShown'] | null
+      /** @description Part of a title, an album's title, or a member's name. */
+      search?: string | null
+      sort?: components['schemas']['TitleSort'] | null
+      state?: components['schemas']['RequestState'] | null
+      view?: components['schemas']['RequestView'] | null
+    }
     ListsQueued: {
       /** Format: int64 */
       jobId: number
@@ -8358,6 +8423,11 @@ export interface components {
     MusicQualitySetting: {
       quality: components['schemas']['MusicQuality']
     }
+    /**
+     * @description Which albums without a download service are asked for.
+     * @enum {string}
+     */
+    MusicShown: 'open' | 'not_found' | 'attention' | 'upcoming' | 'by_hand' | 'matched'
     /** @description An album the member misses. */
     MyAlbumNote: components['schemas']['AlbumNoteFacts'] & {
       /** @description The album's MBID once it is found. */
@@ -9251,6 +9321,14 @@ export interface components {
        * @description Of its first release.
        */
       year?: number | null
+    }
+    OtherItem: {
+      /** @description Title of the album. */
+      album?: string | null
+      /** @description Waits for an admin's approval too. */
+      pending: boolean
+      /** Format: int32 */
+      season?: number | null
     }
     /**
      * @description Why an item waits for an admin: request mode `auto` would have approved
@@ -10181,6 +10259,38 @@ export interface components {
       | 'failed'
       | 'revoked'
       | 'removed'
+    /** @description A movie, a series, a podcast, a scene or an album, and who asked for it. */
+    RequestTitle: {
+      album?: components['schemas']['RequestAlbum'] | null
+      /**
+       * @description The items (`requests[].request.items[].id`) that put it into its view:
+       *     the most urgent ones.
+       */
+      because: number[]
+      decided?: components['schemas']['DecidedByStarr'] | null
+      /** @description The same for as long as it is listed. */
+      key: string
+      /**
+       * @description The requests, the newest first. In all views but `all` without those
+       *     that have ended.
+       */
+      requests: components['schemas']['TitleRequest'][]
+    }
+    /** @description How many titles each view has, with the filters and the search applied. */
+    RequestTitleCounts: {
+      all: number
+      needsYou: number
+      onTheWay: number
+      there: number
+    }
+    RequestTitles: {
+      counts: components['schemas']['RequestTitleCounts']
+      titles: components['schemas']['RequestTitle'][]
+      /** @description The view listed. */
+      view: components['schemas']['RequestView']
+    }
+    /** @enum {string} */
+    RequestView: 'needs_you' | 'on_the_way' | 'there' | 'all'
     RevokeRequests: {
       /** @description Shown to the member (1–500 characters). */
       reason: string
@@ -11508,6 +11618,19 @@ export interface components {
       /** Format: int32 */
       next?: number | null
     }
+    /** @description One member's request for a title. */
+    TitleRequest: {
+      /**
+       * @description What this request asks for besides and is not listed here: other
+       *     albums, or seasons a filter left out. What is decided about the
+       *     request is decided about them too.
+       */
+      otherItems: components['schemas']['OtherItem'][]
+      /** @description With the items of this title only. */
+      request: components['schemas']['AdminRequest']
+    }
+    /** @enum {string} */
+    TitleSort: 'title' | 'member' | 'requested'
     /** @description Status of one title for the member: never who else requested it. */
     TitleStatus: {
       /** @description Artists: per album someone requested. */
@@ -15814,6 +15937,64 @@ export interface operations {
         }
       }
       /** @description `requests.selection_invalid`, `requests.reason_invalid` */
+      422: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      500: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+    }
+  }
+  list_request_titles: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ListRequestTitles']
+      }
+    }
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['RequestTitles']
+        }
+      }
+      /** @description `auth.unauthenticated` */
+      401: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `auth.forbidden` (not an admin) */
+      403: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ErrorBody']
+        }
+      }
+      /** @description `validation.limit` */
       422: {
         headers: {
           [name: string]: unknown

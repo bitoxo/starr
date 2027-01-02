@@ -1,0 +1,1 @@
+- **Requests**: one line per title with everybody who asked, sorted by what needs you, is on the way or there. An opened request says its state once; everything else unfolds.

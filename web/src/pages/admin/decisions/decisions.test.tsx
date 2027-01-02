@@ -23,6 +23,7 @@ import { correction, day, decision, delivery, detail, EDITION } from '@/test/sor
 
 import { AlbumDecisions } from './AlbumDecisions'
 import { RequestHistory } from './RequestHistory'
+import { AlbumReasons } from './WhatHappened'
 
 const api = vi.hoisted(() => ({ POST: vi.fn(), GET: vi.fn(), DELETE: vi.fn() }))
 vi.mock('@/api/client', () => ({ api }))
@@ -67,21 +68,25 @@ function ui({ deliveries = [], corrections = [], files = FILES, item, listed }: 
   const album =
     listed && ({ id: 5, title: 'Night Bus', requests: [{}], ...listed } as WishlistAlbum)
   const report = album?.report
+  const story = albumStory(detail(deliveries, corrections, files, report), 5)
   return (
-    <AlbumDecisions
-      acquisitionId={5}
-      album={{ id: 'rg-1', title: 'Night Bus' }}
-      item={{
-        id: 1,
-        decision: 'approved',
-        state: 'available',
-        journey: NO_JOURNEY,
-        ...item,
-      }}
-      listed={album}
-      report={report ?? undefined}
-      story={albumStory(detail(deliveries, corrections, files, report), 5)}
-    />
+    <>
+      <AlbumDecisions
+        acquisitionId={5}
+        album={{ id: 'rg-1', title: 'Night Bus' }}
+        item={{
+          id: 1,
+          decision: 'approved',
+          state: 'available',
+          journey: NO_JOURNEY,
+          ...item,
+        }}
+        listed={album}
+        report={report ?? undefined}
+        story={story}
+      />
+      <AlbumReasons story={story} report={report ?? undefined} />
+    </>
   )
 }
 
@@ -93,8 +98,24 @@ const decided = (kind: SorterDecisionKind, patch: Partial<SorterDecision> = {}) 
 const SEVERAL = decided('several_editions', {
   others: [{ ...EDITION, id: 'e-2018', date: '2018' }],
 })
-const correct = async () =>
-  fireEvent.click(await screen.findByRole('button', { name: 'Something wrong with Night Bus?' }))
+/** Opens "Change something" and chooses; the change may come only once the services are known. */
+const change = async (name: string | RegExp) => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Change something' }))
+  fireEvent.click(await screen.findByRole('button', { name }))
+}
+/** What can be changed, by name; nothing if there is no such part. */
+const changes = () => {
+  const button = screen.queryByRole('button', { name: 'Change something' })
+  if (!button) return []
+  if (button.getAttribute('aria-expanded') === 'false') fireEvent.click(button)
+  const part = button.closest('section') as HTMLElement
+  return within(part)
+    .getAllByRole('button')
+    .slice(1)
+    .map((b) => b.getAttribute('aria-label'))
+}
+
+const PUT_BACK = 'Put back the files from before'
 
 const KINDS: SorterDecisionKind[] = [
   'several_editions',
@@ -136,6 +157,9 @@ async function language(lng: string) {
   await i18n.changeLanguage(lng)
 }
 
+/** The sentence about the decision, below the one about the state. */
+const said = (page: HTMLElement) => page.querySelector('.max-w-prose > p')?.textContent ?? ''
+
 describe('the sentence', () => {
   it.each(['en', 'de'])(
     'exists for every decision and reason, without a code (%s)',
@@ -151,7 +175,7 @@ describe('the sentence', () => {
         const view = show({
           deliveries: decided(kind, { reason, left: names, damaged: names, old: names }),
         })
-        const text = view.container.querySelector('p')?.textContent ?? ''
+        const text = said(view.container)
         expect(text).toMatch(/\.$/)
         expect(text).not.toMatch(/_|\{\{|decisions\.|undefined|null/)
         sentences.add(text)
@@ -170,23 +194,23 @@ describe('the sentence', () => {
   })
 
   it('says who chose an edition or let old files go, also where no name was kept', () => {
-    const said = (kind: SorterDecisionKind, patch: Partial<SorterDecision>) => {
+    const sentence = (kind: SorterDecisionKind, patch: Partial<SorterDecision>) => {
       const view = show({ deliveries: decided(kind, patch) })
-      const text = view.container.querySelector('p')?.textContent
+      const text = said(view.container)
       view.unmount()
       return text
     }
-    expect(said('admin_chose', { by: 'mira' })).toBe('mira chose the edition: 2017, 12 tracks.')
-    expect(said('admin_chose', { edition: { ...EDITION, date: null } })).toBe(
+    expect(sentence('admin_chose', { by: 'mira' })).toBe('mira chose the edition: 2017, 12 tracks.')
+    expect(sentence('admin_chose', { edition: { ...EDITION, date: null } })).toBe(
       'An admin chose the edition: 12 tracks.',
     )
     const old = (count: number) => ({ by: 'mira', old: { count, first: [] } })
-    expect(said('admin_replaced', old(9))).toBe('mira allowed 9 old files to be replaced.')
-    expect(said('admin_replaced', old(1))).toBe('mira allowed one old file to be replaced.')
-    expect(said('admin_kept_old', old(9))).toBe(
+    expect(sentence('admin_replaced', old(9))).toBe('mira allowed 9 old files to be replaced.')
+    expect(sentence('admin_replaced', old(1))).toBe('mira allowed one old file to be replaced.')
+    expect(sentence('admin_kept_old', old(9))).toBe(
       'mira kept the 9 old files. The new ones are not needed.',
     )
-    expect(said('admin_kept_old', old(1))).toBe(
+    expect(sentence('admin_kept_old', old(1))).toBe(
       'mira kept the old file. The new ones are not needed.',
     )
   })
@@ -216,9 +240,15 @@ describe('the sentence', () => {
   it('leads to the question about an album on the music server instead of to its tags', () => {
     const listed = { notRecognised: true, deliveredAt: day(1), scannedAt: day(2), released: true }
     const item = { state: 'in_progress' } as const
-    const view = show({ item, listed })
+    const view = show({ item: { ...item, needs: 'check_server' }, listed })
+    expect(screen.getByText('Needs you')).toBeTruthy()
     expect(screen.getByText(/check the MusicBrainz tags/)).toBeTruthy()
     view.unmount()
+    // A service has it again: what became of the files before is no matter now.
+    const again = show({ item: { ...item, needs: null }, listed })
+    expect(screen.queryByText('Needs you')).toBeNull()
+    expect(screen.queryByText(/check the MusicBrainz tags/)).toBeNull()
+    again.unmount()
     const asked = show({ item, listed: { ...listed, matchAsked: 'suggested' } })
     expect(screen.getByText(/Is it this one\?/)).toBeTruthy()
     expect(screen.queryByText(/check the MusicBrainz tags/)).toBeNull()
@@ -256,7 +286,7 @@ describe('the sentence', () => {
 
   it('is not there for a usual album, nor are reasons', () => {
     show({ deliveries: [delivery(1, day(1))] })
-    expect(screen.queryByRole('button', { name: /Why/ })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Why?' })).toBeNull()
   })
 
   it('says what is still to be done, and that a paused sorter does nothing', async () => {
@@ -264,7 +294,7 @@ describe('the sentence', () => {
     show({ deliveries: SEVERAL, corrections: [correction('wrong', day(3), { state: 'open' })] })
     expect(screen.getByText(/go to the bin once the sorter is done/)).toBeTruthy()
     expect(await screen.findByText(/The sorter is paused/)).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /Something wrong/ })).toBeNull()
+    expect(changes()).toEqual([])
   })
 
   it.each(['changed', 'gone', 'name_taken', 'own_files', 'not_all_fit', 'something_new'])(
@@ -288,14 +318,12 @@ describe('the sentence', () => {
       },
     })
     expect(screen.getByText("The files don't say which tracks they are.")).toBeTruthy()
-    expect(screen.queryByText('raw words')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Why? Night Bus' }))
     expect(screen.getByText('raw words').closest('details')?.hasAttribute('open')).toBe(false)
   })
 })
 
 describe('the reasons', () => {
-  it('open on demand and name service, editions, lengths, doubles and files', () => {
+  it('name service, editions, lengths, doubles and files', () => {
     show({
       deliveries: decided('several_editions', {
         others: [{ id: 'e-2018', date: '2018-01-01', tracks: 14, fit: 12 }],
@@ -314,11 +342,6 @@ describe('the reasons', () => {
         doubles: [{ taken: 'b.flac', left: { count: 1, first: ['b.mp3'] } }],
       }),
     })
-    const why = screen.getByRole('button', { name: 'Why? Night Bus' })
-    expect(why?.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByText(/From Service A/)).toBeNull()
-    fireEvent.click(why)
-    expect(why?.getAttribute('aria-expanded')).toBe('true')
     expect(screen.getByText(/From Service A/)).toBeTruthy()
     expect(
       screen.getByRole('link', { name: /^2018, 14 tracks at MusicBrainz/ })?.getAttribute('href'),
@@ -333,29 +356,26 @@ describe('the reasons', () => {
   })
 })
 
-describe('"Something wrong?"', () => {
-  it('brings into view what a choice does, also where scrolling answers with a promise', async () => {
-    const scroll = vi.fn(() => Promise.resolve())
-    Element.prototype.scrollIntoView = scroll as never
-    onTestFinished(() => {
-      delete (Element.prototype as Partial<Element>).scrollIntoView
-    })
+describe('"Change something"', () => {
+  it('is closed, and says what comes of each change before anything happens', async () => {
     show({ deliveries: SEVERAL })
-    await correct()
-    fireEvent.click(screen.getByRole('radio', { name: /Wrong album/ }))
-    fireEvent.click(screen.getByRole('radio', { name: /Poor quality/ }))
-    expect(screen.getByText(/The files stay, and the album stays available/)).toBeTruthy()
-    expect(scroll).toHaveBeenCalledTimes(2)
+    const button = await screen.findByRole('button', { name: 'Change something' })
+    expect(button.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('button', { name: 'Wrong album' })).toBeNull()
+    expect(changes()).toEqual(['Wrong album', 'Wrong edition', 'Poor quality'])
+    const then = (name: string) => {
+      const id = screen.getByRole('button', { name }).getAttribute('aria-describedby') as string
+      return document.getElementById(id)?.textContent
+    }
+    expect(then('Wrong album')).toBe('The files go to the bin, and your services look again.')
+    expect(then('Poor quality')).toMatch(/The ones you have stay until then/)
   })
 
   it('says what happens before, and sends the state of the files', async () => {
     api.POST.mockResolvedValue(ok({}))
     show({ deliveries: SEVERAL })
-    await correct()
-    const dialog = screen.getByRole('dialog')
-    const get = within(dialog).getByRole('button', { name: 'Continue' })
-    expect(get).toHaveProperty('disabled', true)
-    fireEvent.click(within(dialog).getByRole('radio', { name: /Wrong album/ }))
+    await change('Wrong album')
+    const dialog = screen.getByRole('dialog', { name: 'Wrong album: “Night Bus”' })
     expect(within(dialog).getByText(/For 29 days you can put them back/)).toBeTruthy()
     expect(await within(dialog).findByText(/This can be lost.*on Server A/)).toBeTruthy()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Get it again' }))
@@ -370,8 +390,7 @@ describe('"Something wrong?"', () => {
   it('asks for better files with the reason "poor"', async () => {
     api.POST.mockResolvedValue(ok({}))
     show({ deliveries: SEVERAL })
-    await correct()
-    fireEvent.click(screen.getByRole('radio', { name: /Poor quality/ }))
+    await change('Poor quality')
     expect(screen.getByText(/The files stay, and the album stays available/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Look for better ones' }))
     await waitFor(() => expect(api.POST).toHaveBeenCalled())
@@ -387,10 +406,9 @@ describe('"Something wrong?"', () => {
         report: { status: 'unclear', code: 'other_names', at: day(2) },
       },
     })
-    await correct()
-    expect(screen.getAllByRole('radio')).toHaveLength(1)
-    fireEvent.click(screen.getByRole('radio', { name: /Wrong album/ }))
-    expect(screen.getByText(/What came goes back/)).toBeTruthy()
+    await change('Wrong album')
+    expect(changes()).not.toContain('Poor quality')
+    expect(within(screen.getByRole('dialog')).getByText(/What came goes back/)).toBeTruthy()
     expect(screen.queryByText(/This can be lost/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Get it again' }))
     await waitFor(() => expect(api.POST).toHaveBeenCalled())
@@ -410,8 +428,7 @@ describe('"Something wrong?"', () => {
       files: [],
       item: { state: 'approved' },
     })
-    await correct()
-    fireEvent.click(screen.getByRole('radio', { name: /Service A had the right files/ }))
+    await change('Service A had the right files')
     fireEvent.click(screen.getByRole('button', { name: 'Take these files' }))
     await waitFor(() =>
       expect(api.POST).toHaveBeenCalledWith('/api/v1/admin/acquisitions/{id}/put-back', {
@@ -430,8 +447,7 @@ describe('"Something wrong?"', () => {
   ])('stays open and says so when it is refused: %s', async (code, text) => {
     api.POST.mockResolvedValue(fail(`acquisitions.${code}`, 409))
     show({ deliveries: SEVERAL })
-    await correct()
-    fireEvent.click(screen.getByRole('radio', { name: /Wrong album/ }))
+    await change('Wrong album')
     fireEvent.click(screen.getByRole('button', { name: 'Get it again' }))
     expect((await screen.findByRole('alert')).textContent).toMatch(text)
     expect(screen.getByRole('dialog')).toBeTruthy()
@@ -452,8 +468,7 @@ describe('files that change while a dialog is open', () => {
 
   it('are not what the admin has a word on', async () => {
     renderWithProviders(<Changing />)
-    await correct()
-    fireEvent.click(screen.getByRole('radio', { name: /Wrong album/ }))
+    await change('Wrong album')
     fireEvent.click(screen.getByText('new files'))
     fireEvent.click(screen.getByRole('button', { name: 'Get it again' }))
     expect((await screen.findByRole('alert')).textContent).toMatch(/changed in the meantime/)
@@ -466,8 +481,7 @@ it('says that an available album stays so when what came later is wrong', async 
   const asked = delivery(2, day(2), { place: null })
   const report = { status: 'unclear', code: 'several_editions' } as WishlistAlbum['report']
   show({ deliveries: [...SEVERAL, asked], listed: { report } })
-  await correct()
-  fireEvent.click(screen.getByRole('radio', { name: /Wrong album/ }))
+  await change('Wrong album')
   const dialog = screen.getByRole('dialog')
   expect(dialog.textContent).toContain('The album stays available')
   expect(dialog.textContent).not.toContain('The request is open again')
@@ -479,14 +493,15 @@ it('offers nothing while it is not known whether there is a sorter', async () =>
   sorter = undefined as never
   show({ deliveries: SEVERAL })
   await waitFor(() => expect(api.GET).toHaveBeenCalled())
-  expect(screen.queryByRole('button', { name: /Something wrong/ })).toBeNull()
+  expect(changes()).toEqual([])
 })
 
-it('ends a search without "Mark arrived" only for an album that is there', () => {
+it('ends a search without "Mark arrived" only for an album that is there', async () => {
   const corrections = [correction('poor', day(3), { state: 'open' })]
   show({ deliveries: SEVERAL, corrections, item: { state: 'submitted' }, listed: {} })
-  expect(screen.queryByRole('button', { name: 'Stop looking' })).toBeNull()
-  expect(screen.getByRole('button', { name: 'Mark Night Bus as arrived' })).toBeTruthy()
+  await screen.findByRole('button', { name: 'Change something' })
+  expect(changes()).not.toContain('Stop looking')
+  expect(changes()).toContain('Mark arrived')
 })
 
 describe('what the page must not hide', () => {
@@ -497,10 +512,10 @@ describe('what the page must not hide', () => {
     const open = { state: 'open' }
     const corrections = [correction('poor', day(3), open), correction('take', day(4), open)]
     const view = show({ deliveries: SEVERAL, corrections })
-    expect(screen.queryByRole('button', { name: 'Stop looking' })).toBeNull()
+    expect(changes()).not.toContain('Stop looking')
     view.unmount()
     show({ deliveries: SEVERAL, corrections, item: waiting, listed: {} })
-    expect(screen.queryByRole('button', { name: /as arrived/ })).toBeNull()
+    expect(changes()).not.toContain('Mark arrived')
   })
 
   it.each([
@@ -509,7 +524,7 @@ describe('what the page must not hide', () => {
     [waiting, true, false],
   ])('says when putting back tells the members (%#)', async (item, same, tells) => {
     show({ deliveries: SEVERAL, item, files: [{ ...FILES[0]!, bin: { ...bin, same } }] })
-    fireEvent.click(await screen.findByRole('button', { name: /Put the files of/ }))
+    await change(PUT_BACK)
     expect(/gets a message/.test(screen.getByRole('alertdialog').textContent ?? '')).toBe(tells)
   })
 
@@ -542,8 +557,7 @@ describe('what the page must not hide', () => {
 
   it('calls an album available only if it is', async () => {
     show({ deliveries: SEVERAL, item: waiting })
-    await correct()
-    fireEvent.click(screen.getByRole('radio', { name: /Poor quality/ }))
+    await change('Poor quality')
     expect(screen.getByText('The files stay until better ones are there.')).toBeTruthy()
     expect(screen.queryByText(/stays available/)).toBeNull()
   })
@@ -573,9 +587,7 @@ describe('another edition', () => {
   const known = answer('known', { editions: [possible('e1', { current: true }), possible('e2')] })
   const open = async () => {
     show({ deliveries: SEVERAL })
-    await correct()
-    fireEvent.click(screen.getByRole('radio', { name: /Wrong edition/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'See editions' }))
+    await change('Wrong edition')
   }
 
   it('asks the sorter, waits, and says what each edition costs', async () => {
@@ -589,7 +601,14 @@ describe('another edition', () => {
       body: { run: 'r1' },
     })
     expect(other[0]).toHaveProperty('disabled', true)
+    const scroll = vi.fn(() => Promise.resolve())
+    Element.prototype.scrollIntoView = scroll as never
+    onTestFinished(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    })
     fireEvent.click(other[1] as HTMLElement)
+    // What it does comes into view, also where scrolling answers with a promise.
+    expect(scroll).toHaveBeenCalled()
     expect(screen.getByText('Missing then: 13 Bonus, 14 Demo')).toBeTruthy()
     expect(
       screen.getByText(
@@ -661,9 +680,8 @@ describe('beside it', () => {
         },
       ],
     })
-    const button = await screen.findByRole('button', { name: /Put the files of Night Bus/ })
-    expect(screen.getByText(/possible until .*2099/)).toBeTruthy()
-    fireEvent.click(button)
+    await change(PUT_BACK)
+    expect(screen.getByText(/^Possible until .*2099/)).toBeTruthy()
     const dialog = screen.getByRole('alertdialog')
     expect(within(dialog).getByText(/The 9 files that went to the bin last return/)).toBeTruthy()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Put back' }))
@@ -678,7 +696,7 @@ describe('beside it', () => {
   it('ends the search for better files', async () => {
     api.POST.mockResolvedValue(ok({}))
     show({ deliveries: SEVERAL, corrections: [correction('poor', day(3), { state: 'open' })] })
-    fireEvent.click(screen.getByRole('button', { name: 'Stop looking' }))
+    await change('Stop looking')
     await waitFor(() =>
       expect(api.POST).toHaveBeenCalledWith('/api/v1/admin/wishlist/{id}/arrived', {
         params: { path: { id: 5 } },
@@ -686,7 +704,7 @@ describe('beside it', () => {
     )
   })
 
-  it('marks as arrived, takes a match back, links to MusicBrainz and names the next try', async () => {
+  it('marks as arrived, takes a match back and names the next try', async () => {
     const view = show({
       item: {
         state: 'approved',
@@ -698,10 +716,7 @@ describe('beside it', () => {
       listed: {},
     })
     expect(screen.getByText('No service has found it. They look again in 3 days.')).toBeTruthy()
-    expect(
-      screen.getByRole('link', { name: /Night Bus at MusicBrainz/ })?.getAttribute('href'),
-    ).toBe('https://musicbrainz.org/release-group/rg-1')
-    fireEvent.click(screen.getByRole('button', { name: 'Mark Night Bus as arrived' }))
+    await change('Mark arrived')
     expect(screen.getByRole('alertdialog')?.textContent).toContain('Mark “Night Bus” as arrived?')
     view.unmount()
 
@@ -713,7 +728,7 @@ describe('beside it', () => {
       } as Partial<WishlistAlbum>,
     })
     expect(screen.getByText('Recognised as “Night Bus (Live)” on Server A')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Undo the match for Night Bus' }))
+    await change('Undo the match')
     await waitFor(() => expect(api.DELETE).toHaveBeenCalled())
   })
 })
@@ -734,7 +749,7 @@ describe('a button that is gone once the requests are read again', () => {
   }
   const press = async (name: string, before: Given, after: Given) => {
     renderWithProviders(<AsRead states={[before, after]} />)
-    fireEvent.click(await screen.findByRole('button', { name }))
+    await change(name)
     await waitFor(() => expect(screen.queryByRole('button', { name })).toBeNull())
   }
   const open = { item: { state: 'approved' as const }, listed: {} }
@@ -742,7 +757,7 @@ describe('a button that is gone once the requests are read again', () => {
 
   it('still says that the album is wanted again', async () => {
     api.DELETE.mockResolvedValue(ok({}))
-    await press('Take back that Night Bus has arrived', { listed: { marked } }, open)
+    await press('Take back “Mark arrived”', { listed: { marked } }, open)
     await waitFor(() => expect(toast).toHaveBeenCalledWith('“Night Bus” is wanted again.'))
   })
 
@@ -750,13 +765,13 @@ describe('a button that is gone once the requests are read again', () => {
     api.DELETE.mockResolvedValue(ok({}))
     const matched = { title: 'Night Bus (Live)', service: 'Server A', automatic: true }
     const listed = { marked, matched } as Partial<WishlistAlbum>
-    await press('Undo the match for Night Bus', { listed }, open)
+    await press('Undo the match', { listed }, open)
     await waitFor(() => expect(toast).toHaveBeenCalledWith('“Night Bus” is wanted again.'))
   })
 
   it('still says why it could not be taken back', async () => {
     api.DELETE.mockResolvedValue(fail('acquisitions.outdated', 409))
-    await press('Take back that Night Bus has arrived', { listed: { marked } }, open)
+    await press('Take back “Mark arrived”', { listed: { marked } }, open)
     await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
   })
 
@@ -783,7 +798,7 @@ describe('an open album nobody asks about', () => {
   it('takes files of the admin while there is a sorter', async () => {
     services(sorter)
     show(open)
-    fireEvent.click(await screen.findByRole('button', { name: 'Use my files: Night Bus' }))
+    await change('Use my files')
     const dialog = within(await screen.findByRole('dialog'))
     expect(dialog.getByText('touch incoming/own/5/.done')).toBeTruthy()
     expect(dialog.getByText(/^The sorter finds them by itself and sorts them/)).toBeTruthy()
@@ -792,13 +807,25 @@ describe('an open album nobody asks about', () => {
 
   it('has no such way without one, nor once the album is there', async () => {
     const view = show(open)
-    await screen.findByRole('button', { name: 'Mark Night Bus as arrived' })
-    expect(screen.queryByRole('button', { name: /Use my files/ })).toBeNull()
+    await screen.findByRole('button', { name: 'Change something' })
+    expect(changes()).toEqual(['Mark arrived'])
     view.unmount()
     services(sorter)
     show({ listed: { marked: { by: 'mira', at: day(2) }, released: true } })
-    expect(await screen.findByRole('button', { name: /^Take back that Night Bus/ })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /Use my files/ })).toBeNull()
+    await screen.findByRole('button', { name: 'Change something' })
+    expect(changes()).toEqual(['Take back “Mark arrived”'])
+  })
+
+  it('says of an ended request that it has ended, not what is asked about the album', () => {
+    show({
+      item: { state: 'revoked', decision: 'revoked' },
+      listed: {
+        released: true,
+        report: { status: 'unclear', code: 'other_names', at: day(2) },
+      },
+    })
+    expect(screen.getByText('Revoked')).toBeTruthy()
+    expect(screen.queryByText(/name another artist/)).toBeNull()
   })
 
   it('leaves an ended request alone while others still wait for the album', () => {
@@ -807,7 +834,7 @@ describe('an open album nobody asks about', () => {
       item: { state: 'submitted', decision: 'revoked' },
       listed: { released: true, report: { status: 'downloading', at: day(2) } },
     })
-    expect(screen.queryByRole('button', { name: /arrived|Use my files/ })).toBeNull()
+    expect(changes()).toEqual([])
     expect(screen.queryByText(/Your service/)).toBeNull()
   })
 
@@ -838,6 +865,7 @@ describe('an open album nobody asks about', () => {
   it('says when it comes out, and that its files were not recognised', () => {
     show({
       ...open,
+      item: { ...open.item, needs: 'check_server' },
       listed: {
         released: false,
         releaseDate: '2099-01-01',
@@ -853,6 +881,30 @@ describe('an open album nobody asks about', () => {
     ).toBeTruthy()
   })
 })
+
+// Of this year, as only then the date ends with the month.
+const year = new Date().getFullYear()
+
+it.each([
+  [undefined, 'Noch nicht erschienen (Termin: 31. Dez.).'],
+  ['month', `Noch nicht erschienen (Termin: Dezember ${year}).`],
+  ['year', `Noch nicht erschienen (Termin: ${year}).`],
+] as const)(
+  'says once when it comes out, with one full stop also after a shortened month: %s',
+  async (precision, text) => {
+    await loadLanguage('de')
+    await language('de')
+    show({
+      item: { state: 'submitted' },
+      listed: {
+        released: false,
+        releaseDate: `${year}-12-31`,
+        releaseDatePrecision: precision,
+      },
+    })
+    expect(screen.getAllByText(text)).toHaveLength(1)
+  },
+)
 
 describe('the history', () => {
   it('does not say an album waited for files while its former source searched', async () => {

@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { api } from './client'
 import { unwrap } from './errors'
 import type { components, operations } from './schema'
-import { neutralAcquisitions, neutralDetail, neutralRequests } from '@/lib/privacy'
+import { neutralAcquisitions, neutralDetail, neutralTitles } from '@/lib/privacy'
 
 export type AdminRequest = components['schemas']['AdminRequest']
 export type AdminRequestItem = components['schemas']['AdminRequestItem']
@@ -51,21 +51,20 @@ const KEY = REQUESTS
 
 export type UnlistedAlbum = components['schemas']['UnlistedAlbumDto']
 
-export interface RequestFilter {
-  state?: RequestState
-  category?: CategoryName
-  memberId?: number
-  /** Starr decided something about the files by itself, lately or ever. */
-  decided?: 'week' | 'any'
-  /** Albums without a download service, by how they are. */
-  music?: MusicShown
-}
+export type RequestView = components['schemas']['RequestView']
+export type RequestTitles = components['schemas']['RequestTitles']
+export type RequestTitle = components['schemas']['RequestTitle']
+export type TitleRequest = components['schemas']['TitleRequest']
 
-export function useAdminRequests(filter: RequestFilter) {
+/**
+ * What was requested, one title per row with everybody who asked, as one view of it. Searched,
+ * sorted and counted by the server; a POST, since a search can name a private title.
+ */
+export function useRequestTitles(query: components['schemas']['ListRequestTitles']) {
   return useQuery({
-    queryKey: [...KEY, 'list', filter],
-    queryFn: () => unwrap(api.GET('/api/v1/admin/requests', { params: { query: filter } })),
-    select: neutralRequests,
+    queryKey: [...KEY, 'titles', query],
+    queryFn: () => unwrap(api.POST('/api/v1/admin/requests/titles', { body: query })),
+    select: neutralTitles,
     placeholderData: keepPreviousData,
     refetchInterval: 15_000,
   })
@@ -188,7 +187,12 @@ export function seasonLabel(seasons: (number | null | undefined)[]): string | nu
 export const REASON_MAX = 500
 
 /** What a decision needs to know about a request. */
-export type Decidable = Pick<AdminRequest, 'id' | 'title' | 'member'>
+export type Decidable = Pick<AdminRequest, 'id' | 'title' | 'member'> & {
+  /** What it is called where only some of its albums are shown. */
+  name?: string
+  /** Its other open albums, which the decision is about too. */
+  besides?: string[]
+}
 
 /** A request named with its owner, as every admin decision names it. */
 export function refOf(request: Decidable): RequestRef {

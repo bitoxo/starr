@@ -23,6 +23,14 @@ macro_rules! decided_kinds {
 }
 pub(crate) use decided_kinds;
 
+/// The largest is the decision to tell of `d`.
+macro_rules! newest_first {
+    () => {
+        "d.at || CASE d.kind WHEN 'replaced_old' THEN 4 WHEN 'several_editions' THEN 3
+                     WHEN 'files_left' THEN 2 WHEN 'kept_old' THEN 1 ELSE 0 END"
+    };
+}
+
 /// How the files in question got to the sorter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
 #[sqlx(rename_all = "lowercase")]
@@ -179,10 +187,9 @@ impl Database {
     ) -> Result<BTreeMap<i64, NewestDecision>, DbError> {
         // With max(), the other columns are those of its row.
         let rows: Vec<(i64, String, DateTime<Utc>, String)> = sqlx::query_as(concat!(
-            "SELECT i.request_id, d.kind, d.at,
-                    max(d.at || CASE d.kind WHEN 'replaced_old' THEN 4 WHEN 'several_editions' THEN 3
-                                WHEN 'files_left' THEN 2 WHEN 'kept_old' THEN 1 ELSE 0 END)
-             FROM request_item i
+            "SELECT i.request_id, d.kind, d.at, max(",
+            newest_first!(),
+            ") FROM request_item i
              JOIN sorter_decision d ON d.acquisition_id = i.acquisition_id
              WHERE i.request_id IN (SELECT value FROM json_each(?)) AND d.kind IN ",
             decided_kinds!(),
@@ -191,11 +198,21 @@ impl Database {
         .bind(serde_json::to_string(ids)?)
         .fetch_all(self.pool())
         .await?;
-        let read = |(id, kind, at, _): (i64, String, _, _)| {
-            let kind = serde_json::from_value(kind.into()).ok()?;
-            Some((id, NewestDecision { kind, at }))
-        };
-        Ok(rows.into_iter().filter_map(read).collect())
+        Ok(rows.into_iter().filter_map(newest).collect())
+    }
+
+    /// The same for each album there is such a decision about, by acquisition.
+    pub async fn decided_by_album(&self) -> Result<BTreeMap<i64, NewestDecision>, DbError> {
+        let rows: Vec<(i64, String, DateTime<Utc>, String)> = sqlx::query_as(concat!(
+            "SELECT d.acquisition_id, d.kind, d.at, max(",
+            newest_first!(),
+            ") FROM sorter_decision d WHERE d.kind IN ",
+            decided_kinds!(),
+            " GROUP BY d.acquisition_id"
+        ))
+        .fetch_all(self.pool())
+        .await?;
+        Ok(rows.into_iter().filter_map(newest).collect())
     }
 
     /// The same as a number of albums, since `since`.
@@ -211,6 +228,13 @@ impl Database {
         .fetch_one(self.pool())
         .await?)
     }
+}
+
+fn newest(
+    (id, kind, at, _): (i64, String, DateTime<Utc>, String),
+) -> Option<(i64, NewestDecision)> {
+    let kind = serde_json::from_value(kind.into()).ok()?;
+    Some((id, NewestDecision { kind, at }))
 }
 
 fn asked(row: AskedRow) -> Option<AskedAlbum> {

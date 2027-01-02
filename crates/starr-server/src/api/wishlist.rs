@@ -3,6 +3,8 @@
 //! the web shows these albums as requests, picked by [`MusicShown`]. Choosing
 //! it is part of the music category (`…/source/wishlist`).
 
+use std::collections::BTreeSet;
+
 use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -176,10 +178,10 @@ impl MusicShown {
         }
     }
 
-    /// The requests with such an album; for one that is there by a word
+    /// Such albums and the requests with one; for one that is there by a word
     /// though nobody asks for it any more, those that did: the word can only
     /// be taken back there.
-    pub(super) async fn requests(self, state: &AppState) -> Result<Vec<i64>, ApiError> {
+    pub(super) async fn shown(self, state: &AppState) -> Result<ShownMusic, ApiError> {
         let now = state.clock.now();
         let look = state.db.music_look().await?;
         let albums = state.db.wishlist().await?;
@@ -188,10 +190,20 @@ impl MusicShown {
             .filter(|e| e.requests.is_empty())
             .map(|e| e.id)
             .collect();
-        let mut ids = state.db.requests_that_had(&left).await?;
-        ids.extend(shown().flat_map(|e| e.requests.iter().map(|r| r.id)));
-        Ok(ids)
+        let mut requests = state.db.requests_that_had(&left).await?;
+        requests.extend(shown().flat_map(|e| e.requests.iter().map(|r| r.id)));
+        Ok(ShownMusic {
+            requests,
+            albums: shown().map(|e| e.id).collect(),
+        })
     }
+}
+
+/// What [`MusicShown`] picks.
+pub(super) struct ShownMusic {
+    pub(super) requests: Vec<i64>,
+    /// By acquisition.
+    pub(super) albums: BTreeSet<i64>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]

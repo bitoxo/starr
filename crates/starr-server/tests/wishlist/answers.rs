@@ -180,6 +180,32 @@ async fn an_answer_stands_in_the_history_once_it_counts() {
     assert_eq!(shop.album().len(), 2);
 }
 
+/// The list of requests counts what the Inbox counts.
+#[tokio::test]
+async fn an_answered_album_waits_for_nobody_in_the_list() {
+    let mut shop = shop(1).await;
+    shop.own_half();
+    shop.rounds().await;
+    let asked = shop.asked().await;
+    let needs_you = ("needsYou", json!("answer"));
+    assert_eq!(shop.s.view().await, needs_you);
+
+    let reply = shop.s.answer(json!([take(&asked)])).await;
+    assert_eq!(results(&reply), [TAKEN]);
+    assert_eq!(shop.s.view().await, ("onTheWay", Value::Null));
+    let res = shop.s.undo(&reply).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.raw);
+    assert_eq!(shop.s.view().await, needs_you);
+
+    let reply = shop.s.answer(json!([take(&asked)])).await;
+    assert_eq!(results(&reply), [TAKEN]);
+    shop.s.seconds_pass(10);
+    assert_eq!(shop.s.view().await, ("onTheWay", Value::Null));
+    // Reading the list was enough for it to count.
+    let log = shop.s.m.env.app.state.db.recent_audit(5).await.unwrap();
+    assert!(log.iter().any(|e| e.action == "sorting.choose_edition"));
+}
+
 #[tokio::test]
 async fn an_answer_to_an_earlier_question_does_nothing() {
     let (s, [first, second], [adapter, sorter]) = Box::pin(two_questions()).await;

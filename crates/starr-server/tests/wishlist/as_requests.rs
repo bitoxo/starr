@@ -194,3 +194,78 @@ async fn a_failed_album_names_its_request() {
     assert_eq!(told[0]["requestId"], request);
     assert_eq!(told[0]["wishlist"], true);
 }
+
+/// Each album is a row of its own, with everybody who wants it: also one of
+/// a request for several.
+#[tokio::test]
+async fn in_the_list_every_album_is_a_row_with_its_members() {
+    let s = interface::setup().await;
+    let res = s.request(&s.noah, &[OK_COMPUTER, MOON_SHAPED_POOL]).await;
+    let both = res.body["request"]["id"].as_i64().unwrap();
+    s.approve(both, s.noah.id).await;
+    s.m.env.drain().await;
+    let one = s.listed(&s.m.mia, OK_COMPUTER).await;
+    let listed = async |body: Value| {
+        let res = s.admin(post("/api/v1/admin/requests/titles", body)).await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
+        res.body
+    };
+    let album = |list: &Value, title: &str| -> Value {
+        let mut rows = list["titles"].as_array().unwrap().iter();
+        rows.find(|t| t["album"]["title"] == title).unwrap().clone()
+    };
+    let list = listed(json!({})).await;
+    assert_eq!(list["view"], "on_the_way");
+    assert_eq!(list["counts"]["all"], 2);
+    let shared = album(&list, "OK Computer");
+    let requests: Vec<_> = shared["requests"].as_array().unwrap().iter().collect();
+    assert_eq!(requests[0]["request"]["id"], one);
+    assert_eq!(requests[0]["otherItems"], json!([]));
+    assert_eq!(requests[1]["request"]["id"], both);
+    assert_eq!(
+        requests[1]["otherItems"],
+        json!([{ "album": "A Moon Shaped Pool", "season": null, "pending": false }])
+    );
+    // Of each request only this album.
+    for request in requests {
+        let items = request["request"]["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["album"]["title"], "OK Computer");
+    }
+    // A search or a music filter is about albums, not about all of a request.
+    let found = listed(json!({ "view": "all", "search": "moon shaped" })).await;
+    assert_eq!(found["counts"]["all"], 1);
+    album(&found, "A Moon Shaped Pool");
+    let by_artist = listed(json!({ "search": "radiohead" })).await;
+    assert_eq!(by_artist["counts"]["all"], 2);
+
+    // A service that failed is asked again by itself; the sorter's question
+    // is for the admin.
+    let (_, key) = s.new_service("Service", "adapter").await;
+    let order = s.order("OK Computer").await;
+    s.wanted(&key, None).await;
+    s.reported(&key, order, json!({ "status": "failed" }), "open")
+        .await;
+    let attention = listed(json!({ "view": "all", "music": "attention" })).await;
+    assert_eq!(attention["counts"]["all"], 1);
+    album(&attention, "OK Computer");
+    assert_eq!(attention["counts"]["needsYou"], 0);
+    assert_eq!(attention["counts"]["onTheWay"], 1);
+
+    // The others that want the album, not those that want another of the artist.
+    let detail = async |id: i64| {
+        let res = s.admin(get(&format!("/api/v1/admin/requests/{id}"))).await;
+        let others = res.body["others"].as_array().unwrap().clone();
+        others.iter().map(|o| o["id"].clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(detail(one).await, [json!(both)]);
+    let apart = s.listed(&s.m.mia, MOON_SHAPED_POOL).await;
+    assert_eq!(detail(one).await, [json!(both)]);
+    assert_eq!(detail(apart).await, [json!(both)]);
+
+    assert_eq!(s.mark("OK Computer").await.status, StatusCode::NO_CONTENT);
+    let list = listed(json!({})).await;
+    assert_eq!(list["counts"]["there"], 1);
+    let by_hand = listed(json!({ "view": "there", "music": "by_hand" })).await;
+    album(&by_hand, "OK Computer");
+}

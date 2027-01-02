@@ -11,8 +11,8 @@ import { PRIVATE_TOAST_PREFIX } from '@/lib/privateGate'
 import { showUndoToast } from '@/lib/undo'
 
 /** "Severance S02", "Radiohead – OK Computer": what a toast calls a request. */
-export function requestLabel(request: AdminRequest): string {
-  const units = unitsLabel(request.items)
+export function requestLabel(request: AdminRequest & { besides?: string[] }): string {
+  const units = [unitsLabel(request.items), ...(request.besides ?? [])].filter(Boolean).join(', ')
   if (!units) return request.title
   return request.category === 'music' ? `${request.title} – ${units}` : `${request.title} ${units}`
 }

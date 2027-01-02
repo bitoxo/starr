@@ -208,7 +208,7 @@ Content-Type: application/json
 | `delivered` | The files are complete and [where they belong](#where-the-files-go). You are done. | Coming, until your music server has it; after an hour "Takes a little longer" |
 | `not_found` | You found nothing now, maybe later. The next service gets the album. | Coming; "Not found yet" once no service found it |
 | `unavailable` | You can't get this album at all. The next service gets it. | Coming; "It can't be had at the moment" once no service can get it |
-| `failed` | Something went wrong, and you will try again. The album stays yours. | Coming, "Takes a little longer"; admins see "Needs attention" |
+| `failed` | Something went wrong, and you will try again. The album stays yours. | Coming, "Takes a little longer"; admins also read your `message`, or that you reported a problem |
 
 `message` is optional: one line of plain text, at most 200 characters, for admins only. Put no secrets in it. Other fields are refused.
 

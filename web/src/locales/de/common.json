@@ -694,6 +694,7 @@
     "worldwide": "Weltweit"
   },
   "state": {
+    "needsYou": "Braucht dich",
     "requested": "Angefragt",
     "requestedByOthers": "Schon angefragt",
     "coming": "Kommt",
@@ -729,6 +730,7 @@
     "count_other": "{{total}} Einträge",
     "countFiltered_one": "{{shown}} von {{total}} Eintrag",
     "countFiltered_other": "{{shown}} von {{total}} Einträgen",
+    "more": "Mehr anzeigen",
     "empty": "Hier ist noch nichts.",
     "selected_one": "{{count}} ausgewählt",
     "selected_other": "{{count}} ausgewählt",

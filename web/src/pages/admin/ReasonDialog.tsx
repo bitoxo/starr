@@ -23,6 +23,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { formatAndList } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 import { useActionError } from './inbox/useActionError'
@@ -108,12 +109,13 @@ export function ReasonDialog({
           <DialogHeader>
             <DialogTitle>
               {count === 1 && requests?.[0]
-                ? t(`${dialog}.titleOne`, { title: requests[0].title })
+                ? t(`${dialog}.titleOne`, { title: requests[0].name ?? requests[0].title })
                 : t(`${dialog}.titleMany`, { count })}
             </DialogTitle>
             <DialogDescription>{t(`${dialog}.description`)}</DialogDescription>
           </DialogHeader>
           <DialogBody>
+            {requests && <Whose requests={requests} />}
             {reject.isError && <ErrorNotice>{errorMessage(reject.error)}</ErrorNotice>}
             <div className="flex flex-col gap-1.5">
               <label htmlFor={fieldId} className="text-sm font-medium text-text-2">
@@ -169,5 +171,22 @@ export function ReasonDialog({
         </form>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Whose requests they are, and what goes with them that the admin did not choose. */
+function Whose({ requests }: { requests: Decidable[] }) {
+  const { t } = useTranslation('admin')
+  const members = [...new Set(requests.map((r) => r.member.displayName))]
+  const besides = [...new Set(requests.flatMap((r) => r.besides ?? []))]
+  return (
+    <div className="flex flex-col gap-1 text-sm text-text">
+      <p>{t('needsYou.whose', { count: requests.length, names: formatAndList(members) })}</p>
+      {besides.length > 0 && (
+        <p className="text-warn">
+          {t('needsYou.besides', { count: besides.length, albums: formatAndList(besides) })}
+        </p>
+      )}
+    </div>
   )
 }

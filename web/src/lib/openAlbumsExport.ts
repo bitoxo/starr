@@ -1,4 +1,4 @@
-import type { AdminRequest, WishlistAlbum } from '@/api/requests'
+import type { WishlistAlbum } from '@/api/requests'
 
 import { formatNumber } from './format'
 
@@ -94,10 +94,3 @@ export function saveFile(name: string, type: string, content: string) {
   link.click()
   URL.revokeObjectURL(url)
 }
-
-export const contains = (text: string, query: string) =>
-  text.toLowerCase().includes(query.trim().toLowerCase())
-
-/** Whether the search finds a request by its title or member, so all of it. */
-export const named = (r: AdminRequest, query: string) =>
-  [r.title, r.member.displayName, r.member.username].some((v) => contains(v, query))

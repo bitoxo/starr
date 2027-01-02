@@ -2,7 +2,7 @@
 //! has it and what an admin can do next. Every row that shows such an album
 //! carries it ([`Stations`]).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -14,6 +14,7 @@ use starr_db::requests::{RequestItemRecord, RequestRecord};
 use starr_db::wishlist::WishlistEntry;
 use utoipa::ToSchema;
 
+use super::album_questions::NO_FILES;
 use super::error::ApiError;
 use crate::AppState;
 
@@ -65,6 +66,30 @@ pub enum NextStepDto {
     /// The sorter is paused: let it go on.
     ResumeSorter,
     TryAgain,
+}
+
+/// What a requested thing waits for an admin for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AdminNeed {
+    Approval,
+    /// The sorter asks what the files are, or cannot sort them.
+    Answer,
+    /// It was delivered, but the sorter found no finished folder: a fault of
+    /// the set-up.
+    CheckFolder,
+    /// An album on the music server may be this one.
+    ConfirmMatch,
+    /// The files are in place, but the music server does not show it.
+    CheckServer,
+    /// The sorter is paused.
+    ResumeSorter,
+    /// Writes to the source are paused.
+    ResumeWrites,
+    /// The source reports a problem with the download.
+    CheckSource,
+    /// It failed.
+    SubmitAgain,
 }
 
 /// Where an album is, who has it and what comes next.
@@ -157,7 +182,13 @@ impl StationFacts {
 
 /// The stations of the albums in a list of requests, by acquisition.
 #[derive(Default)]
-pub(super) struct Stations(HashMap<i64, AlbumWhereabouts>);
+pub(super) struct Stations {
+    albums: HashMap<i64, AlbumWhereabouts>,
+    /// The sorter waits for the admin with them, maybe though they are there.
+    asked: HashMap<i64, AdminNeed>,
+    /// An album on a music server may be one of these, whatever else there is.
+    to_confirm: BTreeSet<i64>,
+}
 
 impl Stations {
     pub(super) async fn for_requests(
@@ -170,12 +201,25 @@ impl Stations {
         }
         let facts = StationFacts::read(state).await?;
         let albums = state.db.wishlist().await?;
-        Ok(Self(
-            albums
+        let asked = state.db.albums_asked_about(None).await?;
+        Ok(Self {
+            albums: albums
                 .iter()
                 .filter_map(|e| Some((e.id, facts.of(e)?)))
                 .collect(),
-        ))
+            asked: asked
+                .into_iter()
+                .map(|album| match album.report.code.as_deref() {
+                    Some(NO_FILES) => (album.id, AdminNeed::CheckFolder),
+                    _ => (album.id, AdminNeed::Answer),
+                })
+                .collect(),
+            to_confirm: albums
+                .iter()
+                .filter(|e| e.match_asked.is_some())
+                .map(|e| e.id)
+                .collect(),
+        })
     }
 
     /// `None` for anything a download service gets, or nobody wants any
@@ -187,7 +231,7 @@ impl Stations {
                 Some(NextStep::Approve),
             )),
             (Decision::Approved, Some(a)) if a.wishlist => {
-                self.0.get(&a.id).cloned().or_else(|| {
+                self.albums.get(&a.id).cloned().or_else(|| {
                     // Recognised albums are on no list any more.
                     (a.state == AcquisitionState::Available)
                         .then(|| AlbumWhereabouts::at(Station::There, None))
@@ -195,5 +239,49 @@ impl Stations {
             }
             _ => None,
         }
+    }
+
+    /// What an item waits for an admin for; `None` while it goes on by itself,
+    /// is there or has ended.
+    pub(super) fn need(&self, i: &RequestItemRecord) -> Option<AdminNeed> {
+        match i.decision {
+            Decision::PendingApproval => return Some(AdminNeed::Approval),
+            Decision::Approved => {}
+            Decision::Rejected | Decision::Cancelled | Decision::Revoked | Decision::Removed => {
+                return None;
+            }
+        }
+        let a = i.acquisition.as_ref()?;
+        if let Some(need) = self.asked.get(&a.id) {
+            return Some(*need);
+        }
+        if a.held {
+            return Some(AdminNeed::ResumeWrites);
+        }
+        let waits = matches!(
+            a.state,
+            AcquisitionState::Submitted | AcquisitionState::Downloading
+        );
+        if waits && a.source_message.is_some() {
+            return Some(AdminNeed::CheckSource);
+        }
+        // Files they could bring help, but nothing waits for them; and a
+        // service that failed is asked again by itself. What the sorter rejected
+        // is among those it asks about.
+        let album = match self.of(i).and_then(|at| at.next_step) {
+            Some(NextStepDto::Approve) => Some(AdminNeed::Approval),
+            Some(NextStepDto::Choose) => Some(AdminNeed::Answer),
+            Some(NextStepDto::ConfirmMatch) => Some(AdminNeed::ConfirmMatch),
+            Some(NextStepDto::CheckServer) => Some(AdminNeed::CheckServer),
+            Some(NextStepDto::ResumeSorter) => Some(AdminNeed::ResumeSorter),
+            Some(NextStepDto::BringFiles | NextStepDto::BringTheRest | NextStepDto::TryAgain)
+            | None => None,
+        };
+        album
+            .or(self
+                .to_confirm
+                .contains(&a.id)
+                .then_some(AdminNeed::ConfirmMatch))
+            .or((a.state == AcquisitionState::Failed).then_some(AdminNeed::SubmitAgain))
     }
 }

@@ -141,6 +141,14 @@ describe('several units aggregate to one state for admins', () => {
     expect(unitsState([unit(withdrawn, 1), unit(revoked, 2)], ADMIN)?.key).toBe('revoked')
   })
 
+  it('asks for the admin before all else, and only admins', () => {
+    const stuck = { ...unit(downloading, 1), needs: 'check_server' as const }
+    expect(unitsState([stuck, unit(waiting, 2)], { admin: true })?.key).toBe('needsYou')
+    expect(unitsState([stuck])?.key).toBe('coming')
+    const approval = { ...unit(downloading, 1), needs: 'approval' as const }
+    expect(unitsState([approval], { admin: true })?.key).toBe('awaitingApproval')
+  })
+
   it('nothing is null', () => {
     expect(unitsState([], ADMIN)).toBeNull()
   })

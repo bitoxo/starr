@@ -195,8 +195,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(requests::reject_requests))
         .routes(routes!(attention::admin_attention))
         .routes(routes!(requests::revoke_requests))
-        .routes(routes!(requests::list_requests))
-        .routes(routes!(requests::get_request))
+        .merge(all_request_routes())
         .routes(routes!(requests::list_acquisitions))
         .routes(routes!(requests::list_unlisted_albums))
         .merge(waiting_album_routes())
@@ -216,6 +215,14 @@ pub fn router() -> OpenApiRouter<AppState> {
         .merge(discover_routes())
         .merge(sign_in_page_routes())
         .merge(private_routes())
+}
+
+/// What all members requested, for admins.
+fn all_request_routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(requests::list_requests))
+        .routes(routes!(requests::list_request_titles))
+        .routes(routes!(requests::get_request))
 }
 
 /// The services the admin runs, for them and for the admin.

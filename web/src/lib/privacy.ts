@@ -1,4 +1,4 @@
-import type { AdminRequest, AdminRequestDetail, Acquisition } from '@/api/requests'
+import type { AdminRequest, AdminRequestDetail, Acquisition, RequestTitles } from '@/api/requests'
 import type { HeldTitle } from '@/api/services'
 import i18n from '@/i18n'
 
@@ -19,8 +19,14 @@ export function neutralRequest(r: AdminRequest): AdminRequest {
   }
 }
 
-export function neutralRequests(list: AdminRequest[]): AdminRequest[] {
-  return list.map(neutralRequest)
+export function neutralTitles(list: RequestTitles): RequestTitles {
+  return {
+    ...list,
+    titles: list.titles.map((title) => ({
+      ...title,
+      requests: title.requests.map((r) => ({ ...r, request: neutralRequest(r.request) })),
+    })),
+  }
 }
 
 export function neutralDetail(d: AdminRequestDetail): AdminRequestDetail {

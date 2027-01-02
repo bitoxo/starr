@@ -2,7 +2,7 @@ import { CopyIcon, DownloadIcon, FileTextIcon, SheetIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
-import { type AdminRequest, type MusicShown, useWishlist, type WishlistAlbum } from '@/api/requests'
+import { type MusicShown, type RequestTitle, useWishlist, type WishlistAlbum } from '@/api/requests'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -11,33 +11,21 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { copyText } from '@/lib/copy'
-import { albumsCsv, albumsText, contains, named, saveFile } from '@/lib/openAlbumsExport'
+import { albumsCsv, albumsText, saveFile } from '@/lib/openAlbumsExport'
 
 /**
- * Take the albums of the shown requests along, one line each however many members asked: as CSV, as
- * text, or on the clipboard. Of a request only the albums the filter `music` is about, and where
- * the search found it by the title of an album, only those.
+ * Take the shown albums along, one line each however many members asked: as CSV, as text, or on the
+ * clipboard.
  */
-export function OpenAlbumsExport({
-  requests,
-  music,
-  query,
-}: {
-  requests: AdminRequest[]
-  music: MusicShown
-  query: string
-}) {
+export function OpenAlbumsExport({ titles, music }: { titles: RequestTitle[]; music: MusicShown }) {
   const { t } = useTranslation(['admin', 'member'])
   // By their items: an album marked as there may have no open request any more.
-  const all = new Set<number>()
-  const some = new Set<number>()
-  for (const r of requests) {
-    const found = named(r, query) ? all : some
-    for (const { acquisitionId } of r.items) if (acquisitionId != null) found.add(acquisitionId)
-  }
-  const albums = (useWishlist({ music }).data ?? []).filter(
-    (a) => all.has(a.id) || (some.has(a.id) && contains(a.title, query)),
+  const shown = new Set(
+    titles.flatMap((title) =>
+      title.requests.flatMap((r) => r.request.items.map((i) => i.acquisitionId)),
+    ),
   )
+  const albums = (useWishlist({ music }).data ?? []).filter((a) => shown.has(a.id))
   const types = (a: Pick<WishlistAlbum, 'primaryType' | 'secondaryTypes'>) =>
     [
       a.primaryType && t(`member:music.types.${a.primaryType}`),
