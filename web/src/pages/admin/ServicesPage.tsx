@@ -24,6 +24,7 @@ import { ActionButton } from '@/components/ActionButton'
 import { PageHeader } from '@/components/AppShell'
 import { type Column, DataTable } from '@/components/DataTable'
 import { EmptyState } from '@/components/EmptyState'
+import { useMediaQuery } from '@/components/shell/useSidebar'
 import {
   ServiceNotices,
   ServiceStatusChip,
@@ -46,6 +47,10 @@ import { DeleteServiceDialog, ServiceFormDialog } from './ServiceDialogs'
 import { OwnMusic } from './OwnMusic'
 import { WritesControl } from './WritesControl'
 
+/** From here all six columns fit beside the expanded sidebar; below `md` the rows are cards. */
+const ALL_COLUMNS = '(min-width: 85rem)'
+const TABLE = '(min-width: 48rem)'
+
 export default function ServicesPage() {
   const { t } = useTranslation(['admin', 'common'])
   const services = useServices()
@@ -55,6 +60,9 @@ export default function ServicesPage() {
   const [adding, setAdding] = useState(false)
   const [deleting, setDeleting] = useState<Service | null>(null)
   const [sort, setSort] = useUrlSort()
+  const allColumns = useMediaQuery(ALL_COLUMNS)
+  // Between the two, address and version stand below the name instead of in columns of their own.
+  const stacked = useMediaQuery(TABLE) && !allColumns
   // Checks queued from the table: service id → job id, until the run finished.
   const [checking, setChecking] = useState<Record<number, number>>({})
   const finishCheck = (serviceId: number) => {
@@ -75,23 +83,30 @@ export default function ServicesPage() {
     </Button>
   )
 
-  // Fixed widths so an error sentence never reflows the table.
-  const columns: Column<Service>[] = [
+  // Fixed widths so an error sentence never reflows the table; long names and addresses break
+  // anywhere, so they never widen it either.
+  const every: Column<Service>[] = [
     {
       id: 'name',
       header: t('services.columns.name'),
-      className: 'w-40 min-w-40',
+      className: cn('wrap-anywhere md:max-lg:px-3', stacked ? 'w-72 min-w-32' : 'w-40 min-w-40'),
       sortValue: (s) => s.name,
       cell: (service) => (
         <div className="min-w-0">
           <button
             type="button"
             onClick={() => setDialog({ open: true, service })}
-            className="cursor-pointer text-left font-semibold break-words text-text hover:underline"
+            className="cursor-pointer text-left font-semibold text-text hover:underline"
           >
             {service.name}
           </button>
-          <div className="text-sm text-text-3">{typeName(service.adapterType)}</div>
+          <div className="text-sm text-text-3">
+            {typeName(service.adapterType)}
+            {stacked && service.detectedVersion && (
+              <span className="type-data"> · {service.detectedVersion}</span>
+            )}
+          </div>
+          {stacked && <div className="text-sm text-text-2">{service.baseUrl}</div>}
         </div>
       ),
     },
@@ -118,7 +133,7 @@ export default function ServicesPage() {
     {
       id: 'status',
       header: t('services.columns.status'),
-      className: 'w-48 min-w-48',
+      className: 'w-48 min-w-48 wrap-anywhere md:max-lg:px-3',
       sortValue: (s) => serviceStatus(s),
       cell: (service) => (
         <div className="flex flex-col items-start gap-1">
@@ -140,14 +155,14 @@ export default function ServicesPage() {
     {
       id: 'writes',
       header: t('services.columns.writes'),
-      className: 'w-48 min-w-48',
+      className: 'w-48 min-w-46 wrap-anywhere md:max-lg:px-3',
       cell: (service) => <WritesControl service={service} />,
     },
     {
       id: 'actions',
       header: t('services.columns.actions'),
       align: 'end',
-      className: 'w-32',
+      className: 'w-32 md:max-lg:px-3',
       cell: (service) => (
         <div className="flex justify-end gap-0.5">
           <IconAction
@@ -188,6 +203,7 @@ export default function ServicesPage() {
       ),
     },
   ]
+  const columns = stacked ? every.filter((c) => c.id !== 'url' && c.id !== 'version') : every
 
   return (
     <>
@@ -288,7 +304,7 @@ function CandidateNote({ service }: { service: Service }) {
       ref={ref}
       // Capped so a long URL truncates instead of widening the column.
       className={cn(
-        'mt-1 flex w-full max-w-48 flex-col items-start gap-1 border-l-2 pl-3',
+        'mt-1 flex w-full max-w-48 md:max-w-44 flex-col items-start gap-1 border-l-2 pl-3',
         candidate.error == null ? 'border-info/60' : 'border-warn/60',
       )}
     >

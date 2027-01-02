@@ -1,0 +1,1 @@
+- **Services**: on tablets and narrow windows the table of connected apps fits again. Address and version stand below the name, and edit and remove are no longer cut off.
