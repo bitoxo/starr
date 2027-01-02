@@ -15,7 +15,7 @@ Everybody sees what concerns them at the bell in Starr. This page adds email for
 
 One mail server serves members and admins.
 
-1. Open **System → Notifications**. Under **Email**, enter the **SMTP server**.
+1. Open **Settings → Notifications**. Under **Email**, enter the **SMTP server**.
 2. Choose the **Encryption**. Starr fills in the usual **Port**; change it if yours differs.
 3. Enter **Username** and **Password**. Leave both empty only if the server needs no login.
 4. Enter the **Sender address**, one your mail provider lets you send from.

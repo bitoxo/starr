@@ -51,7 +51,6 @@
     "services": "Dienste",
     "runs": "Läufe",
     "skipToContent": "Zum Inhalt springen",
-    "categories": "Kategorien",
     "adminRequests": "Anfragen",
     "accounts": "Konten",
     "private": "Privat",
@@ -65,13 +64,9 @@
     "notifications": "Benachrichtigungen",
     "security": "Sicherheit",
     "about": "Über Starr",
-    "groupRequests": "Anfragen",
-    "groupPeople": "Personen",
-    "groupMedia": "Medien-Stack",
-    "groupSystem": "System",
     "people": "Personen",
-    "more": "Mehr",
-    "moreLabel": "Weitere Admin-Seiten",
+    "settings": "Einstellungen",
+    "allSettings": "Alle Einstellungen",
     "privateRequests": "Deine Anfragen",
     "privateFollowing": "Gefolgt",
     "collapseSidebar": "Seitenleiste einklappen",
@@ -170,7 +165,7 @@
       "member_password_invalid": "Das ist nicht das Passwort des Mitglieds."
     },
     "audio_analysis": {
-      "unavailable": "Für Musik ist kein Musikserver ausgewählt, der seine Dateien herausgibt. Wähl ihn unter Kategorien, Musik, Dienste."
+      "unavailable": "Für Musik ist kein Musikserver ausgewählt, der seine Dateien herausgibt. Wähl ihn unter Einstellungen, Musik."
     },
     "validation": {
       "time_of_day": "Beginn und Ende müssen sich unterscheiden.",

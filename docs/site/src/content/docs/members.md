@@ -34,14 +34,14 @@ Taking away a category also takes away its libraries, on every media server wher
 
 A quota limits how much is approved automatically. Over it, a request isn't refused; it waits for you.
 
-- **For everybody:** in the tab **Quota** of a category, choose **Limited**, a number and a period, and select **Save**.
+- **For everybody:** in the tab **Quota** of a category, or for music under **More settings → Request quota**, choose **Limited**, a number and a period, and select **Save**.
 - **For one member:** on their page, under **Request quotas**, choose **Unlimited** or **Limited** instead of **Category default**, and select **Save quotas**. This wins over the category.
 
 It counts each new movie, season, album or podcast that a member's request starts, over the last days, not per calendar week. What somebody else already requested, what is already there, and declined or withdrawn requests don't count. With **Approval**, every request waits for you anyway.
 
 **You see** "Over quota: 6 of 5 in the last 7 days" beside such a request in the Inbox. The member reads before requesting that this one needs approval, and when the next one is free.
 
-Members can follow series, artists and labels. New seasons and albums are then requested in their name, by the same rules. For labels there is also a limit per week, in the tab **Follows** of the category Music.
+Members can follow series, artists and labels. New seasons and albums are then requested in their name, by the same rules. For labels there is also a limit per week, under **Settings → Music → Follows**.
 
 ## Work through the Inbox
 
@@ -96,6 +96,6 @@ A new admin needs [two-step verification](/accounts/#what-you-need). Without it 
 To request things yourself, you need a member too:
 
 1. Invite yourself and join, in a private window of your browser.
-2. As admin, open **System → Security** and link this member under **Member profile**, with its password.
+2. As admin, open **Settings → Security** and link this member under **Member profile**, with its password.
 
 **You see** **Switch to member view** in the menu behind your name. **Back to admin** asks for your admin password and a code.

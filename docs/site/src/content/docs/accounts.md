@@ -10,11 +10,11 @@ It covers Jellyfin, Emby, Navidrome and Audiobookshelf. [What Starr touches](/wh
 ## What you need
 
 - The server is connected with an admin key, and a [category uses it, with its libraries chosen](/categories/#choose-the-libraries).
-- **Two-step verification for every active admin**, under **System → Security**. Without it Starr doesn't go live, and pauses what is live. The pause doesn't end by itself: once every admin has it, [resume](#pause-and-resume) each server.
+- **Two-step verification for every active admin**, under **Settings → Security**. Without it Starr doesn't go live, and pauses what is live. The pause doesn't end by itself: once every admin has it, [resume](#pause-and-resume) each server.
 
 ## Decide who gets which account
 
-**Media stack → Accounts** shows a table with a row for each member and a column for each server. Starr reads the accounts every 15 minutes, or when you select **Scan now**. Select a field to decide:
+**People → Accounts** shows a table with a row for each member and a column for each server. Starr reads the accounts every 15 minutes, or when you select **Scan now**. Select a field to decide:
 
 - **Link …**: this account already belongs to the member. Starr suggests accounts with the same name, but never links one by itself. **Confirm suggestions** links all suggestions for a member; check first that it is the same person. Starr asks for your admin password and a code.
 - **Create a new account**: Starr makes one, named after the Starr username.
@@ -37,7 +37,7 @@ An account that belongs to nobody in Starr, such as the one for your TV, needs n
 
 ## Go live
 
-Every server starts as **Plan only**. Its tab under **Media stack → Accounts** shows the plan: every step Starr would take.
+Every server starts as **Plan only**. Its tab under **People → Accounts** shows the plan: every step Starr would take.
 
 :::caution
 Read the plan for the accounts you linked. From going live on, a linked account sees **only** the libraries of its member's categories. If it could open all libraries before, it loses the others, also those you assigned to no category. If its member is suspended or has no category on this server, it is turned off. On Navidrome its password is then lost.

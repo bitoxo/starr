@@ -39,7 +39,7 @@ import { ElevationCancelled, useElevation } from '@/lib/elevation'
 import { formatRelative } from '@/lib/format'
 import { PRIVATE_TOAST_PREFIX } from '@/lib/privateGate'
 import { overQuotaOf } from '@/lib/quota'
-import { ARTIST_OFF, SORTER, serviceErrorKey } from '@/lib/services'
+import { ARTIST_OFF, MUSIC_SERVER, OWN_SERVICES, SORTER, serviceErrorKey } from '@/lib/services'
 import { cn } from '@/lib/utils'
 import { heldLabel } from '@/lib/writes'
 
@@ -626,7 +626,11 @@ function ActionsOf({ item, primary = false, onResolved, openLink }: ItemActionsP
       return (
         <Actions>
           <LinkButton
-            to={`/admin/media/categories/${item.staleLibrary?.category ?? ''}`}
+            to={
+              item.staleLibrary?.category === 'music'
+                ? MUSIC_SERVER.pathname + MUSIC_SERVER.search + MUSIC_SERVER.hash
+                : `/admin/media/categories/${item.staleLibrary?.category ?? ''}`
+            }
             variant={main}
             label="inbox.stale.remap"
           />
@@ -822,7 +826,11 @@ function ServiceLink({ sorter, main }: { sorter: boolean; main: 'primary' | 'gho
       label="inbox.ownSilent.toSorter"
     />
   ) : (
-    <LinkButton to="/admin/media/categories/music" variant={main} label="inbox.ownSilent.open" />
+    <LinkButton
+      to={OWN_SERVICES.pathname + OWN_SERVICES.hash}
+      variant={main}
+      label="inbox.ownSilent.open"
+    />
   )
 }
 

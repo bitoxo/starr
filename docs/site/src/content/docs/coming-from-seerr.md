@@ -54,7 +54,7 @@ Follow the [quick start](/quick-start/). Use the Radarr you already have. Nothin
 
 **You see** the person under **People → Members** once they joined.
 
-**If it goes wrong:** for somebody who joined without that, link the account under **Media stack → Accounts**.
+**If it goes wrong:** for somebody who joined without that, link the account under **People → Accounts**.
 
 ### 4. Go live, if Starr should manage accounts
 
@@ -63,7 +63,7 @@ Once a server is live, a linked account sees **only** the libraries of its membe
 :::
 
 1. Allow each member the categories they should keep, under **People → Members**.
-2. Under **Media stack → Accounts**, look at the plan of a server. Accounts you don't assign to a member stay as they are.
+2. Under **People → Accounts**, look at the plan of a server. Accounts you don't assign to a member stay as they are.
 3. [Go live](/accounts/#go-live), one server at a time.
 
 You can leave out this step: requests work without it.

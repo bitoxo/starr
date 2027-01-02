@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -8,6 +8,7 @@ import { ActionButton } from '@/components/ActionButton'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { useAnchor } from '@/lib/anchor'
 import { OPEN_ALBUMS, serviceErrorKey } from '@/lib/services'
+import { cn } from '@/lib/utils'
 
 /** Reasons of the move itself; the others are errors of the service, as its check names them. */
 const REASONS = [
@@ -32,8 +33,12 @@ function useReason() {
 /**
  * After switching between Lidarr and Starr: the open albums that stayed with the source
  * before, how many there are, and moving them. Shows nothing once none is left there.
+ *
+ * `step`: the text of the step it is on the way out of Lidarr (`LeavingLidarr`), which has the
+ * frame and the title; shown as long as there is nothing to say about moving. `primary`: that step
+ * is the next one.
  */
-export function MoveOpenAlbums() {
+export function MoveOpenAlbums({ step, primary }: { step?: ReactNode; primary?: boolean }) {
   const { t } = useTranslation('admin')
   const errorMessage = useApiErrorMessage()
   const reason = useReason()
@@ -44,7 +49,9 @@ export function MoveOpenAlbums() {
     // Those of the last move are among them.
     offer?.to != null && (offer.albums > 0 || offer.moving > 0 || offer.staying > 0)
   const block = useAnchor<HTMLElement>(OPEN_ALBUMS.hash, shown)
-  if (!offer?.to || !shown) return null
+  if (!offer?.to || !shown) {
+    return step ? <p className="max-w-prose text-sm text-text-2">{step}</p> : null
+  }
   const { albums, staying, moving, notMoved, ready, to } = offer
   const context = to
   // Nobody is left there to stop: only what comes next can be said.
@@ -74,10 +81,10 @@ export function MoveOpenAlbums() {
       ref={block}
       id={OPEN_ALBUMS.hash.slice(1)}
       aria-label={t('categories.move.title')}
-      className="flex flex-col gap-3 rounded-card border border-line px-4 py-3"
+      className={cn('flex flex-col gap-3', !step && 'rounded-card border border-line px-4 py-3')}
     >
       <div className="flex flex-col gap-1">
-        <h4 className="font-medium text-text">{t('categories.move.title')}</h4>
+        {!step && <h3 className="font-medium text-text">{t('categories.move.title')}</h3>}
         <p role="status" className="max-w-prose text-sm text-text-2">
           {moving > 0
             ? t('categories.move.moving', {
@@ -118,6 +125,7 @@ export function MoveOpenAlbums() {
         <>
           <ActionButton
             className="self-start"
+            variant={primary ? 'primary' : undefined}
             busy={move.isPending}
             disabled={!ready}
             onClick={() => setAsking(true)}

@@ -1,1 +1,1 @@
-- **Trailers in the detail view**: play in YouTube's player if you turn it on under Media stack → Categories. Off by default; [what your members' browsers contact](https://bitoxo.github.io/starr/categories/#let-trailers-play-in-starr). (#6)
+- **Trailers in the detail view**: play in YouTube's player if you turn it on under Settings. Off by default; [what your members' browsers contact](https://bitoxo.github.io/starr/categories/#let-trailers-play-in-starr). (#6)

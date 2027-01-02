@@ -14,8 +14,8 @@ Starr has an optional category for adult content, called **Private**. It is off 
 
 ## Turn it on
 
-1. Connect both under **Media stack → Services**.
-2. Open **Media stack → Categories → Private** and turn on **Offer Private to members**.
+1. Connect both under **Services**.
+2. Open **Settings → Private** and turn on **Offer Private to members**.
 3. Read the **Operator statement** (below). If all of it is true, tick **I confirm all three** and select **Switch on**.
 4. In the tab **Services**, add StashDB as catalog and Whisparr as source.
 5. In the tab **Source**, choose a quality profile and a root folder, then select **Save source settings**.

@@ -62,7 +62,12 @@ export const CATEGORY_FLOWS = (
 
 /** What the server answers where nothing is set up yet: an empty list, or an empty state. */
 export function nothingAt(path: string) {
-  return path === '/api/v1/admin/leaving-lidarr'
-    ? { steps: [], musicServers: [], adapters: [], openAlbums: [], lidarr: [] }
-    : []
+  switch (path) {
+    case '/api/v1/admin/leaving-lidarr':
+      return { steps: [], musicServers: [], adapters: [], openAlbums: [], lidarr: [] }
+    case '/api/v1/services/{id}/source-lists':
+      return { qualityProfiles: [], rootFolders: [], metadataProfiles: [], libraries: [] }
+    default:
+      return []
+  }
 }

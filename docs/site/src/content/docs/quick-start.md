@@ -91,7 +91,7 @@ docker logs starr 2>&1 | grep "SETUP TOKEN"
 
 ### 6. Connect TMDB
 
-1. In the menu, under **Media stack**, open **Services** and select **Add service**.
+1. In the menu, open **Services** and select **Add service**. (Up to 0.16.0 it stands under **Media stack**, together with **Categories** and **Accounts**. These are now under **Settings** and **People**, and what was under **System** is under **Settings** too.)
 2. Choose **TMDB**, then **Continue**.
 3. Select **Open TMDB's API page** and sign in there. Copy the **API Read Access Token**.
 4. Paste it in Starr, leave the URL as it is, and select **Connect and check**.
@@ -114,7 +114,7 @@ docker logs starr 2>&1 | grep "SETUP TOKEN"
 
 ### 8. Give Movies its services
 
-1. Select **Set up Movies** in the window that says Radarr is connected. Closed it already? The same page is under **Media stack → Categories → Movies**.
+1. Select **Set up Movies** in the window that says Radarr is connected. Closed it already? The same page is under **Settings → Movies**.
 2. Turn on the switch **Offer Movies to members**.
 3. Under **Add a catalog**, choose TMDB and select **Add**.
 4. Under **Set the source**, choose Radarr and select **Add**.
@@ -180,8 +180,8 @@ Go back to the window where you are the admin, open the **Inbox**, and select **
 
 ## Where to go next
 
-- **Protect your admin account:** turn on two-step verification under **System → Security**. It is the last open point of the checklist in the Inbox.
-- **Use Starr as admin and member:** link your member profile, also under **System → Security**. You can then switch to the member view without a second sign-in.
+- **Protect your admin account:** turn on two-step verification under **Settings → Security**. It is the last open point of the checklist in the Inbox.
+- **Use Starr as admin and member:** link your member profile, also under **Settings → Security**. You can then switch to the member view without a second sign-in.
 - **Show what is there:** connect [Jellyfin or Emby](/jellyfin-and-emby/). [Services and versions](/services/) lists everything you can connect.
 - **Offer series:** [Movies and series](/movies-and-series/) adds Sonarr.
 - **Invite the others:** [Members and requests](/members/) covers invitations, quotas and the Inbox.

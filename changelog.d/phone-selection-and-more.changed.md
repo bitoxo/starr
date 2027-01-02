@@ -1,1 +1,1 @@
-- **More room on phones**: selection actions take the menu's place, announcements scroll away, "Member view" and the private area are small pills, and "More" opens as a sheet. (#231)
+- **More room on phones**: selection actions take the menu's place, announcements scroll away, and "Member view" and the private area are small pills. (#231)

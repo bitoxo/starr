@@ -735,6 +735,11 @@
     color: white;
     font-weight: 600;
   }
+  .menu-word[data-long] {
+    font-size: 11px;
+    font-stretch: 75%;
+    letter-spacing: -0.015em;
+  }
   .menu-face svg {
     filter: drop-shadow(0 0 3px var(--glass-ink));
   }

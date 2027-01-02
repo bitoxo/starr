@@ -43,6 +43,7 @@ import { AddServiceWizard } from './AddServiceWizard'
 import { AdminDocsLink } from './AdminDocsLink'
 import { LibraryCheck } from './LibraryCheck'
 import { DeleteServiceDialog, ServiceFormDialog } from './ServiceDialogs'
+import { OwnMusic } from './OwnMusic'
 import { WritesControl } from './WritesControl'
 
 export default function ServicesPage() {
@@ -197,6 +198,7 @@ export default function ServicesPage() {
         actions={services.data?.length ? addButton : undefined}
       />
 
+      <OwnMusic />
       {services.isSuccess && services.data.length === 0 ? (
         <EmptyState
           icon={ServerIcon}
@@ -206,6 +208,9 @@ export default function ServicesPage() {
         />
       ) : (
         <>
+          <h2 className="type-display mb-3 text-lg font-bold text-text">
+            {t('services.connected')}
+          </h2>
           <StaleHint services={services.data ?? []} />
           <TroubleHelp services={services.data ?? []} />
           <DataTable

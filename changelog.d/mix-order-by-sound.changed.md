@@ -1,1 +1,1 @@
-- **Order of mixes**: similar tracks follow each other more often in every new mix. This needs the sound analysis, under Categories, Music, Mixes.
+- **Order of mixes**: similar tracks follow each other more often in every new mix. This needs the sound analysis, under Settings, Music, Mixes.

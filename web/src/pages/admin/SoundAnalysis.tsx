@@ -108,16 +108,13 @@ export function SoundAnalysis({
 
   const tone = data && CHIP[data.state]
   return (
-    <section
-      aria-labelledby={`${id}-title`}
-      className="rounded-panel border border-line bg-night-1"
-    >
+    <section aria-labelledby={`${id}-title`} className="rounded-card border border-line">
       <header className="flex items-start justify-between gap-6 border-b border-line px-5 py-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <h2 id={`${id}-title`} className="type-display text-lg font-bold text-text">
+            <h4 id={`${id}-title`} className="text-base font-semibold text-text">
               {t('soundAnalysis.title')}
-            </h2>
+            </h4>
             {tone && (
               <StatusChip tone={tone}>
                 {t(`soundAnalysis.state.${data.state as 'running'}`)}

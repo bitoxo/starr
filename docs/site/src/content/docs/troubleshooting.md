@@ -147,7 +147,7 @@ Update the service. [Services and versions](/services/) lists the minimum for ea
 
 ### "Discover is still being set up"
 
-Members see this instead of titles when none of their categories is ready. Open **Media stack → Categories** and the category. The top of the page says what is missing, most often "Discover waits for a saved relevance": open the tab **Discover** and select **Save and turn on Discover**. [Discover stays closed](/categories/#discover-stays-closed) goes through all the messages.
+Members see this instead of titles when none of their categories is ready. Open **Settings** and the category. The top of the page says what is missing, most often "Discover waits for a saved relevance": open **Discover** there and select **Save and turn on Discover**. [Discover stays closed](/categories/#discover-stays-closed) goes through all the messages.
 
 ### "The sky is still dark"
 
@@ -198,4 +198,4 @@ Starr recognises an album by the MusicBrainz ID in its files, not by its name. I
 
 ## Still stuck?
 
-Ask in [Discussions](https://github.com/bitoxo/starr/discussions/categories/q-a). Say which version you run (**System → About**) and what the log shows. Remove tokens, links and addresses first.
+Ask in [Discussions](https://github.com/bitoxo/starr/discussions/categories/q-a). Say which version you run (**Settings → About**) and what the log shows. Remove tokens, links and addresses first.

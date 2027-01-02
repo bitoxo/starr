@@ -1,13 +1,5 @@
 import { type LucideIcon, SearchIcon } from 'lucide-react'
-import {
-  type CSSProperties,
-  type MouseEvent,
-  type ReactNode,
-  use,
-  useEffect,
-  useId,
-  useState,
-} from 'react'
+import { type CSSProperties, type MouseEvent, use, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, UNSAFE_DataRouterContext, useLocation } from 'react-router'
 
@@ -32,11 +24,10 @@ export interface MenuItem extends Face {
   active: boolean
   /** What the count means, as the link's description (the name stays the label). */
   badgeLabel?: string
-  /** Its own menu is open: the lens waits there meanwhile. */
-  open?: boolean
-  /** Instead of the link: a control of its own, with `data-item`, around the face. */
-  control?: (face: ReactNode, className: string) => ReactNode
 }
+
+/** From here on a word is set closer, or it would touch the round end of the capsule. */
+const LONG_WORD = 12
 
 const ITEM =
   'group/item relative z-1 flex min-w-0 cursor-pointer rounded-full -outline-offset-2 forced-colors:aria-[current]:border-2 forced-colors:aria-[current]:border-[Highlight]'
@@ -58,7 +49,11 @@ function ItemFace({ item, copy, chosen }: { item: Face; copy?: boolean; chosen?:
           </span>
         )}
       </span>
-      <span data-word={copy ? item.label : undefined} className="menu-word">
+      <span
+        data-word={copy ? item.label : undefined}
+        data-long={item.label.length >= LONG_WORD || undefined}
+        className="menu-word"
+      >
         {!copy && item.label}
       </span>
     </span>
@@ -68,8 +63,6 @@ function ItemFace({ item, copy, chosen }: { item: Face; copy?: boolean; chosen?:
 function Item({ item, chosen }: { item: MenuItem; chosen: boolean }) {
   const descriptionId = useId()
   const tap = useNavTap(item.to)
-  const face = <ItemFace item={item} chosen={chosen} />
-  if (item.control) return item.control(face, ITEM)
   return (
     <Link
       to={item.to}
@@ -80,7 +73,7 @@ function Item({ item, chosen }: { item: MenuItem; chosen: boolean }) {
       aria-describedby={item.badge ? descriptionId : undefined}
       className={ITEM}
     >
-      {face}
+      <ItemFace item={item} chosen={chosen} />
       {item.badge && item.badgeLabel && (
         <span id={descriptionId} hidden>
           {item.badgeLabel}
@@ -140,7 +133,7 @@ export function GlassMenu({
   const typing = useTyping(useLocation().key)
   const taken = useMenuPlaceTaken()
   const [aimed, aim] = useAimed()
-  const here = items.find((item) => item.open) ?? items.find((item) => item.active)
+  const here = items.find((item) => item.active)
   const chosen = aimed ?? (search?.active ? search : here)?.to
   const index = items.findIndex((item) => item.to === chosen)
   const { capsule, row, handlers } = useLens(items.length, index)

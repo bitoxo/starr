@@ -3,7 +3,7 @@ title: Services and versions
 description: What Starr works with, from which version, what each service is for, and what its key must be allowed to do.
 ---
 
-This page says which services Starr supports, which ones a category needs, and what to enter when you connect one under **Media stack → Services**. What Starr then does there is on [What Starr touches](/what-starr-touches/).
+This page says which services Starr supports, which ones a category needs, and what to enter when you connect one under **Services**. What Starr then does there is on [What Starr touches](/what-starr-touches/).
 
 ## Supported services
 
@@ -25,7 +25,7 @@ This page says which services Starr supports, which ones a category needs, and w
 
 "Any" stands for public services on the internet: there is no version for you to choose.
 
-Notifications can go out by email, to Discord or to a webhook. You set these up under **System → Notifications**, not under Services: see [Notifications and announcements](/notifications/).
+Notifications can go out by email, to Discord or to a webhook. You set these up under **Settings → Notifications**, not under Services: see [Notifications and announcements](/notifications/).
 
 Some functions need more than the minimum:
 
@@ -41,9 +41,9 @@ There is no upper limit. Starr accepts every newer version, also one it has neve
 The service gets the status **Needs attention** and the message "This version is older than Starr supports. Starr stays read-only."
 
 - **Requests:** Starr adds nothing to a source that is too old. An approved request fails and appears in the **Inbox**. Update the service, then select **Submit again**.
-- **Accounts:** **From 0.17.0** Starr changes no account and writes no password on a server that is too old, and goes on by itself after the update. If more than an hour has passed, and account changes are still due, everything there waits for your approval first, under **Media stack → Accounts**. A password a member entered waits up to an hour. After that, **My services** asks them for it again once the server is updated.
+- **Accounts:** **From 0.17.0** Starr changes no account and writes no password on a server that is too old, and goes on by itself after the update. If more than an hour has passed, and account changes are still due, everything there waits for your approval first, under **People → Accounts**. A password a member entered waits up to an hour. After that, **My services** asks them for it again once the server is updated.
 
-  Up to 0.16.0 that is true for Audiobookshelf only. On Jellyfin, Emby and Navidrome, Starr goes on writing accounts in spite of the message if you let it write them before. Pause these writes under **Media stack → Accounts** until the server is updated.
+  Up to 0.16.0 that is true for Audiobookshelf only. On Jellyfin, Emby and Navidrome, Starr goes on writing accounts in spite of the message if you let it write them before. Pause these writes under **People → Accounts** until the server is updated.
 
 ### When Starr checks
 
