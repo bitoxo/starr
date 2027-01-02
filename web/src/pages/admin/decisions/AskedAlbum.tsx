@@ -1,3 +1,4 @@
+import { type ReactNode, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { useAcquisitionServices } from '@/api/acquisitionServices'
@@ -9,7 +10,7 @@ import { albumStory } from '@/lib/albumStory'
 import { answersTo, onlyBack } from '@/lib/albumQuestion'
 
 import { AnswerButton } from '../inbox/AnswerButton'
-import { OwnFilesButton, useAgainEffects } from './AnswerDialog'
+import { OwnFilesButton, useAgainEffects, useAgainInShort } from './AnswerDialog'
 import { DecisionReasons } from './DecisionReasons'
 import { useDecisionText } from './text'
 import { Why } from './Why'
@@ -38,7 +39,7 @@ export function AskedText({
   const { t } = useTranslation('admin')
   const text = useDecisionText()
   const { offered, suggested, byHand, looks } = useAnswers(question)
-  const againEffects = useAgainEffects()
+  const inShort = useAgainInShort()
   const { answer, service, came, available, code } = question
   const edition = answer?.edition
   let suggestion = ''
@@ -64,12 +65,12 @@ export function AskedText({
       {available && <p>{t('decisions.asked.available')}</p>}
       {byHand && <p>{t(`decisions.asked.byHand.${byHand}`)}</p>}
       {suggestion && <p className="text-text">{suggestion}</p>}
-      {/* It is given at once: what comes of it stands here before. */}
+      {/* It is given at once: what matters most of it stands here before, the rest under "Why?". */}
       {offered.includes('again') && (
         <p id={againId}>
           {t('decisions.asked.label', {
             answer: t(`decisions.asked.${onlyBack(question) ? 'back' : 'again'}.action`),
-            title: againEffects(question, looks).join(' '),
+            title: inShort(question, looks),
           })}
         </p>
       )}
@@ -78,11 +79,45 @@ export function AskedText({
 }
 
 /** The same reasons as at the request, read once somebody asks for them. */
-export function AskedWhy({ question }: { question: AlbumQuestion }) {
+export function AskedWhy({
+  question,
+  children,
+}: {
+  question: AlbumQuestion
+  children?: ReactNode
+}) {
   return (
     <Why title={question.title}>
       <AskedReasons question={question} />
+      {children}
     </Why>
+  )
+}
+
+/** All that comes of "get it again", where it is one of the answers. */
+export function AgainEffects({ question }: { question: AlbumQuestion }) {
+  const { t } = useTranslation('admin')
+  const { offered, looks } = useAnswers(question)
+  const againEffects = useAgainEffects()
+  const titleId = useId()
+  if (!offered.includes('again')) return null
+  return (
+    <div className="flex flex-col gap-1.5 pt-2 text-sm">
+      <p id={titleId} className="font-semibold text-text">
+        {t('decisions.asked.label', {
+          answer: t(`decisions.asked.${onlyBack(question) ? 'back' : 'again'}.action`),
+          title: t('decisions.correct.consequences'),
+        })}
+      </p>
+      <ul
+        aria-labelledby={titleId}
+        className="flex list-disc flex-col gap-1 pl-5 text-text-2 marker:text-text-3"
+      >
+        {againEffects(question, looks).map((effect) => (
+          <li key={effect}>{effect}</li>
+        ))}
+      </ul>
+    </div>
   )
 }
 

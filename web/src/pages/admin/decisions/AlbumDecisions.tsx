@@ -31,6 +31,7 @@ import { inboxLink } from '@/lib/attention'
 import { formatDateTime, formatDay, formatRelative, formatReleaseDay } from '@/lib/format'
 
 import { AlbumMatches } from '../inbox/AlbumMatches'
+import { RetrySorting, SorterLink } from '../inbox/albums'
 import { MarkArrivedDialog } from '../MarkArrivedDialog'
 import { type Change, ChangeSomething } from '../requests/ChangeSomething'
 import { StateLead } from '../requests/StateLead'
@@ -114,10 +115,9 @@ export function AlbumDecisions({
   // "Mark arrived" would end a word that is still to be done, without saying so.
   const pending = headline?.type === 'pending'
   // A fault of the set-up is no question; then the files can still be sent back.
-  const asked =
-    wanted && headline?.type === 'question' && question && question.code !== 'no_files'
-      ? question
-      : undefined
+  const open = wanted && headline?.type === 'question' && question ? question : undefined
+  const asked = open?.code !== 'no_files' ? open : undefined
+  const noFolder = open?.code === 'no_files' && open.retry ? open : undefined
   const outside = asked && outsideOf(asked)
   const isOpen = listed && wanted && !listed.marked && !pending
 
@@ -223,6 +223,17 @@ export function AlbumDecisions({
             main={main}
             onAnswered={() => drop([`album-question:${acquisitionId}`])}
           />
+        )}
+        {noFolder && (
+          <div className="flex flex-wrap items-center gap-2">
+            <RetrySorting
+              question={noFolder}
+              // An album of the server that may be it is asked below, in gold.
+              variant={listed?.matchAsked ? 'secondary' : main}
+              onResolved={() => undefined}
+            />
+            <SorterLink />
+          </div>
         )}
         {wanted && listed?.matchAsked && !asked && <MatchQuestion id={acquisitionId} />}
         <div className="flex flex-col gap-1.5 empty:hidden">

@@ -654,7 +654,13 @@ export function JourneyNow({
     sentence =
       journey.byWord && step.status !== 'current'
         ? t(`journey.adminExplain.byWord.${journey.byWord}`, names)
-        : t(`journey.adminExplain.${ready}${suffix}`, names)
+        : music && step.status === 'current' && step.tracks
+          ? t('journey.adminExplain.ready_partly_tracks', {
+              count: step.tracks.have,
+              total: step.tracks.total,
+              place: inLibrary ? names.library : names.source,
+            })
+          : t(`journey.adminExplain.${ready}${suffix}`, names)
   } else if (step.step === 'held') {
     sentence = t('journey.adminExplain.held', names)
   } else if (step.step === 'getting_it' || step.step === 'requested' || step.step === 'coming') {

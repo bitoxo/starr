@@ -411,8 +411,9 @@ export function DataTable<T>({
                               // Phone cards: name above each value, the first cell is the title. A
                               // column's desktop width never squeezes its card line.
                               'max-md:flex max-md:w-auto max-md:max-w-none max-md:min-w-0 max-md:items-baseline max-md:justify-between max-md:gap-4 max-md:p-0',
+                              // The name keeps its line: where the value may break anywhere, so may it.
                               i > 0 &&
-                                'max-md:before:text-xs max-md:before:text-text-3 max-md:before:content-[attr(data-label)]',
+                                'max-md:before:shrink-0 max-md:before:text-xs max-md:before:text-text-3 max-md:before:content-[attr(data-label)]',
                               i === 0 && 'max-md:text-base max-md:font-medium',
                               // Actions span the card's width on phones.
                               // (The selection checkbox and switches keep their size; their hit area grows by itself.)

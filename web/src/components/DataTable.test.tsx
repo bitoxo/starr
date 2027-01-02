@@ -138,6 +138,8 @@ describe('DataTable', () => {
     const cells = within(first).getAllByRole('cell')
     expect(cells.map((c) => c.getAttribute('data-label'))).toEqual(['Name', 'Requests', 'Actions'])
     expect(screen.getByRole('table').className).toContain('max-md:block')
+    // A name never gives way to a wide value, not even where the cell may break anywhere.
+    expect(cells[1]?.className).toContain('max-md:before:shrink-0')
   })
 
   it('shows skeleton rows while loading', () => {

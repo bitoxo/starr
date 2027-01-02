@@ -24,6 +24,7 @@ import {
   useSetSource,
 } from '@/api/categories'
 import { ConfirmRequired, type Effect, useApiErrorMessage } from '@/api/errors'
+import { useLeavingLidarr } from '@/api/leavingLidarr'
 import { type Service, type ServiceType, useServiceTypes, useServices } from '@/api/services'
 import { ActionButton } from '@/components/ActionButton'
 import { ConfirmDialog, EffectList } from '@/components/ConfirmDialog'
@@ -49,6 +50,7 @@ import { cn } from '@/lib/utils'
 
 import { AddedServerChanges, CategoryAccountChanges } from './AccountChanges'
 import { AdminDocsLink } from './AdminDocsLink'
+import { useLeaving } from './LeavingLidarr'
 import { RoleLibraries } from './LibraryPicker'
 import { WritesControl } from './WritesControl'
 
@@ -446,6 +448,9 @@ function MusicSource({
   const wishlist = onWishlist(settings)
   const noServer = settings.consumers.length === 0
   const name = t('categories.wishlist.name')
+  // On the way out of Lidarr the card above can have this button; known first, so it never jumps.
+  const placeKnown = !useLeavingLidarr().isPending
+  const isNextStep = useLeaving()?.next.step.step === 'first_album'
   const use = async (confirm?: boolean) => {
     try {
       await choose.mutateAsync({ confirm })
@@ -478,9 +483,11 @@ function MusicSource({
         <AdminDocsLink topic="withoutLidarr" className="-mt-2" />
         {wishlist ? (
           <div className="flex flex-wrap items-center gap-2">
-            <Button asChild>
-              <Link to={OPEN_MUSIC}>{t('categories.wishlist.open')}</Link>
-            </Button>
+            {placeKnown && !isNextStep && (
+              <Button asChild>
+                <Link to={OPEN_MUSIC}>{t('categories.wishlist.open')}</Link>
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon"

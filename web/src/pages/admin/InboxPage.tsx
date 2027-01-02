@@ -39,7 +39,7 @@ import { useApprovalFeedback } from './approvals'
 import { Fresh, More } from './inbox/albums'
 import { ItemActions, ItemBody, ItemMore, ItemThumb, ItemWho } from './inbox/InboxItem'
 import { hasDetails, ItemDetails } from './inbox/ItemDetails'
-import { useCategoryLabel, useItemTitle } from './inbox/items'
+import { useCategoryLabel, useItemTitle, waitingAlbums } from './inbox/items'
 import { Suggestions } from './inbox/Suggestions'
 import { useActionError } from './inbox/useActionError'
 import { focusRow, rowOf, useKeptFocus } from './inbox/useKeptFocus'
@@ -739,7 +739,9 @@ function ItemHeading({
   const c = item.request?.category ?? item.acquisition?.category ?? item.category?.category
   return (
     <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-      <span className="font-semibold break-words text-text">{title}</span>
+      <span className="font-semibold break-words text-text">
+        {(item.request && waitingAlbums(item.request)) || title}
+      </span>
       {fresh && <Fresh />}
       {c && (
         <span className="inline-flex items-center gap-1.5 text-sm text-text-2">

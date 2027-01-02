@@ -11,6 +11,7 @@ import {
 } from '@/api/requests'
 import type {
   AlbumCorrection,
+  AlbumQuestion,
   SorterDecision,
   SorterDecisionKind,
   SorterDelivery,
@@ -19,7 +20,7 @@ import i18n from '@/i18n'
 import { albumStory, outcome } from '@/lib/albumStory'
 import { loadLanguage } from '@/lib/language'
 import { fail, NO_JOURNEY, ok, renderWithProviders } from '@/test/render'
-import { correction, day, decision, delivery, detail, EDITION } from '@/test/sorting'
+import { correction, day, decision, delivery, detail, EDITION, question } from '@/test/sorting'
 
 import { AlbumDecisions } from './AlbumDecisions'
 import { RequestHistory } from './RequestHistory'
@@ -60,15 +61,16 @@ interface Given {
   files?: Parameters<typeof detail>[2]
   item?: Partial<AdminRequestItem>
   listed?: Partial<WishlistAlbum>
+  asked?: AlbumQuestion
 }
 
 const FILES = [{ acquisitionId: 5, run: 'r1' }]
 
-function ui({ deliveries = [], corrections = [], files = FILES, item, listed }: Given) {
+function ui({ deliveries = [], corrections = [], files = FILES, item, listed, asked }: Given) {
   const album =
     listed && ({ id: 5, title: 'Night Bus', requests: [{}], ...listed } as WishlistAlbum)
   const report = album?.report
-  const story = albumStory(detail(deliveries, corrections, files, report), 5)
+  const story = albumStory(detail(deliveries, corrections, files, report, asked), 5)
   return (
     <>
       <AlbumDecisions
@@ -83,6 +85,7 @@ function ui({ deliveries = [], corrections = [], files = FILES, item, listed }: 
         }}
         listed={album}
         report={report ?? undefined}
+        question={asked}
         story={story}
       />
       <AlbumReasons story={story} report={report ?? undefined} />
@@ -353,6 +356,64 @@ describe('the reasons', () => {
     ).toBeTruthy()
     expect(screen.getByText('Taken: b.flac. Not taken: b.mp3')).toBeTruthy()
     expect(screen.getByText('01 - One.flac')).toBeTruthy()
+  })
+})
+
+describe('no finished folder', () => {
+  const given = (retry: boolean): Given => ({
+    item: { state: 'in_progress', needs: 'check_folder' },
+    listed: {
+      report: { status: 'rejected', code: 'no_files', service: 'Sorter', at: day(2) } as never,
+    },
+    asked: question({ code: 'no_files', answer: null, retry }),
+  })
+
+  it('offers what the Inbox does: another try, and the way to the sorter', async () => {
+    api.POST.mockResolvedValue(ok({ albums: 1 }))
+    show(given(true))
+    const again = screen.getByRole('button', { name: 'Sort Night Bus again' })
+    expect(screen.getByRole('link', { name: 'Go to the sorter' }).getAttribute('href')).toMatch(
+      /^\/admin\/media\/services#/,
+    )
+    expect(screen.queryByRole('button', { name: /^Get it again/ })).toBeNull()
+    fireEvent.click(again)
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/Night Bus/)))
+    expect(api.POST).toHaveBeenCalledWith('/api/v1/admin/sorting/retry', {
+      body: { acquisitionId: 5 },
+    })
+  })
+
+  it('leaves the gold to the album on the server that may be it', () => {
+    const { listed, ...rest } = given(true)
+    show({ ...rest, listed: { ...listed, matchAsked: 'suggested' } as never })
+    const again = screen.getByRole('button', { name: 'Sort Night Bus again' })
+    expect(again.className).not.toContain('bg-polaris')
+  })
+
+  it('offers no other try once the sorter is at it', () => {
+    show(given(false))
+    expect(screen.queryByRole('button', { name: 'Sort Night Bus again' })).toBeNull()
+  })
+})
+
+describe('an album of which some tracks are there', () => {
+  const partly = (tracks?: { have: number; total: number }): Given => ({
+    item: {
+      state: 'partially_available',
+      journey: {
+        wishlist: true,
+        library: 'Server A',
+        steps: [{ step: 'ready', status: 'current', tracks }],
+      } as never,
+    },
+  })
+  it.each([
+    [{ have: 9, total: 10 }, '9 of 10 tracks are in Server A.'],
+    [{ have: 1, total: 10 }, '1 of 10 tracks is in Server A.'],
+    [undefined, 'Some tracks are in Server A.'],
+  ])('says how many, where that is known (%o)', (tracks, sentence) => {
+    show({ ...partly(tracks), item: { ...partly(tracks).item, album: { title: 'x' } as never } })
+    expect(screen.getByText(sentence)).toBeTruthy()
   })
 })
 

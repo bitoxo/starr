@@ -857,9 +857,8 @@ describe('how music gets its albums', () => {
     serve(music({ consumers: [NAVIDROME], source: WISHLIST_SOURCE }))
     renderCategories('music')
     await screen.findByRole('region', { name: 'Starr' })
-    expect(
-      option('Starr').getByRole('link', { name: 'Show open requests' }).getAttribute('href'),
-    ).toBe('/admin/requests?music=open')
+    const open = await option('Starr').findByRole('link', { name: 'Show open requests' })
+    expect(open.getAttribute('href')).toBe('/admin/requests?music=open')
     expect(document.body.textContent).not.toMatch(
       /Starr wishlist|quality profile|root folder|Requests closed|Lidarr gets exactly/i,
     )
@@ -1147,6 +1146,50 @@ describe('how music gets its albums', () => {
       await all()
       expect(block.getByText(BESIDE)).toBeTruthy()
       expect(block.getByRole('link', { name: /^Leaving Lidarr step by step/ })).toBeTruthy()
+    })
+
+    it.each([
+      ['not_needed', 'not_needed', true],
+      ['done', 'not_needed', false],
+      ['not_needed', 'open', false],
+    ] as const)(
+      'says before the first album that a service or the sorter can come first (%s, %s)',
+      async (adapters, sorter, said) => {
+        serve(
+          WISHLIST_SOURCE,
+          state({ steps: steps('done', adapters, sorter, 'done', 'open', 'open', 'open', 'open') }),
+        )
+        renderCategories('music')
+        const block = await card()
+        expect(block.queryByText(/^If you like, first connect a service/) !== null).toBe(said)
+        const link = block.queryByRole('link', { name: 'Open services' })
+        expect(link?.getAttribute('href')).toBe(
+          said ? '/admin/media/services#own-services' : undefined,
+        )
+        // No step of its own.
+        if (said) expect(block.getByText('4 steps left')).toBeTruthy()
+      },
+    )
+
+    it('has the open requests once: in the card while they are next, else at the source', async () => {
+      const open = () => screen.queryAllByRole('link', { name: 'Show open requests' })
+      serve(
+        WISHLIST_SOURCE,
+        state({ steps: steps('done', 'done', 'done', 'done', 'open', 'open', 'open', 'blocked') }),
+      )
+      const { unmount } = renderCategories('music')
+      const block = await card()
+      await screen.findByRole('region', { name: 'Starr' })
+      expect(open()).toEqual([block.getByRole('link', { name: 'Show open requests' })])
+      unmount()
+      serve(
+        WISHLIST_SOURCE,
+        state({ steps: steps('done', 'done', 'done', 'done', 'done', 'done', 'open', 'blocked') }),
+      )
+      renderCategories('music')
+      await card()
+      await waitFor(() => expect(open()).toHaveLength(1))
+      expect(option('Starr').getByRole('link', { name: 'Show open requests' })).toBeTruthy()
     })
 
     it('says what to turn off in Lidarr when removing it is next, once', async () => {

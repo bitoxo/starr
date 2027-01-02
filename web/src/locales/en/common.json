@@ -625,6 +625,8 @@
         "gone": "It was in {{library}}, but Starr can't find it there right now."
       },
       "ready_partly_music_in": "Some tracks are in {{library}}.",
+      "ready_partly_tracks_one": "{{count}} of {{total}} tracks is in {{place}}.",
+      "ready_partly_tracks_other": "{{count}} of {{total}} tracks are in {{place}}.",
       "declined": "Declined.",
       "withdrawn": "Withdrawn by the member.",
       "cancelled": "Cancelled; nothing more is sent to {{source}} for it.",

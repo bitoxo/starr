@@ -38,7 +38,7 @@ import { ElevationCancelled, useElevation } from '@/lib/elevation'
 import { formatDateTime, formatRelative } from '@/lib/format'
 import { PRIVATE_TOAST_PREFIX } from '@/lib/privateGate'
 import { overQuotaOf } from '@/lib/quota'
-import { ARTIST_OFF, MUSIC_SERVER, OWN_SERVICES, SORTER, serviceErrorKey } from '@/lib/services'
+import { ARTIST_OFF, MUSIC_SERVER, OWN_SERVICES, serviceErrorKey } from '@/lib/services'
 import { cn } from '@/lib/utils'
 import { heldLabel } from '@/lib/writes'
 
@@ -51,7 +51,7 @@ import { ResumeWritesDialog, WritesControl } from '../WritesControl'
 import { MemberLinkEffects } from '../AccountChanges'
 import { Actions } from './Actions'
 import { AlbumMatches } from './AlbumMatches'
-import { AlbumActions, AlbumMatter } from './albums'
+import { AlbumActions, AlbumMatter, SorterLink } from './albums'
 import {
   aboutSorter,
   albumName,
@@ -62,6 +62,7 @@ import {
   requestLink,
   useCategoryLabel,
   useItemTitle,
+  waitingAlbums,
 } from './items'
 import { LibraryActions } from './LibraryActions'
 import { InboxEntry, useActionError } from './useActionError'
@@ -205,7 +206,10 @@ export function ItemBody({ item, looks }: { item: AttentionItem; looks: boolean 
       if (!request) return null
       if (request.redacted)
         return <p className="text-sm text-text-2">{t('inbox.private.hidden')}</p>
-      const units = unitsLabel(request.items.filter((i) => i.decision === 'pending_approval'))
+      // Under an album stands its artist; under any other title, what of it is meant.
+      const units = waitingAlbums(request)
+        ? request.title
+        : unitsLabel(request.items.filter((i) => i.decision === 'pending_approval'))
       // Why it waits when the member's quota held it, so the admin can decide.
       const over = overQuotaOf(request.items)
       return (
@@ -753,7 +757,6 @@ function LinkButton({
     | 'inbox.albums.open'
     | 'inbox.albums.all'
     | 'inbox.ownSilent.open'
-    | 'inbox.ownSilent.toSorter'
     | 'inbox.plan.review'
 }) {
   const { t } = useTranslation('admin')
@@ -802,7 +805,7 @@ function SorterAgain({ item, onResolved }: { item: AttentionItem; onResolved: Do
 /** To where a service the admin runs is set up, or Starr's own sorter. */
 function ServiceLink({ sorter }: { sorter: boolean }) {
   return sorter ? (
-    <LinkButton to={SORTER.pathname + SORTER.hash} label="inbox.ownSilent.toSorter" />
+    <SorterLink />
   ) : (
     <LinkButton to={OWN_SERVICES.pathname + OWN_SERVICES.hash} label="inbox.ownSilent.open" />
   )
@@ -848,7 +851,9 @@ function ApprovalActions({
   const wantApprove = useRef(false)
   const reasonId = useId()
   const errorId = `${reasonId}-error`
-  const label = request.redacted ? request.title : requestLabel(request)
+  // Of music, what waits: the same as at the other controls of the row.
+  const title = useItemTitle(item)
+  const label = request.redacted || waitingAlbums(request) ? title : requestLabel(request)
   const isPrivate = request.category === 'adult'
   const failed = (e: unknown) => fail(e, isPrivate ? null : label)
 

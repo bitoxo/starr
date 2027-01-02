@@ -79,6 +79,10 @@ export function useLeaving(): Leaving | null {
   return { state, next, done, left: needed.length - done }
 }
 
+/** Neither a service nor the sorter is set up. Both are optional. */
+const byHandSoFar = ({ steps }: LeavingLidarrState) =>
+  steps.every((s) => (s.step !== 'adapters' && s.step !== 'sorter') || s.status === 'not_needed')
+
 /** The way out of Lidarr: the next step with its button, and all of them on demand. */
 export function LeavingLidarr() {
   const leaving = useLeaving()
@@ -135,6 +139,17 @@ function Card({ leaving }: { leaving: Leaving }) {
           </h3>
           {name !== 'open_albums' && (
             <p className="max-w-prose text-sm break-words text-text-2">{text}</p>
+          )}
+          {name === 'first_album' && byHandSoFar(state) && (
+            <p className="max-w-prose pt-1 text-sm text-text-2">
+              {t('leaving.before.text')}{' '}
+              <Link
+                to={OWN_SERVICES}
+                className="relative whitespace-nowrap text-text underline decoration-text-3 underline-offset-4 transition-colors after:absolute after:inset-x-0 after:-inset-y-3 hover:decoration-text"
+              >
+                {t('leaving.before.to')}
+              </Link>
+            </p>
           )}
         </div>
         {name === 'open_albums' ? (
