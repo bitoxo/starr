@@ -39,7 +39,7 @@ change to this table in the same pull request.
 | request (noun / verb)                   | Anfrage / anfragen                         | „Angefragt“, „wieder anfragbar“                                                                               |
 | member                                  | Mitglied                                   | member view: Mitgliederansicht                                                                                |
 | admin                                   | Admin                                      | der Admin, die Admins; „Administratorkonto“ only for an admin account on another server                       |
-| announcement                            | Mitteilung                                 | what admins tell members; „Benachrichtigung“ is any entry of the bell                                         |
+| announcement                            | Mitteilung                                 | what admins tell members; „Meldung“ is any entry of the bell                                                  |
 | category                                | Kategorie                                  |                                                                                                               |
 | private category                        | private Kategorie                          | the area: der private Bereich; its name for members and admins: Privat                                        |
 | movies / series / music                 | Filme / Serien / Musik                     |                                                                                                               |
@@ -87,7 +87,7 @@ change to this table in the same pull request.
 | confirm it's you (elevation)            | Bestätige, dass du es bist                 |                                                                                                               |
 | suspend / reactivate                    | sperren / wieder aktivieren                | status: Gesperrt                                                                                              |
 | notification / inbox                    | Benachrichtigung / Eingang                 | “needs you”: „wartet auf dich“, also for counts („3 Sachen warten auf dich“)                                  |
-| the bell (notification menu)            | die Glocke                                 | „In der Glocke“                                                                                               |
+| the bell (notification menu)            | die Glocke                                 | „In der Glocke“; its name, panel and full list: „Meldungen“, settings and email: „Benachrichtigungen“         |
 | scan (a server’s accounts or libraries) | neu einlesen                               | „Lies neu ein“                                                                                                |
 | streaming service (Netflix & co.)       | Streaming-Dienst                           | not a connected Starr service                                                                                 |
 | runs (job runs)                         | Läufe                                      |                                                                                                               |

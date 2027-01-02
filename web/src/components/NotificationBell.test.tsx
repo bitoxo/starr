@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { MyRequest } from '@/api/discover'
 import type { Notification, NotificationPage } from '@/api/notifications'
+import i18n from '@/i18n'
+import { loadLanguage } from '@/lib/language'
 import { mockReducedMotion } from '@/test/motion'
 import { fail, NO_JOURNEY, ok, renderWithProviders } from '@/test/render'
 
@@ -169,6 +171,21 @@ describe('NotificationBell', () => {
     expect(screen.getByText('Dark (2017) · S01, S02')).toBeTruthy()
     expect(screen.getByText('Reason: Only on disc')).toBeTruthy()
     expect(api.GET).toHaveBeenCalledWith('/api/v1/notifications', expect.anything())
+  })
+
+  it('has one short German name in the sidebar and in what it opens', async () => {
+    await loadLanguage('de')
+    await i18n.changeLanguage('de')
+    try {
+      renderWithProviders(<NotificationBell scope="member" layout="row" />)
+      const bell = await screen.findByRole('button', { name: 'Meldungen, 2 ungelesen' })
+      expect(within(bell).getByText('Meldungen')).toBeTruthy()
+      fireEvent.click(bell)
+      expect(await screen.findByRole('heading', { name: 'Meldungen' })).toBeTruthy()
+      expect(screen.getByRole('link', { name: 'Alle Meldungen ansehen' })).toBeTruthy()
+    } finally {
+      await i18n.changeLanguage('en')
+    }
   })
 
   it('marks everything read in the admin stream', async () => {
