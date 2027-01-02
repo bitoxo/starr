@@ -1,12 +1,18 @@
 ---
-// Starlight's title, and beside it the release these pages describe.
+// Starlight's title, and beside it the release these pages describe, with the
+// next one while there is a beta of it.
 import Default from '@astrojs/starlight/components/SiteTitle.astro'
+
+const next = __STARR_BETA__ && `${__STARR_BETA__} beta`
+const about = next
+  ? `These pages describe Starr ${__STARR_RELEASE__}, and what is new in the ${next}`
+  : `These pages describe Starr ${__STARR_RELEASE__}`
 ---
 
 <div class="title">
   <Default />
-  <span class="release" title={`These pages describe Starr ${__STARR_RELEASE__}`}>
-    <span class="sr-only">Describes Starr </span>{__STARR_RELEASE__}
+  <span class="release" title={about}>
+    <span class="sr-only">Describes Starr </span>{__STARR_RELEASE__}{next && ` + ${next}`}
   </span>
 </div>
 

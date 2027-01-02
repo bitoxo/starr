@@ -1,16 +1,23 @@
 // What the site takes from outside docs/site: the configuration reference and
-// the number of the release it describes.
+// the numbers of the releases it describes.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const source = new URL('../configuration.md', import.meta.url)
 const page = new URL('./src/content/docs/configuration.md', import.meta.url)
 const changelog = new URL('../../CHANGELOG.md', import.meta.url)
+const cargo = new URL('../../Cargo.toml', import.meta.url)
 
 // The topmost release in the changelog. Only final releases have an entry
 // there, while the version in Cargo.toml can also be that of a beta.
 export const release = readFileSync(changelog, 'utf8').match(/^## (\d+\.\d+\.\d+) /m)?.[1]
 if (!release) throw new Error('No release in CHANGELOG.md')
+
+// While the version in Cargo.toml is a beta, main (and so this site) also
+// describes the release it leads to: `0.17.0` for `0.17.0-beta.1`.
+const version = readFileSync(cargo, 'utf8').match(/^\[workspace\.package\]\nversion = "(.+)"$/m)?.[1]
+if (!version) throw new Error('No version in Cargo.toml')
+export const beta = version.includes('-') ? version.split('-')[0] : null
 
 /** docs/configuration.md as a page: its title and note move to the front matter. */
 function writeConfigurationPage() {

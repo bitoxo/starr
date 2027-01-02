@@ -37,7 +37,7 @@ Save the key in a file `sorter.key` beside your `compose.yaml`. The user the sor
 
 ### 2. Add the container
 
-Take the parts for `starr-sort`, `networks` and `secrets` from [`compose.sort.example.yaml`](https://github.com/bitoxo/starr/blob/main/compose.sort.example.yaml) into your `compose.yaml`. Put your folders in, and add `networks: [default, sorting]` to Starr's own container; with [two containers](/two-containers/) that is `starr-web`, and the address is `http://starr-web:7979`.
+Take the parts for `starr-sort`, `networks` and `secrets` from [`compose.sort.example.yaml`](https://github.com/bitoxo/starr/blob/main/compose.sort.example.yaml) into your `compose.yaml`. Put your folders in, and add `networks: [default, sorting]` to Starr's own container; with two containers it is [a little different](#with-two-containers).
 
 - Use the same version for Starr and the sorter, and update both together.
 - `user:` is the user all files will belong to. It must be allowed to write to all three folders, and your services must run as the same user, or in a way that lets it move and delete their files.
@@ -67,6 +67,68 @@ docker logs starr-sort
 **You see** "sorter started" and "connected to Starr" in the log, and the sorter as **Running** under **Sorter**.
 
 **If it goes wrong:** the last line of the log says what to change. See [when it doesn't start](#when-it-doesnt-start).
+
+### With two containers
+
+If you run [web and worker as two containers](/two-containers/), the sorter talks to **`starr-web`**: only that one answers calls, and the worker has no port. Take the sorter's parts from the example as in step 2. This is what differs:
+
+```yaml
+services:
+  starr-web:
+    # everything else as before
+    networks: [default, sorting]
+
+  starr-sort:
+    # everything else as in the example
+    depends_on:
+      - starr-web
+    environment:
+      - STARR_SORT_URL=http://starr-web:7979
+      - STARR_SORT_KEY_FILE=/run/secrets/sorter_key
+```
+
+`starr-worker` stays as it is. Neither of the two needs the incoming folder, the music folder or the bin.
+
+### On a NAS or a network share
+
+Mount the share on the host first, then give its folders to the sorter. With the share at `/mnt/nas`:
+
+```yaml
+    volumes:
+      - /mnt/nas/incoming:/incoming
+      - /mnt/nas/music:/music
+      - /mnt/nas/music-bin:/music-bin
+```
+
+**`/config` never goes on a share.** Starr's database needs [a local disk](/install/#what-starr-needs).
+
+**Which folders belong together:**
+
+- **The music folder has to be one file system.** The sorter prepares an album in `.starr-sort` inside it and then only renames it, so that your music server never sees half a file. If an artist's folder is a share of its own, mounted inside the music folder, that fails.
+- **The incoming folder can be anywhere**, also on a local disk. The sorter always copies from there.
+- **The bin can be anywhere too.** With the three lines above, old files are copied into it and then deleted, even if all three are on the same share: Linux doesn't rename from one mount to another. That takes longer over a network, but works. To avoid it, mount the folder above them once, and name the folders with [`STARR_SORT_INCOMING`, `STARR_SORT_MUSIC` and `STARR_SORT_BIN`](/configuration/#the-sorter). The sorter then sees everything in that folder.
+
+**How much space it needs:** the delivered files stay until their copies are in place, so for a while the album is there twice. Before it begins, the sorter looks whether there is room
+
+- in the music folder for the new album and 1 GB more,
+- if it replaces old files and has to copy them into the bin: there for the old album and 1 GB more. If bin and music share one disk, it asks for room for both albums.
+
+If there isn't, the album waits, and the sorter [says so](#when-the-sorter-needs-you). What is in the bin or was sent back takes its room for 30 days.
+
+**Rights:** the user under `user:` must be allowed to write to all three folders on the share too. The sorter never changes the owner or the rights of a file.
+
+- With SMB, the options of the mount on the host say whom the files belong to, for example `uid=1000,gid=1000` for `user: "1000:1000"`.
+- With NFS, the NAS decides by the number of the user. Give the folders to that number there.
+
+Mount the share before Docker starts the sorter. If it isn't mounted, the sorter [stops and says so](#when-the-sorter-needs-you) instead of writing to the empty folder.
+
+### If a firewall limits port 7979
+
+Docker has a chain for rules of your own, `DOCKER-USER`. A rule there that lets only some addresses reach port 7979 can also shut out the sorter, although it doesn't use the published port: [the rules see the port of the container](https://docs.docker.com/engine/network/firewall-iptables/#match-the-original-ip-and-ports-for-requests), which is 7979 too. Whether traffic between two containers in one network passes these rules depends on the host: on Linux, [`bridge-nf-call-iptables`](https://docs.kernel.org/networking/ip-sysctl.html) decides it.
+
+**You notice it** in the log of the sorter: "no answer from Starr; trying again until there is one", and never "connected to Starr". In Starr, the sorter is **Not used yet** or **Silent**.
+
+**What helps:** limit the rule to the interface that leads to your network, with `-i`, as in [Docker's examples](https://docs.docker.com/engine/network/firewall-iptables/#restrict-external-connections-to-containers). Or put a rule before it that accepts traffic from the network `sorting`. We haven't tried this on every kind of host. The same goes for your own services in containers.
 
 ## What it does with an album
 

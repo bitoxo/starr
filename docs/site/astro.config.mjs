@@ -1,7 +1,7 @@
 import starlight from '@astrojs/starlight'
 import { defineConfig } from 'astro/config'
 import starlightLinksValidator from 'starlight-links-validator'
-import { release, starrDocs } from './integration.mjs'
+import { beta, release, starrDocs } from './integration.mjs'
 
 // Where the site is published. A domain of its own is a change of this line:
 // everything else (base path, links, search) follows from it.
@@ -72,5 +72,5 @@ export default defineConfig({
       plugins: [starlightLinksValidator()],
     }),
   ],
-  vite: { define: { __STARR_RELEASE__: JSON.stringify(release) } },
+  vite: { define: { __STARR_RELEASE__: JSON.stringify(release), __STARR_BETA__: JSON.stringify(beta) } },
 })

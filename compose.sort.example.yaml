@@ -2,6 +2,10 @@
 # albums and puts them into the music folder. What it does, how to get its
 # key and what the messages mean: https://bitoxo.github.io/starr/sorter/
 #
+# 0.16.0 and older have no sorter. `latest` is the last final release: while
+# that is still 0.16.0, write the full number of a 0.17.0 beta in both places
+# (https://github.com/bitoxo/starr/releases).
+#
 # Of these containers only the sorter can write to the music folder. It opens
 # no port and reaches nothing but Starr.
 #
