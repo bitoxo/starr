@@ -1,6 +1,6 @@
 ---
 title: Updates and rollback
-description: How to update Starr, what happens to the database, and how to go back one release or further.
+description: How to update Starr, what happens to the database, how to go back one release or further, and how to try a beta.
 ---
 
 Starr doesn't update itself. You fetch a new image, and at its first start Starr brings the database up to date.
@@ -121,3 +121,17 @@ sudo mv aside/starr.db* config/
 Then write the newer version into `compose.yaml` and run `docker compose up -d`.
 
 If the copy you need is gone, use a [backup of your own](/backups/#restore) from that time.
+
+## Try a beta
+
+Before a large release there can be a beta, such as `0.17.0-beta.1`: what the release is to bring, for people who want to try it early and say what goes wrong. What these pages mark **From 0.17.0** is in its betas too. The last final release stays the recommended one, and `latest` stays on it. If there is a beta, it is among the [releases](https://github.com/bitoxo/starr/releases), marked **Pre-release**, and its notes say what to know first.
+
+1. [Make a backup](/backups/#make-a-backup), with the key files.
+2. Write the full number into `compose.yaml`, for example `ghcr.io/bitoxo/starr:0.17.0-beta.1`. Replace `latest` too, in every place where the image of Starr stands: with [two containers](/two-containers/) in both, and for the [sorter](/sorter/) if you run it.
+3. Go on as with any [update](#3-get-the-new-version), and [check it](#4-check-it).
+
+**To go back,** write the number of the last final release, for example `0.16.0` after `0.17.0-beta.1`, and follow [Go back one release](#go-back-one-release). If music uses Starr instead of Lidarr, take the step described there first. 0.16.0 has no sorter: if you run one, [remove it](/sorter/#going-back) and stop its container before you change the number, then take it out of `compose.yaml`. The way back to the last final release is tested as for a release; going back from one beta to an earlier one is not.
+
+**To go on,** write the number of the next beta, or of the final release once it is out, and update as usual. Don't change to `latest` before that: it would take you back to the last final release.
+
+**If something goes wrong,** [report it](https://github.com/bitoxo/starr/issues) with the full number from **Settings → About**.

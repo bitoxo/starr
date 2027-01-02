@@ -115,7 +115,7 @@ The **[quick start in the docs](https://bitoxo.github.io/starr/quick-start/)** g
 | <a id="reverse-proxy"></a>[Reverse proxy and HTTPS](https://bitoxo.github.io/starr/reverse-proxy/) | nginx, Caddy, Traefik, large uploads, a LAN address beside the public one |
 | <a id="hardened-setup"></a>[Web and worker as two containers](https://bitoxo.github.io/starr/two-containers/) | Keep your services' API keys away from the part that is open to the internet |
 | <a id="backups"></a>[Backups and restore](https://bitoxo.github.io/starr/backups/) | What to back up, how to restore it, moving to another machine |
-| <a id="updates"></a>[Updates and rollback](https://bitoxo.github.io/starr/updates/) | Updating, and going back one release or further |
+| <a id="updates"></a>[Updates and rollback](https://bitoxo.github.io/starr/updates/) | Updating, going back one release or further, and [trying a beta](https://bitoxo.github.io/starr/updates/#try-a-beta) |
 | [Movies and series](https://bitoxo.github.io/starr/movies-and-series/) | TMDB, Radarr and Sonarr, and what Starr sends them |
 | [Jellyfin and Emby](https://bitoxo.github.io/starr/jellyfin-and-emby/) | Libraries, links for your members, how Starr recognizes a title |
 | [Music](https://bitoxo.github.io/starr/music/) | MusicBrainz, Lidarr, your music server and Deezer, up to a member's first album |
