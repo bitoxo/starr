@@ -115,7 +115,7 @@ function Check({ server }: { server: Consumer }) {
         {scanning && <p>{t('libraryCheck.scanning', { service })}</p>}
         {waiting && <p>{t('libraryCheck.scanFollows', { service })}</p>}
       </div>
-      <div role="alert" className="flex flex-col gap-1 break-words text-warn empty:hidden">
+      <div role="alert" className="flex flex-col gap-1 wrap-anywhere text-warn empty:hidden">
         {unread && (
           <p>
             {unread.code

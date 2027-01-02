@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HeldAcquisitions, Service, ServiceType } from '@/api/services'
 import { docsLinks } from '@/test/docs'
 import { fail, ok, renderWithProviders } from '@/test/render'
+import { setWidth } from '@/test/width'
 
 import ServicesPage from './ServicesPage'
 
@@ -469,4 +470,33 @@ it('keeps what the library check says while the connection is checked', async ()
   await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(2))
   expect(await screen.findByText('Checking')).toBeTruthy()
   expect(screen.getByText(said)).toBeTruthy()
+})
+
+describe('Services: the table on narrow windows', () => {
+  const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent)
+  const nameCell = () => screen.getByRole('button', { name: 'Sonarr' }).closest('td')?.textContent
+
+  beforeEach(() => {
+    api.GET.mockReset()
+    serve({ total: 0, preview: [], stopTotal: 0, stops: [] })
+  })
+
+  it.each([768, 1024, 1280, 1359])(
+    'has address and version below the name at %i px',
+    async (width) => {
+      setWidth(width)
+      renderWithProviders(<ServicesPage />)
+      await resumeSwitch()
+      expect(headers()).toEqual(['Name', 'Status', 'Writes', 'Actions'])
+      expect(nameCell()).toBe('SonarrSonarr · 4.0.20http://sonarr:8989')
+    },
+  )
+
+  it.each([390, 1360, 1440])('has them in columns of their own at %i px', async (width) => {
+    setWidth(width)
+    renderWithProviders(<ServicesPage />)
+    await resumeSwitch()
+    expect(headers()).toEqual(['Name', 'URL', 'Version', 'Status', 'Writes', 'Actions'])
+    expect(nameCell()).toBe('SonarrSonarr')
+  })
 })
