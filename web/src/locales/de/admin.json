@@ -1669,19 +1669,26 @@
     "revokeSelectedCount": "{{count}} widerrufen",
     "clearSelection": "Auswahl aufheben",
     "selectionMixed": "Einige ausgewählte Anfragen haben keine gemeinsame Aktion; jede Schaltfläche nennt, auf wie viele sie wirkt.",
+    "needs": {
+      "answer": "Wartet auf deine Antwort",
+      "confirm_match": "Wartet auf deine Antwort",
+      "check_server": "Auf deinem Musikserver nicht erkannt",
+      "resume_sorter": "Der Sortierer ist pausiert: fortsetzen",
+      "resume_writes": "Schreibzugriffe sind pausiert: fortsetzen",
+      "resume_writes_source": "{{source}} ist pausiert: fortsetzen",
+      "check_source": "Hängt: bei der Quelle nachsehen",
+      "check_source_said": "Hängt: {{message}}",
+      "submit_again": "Fehlgeschlagen: erneut einreichen",
+      "submit_again_said": "Fehlgeschlagen: {{message}}"
+    },
     "row": {
-      "held": "Geht raus, sobald Schreibzugriffe wieder laufen",
-      "failed": "In den Details erneut einreichen",
-      "stuck": "Bei der Quelle nachsehen",
       "not_found_next": "Nichts gefunden · nächster Versuch {{when}}",
       "unavailable_next": "Nicht zu bekommen · nächster Versuch {{when}}",
       "not_found": "Nichts gefunden",
       "unavailable": "Nicht zu bekommen",
       "partly_next": "Nächster Versuch {{when}}",
       "wentWrong": "Ein Problem wurde gemeldet",
-      "notOut": "Noch nicht erschienen",
-      "notRecognised": "Auf deinem Musikserver nicht erkannt",
-      "matchAsked": "Wartet auf deine Antwort"
+      "notOut": "Noch nicht erschienen"
     },
     "decided": {
       "label": "Von Starr entschieden: {{what}}",

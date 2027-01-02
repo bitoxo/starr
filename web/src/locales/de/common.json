@@ -717,6 +717,7 @@
     "worldwide": "Weltweit"
   },
   "state": {
+    "needsYou": "Braucht dich",
     "requested": "Angefragt",
     "requestedByOthers": "Schon angefragt",
     "awaitingApproval": "Wartet auf Freigabe",

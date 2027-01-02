@@ -44,11 +44,14 @@ export type JourneyUnit = {
   /** A season of a series, or an album of a music request (for "1 of 2 seasons"). */
   season?: number | null
   album?: unknown
+  /** What it waits for an admin for (admins only). */
+  needs?: components['schemas']['AdminNeed'] | null
 }
 
 export type StateTone = 'ok' | 'info' | 'warn' | 'bad' | 'neutral'
 
 export type StateKey =
+  | 'needsYou'
   | 'requested'
   | 'requestedByOthers'
   | 'awaitingApproval'
@@ -71,6 +74,8 @@ export type StateKey =
   | 'removed'
 
 export const STATES: Record<StateKey, { tone: StateTone; icon: LucideIcon; outline?: boolean }> = {
+  /** Admins: it goes on only once they do something else than approve. */
+  needsYou: { tone: 'warn', icon: TriangleAlertIcon },
   requested: { tone: 'info', icon: ClockIcon },
   requestedByOthers: { tone: 'neutral', icon: UsersIcon },
   awaitingApproval: { tone: 'info', icon: HourglassIcon },
@@ -156,6 +161,18 @@ export function journeyState(journey: Journey, { admin = false } = {}): StateVie
   return stepState(step, journey, admin)
 }
 
+/** The state of one thing; for admins what it waits for them for comes before its journey. */
+export function unitState(unit: JourneyUnit, { admin = false } = {}): StateView | null {
+  if (admin && unit.needs) {
+    return { key: unit.needs === 'approval' ? 'awaitingApproval' : 'needsYou' }
+  }
+  const state = journeyState(unit.journey, { admin })
+  // A service reported a problem, but it is asked again without them.
+  return admin && unit.needs === null && state?.key === 'needsAttention'
+    ? { key: 'searching' }
+    : state
+}
+
 /** The state a single step names (as if it were the current one). */
 export function stepState(step: JourneyStep, journey: Journey, admin = false): StateView {
   const refused = step.step === 'declined' || step.step === 'revoked'
@@ -210,6 +227,7 @@ export function stepState(step: JourneyStep, journey: Journey, admin = false): S
  * one needing someone, else the one furthest behind, names the whole.
  */
 const PROGRESS: StateKey[] = [
+  'needsYou',
   'failed',
   'stuckAtImport',
   'needsAttention',
@@ -240,7 +258,7 @@ export function unitsState(
     tracks = true,
   } = {},
 ): StateView | null {
-  const views = units.flatMap((u) => journeyState(u.journey, { admin }) ?? [])
+  const views = units.flatMap((u) => unitState(u, { admin }) ?? [])
   if (views.length === 0) return null
   const live = views.filter((v) => PROGRESS.includes(v.key))
   if (live.length > 0) return first(live, PROGRESS) ?? null

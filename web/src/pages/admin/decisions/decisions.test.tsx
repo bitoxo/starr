@@ -233,9 +233,15 @@ describe('the sentence', () => {
   it('leads to the question about an album on the music server instead of to its tags', () => {
     const listed = { notRecognised: true, deliveredAt: day(1), scannedAt: day(2), released: true }
     const item = { state: 'in_progress' } as const
-    const view = show({ item, listed })
+    const view = show({ item: { ...item, needs: 'check_server' }, listed })
+    expect(screen.getByText('Needs you')).toBeTruthy()
     expect(screen.getByText(/check the MusicBrainz tags/)).toBeTruthy()
     view.unmount()
+    // A service has it again: what became of the files before is no matter now.
+    const again = show({ item: { ...item, needs: null }, listed })
+    expect(screen.queryByText('Needs you')).toBeNull()
+    expect(screen.queryByText(/check the MusicBrainz tags/)).toBeNull()
+    again.unmount()
     const asked = show({ item, listed: { ...listed, matchAsked: 'suggested' } })
     expect(screen.getByText(/Is it this one\?/)).toBeTruthy()
     expect(screen.queryByText(/check the MusicBrainz tags/)).toBeNull()
@@ -852,6 +858,7 @@ describe('an open album nobody asks about', () => {
   it('says when it comes out, and that its files were not recognised', () => {
     show({
       ...open,
+      item: { ...open.item, needs: 'check_server' },
       listed: {
         released: false,
         releaseDate: '2099-01-01',

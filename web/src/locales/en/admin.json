@@ -1669,19 +1669,26 @@
     "revokeSelectedCount": "Revoke {{count}}",
     "clearSelection": "Clear selection",
     "selectionMixed": "Some selected requests have no action in common; each button names how many it acts on.",
+    "needs": {
+      "answer": "Waits for your answer",
+      "confirm_match": "Waits for your answer",
+      "check_server": "Not recognised on your music server",
+      "resume_sorter": "The sorter is paused: resume it",
+      "resume_writes": "Writes are paused: resume them",
+      "resume_writes_source": "{{source}} is paused: resume it",
+      "check_source": "Stuck: check it at the source",
+      "check_source_said": "Stuck: {{message}}",
+      "submit_again": "Failed: submit it again",
+      "submit_again_said": "Failed: {{message}}"
+    },
     "row": {
-      "held": "Goes out once writes resume",
-      "failed": "Submit again from the details",
-      "stuck": "Check it at the source",
       "not_found_next": "Nothing found · next try {{when}}",
       "unavailable_next": "Not to be had · next try {{when}}",
       "not_found": "Nothing found",
       "unavailable": "Not to be had",
       "partly_next": "Next try {{when}}",
       "wentWrong": "A problem was reported",
-      "notOut": "Not out yet",
-      "notRecognised": "Not recognised on your music server",
-      "matchAsked": "Waits for your answer"
+      "notOut": "Not out yet"
     },
     "decided": {
       "label": "Decided by Starr: {{what}}",

@@ -58,7 +58,7 @@ use super::follows::follow_series;
 use super::journey::{JourneyDto, acquisition_journey, item_journey, metadata_wait_day};
 use super::notifications;
 use super::privacy;
-use super::stations::{AlbumWhereabouts, Stations};
+use super::stations::{AdminNeed, AlbumWhereabouts, Stations};
 use super::wishlist::MusicShown;
 use crate::AppState;
 use crate::auth::{AdminSession, MemberSession, Session};
@@ -1652,6 +1652,9 @@ pub struct AdminRequestItem {
     /// Music without a download service: where the album is, who has it and
     /// what comes next.
     whereabouts: Option<AlbumWhereabouts>,
+    /// What it waits for an admin for; `null` while it goes on by itself, is
+    /// there or has ended.
+    needs: Option<AdminNeed>,
 }
 
 /// A request with its owner (lists of others' records show the owner per
@@ -1709,6 +1712,8 @@ impl AdminRequest {
         decided: Option<NewestDecision>,
         redacted: bool,
     ) -> Option<Self> {
+        // Read before the source's message is left out.
+        let needs: Vec<_> = r.items.iter().map(|i| stations.need(i)).collect();
         if redacted {
             privacy::redact_request(&mut r);
         }
@@ -1752,7 +1757,8 @@ impl AdminRequest {
                 .into_iter()
                 .zip(journeys)
                 .zip(whereabouts)
-                .map(|((i, journey), whereabouts)| {
+                .zip(needs)
+                .map(|(((i, journey), whereabouts), needs)| {
                     let item_stage = stage(&i);
                     let item_progress = progress(&i);
                     let (acquisition_id, error_code, last_error, source_message, library) =
@@ -1784,6 +1790,7 @@ impl AdminRequest {
                         journey,
                         over_quota: i.over_quota.map(Into::into),
                         whereabouts,
+                        needs,
                     }
                 })
                 .collect(),

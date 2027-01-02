@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-import { STATES, type StateTone, type StateView } from '@/lib/states'
+import { STATES, stateLabel, type StateTone, type StateView } from '@/lib/states'
 import { cn } from '@/lib/utils'
 
 const TONE: Record<StateTone, string> = {
@@ -18,6 +18,10 @@ export function StateLead({ state, children }: { state: StateView; children: Rea
     <div className="flex items-start gap-2.5">
       <Icon aria-hidden className={cn('mt-0.5 size-5 shrink-0', TONE[tone])} strokeWidth={2} />
       <div className="flex min-w-0 flex-1 flex-col gap-1 text-base break-words text-text">
+        {/* The sentence says what for. */}
+        {state.key === 'needsYou' && (
+          <p className="text-sm font-semibold text-warn">{stateLabel(state)}</p>
+        )}
         {children}
       </div>
     </div>

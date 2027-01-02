@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import type { AdminRequest } from '@/api/requests'
+import type { AdminRequest, AdminRequestItem } from '@/api/requests'
 import { ProgressBar } from '@/components/RequestStatus'
 import { StateCell } from '@/components/RowCells'
 import { StateChip } from '@/components/StateChip'
@@ -23,33 +23,30 @@ function requestProgress(request: AdminRequest): number | null {
 
 /**
  * A request's state like the member rows': the chip from the state table on top (a plain one, the
- * journey is in the detail: one tab stop per row), then one detail line where there is one: the
- * download's progress, what a held request waits for, the decline or revoke reason, the source's
- * message for a failed or stuck one, when Starr tries again to hand it over, or that the member's
- * quota holds it.
+ * journey is in the detail: one tab stop per row), then one detail line where there is one: what
+ * it waits for the admin for, the download's progress, the decline or revoke reason, when Starr
+ * tries again to hand it over, or that the member's quota holds it.
  */
-export function RequestStateCell({ request }: { request: AdminRequest }) {
+export function RequestStateCell({
+  request,
+  className,
+}: {
+  request: AdminRequest
+  className?: string
+}) {
   const { t } = useTranslation(['admin', 'common'])
   const failureText = useFailureText(request.items)
   const view =
     unitsState(request.items, { admin: true }) ??
     requestState(request.state, request.stage, request.arrivingIn)
   const progress = view.key === 'downloading' && !request.stage ? requestProgress(request) : null
-  // The same items the sheet explains: a failed one's error, a stuck download's message.
-  const failed = request.items.filter((i) => i.state === 'failed')
-  const reason = failed.find((i) => i.lastError)
-  const sourceMessage = request.items.find(
-    (i) => i.state === 'in_progress' && i.sourceMessage,
-  )?.sourceMessage
-  // The sheet offers "Submit again" only for an item that reached the source.
-  const retryable = failed.some((i) => i.acquisitionId != null)
   let detail: ReactNode = null
   switch (view.key) {
+    case 'needsYou':
+      detail = needLine(request.items, failureText, t)
+      break
     case 'downloading':
       if (progress != null) detail = <ProgressBar value={progress} />
-      break
-    case 'held':
-      detail = <DetailLine>{t('requests.row.held')}</DetailLine>
       break
     case 'declined':
       if (request.rejectReason) detail = <DetailLine>{request.rejectReason}</DetailLine>
@@ -57,20 +54,8 @@ export function RequestStateCell({ request }: { request: AdminRequest }) {
     case 'revoked':
       if (request.revokeReason) detail = <DetailLine>{request.revokeReason}</DetailLine>
       break
-    case 'failed':
-      detail = (
-        <DetailLine>
-          {reason
-            ? failureText(reason, reason.journey.source)
-            : t(retryable ? 'requests.row.failed' : 'requests.detail.failed')}
-        </DetailLine>
-      )
-      break
-    case 'stuckAtImport':
-    case 'needsAttention':
-      detail = (!sourceMessage && saidLine(request.items, t)) || (
-        <DetailLine>{sourceMessage ?? t('requests.row.stuck')}</DetailLine>
-      )
+    case 'searching':
+      detail = saidLine(request.items, t)
       break
   }
   // Not handed to the source yet: when Starr tries again (the details say why).
@@ -91,7 +76,7 @@ export function RequestStateCell({ request }: { request: AdminRequest }) {
     )
   }
   return (
-    <StateCell className="max-md:items-end">
+    <StateCell className={className}>
       {/* The bar below carries the share, so the chip names the state alone. */}
       <StateChip state={progress != null ? { key: 'downloading' } : view} />
       {detail}
@@ -99,7 +84,70 @@ export function RequestStateCell({ request }: { request: AdminRequest }) {
   )
 }
 
-/** Why an album no download service gets needs somebody: the words of the service, or Starr's. */
+/** The order in which one of several things is named. */
+const NEEDS: NonNullable<AdminRequestItem['needs']>[] = [
+  'submit_again',
+  'check_source',
+  'answer',
+  'confirm_match',
+  'check_server',
+  'resume_sorter',
+  'resume_writes',
+]
+
+/** What an admin has to do, with the words of the source where it has some. */
+function needLine(
+  items: AdminRequestItem[],
+  failureText: ReturnType<typeof useFailureText>,
+  t: TFunction<['admin', 'common']>,
+): ReactNode {
+  const need = NEEDS.find((one) => items.some((i) => i.needs === one))
+  const those = items.filter((i) => i.needs === need)
+  switch (need) {
+    case undefined:
+    case 'approval':
+      return null
+    case 'submit_again': {
+      const reason = those.find((i) => i.lastError)
+      if (reason) {
+        const message = failureText(reason, reason.journey.source)
+        return <DetailLine>{t('requests.needs.submit_again_said', { message })}</DetailLine>
+      }
+      // Only what reached the source can be submitted again.
+      return (
+        <DetailLine whole>
+          {t(
+            those.some((i) => i.acquisitionId != null)
+              ? 'requests.needs.submit_again'
+              : 'requests.detail.failed',
+          )}
+        </DetailLine>
+      )
+    }
+    case 'check_source': {
+      const message = those.find((i) => i.sourceMessage)?.sourceMessage
+      return message ? (
+        <DetailLine>{t('requests.needs.check_source_said', { message })}</DetailLine>
+      ) : (
+        <DetailLine whole>{t('requests.needs.check_source')}</DetailLine>
+      )
+    }
+    case 'resume_writes': {
+      const source = those.find((i) => i.journey.source)?.journey.source
+      return (
+        <DetailLine whole>
+          {source
+            ? t('requests.needs.resume_writes_source', { source })
+            : t('requests.needs.resume_writes')}
+        </DetailLine>
+      )
+    }
+    default:
+      return <DetailLine whole>{t(`requests.needs.${need}`)}</DetailLine>
+  }
+}
+
+/** The problem a service reported, which goes on by itself: its words, or Starr's. */
 function saidLine(items: AdminRequest['items'], t: TFunction<['admin', 'common']>): ReactNode {
   const said = items
     .filter((i) => i.journey.wishlist)
@@ -113,7 +161,7 @@ function saidLine(items: AdminRequest['items'], t: TFunction<['admin', 'common']
 }
 
 /**
- * Albums no download service gets: what the chip leaves open, the one that needs somebody first.
+ * Albums no download service gets: what the chip leaves open.
  * The details say it of each album.
  */
 function albumLine(items: AdminRequest['items'], t: TFunction<['admin', 'common']>): string | null {
@@ -122,9 +170,6 @@ function albumLine(items: AdminRequest['items'], t: TFunction<['admin', 'common'
     new Date(iso).getTime() > Date.now() ? formatRelative(iso) : t('decisions.nextTry.soon')
   const is = (station: string) => at.some((a) => a.station === station)
   if (is('went_wrong')) return t('requests.row.wentWrong')
-  if (is('unclear')) return t('common:journey.reported.unclear')
-  if (at.some((a) => a.nextStep === 'confirm_match')) return t('requests.row.matchAsked')
-  if (at.some((a) => a.nextStep === 'check_server')) return t('requests.row.notRecognised')
   const missed = at.filter((a) => a.station === 'not_found' || a.station === 'unavailable')
   if (missed.length > 0) {
     const what = missed.some((a) => a.station === 'not_found') ? 'not_found' : 'unavailable'

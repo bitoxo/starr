@@ -33,7 +33,7 @@ import { AlbumMatches } from '../inbox/AlbumMatches'
 import { MarkArrivedDialog } from '../MarkArrivedDialog'
 import { type Change, ChangeSomething } from '../requests/ChangeSomething'
 import { StateLead } from '../requests/StateLead'
-import { UnitNow, unitState } from '../requests/UnitNow'
+import { UnitNow, itemState } from '../requests/UnitNow'
 import { OwnFilesDialog } from './AnswerDialog'
 import {
   type CorrectableAlbum,
@@ -293,7 +293,9 @@ function AlbumLead({
   const needed =
     asked ||
     (matchAsked && t(`albums.matchAsked.${matchAsked}`)) ||
-    (notRecognised &&
+    // Not of an earlier delivery, while a service has it again.
+    (item.needs === 'check_server' &&
+      notRecognised &&
       deliveredAt &&
       t(scannedAt ? 'albums.notShown' : 'albums.notRecognised', {
         when: formatDateTime(deliveredAt),
@@ -302,7 +304,7 @@ function AlbumLead({
   return (
     <div className="flex flex-col gap-1.5">
       {instead ? (
-        <StateLead state={needed ? { key: 'needsAttention' } : unitState(item)}>
+        <StateLead state={needed ? { key: 'needsYou' } : itemState(item)}>
           <p>{instead}</p>
         </StateLead>
       ) : (

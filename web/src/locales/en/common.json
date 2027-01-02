@@ -717,6 +717,7 @@
     "worldwide": "Worldwide"
   },
   "state": {
+    "needsYou": "Needs you",
     "requested": "Requested",
     "requestedByOthers": "Requested by someone",
     "awaitingApproval": "Waiting for approval",

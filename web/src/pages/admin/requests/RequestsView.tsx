@@ -23,7 +23,10 @@ import {
 } from '@/api/requests'
 import type { SorterDecisionKind } from '@/api/sorting'
 import { ActionButton } from '@/components/ActionButton'
+import { CategoryDot } from '@/components/CategoryDot'
 import { type Column, DataTable } from '@/components/DataTable'
+import { PosterThumb } from '@/components/PosterThumb'
+import { ThumbSlot } from '@/components/RowCells'
 import { Segmented } from '@/components/Segmented'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
@@ -34,6 +37,7 @@ import { useDebounced } from '@/lib/useDebounced'
 import { useUrlSort, useUrlState } from '@/lib/urlState'
 
 import { useApprovalFeedback } from '../approvals'
+import { useCategoryLabel } from '../inbox/items'
 import { OpenAlbumsExport } from '../OpenAlbumsExport'
 import { ReasonDialog } from '../ReasonDialog'
 import { CATEGORIES, TitleCell } from './cells'
@@ -279,6 +283,7 @@ export function RequestsView() {
         }}
         filters={<RequestFilters filters={filters} wishlist={wishlist} onChange={filter} />}
         tools={music ? (titles) => <OpenAlbumsExport titles={titles} music={music} /> : undefined}
+        card={(title) => <TitleCard title={title} onOpen={() => openTitle(title)} />}
         empty={
           elsewhere > 0 ? (
             <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -393,7 +398,7 @@ export function RequestsView() {
 const distinct = <T,>(values: T[]): T[] => [...new Set(values)]
 
 /** The chip and its line, of what put the title into its view: once, however many asked. */
-function TitleState({ title }: { title: RequestTitle }) {
+function TitleState({ title, className }: { title: RequestTitle; className?: string }) {
   const because = title.requests
     .map(({ request }) => ({
       ...request,
@@ -403,15 +408,66 @@ function TitleState({ title }: { title: RequestTitle }) {
   const first = because[0] ?? title.requests[0]?.request
   if (!first) return null
   const request: AdminRequest = { ...first, items: sameForAll(because.flatMap((r) => r.items)) }
-  return <RequestStateCell request={request} />
+  return <RequestStateCell request={request} className={className} />
+}
+
+/** A row on a phone: all of it opens the request, which has the date and the links. */
+function TitleCard({ title, onOpen }: { title: RequestTitle; onOpen: () => void }) {
+  const { t } = useTranslation('admin')
+  const categoryLabel = useCategoryLabel()
+  const request = title.requests[0]?.request
+  if (!request) return null
+  const [first, ...others] = whoAsked(title.requests).all
+  const seasons = title.requests.flatMap((r) => r.request.items.map((i) => i.season))
+  const what = title.album ? request.title : categoryLabel(request.category)
+  return (
+    <div className="flex gap-3">
+      <ThumbSlot size="table" aria-hidden>
+        <PosterThumb
+          file={request.poster}
+          title={title.album?.title ?? request.title}
+          category={request.category}
+          fill
+        />
+      </ThumbSlot>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={t('requests.openDetails', { title: titleName(title) })}
+          className="line-clamp-2 cursor-pointer text-left text-base leading-tight font-semibold break-words text-text after:absolute after:inset-0 after:rounded-card"
+        >
+          {title.album?.title ?? request.title}
+        </button>
+        <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-sm text-text-2">
+          <CategoryDot category={request.category} />
+          {/* A long artist gives way to who asked. */}
+          <span className="min-w-8 shrink-[3] truncate">
+            {[what, !title.album && request.year, seasonLabel(distinct(seasons))]
+              .filter(Boolean)
+              .join(' ')}
+          </span>
+          <span aria-hidden>·</span>
+          <span className="min-w-12 truncate">{first?.member.displayName}</span>
+          {others.length > 0 && (
+            <span className="shrink-0 text-text-3">
+              <span aria-hidden>+{formatNumber(others.length)}</span>
+              <span className="sr-only">{others.map((r) => r.member.displayName).join(', ')}</span>
+            </span>
+          )}
+          {title.decided && <DecidedMark kind={title.decided.kind} />}
+        </p>
+        <TitleState title={title} className="mt-2 flex-row flex-wrap items-center gap-x-2" />
+      </div>
+    </div>
+  )
 }
 
 /** So many members a row names. */
 const NAMED = 3
 
 /** Who asked, each once; of somebody who asked again, the request that counts. */
-function Members({ requests }: { requests: TitleRequest[] }) {
-  const { t } = useTranslation('admin')
+function whoAsked(requests: TitleRequest[]) {
   const members = new Map<number, AdminRequest>()
   for (const { request } of requests) {
     const before = members.get(request.member.id)
@@ -420,7 +476,12 @@ function Members({ requests }: { requests: TitleRequest[] }) {
     }
   }
   const all = [...members.values()]
-  const named = all.length > NAMED ? all.slice(0, NAMED - 1) : all
+  return { all, named: all.length > NAMED ? all.slice(0, NAMED - 1) : all }
+}
+
+function Members({ requests }: { requests: TitleRequest[] }) {
+  const { t } = useTranslation('admin')
+  const { all, named } = whoAsked(requests)
   const wanted = all.some((r) => r.canRevoke)
   return (
     <span className="flex flex-wrap items-baseline gap-x-1 max-md:justify-end">

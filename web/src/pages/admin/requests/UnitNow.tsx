@@ -2,15 +2,30 @@ import { useTranslation } from 'react-i18next'
 
 import type { AdminRequestItem } from '@/api/requests'
 import { JourneyNow } from '@/components/StatusJourney'
-import { journeyState, requestState, stateLabel, type StateView } from '@/lib/states'
+import { requestState, stateLabel, type StateView, unitState } from '@/lib/states'
 
 import { useFailureText } from '../failureText'
 import { StateLead } from './StateLead'
 
 /** The state of one requested thing, as the list shows it. */
-export const unitState = (item: AdminRequestItem): StateView =>
-  journeyState(item.journey, { admin: true }) ??
-  requestState(item.state, item.stage, item.arrivingIn)
+export const itemState = (item: AdminRequestItem): StateView =>
+  unitState(item, { admin: true }) ?? requestState(item.state, item.stage, item.arrivingIn)
+
+/** What it waits for the admin for, where its journey goes on as if nothing were the matter. */
+function neededBeside({ needs, sourceMessage }: AdminRequestItem) {
+  switch (needs) {
+    case 'answer':
+    case 'confirm_match':
+    case 'check_server':
+    case 'resume_sorter':
+      return needs
+    // A private one while it is locked: the message is left out.
+    case 'check_source':
+      return sourceMessage ? null : needs
+    default:
+      return null
+  }
+}
 
 /** One movie, season, podcast or album: where it stands, in one sentence. */
 export function UnitNow({
@@ -21,14 +36,17 @@ export function UnitNow({
   /** Listened to, not watched. */
   listen?: boolean
 }) {
-  const { t } = useTranslation()
+  const { t } = useTranslation(['common', 'admin'])
   const failureText = useFailureText([item])
   const { journey } = item
-  const state = unitState(item)
+  const state = itemState(item)
+  const needed = neededBeside(item)
   const failure = item.state === 'failed' ? failureText(item, journey.source) : ''
   return (
     <StateLead state={state}>
-      {failure ? (
+      {needed ? (
+        <p>{t(`admin:requests.needs.${needed}`)}</p>
+      ) : failure ? (
         <>
           <p>
             {t('journey.adminExplain.failed', {

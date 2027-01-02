@@ -5395,6 +5395,19 @@ export interface components {
       username: string
     }
     /**
+     * @description What a requested thing waits for an admin for.
+     * @enum {string}
+     */
+    AdminNeed:
+      | 'approval'
+      | 'answer'
+      | 'confirm_match'
+      | 'check_server'
+      | 'resume_sorter'
+      | 'resume_writes'
+      | 'check_source'
+      | 'submit_again'
+    /**
      * @description A request with its owner (lists of others' records show the owner per
      *     row).
      */
@@ -5491,6 +5504,7 @@ export interface components {
       journey: components['schemas']['JourneyDto']
       /** @description The source's reason when the acquisition failed. */
       lastError?: string | null
+      needs?: components['schemas']['AdminNeed'] | null
       overQuota?: components['schemas']['OverQuota'] | null
       /** Format: double */
       progress?: number | null

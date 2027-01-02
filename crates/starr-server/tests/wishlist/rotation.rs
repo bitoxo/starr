@@ -38,13 +38,15 @@ impl Setup {
         self.reported(&program.key, order, body, "open").await;
     }
 
-    /// The view of the admin's requests that has the only title.
-    async fn view(&self) -> &'static str {
+    /// What the only title waits for an admin for, in the view that has it.
+    pub async fn view(&self) -> (&'static str, Value) {
         let path = "/api/v1/admin/requests/titles";
         let res = self.admin(common::post(path, json!({}))).await;
         let has = |view: &&str| res.body["counts"][view] == 1;
         let views = ["needsYou", "onTheWay", "there"];
-        views.into_iter().find(has).unwrap_or("none")
+        let item = &res.body["titles"][0]["requests"][0]["request"]["items"][0];
+        let view = views.into_iter().find(has).unwrap_or("none");
+        (view, item["needs"].clone())
     }
 
     /// Not its order (any more).
@@ -379,7 +381,7 @@ async fn a_sorter_gets_what_was_delivered_and_nothing_else() {
     unclear["code"] = json!("several_editions");
     s.reported(&sorter.key, order, unclear, "open").await;
     s.at("unclear", Some("Sorter"), Some("choose")).await;
-    assert_eq!(s.view().await, "needsYou");
+    assert_eq!(s.view().await, ("needsYou", json!("answer")));
     let report = s.entry("OK Computer").await["report"].clone();
     assert_eq!(
         (&report["code"], &report["message"]),
@@ -388,7 +390,7 @@ async fn a_sorter_gets_what_was_delivered_and_nothing_else() {
 
     s.says(&sorter, order, "sorted").await;
     s.at("waiting_for_server", Some("Sorter"), None).await;
-    assert_eq!(s.view().await, "onTheWay");
+    assert_eq!(s.view().await, ("onTheWay", Value::Null));
     assert_eq!(s.has(&sorter).await, NONE);
     assert!(s.entry("OK Computer").await["deliveredAt"].is_string());
     // Still nothing but the music server ends it.
@@ -434,6 +436,7 @@ async fn a_sorter_comes_and_goes() {
     s.change(sorter.id, json!({ "paused": true })).await;
     assert_eq!(s.has(&sorter).await, NONE, "not begun");
     s.at("sorting", Some("Sorter"), Some("resume_sorter")).await;
+    assert_eq!(s.view().await, ("needsYou", json!("resume_sorter")));
     let path = format!("{SERVICES}/{}", sorter.id);
     assert_eq!(s.admin(delete(&path)).await.status, StatusCode::NO_CONTENT);
     s.at("waiting_for_server", Some("First"), None).await;
@@ -556,6 +559,24 @@ async fn a_removed_sorter_leaves_what_it_sorted() {
     s.pass(TimeDelta::days(3));
     let check = Some("check_server");
     s.at("waiting_for_server", None, check).await;
+    assert_eq!(s.view().await, ("needsYou", json!("check_server")));
+}
+
+/// Who waits for whom after a problem: a service tries again by itself, the
+/// sorter does not.
+#[tokio::test]
+async fn only_what_the_sorter_cannot_sort_waits_for_the_admin() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    s.has(&first).await;
+    s.says(&first, order, "failed").await;
+    assert_eq!(s.view().await, ("onTheWay", Value::Null));
+    s.says(&first, order, "delivered").await;
+    let sorter = s.sorter().await;
+    assert_eq!(s.has(&sorter).await, [order]);
+    let rejected = json!({ "status": "rejected", "code": "other" });
+    s.reported(&sorter.key, order, rejected, "open").await;
+    assert_eq!(s.view().await, ("needsYou", json!("answer")));
 }
 
 #[tokio::test]

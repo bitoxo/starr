@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Link, Route, Routes, useLocation } from 'react-router'
 
 import type {
@@ -67,7 +67,13 @@ const FAILED = request(3, 'Dune', {
   state: 'failed',
   canRevoke: true,
   items: [
-    item(30, { decision: 'approved', state: 'failed', acquisitionId: 44, lastError: 'HTTP 400' }),
+    item(30, {
+      decision: 'approved',
+      state: 'failed',
+      acquisitionId: 44,
+      lastError: 'HTTP 400',
+      needs: 'submit_again',
+    }),
   ],
 })
 const HIDDEN = request(9, 'Private category · request #9', {
@@ -84,6 +90,7 @@ const ARTIST_OFF = request(5, 'Some Artist', {
   items: [
     item(50, {
       decision: 'approved',
+      needs: 'submit_again',
       state: 'failed',
       acquisitionId: 45,
       errorCode: 'artist_not_monitored',
@@ -440,9 +447,23 @@ describe('admin Requests on the DataTable', () => {
           5,
           'E',
           album(15, 'Five', { station: 'not_found', nextTryAt }),
-          album(16, 'Six', { station: 'waiting_for_server', nextStep: 'check_server' }),
+          album(
+            16,
+            'Six',
+            { station: 'waiting_for_server', nextStep: 'check_server' },
+            { needs: 'check_server' },
+          ),
         ),
-        artist(6, 'F', album(17, 'Seven', { station: 'wanted', nextStep: 'confirm_match' })),
+        artist(
+          6,
+          'F',
+          album(
+            17,
+            'Seven',
+            { station: 'wanted', nextStep: 'confirm_match' },
+            { needs: 'confirm_match' },
+          ),
+        ),
       ])
       page('/admin/requests?music=open')
       const row = async (name: string) =>
@@ -458,7 +479,7 @@ describe('admin Requests on the DataTable', () => {
       expect(await row('F')).toContain('Waits for your answer')
     })
 
-    it('says why one needs somebody', async () => {
+    it('says the problem of a service that is asked again, and what waits for an answer', async () => {
       const said = (step: string, status: string, detail?: string) => ({
         ...NO_JOURNEY,
         wishlist: true,
@@ -467,6 +488,7 @@ describe('admin Requests on the DataTable', () => {
       const stuck = (id: number, status: string, detail?: string) =>
         album(id, 'One', undefined, {
           journey: said('searching', status, detail) as unknown as AdminRequestItem['journey'],
+          needs: status === 'unclear' ? 'answer' : null,
         })
       serveMusic([
         artist(1, 'A', stuck(11, 'failed', 'login expired')),
@@ -479,9 +501,10 @@ describe('admin Requests on the DataTable', () => {
       const row = async (name: string) =>
         (await screen.findByRole('button', { name: new RegExp(` – ${name}$`) })).closest('tr')
           ?.textContent
-      expect(await row('A')).toContain('login expired')
+      // It goes on by itself, so the chip does not ask for anybody.
+      expect(await row('A')).toContain('Searchinglogin expired')
       expect(await row('B')).toContain('Your service reports a problem.')
-      expect(await row('C')).toContain('The sorter needs your answer.')
+      expect(await row('C')).toContain('Needs youWaits for your answer')
       expect(await row('D')).toContain('A problem was reported')
       expect(await row('E')).toContain('The files are being tagged and sorted.')
       expect(screen.queryByText(/Check it at the source/)).toBeNull()
@@ -1155,6 +1178,7 @@ describe('admin Requests on the DataTable', () => {
         item(60, {
           decision: 'approved',
           state: 'approved',
+          needs: 'resume_writes',
           journey: { source: 'Lidarr', steps: [{ step: 'held', status: 'current' }] } as never,
         }),
       ],
@@ -1179,20 +1203,120 @@ describe('admin Requests on the DataTable', () => {
     expect(within(stateOf('Tenet')).getByRole('progressbar').getAttribute('aria-valuenow')).toBe(
       '42',
     )
-    // Held: the chip from the state table, the line says what happens next.
-    expect(within(stateOf('OK Computer')).getByText('Held – Lidarr paused')).toBeTruthy()
-    expect(within(stateOf('OK Computer')).getByText('Goes out once writes resume')).toBeTruthy()
+    // Held: the chip asks for the admin, the line says what for.
+    expect(within(stateOf('OK Computer')).getByText('Needs you')).toBeTruthy()
+    expect(within(stateOf('OK Computer')).getByText('Lidarr is paused: resume it')).toBeTruthy()
     // Declined: the reason on one truncated line, in full as a tooltip (and in the sheet).
     const line = within(stateOf('Heat')).getByText(reason)
     expect(line.className).toContain('truncate')
     expect(line.getAttribute('title')).toBe(reason)
     // Failed: the source's error as the admin's hint.
-    expect(within(stateOf('Dune')).getByText('HTTP 400')).toBeTruthy()
+    expect(within(stateOf('Dune')).getByText('Failed: HTTP 400')).toBeTruthy()
     // One Starr knows the way out of: its own sentence.
-    expect(within(stateOf('Some Artist')).getByText(/^Lidarr .* but not its artist/)).toBeTruthy()
+    expect(
+      within(stateOf('Some Artist')).getByText(/^Failed: Lidarr .* but not its artist/),
+    ).toBeTruthy()
     expect(within(stateOf('Some Artist')).queryByText('raw error')).toBeNull()
     // Nothing more to say: the chip alone.
     expect(stateOf('Inception').childElementCount).toBe(1)
+  })
+
+  const NEEDS: [NonNullable<AdminRequestItem['needs']>, string][] = [
+    ['answer', 'Waits for your answer'],
+    ['confirm_match', 'Waits for your answer'],
+    ['check_server', 'Not recognised on your music server'],
+    ['resume_sorter', 'The sorter is paused: resume it'],
+    ['resume_writes', 'Writes are paused: resume them'],
+    ['check_source', 'Stuck: check it at the source'],
+    ['submit_again', 'Failed: submit it again'],
+  ]
+  it.each(NEEDS)('says "Needs you" of what waits for the admin: %s', async (needs, line) => {
+    // Its journey sounds as if all went well, in the row and once it is opened.
+    const arriving = {
+      library: 'Navidrome',
+      steps: [{ step: 'arriving', status: 'current' }],
+    } as never
+    const one = { decision: 'approved', state: 'in_progress', acquisitionId: 5 } as const
+    serve([request(5, 'Tenet', { items: [item(50, { ...one, journey: arriving, needs })] })])
+    page()
+    const open = await screen.findByRole('button', { name: 'Open Tenet' })
+    const row = open.closest('tr')?.querySelector('[data-state-cell]')
+    expect(row?.textContent).toBe(`Needs you${line}`)
+    fireEvent.click(open)
+    const sheet = within(await screen.findByRole('dialog'))
+    expect(await sheet.findByText('Needs you')).toBeTruthy()
+    // What its journey does not know is said there in the same words.
+    const beside = ['answer', 'confirm_match', 'check_server', 'resume_sorter', 'check_source']
+    if (beside.includes(needs)) expect(sheet.getByText(line)).toBeTruthy()
+  })
+
+  it('says in a list of albums what one of them needs', async () => {
+    const albums = (['check_server', null] as const).map((needs, i) =>
+      item(50 + i, {
+        decision: 'approved',
+        state: 'submitted',
+        needs,
+        album: { id: `rg-${i}`, title: `Album ${i}` },
+      }),
+    )
+    serve([request(5, 'Some Artist', { kind: 'artist', category: 'music', items: albums })])
+    page('/admin/requests?open=5')
+    const sheet = within(await screen.findByRole('dialog'))
+    const entry = (name: string) =>
+      sheet.getByRole('button', { name }).closest('li')?.textContent ?? ''
+    await sheet.findByRole('button', { name: 'Album 0' })
+    expect(entry('Album 0')).toContain('Needs youNot recognised on your music server')
+    expect(entry('Album 1')).not.toContain('Needs you')
+  })
+
+  it('names a fault before an approval for the same title, whoever asked last', async () => {
+    const over = { used: 1, limit: 1, days: 30 }
+    serve([
+      request(2, 'Dune', {
+        titleId: 'dune',
+        member: { id: 8, username: 'ben', displayName: 'Ben Okafor' },
+        items: [item(20, { needs: 'approval', overQuota: over })],
+      }),
+      { ...FAILED, titleId: 'dune' },
+    ])
+    page()
+    const open = await screen.findByRole('button', { name: 'Open Dune' })
+    const row = open.closest('tr')?.querySelector('[data-state-cell]')
+    expect(row?.textContent).toBe('Needs youFailed: HTTP 400')
+  })
+
+  describe('on a phone', () => {
+    beforeEach(() =>
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query === '(width < 48rem)',
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      })),
+    )
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('puts a title on a few lines without the names of the columns', async () => {
+      const BEN = { id: 8, username: 'ben', displayName: 'Ben Okafor' }
+      const album = { album: { id: 'rg', title: 'Night Bus' } }
+      const music = { kind: 'artist', category: 'music', titleId: 'a' } as const
+      serve([
+        request(1, 'Some Artist', { ...music, items: [item(10, album)] }),
+        request(2, 'Some Artist', { ...music, member: BEN, items: [item(20, album)] }),
+      ])
+      page()
+      const open = await screen.findByRole('button', { name: 'Open Night Bus – Some Artist' })
+      const row = open.closest('tr') as HTMLElement
+      // Its cover has none: the first letter stands in.
+      expect(row.textContent).toBe(
+        'NNight BusSome Artist·Anna Keller+1Ben OkaforWaiting for approval',
+      )
+      expect(row.querySelector('[data-label]')).toBeNull()
+      fireEvent.click(within(row).getByRole('checkbox'))
+      expect(screen.getByRole('button', { name: 'Approve 2' })).toBeTruthy()
+      expect(screen.queryByRole('dialog')).toBeNull()
+      fireEvent.click(open)
+      expect(await screen.findByRole('dialog')).toBeTruthy()
+    })
   })
 
   it('names the reason, the source message or a hint for the other detail lines', async () => {
@@ -1208,6 +1332,7 @@ describe('admin Requests on the DataTable', () => {
           decision: 'approved',
           state: 'in_progress',
           sourceMessage: 'No files found are eligible for import',
+          needs: 'check_source',
           journey: { steps: [{ step: 'importing', status: 'warning' }] } as never,
         }),
       ],
@@ -1224,7 +1349,7 @@ describe('admin Requests on the DataTable', () => {
       state: 'failed',
       canRevoke: false,
       member: { id: 3, username: '', displayName: 'A member' },
-      items: [item(130, { decision: 'approved', state: 'failed' })],
+      items: [item(130, { decision: 'approved', state: 'failed', needs: 'submit_again' })],
     })
     serve([REVOKED, STUCK, IMPORTING, PRIVATE_FAILED])
     page()
@@ -1236,9 +1361,9 @@ describe('admin Requests on the DataTable', () => {
       return row.querySelector('[data-state-cell]') as HTMLElement
     }
     expect(within(stateOf('Heat')).getByText('Approved by mistake')).toBeTruthy()
-    expect(within(stateOf('Ronin')).getByText('Stuck at import')).toBeTruthy()
+    expect(within(stateOf('Ronin')).getByText('Needs you')).toBeTruthy()
     expect(
-      within(stateOf('Ronin')).getByText('No files found are eligible for import'),
+      within(stateOf('Ronin')).getByText('Stuck: No files found are eligible for import'),
     ).toBeTruthy()
     // Importing: the chip alone, no bar at 100 %.
     expect(within(stateOf('Collateral')).getByText('Importing')).toBeTruthy()

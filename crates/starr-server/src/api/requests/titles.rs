@@ -13,7 +13,6 @@ use serde::{Deserialize, Serialize};
 use starr_core::categories::category_visible;
 use starr_core::members::Category;
 use starr_core::requests::{AcquisitionState, Decision, RequestState};
-use starr_core::service_report::ReportStatus;
 use starr_db::requests::{RequestFilter, RequestItemRecord, RequestRecord};
 use starr_db::sorter_questions::NewestDecision;
 use utoipa::ToSchema;
@@ -24,7 +23,7 @@ use crate::api::album_questions::{DECIDED_LATELY, DecidedByStarr};
 use crate::api::common::CategoryDto;
 use crate::api::error::{ApiError, ErrorBody};
 use crate::api::privacy;
-use crate::api::stations::{AlbumWhereabouts, Stations};
+use crate::api::stations::Stations;
 use crate::api::wishlist::MusicShown;
 use crate::auth::AdminSession;
 
@@ -163,39 +162,17 @@ enum Standing {
 }
 
 impl Standing {
-    /// `at`: where an album without a download service is; `asked`: the
-    /// sorter waits for an answer about it, maybe though it is there.
-    fn of(i: &RequestItemRecord, at: Option<&AlbumWhereabouts>, asked: bool) -> Self {
-        match i.decision {
-            Decision::PendingApproval => return Self::NeedsYou,
-            Decision::Approved => {}
-            Decision::Rejected | Decision::Cancelled | Decision::Revoked | Decision::Removed => {
-                return Self::Ended;
-            }
-        }
-        let Some(a) = &i.acquisition else {
-            return Self::OnTheWay;
-        };
-        let stuck = a.source_message.is_some()
-            && matches!(
-                a.state,
-                AcquisitionState::Submitted | AcquisitionState::Downloading
-            );
-        let rejected = a
-            .report
-            .as_ref()
-            .is_some_and(|r| r.status == ReportStatus::Rejected);
-        if asked || a.held || stuck || at.is_some_and(|at| at.waits_for_admin(rejected)) {
+    fn of(i: &RequestItemRecord, stations: &Stations) -> Self {
+        if stations.need(i).is_some() {
             return Self::NeedsYou;
         }
-        match a.state {
-            AcquisitionState::Failed => Self::NeedsYou,
-            AcquisitionState::Available | AcquisitionState::PartiallyAvailable => Self::There,
+        if i.decision != Decision::Approved {
+            return Self::Ended;
+        }
+        match i.acquisition.as_ref().map(|a| a.state) {
+            Some(AcquisitionState::Available | AcquisitionState::PartiallyAvailable) => Self::There,
             // Of a cancelled one somebody wants again, a new try begins.
-            AcquisitionState::Cancelled
-            | AcquisitionState::Pending
-            | AcquisitionState::Submitted
-            | AcquisitionState::Downloading => Self::OnTheWay,
+            _ => Self::OnTheWay,
         }
     }
 
@@ -341,13 +318,6 @@ pub async fn list_request_titles(
         })
         .await?;
     let stations = Stations::for_requests(&state, &records).await?;
-    let asked: BTreeSet<i64> = state
-        .db
-        .albums_asked_about(None)
-        .await?
-        .into_iter()
-        .map(|album| album.id)
-        .collect();
     let decided = state.db.decided_by_album().await?;
     let wanted = Wanted {
         search: query.search.unwrap_or_default().trim().to_lowercase(),
@@ -361,7 +331,7 @@ pub async fn list_request_titles(
         }),
     };
 
-    let titles = by_title(&records, &wanted, adult, &stations, &asked);
+    let titles = by_title(&records, &wanted, adult, &stations);
     let count = |view| titles.iter().filter(|t| t.standing().is_in(view)).count();
     let counts = RequestTitleCounts {
         needs_you: count(RequestView::NeedsYou),
@@ -423,7 +393,6 @@ fn by_title<'a>(
     wanted: &Wanted,
     adult: bool,
     stations: &Stations,
-    asked: &BTreeSet<i64>,
 ) -> Vec<Title<'a>> {
     let mut titles: Vec<Title<'a>> = Vec::new();
     let mut places: HashMap<Key, usize> = HashMap::new();
@@ -447,12 +416,7 @@ fn by_title<'a>(
                 });
                 titles.len() - 1
             });
-            let id = item.acquisition.as_ref().map(|a| a.id);
-            let standing = Standing::of(
-                item,
-                stations.of(item).as_ref(),
-                id.is_some_and(|id| asked.contains(&id)),
-            );
+            let standing = Standing::of(item, stations);
             let parts = &mut titles[place].parts;
             match parts.last_mut() {
                 Some(part) if part.request.id == request.id => part.items.push((item, standing)),

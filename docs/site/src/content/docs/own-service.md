@@ -208,7 +208,7 @@ Content-Type: application/json
 | `delivered` | The files are complete and [where they belong](#where-the-files-go). You are done. | Arriving in Navidrome (the name of your music server), until the server has it |
 | `not_found` | You found nothing now, maybe later. The next service gets the album. | Searching |
 | `unavailable` | You can't get this album at all. The next service gets it. | Searching |
-| `failed` | Something went wrong, and you will try again. The album stays yours. | Searching; admins see "Needs attention" |
+| `failed` | Something went wrong, and you will try again. The album stays yours. | Searching; admins also read your `message`, or that you reported a problem |
 
 `message` is optional: one line of plain text, at most 200 characters, for admins only. Put no secrets in it. Other fields are refused.
 

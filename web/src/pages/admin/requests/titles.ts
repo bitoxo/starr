@@ -115,15 +115,17 @@ export function stillWanted(
   }
 }
 
-/**
- * Of items several members asked for, each thing once. One that a quota holds speaks for the
- * others: that is what the admin decides about.
- */
+/** A fault says more than an approval, and that one over a quota waits more than that it waits. */
+const urgency = (i: AdminRequestItem) =>
+  i.needs && i.needs !== 'approval' ? 2 : i.overQuota ? 1 : 0
+
+/** Of items several members asked for, each thing once: the one that needs the admin most. */
 export function sameForAll(items: AdminRequestItem[]): AdminRequestItem[] {
   const all = new Map<string, AdminRequestItem>()
   for (const item of items) {
     const key = unitOf(item)
-    if (!all.has(key) || (item.overQuota && !all.get(key)?.overQuota)) all.set(key, item)
+    const before = all.get(key)
+    if (!before || urgency(item) > urgency(before)) all.set(key, item)
   }
   return [...all.values()]
 }

@@ -58,6 +58,11 @@ async fn a_title_is_one_row_with_all_its_members() {
     assert_eq!(counts(&list), [1, 0, 0, 1]);
     assert_eq!(list["titles"].as_array().unwrap().len(), 1);
     assert_eq!(members(&list["titles"][0]), ["noah", "mia"], "newest first");
+    let needs = |request: usize| {
+        let request = &list["titles"][0]["requests"][request]["request"];
+        request["items"][0]["needs"].clone()
+    };
+    assert_eq!((needs(0), needs(1)), (Value::Null, json!("approval")));
     // What put it there: Mia's item, not Noah's.
     let because = &list["titles"][0]["because"];
     let waiting = &list["titles"][0]["requests"][1]["request"];
@@ -159,6 +164,20 @@ async fn a_locked_private_title_is_neither_grouped_nor_found() {
         let id = &title["requests"][0]["request"]["id"];
         assert_eq!(title["key"], format!("request:{id}"));
     }
+    // That a download is stuck is told, but not with what.
+    sqlx::query("UPDATE acquisition SET state = 'submitted' WHERE category = 'adult'")
+        .execute(p.setup.env.app.state.db.pool())
+        .await
+        .unwrap();
+    let stuck = p.admin(post(TITLES, all.clone())).await;
+    let titles = stuck.body["titles"].as_array().unwrap().iter();
+    let items: Vec<_> = titles
+        .map(|t| &t["requests"][0]["request"]["items"][0])
+        .filter(|i| i["needs"] == "check_source")
+        .collect();
+    assert_eq!(items.len(), 1, "{}", stuck.raw);
+    assert_eq!(items[0]["sourceMessage"], Value::Null);
+    assert!(!stuck.raw.contains("Message M"), "{}", stuck.raw);
     // Neither a word nor the member leads to them.
     for filter in [
         json!({ "search": "ada" }),
@@ -212,22 +231,44 @@ async fn an_opened_request_names_the_others_for_its_title() {
 async fn a_title_needs_the_admin_while_it_is_stuck_or_held() {
     let s = setup().await;
     s.request_movie(&s.noah).await;
-    let view = async || counts(&titles(&s, json!({})).await);
-    for (change, expected) in [
+    // The view that has it, and what it says is needed.
+    let now = async || {
+        let list = titles(&s, json!({ "view": "all" })).await;
+        let item = &list["titles"][0]["requests"][0]["request"]["items"][0];
+        // Always there: the page takes an absent one for an older answer.
+        assert!(item.as_object().unwrap().contains_key("needs"), "{item}");
+        (counts(&list), item["needs"].clone())
+    };
+    for (change, expected, needs) in [
         (
             "UPDATE acquisition SET state = 'submitted', source_message = 'no files'",
             [1, 0, 0, 1],
+            json!("check_source"),
         ),
-        ("UPDATE acquisition SET source_message = NULL", [0, 1, 0, 1]),
+        (
+            "UPDATE acquisition SET source_message = NULL",
+            [0, 1, 0, 1],
+            Value::Null,
+        ),
         // Somebody wants it again: it is about to start over.
-        ("UPDATE acquisition SET state = 'cancelled'", [0, 1, 0, 1]),
+        (
+            "UPDATE acquisition SET state = 'cancelled'",
+            [0, 1, 0, 1],
+            Value::Null,
+        ),
         (
             "UPDATE acquisition SET state = 'partially_available'",
             [0, 0, 1, 1],
+            Value::Null,
+        ),
+        (
+            "UPDATE acquisition SET state = 'failed', last_error = 'no'",
+            [1, 0, 0, 1],
+            json!("submit_again"),
         ),
     ] {
         sql(&s, change).await;
-        assert_eq!(view().await, expected, "{change}");
+        assert_eq!(now().await, (expected, needs), "{change}");
     }
     let path = format!("/api/v1/services/{}/writes-paused", s.radarr);
     let res = s
@@ -235,7 +276,7 @@ async fn a_title_needs_the_admin_while_it_is_stuck_or_held() {
         .await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.raw);
     sql(&s, "UPDATE acquisition SET state = 'pending'").await;
-    assert_eq!(view().await, [1, 0, 0, 1], "held");
+    assert_eq!(now().await, ([1, 0, 0, 1], json!("resume_writes")));
 }
 
 /// A state picks seasons; what the request has besides is still told.

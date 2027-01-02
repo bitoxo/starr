@@ -305,6 +305,18 @@ async fn a_question_about_a_match_needs_attention_and_its_answers_are_kept() {
     // Nobody reported files, and Starr knows of no scan.
     assert_eq!(s.to_confirm().await, json!(["suggested", "confirm_match"]));
     assert_eq!(s.need_attention().await, 1);
+    let confirm = ("needsYou", json!("confirm_match"));
+    assert_eq!(s.view().await, confirm);
+    // It stays a question while a service has trouble with the album.
+    let (_, key) = s.new_service("Service", "adapter").await;
+    s.wanted(&key, None).await;
+    let order = s.order("OK Computer").await;
+    s.reported(&key, order, json!({ "status": "failed" }), "open")
+        .await;
+    assert_eq!(s.to_confirm().await, json!(["suggested", "try_again"]));
+    assert_eq!(s.view().await, confirm);
+    s.reported(&key, order, json!({ "status": "not_found" }), "open")
+        .await;
 
     let before = s.said().await.len();
     let found = s.asked().await.remove(0);
