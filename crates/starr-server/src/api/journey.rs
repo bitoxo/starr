@@ -4,7 +4,7 @@
 //! requests only and never anyone's name (the rule leaves names out for
 //! [`Audience::Member`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -14,11 +14,13 @@ use starr_core::journey::{
     RequestFacts, Step, StepStatus,
 };
 use starr_core::members::Category;
-use starr_core::requests::{Decision, NotFound, SearchStop, TracksThere};
+use starr_core::requests::{
+    AcquisitionState, Decision, DownloadStage, NotFound, SearchStop, TracksThere,
+};
 use starr_db::requests::{
-    AcquisitionRecord, EventTrigger, FOUND_BY_ARTIST_FOLLOW, FOUND_BY_FOLLOW,
+    AcquisitionBrief, AcquisitionRecord, EventTrigger, FOUND_BY_ARTIST_FOLLOW, FOUND_BY_FOLLOW,
     FOUND_BY_LABEL_FOLLOW, FOUND_BY_PRIVATE_FOLLOW, RequestEvent, RequestFilter, RequestItemRecord,
-    RequestRecord,
+    RequestRecord, UNLISTED_AFTER,
 };
 use utoipa::ToSchema;
 
@@ -47,12 +49,14 @@ macro_rules! from_core {
 }
 
 from_core!(
-    /// One point of a status journey. `getting_it` stands for searching,
-    /// downloading and importing while none of them is current.
+    /// One point of a status journey. Members see `requested` (or
+    /// `awaiting_approval`), `coming` and `ready`, or how it ended; the other
+    /// steps are for admins. `getting_it` stands for searching, downloading
+    /// and importing while none of them is current.
     JourneyStepKind from Step {
         Requested, AwaitingApproval, ApprovedAutomatically, Approved, Declined, Withdrawn,
-        Held, Searching, Downloading, Importing, GettingIt, Arriving, Listed, Ready, Cancelled,
-        Revoked, Removed,
+        Held, Searching, Downloading, Importing, GettingIt, Arriving, Listed, Coming, Ready,
+        Cancelled, Revoked, Removed,
     }
 );
 
@@ -67,7 +71,7 @@ from_core!(
 from_core!(
     /// A sentence shown with a step.
     JourneyNote from Note {
-        ByFollow, NewOnLabel, CanWithdraw, AdminTold, StuckAtImport, PartlyReady,
+        ByFollow, NewOnLabel, AdminTold, TakesLonger, NotOutYet, PartlyReady,
         RequestAgain, AwaitingMetadata, TryingAgain, NotFoundYet, NotFound,
         Unavailable,
     }
@@ -121,7 +125,7 @@ pub struct JourneyStepDto {
     status: JourneyStepStatus,
     /// When it happened (done) or began (current), if known.
     at: Option<DateTime<Utc>>,
-    /// Downloading: downloaded fraction 0–1.
+    /// Downloading and coming: downloaded fraction 0–1.
     progress: Option<f64>,
     note: Option<JourneyNote>,
     /// Shown as is: the reject or revoke reason; with note `new_on_label`
@@ -129,7 +133,8 @@ pub struct JourneyStepDto {
     detail: Option<String>,
     /// Admins only: who approved, declined, cancelled or revoked.
     actor: Option<String>,
-    /// With note `awaiting_metadata`: the day of the wait, from 1.
+    /// Admins only, with note `awaiting_metadata`: the day of the wait, from
+    /// 1.
     wait_day: Option<u32>,
     /// Admins only, with note `trying_again` (it could not be handed to the
     /// source yet; `detail` says why): the next try, in the past when it is
@@ -143,6 +148,10 @@ pub struct JourneyStepDto {
     /// With note `partly_ready`: how many of the album's tracks are there;
     /// absent while that is not known.
     tracks: Option<TracksThereDto>,
+    /// With note `not_out_yet`: `2027`, `2027-03` or `2027-03-12`, only as
+    /// precisely as it is known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    release: Option<String>,
 }
 
 /// How many of an album's tracks a music server has.
@@ -240,6 +249,7 @@ impl From<JourneyStep> for JourneyStepDto {
                 at,
             }),
             tracks: s.tracks.map(Into::into),
+            release: s.release.map(|r| r.to_string()),
         }
     }
 }
@@ -306,14 +316,54 @@ fn ended_by<'a>(item: &RequestItemRecord, events: &'a [RequestEvent]) -> Option<
         .and_then(|e| e.actor.as_deref())
 }
 
-/// The journey of `item` of `request` for `audience`.
+/// The acquisitions of `requests` that stand on the wishlist and wait for an
+/// admin: what the members' journeys call taking longer.
+pub(crate) async fn stuck_albums(
+    state: &AppState,
+    requests: &[RequestRecord],
+) -> Result<BTreeSet<i64>, ApiError> {
+    let waiting: Vec<i64> = requests
+        .iter()
+        .flat_map(|r| &r.items)
+        .filter(|i| i.decision == Decision::Approved)
+        .filter_map(|i| i.acquisition.as_ref())
+        .filter(|a| a.wishlist && a.state == AcquisitionState::Submitted)
+        .map(|a| a.id)
+        .collect();
+    if waiting.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let look = state.db.music_look().await?;
+    let now = state.clock.now();
+    Ok(state
+        .db
+        .wishlist_among(&waiting)
+        .await?
+        .into_iter()
+        .filter(|e| e.needs_attention(look, now))
+        .map(|e| e.id)
+        .collect())
+}
+
+/// Whether the source has had the files for longer than the media server
+/// should need to show them.
+fn overdue(a: &AcquisitionBrief, now: DateTime<Utc>) -> bool {
+    a.stage == Some(DownloadStage::Arriving)
+        && a.stage_since
+            .is_some_and(|since| now - since >= UNLISTED_AFTER)
+}
+
+/// The journey of `item` of `request` for `audience`; `stuck`: what
+/// [`stuck_albums`] found (members).
 pub(crate) fn item_journey(
     audience: Audience,
     request: &RequestRecord,
     item: &RequestItemRecord,
     events: &[RequestEvent],
+    stuck: &BTreeSet<i64>,
 ) -> JourneyDto {
     let acquisition = item.acquisition.as_ref();
+    let now = Utc::now();
     rule::journey(&JourneyFacts {
         audience,
         request: Some(RequestFacts {
@@ -347,8 +397,8 @@ pub(crate) fn item_journey(
             stage_since: a.stage_since,
             metadata_wait_day: metadata_wait_day(a.metadata_wait_since),
             next_attempt_at: a.next_attempt_at,
-            not_found: a.search.and_then(|s| s.not_found(Utc::now())),
-            report: a.report.as_ref().filter(|r| r.counts(Utc::now())),
+            not_found: a.search.and_then(|s| s.not_found(now)),
+            report: a.report.as_ref().filter(|r| r.counts(now)),
             tracks: a.tracks,
         }),
         source: acquisition.and_then(|a| a.service_name.as_deref()),
@@ -357,6 +407,8 @@ pub(crate) fn item_journey(
         wishlist: item.wishlist,
         adapters: request.adapters,
         by_word: acquisition.and_then(|a| a.by_word),
+        stuck: acquisition.is_some_and(|a| stuck.contains(&a.id) || overdue(a, now)),
+        release: item.released.filter(|r| r.still_to_come(now.date_naive())),
     })
     .into()
 }
@@ -391,6 +443,8 @@ pub(crate) fn acquisition_journey(a: &AcquisitionRecord) -> JourneyDto {
         // Only failed ones come here, and those say nothing of files.
         adapters: false,
         by_word: None,
+        stuck: false,
+        release: None,
     })
     .into()
 }
@@ -400,6 +454,7 @@ pub(crate) fn acquisition_journey(a: &AcquisitionRecord) -> JourneyDto {
 pub(crate) struct MemberRequests {
     requests: Vec<RequestRecord>,
     events: BTreeMap<i64, Vec<RequestEvent>>,
+    stuck: BTreeSet<i64>,
 }
 
 impl MemberRequests {
@@ -424,7 +479,12 @@ impl MemberRequests {
             .await?;
         let ids: Vec<i64> = requests.iter().map(|r| r.id).collect();
         let events = state.db.requests_events(&ids).await?;
-        Ok(Self { requests, events })
+        let stuck = stuck_albums(state, &requests).await?;
+        Ok(Self {
+            requests,
+            events,
+            stuck,
+        })
     }
 
     /// The journey of every unit of the title the member has an open
@@ -466,7 +526,7 @@ impl MemberRequests {
                         season: item.season_number,
                         album: album.map(|a| a.hyphenated().to_string()),
                         album_title: item.album.as_ref().map(|a| a.title.clone()),
-                        journey: item_journey(Audience::Member, request, item, events),
+                        journey: item_journey(Audience::Member, request, item, events, &self.stuck),
                     });
             }
         }
@@ -509,6 +569,7 @@ mod tests {
             catalog_item_id: 1,
             season_number: Some(9),
             album: None,
+            released: None,
             decision: Decision::Approved,
             state: RequestState::Approved,
             decided_at,

@@ -735,6 +735,11 @@
     color: white;
     font-weight: 600;
   }
+  .menu-word[data-long] {
+    font-size: 11px;
+    font-stretch: 75%;
+    letter-spacing: -0.015em;
+  }
   .menu-face svg {
     filter: drop-shadow(0 0 3px var(--glass-ink));
   }
@@ -1320,25 +1325,6 @@
     transform: none;
   }
 
-  /* In a list row (`SmallBeads`): 8 px dots, the live one 10 px, from edge to edge. */
-  .beads[data-small] {
-    .beads-rail,
-    .beads-dot {
-      width: 10px;
-      height: 10px;
-    }
-    .beads-line {
-      top: 2px;
-      left: 5px;
-    }
-    .beads-dot {
-      transform: scale(0.8);
-    }
-    li[data-status='current'] .beads-dot {
-      transform: none;
-    }
-  }
-
   /* The pulse around the live dot and the bead in the filled part; both unseen at rest. */
   .beads-dot::after {
     content: '';
@@ -1391,8 +1377,7 @@
         opacity var(--dur-1) var(--ease-out);
     }
     /* Something is wrong: the dot changes colour, the line does not run back. */
-    li:is([data-status='warning'], [data-status='failed']) .beads-fill,
-    .beads[data-fell] .beads-fill {
+    li:is([data-status='warning'], [data-status='failed']) .beads-fill {
       transition: none;
     }
     li[data-work] .beads-dot::after {

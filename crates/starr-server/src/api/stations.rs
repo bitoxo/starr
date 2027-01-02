@@ -7,13 +7,14 @@ use std::collections::{BTreeSet, HashMap};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use starr_core::requests::{AcquisitionState, Decision};
-use starr_core::service_report::{LibraryLook, ReportStatus};
+use starr_core::service_report::LibraryLook;
 use starr_core::station::{NextStep, Station};
 use starr_core::turns::ServiceRole;
 use starr_db::requests::{RequestItemRecord, RequestRecord};
 use starr_db::wishlist::WishlistEntry;
 use utoipa::ToSchema;
 
+use super::album_questions::NO_FILES;
 use super::error::ApiError;
 use crate::AppState;
 
@@ -74,6 +75,9 @@ pub enum AdminNeed {
     Approval,
     /// The sorter asks what the files are, or cannot sort them.
     Answer,
+    /// It was delivered, but the sorter found no finished folder: a fault of
+    /// the set-up.
+    CheckFolder,
     /// An album on the music server may be this one.
     ConfirmMatch,
     /// The files are in place, but the music server does not show it.
@@ -180,8 +184,8 @@ impl StationFacts {
 #[derive(Default)]
 pub(super) struct Stations {
     albums: HashMap<i64, AlbumWhereabouts>,
-    /// The sorter waits for an answer about them, maybe though they are there.
-    asked: BTreeSet<i64>,
+    /// The sorter waits for the admin with them, maybe though they are there.
+    asked: HashMap<i64, AdminNeed>,
     /// An album on a music server may be one of these, whatever else there is.
     to_confirm: BTreeSet<i64>,
 }
@@ -203,7 +207,13 @@ impl Stations {
                 .iter()
                 .filter_map(|e| Some((e.id, facts.of(e)?)))
                 .collect(),
-            asked: asked.into_iter().map(|album| album.id).collect(),
+            asked: asked
+                .into_iter()
+                .map(|album| match album.report.code.as_deref() {
+                    Some(NO_FILES) => (album.id, AdminNeed::CheckFolder),
+                    _ => (album.id, AdminNeed::Answer),
+                })
+                .collect(),
             to_confirm: albums
                 .iter()
                 .filter(|e| e.match_asked.is_some())
@@ -242,8 +252,8 @@ impl Stations {
             }
         }
         let a = i.acquisition.as_ref()?;
-        if self.asked.contains(&a.id) {
-            return Some(AdminNeed::Answer);
+        if let Some(need) = self.asked.get(&a.id) {
+            return Some(*need);
         }
         if a.held {
             return Some(AdminNeed::ResumeWrites);
@@ -256,20 +266,16 @@ impl Stations {
             return Some(AdminNeed::CheckSource);
         }
         // Files they could bring help, but nothing waits for them; and a
-        // service that failed is asked again by itself, unlike the sorter that
-        // rejected the files.
+        // service that failed is asked again by itself. What the sorter rejected
+        // is among those it asks about.
         let album = match self.of(i).and_then(|at| at.next_step) {
             Some(NextStepDto::Approve) => Some(AdminNeed::Approval),
             Some(NextStepDto::Choose) => Some(AdminNeed::Answer),
             Some(NextStepDto::ConfirmMatch) => Some(AdminNeed::ConfirmMatch),
             Some(NextStepDto::CheckServer) => Some(AdminNeed::CheckServer),
             Some(NextStepDto::ResumeSorter) => Some(AdminNeed::ResumeSorter),
-            Some(NextStepDto::TryAgain) => a
-                .report
-                .as_ref()
-                .is_some_and(|r| r.status == ReportStatus::Rejected)
-                .then_some(AdminNeed::Answer),
-            Some(NextStepDto::BringFiles | NextStepDto::BringTheRest) | None => None,
+            Some(NextStepDto::BringFiles | NextStepDto::BringTheRest | NextStepDto::TryAgain)
+            | None => None,
         };
         album
             .or(self

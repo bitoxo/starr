@@ -18,7 +18,7 @@ Starr holds keys to your services. This page says what it does with them, and wh
 - If nobody wants the title any more and it isn't there yet, Starr turns monitoring off, but only where it had turned it on itself. The title stays in the list, and a running download goes on.
 - **From 0.17.0** Starr has Lidarr search again for albums it did not find, at growing intervals.
 
-These writes are on from the start. To stop them, pause the service in the column **Writes** under **Media stack → Services**. Approved requests then wait until you resume.
+These writes are on from the start. To stop them, pause the service in the column **Writes** under **Services**. Approved requests then wait until you resume.
 
 **Never:** delete a title, a file or a download, or change your profiles and folders.
 
@@ -30,7 +30,7 @@ The optional [adult category](/private-category/) works the same way with Whispa
 
 ### Accounts: only after you go live
 
-Every server starts as **Plan only**: under **Media stack → Accounts** you see what Starr would do, and it does none of it. **Go live** applies the plan you see and keeps the server in sync from then on. Every active admin needs two-step verification for that. [Accounts on your servers](/accounts/) shows how to decide, go live, approve and pause.
+Every server starts as **Plan only**: under **People → Accounts** you see what Starr would do, and it does none of it. **Go live** applies the plan you see and keeps the server in sync from then on. Every active admin needs two-step verification for that. [Accounts on your servers](/accounts/) shows how to decide, go live, approve and pause.
 
 Once live, Starr
 
@@ -50,7 +50,7 @@ Once live, Starr
 
 ### Podcasts and playlists: without going live
 
-Two things are written even while a server is **Plan only**. You can pause each of them: podcasts under **Media stack → Services**, playlists under **Media stack → Categories → Music → Mixes** (**from 0.17.0**, before that under Services). Once the server is live they follow its account writes. **From 0.17.0** Starr also has your music server scan its files, which writes nothing: see [below](#music-without-lidarr).
+Two things are written even while a server is **Plan only**. You can pause each of them: podcasts under **Services**, playlists under **Settings → Music → Mixes** (**from 0.17.0**, before that under Services). Once the server is live they follow its account writes. **From 0.17.0** Starr also has your music server scan its files, which writes nothing: see [below](#music-without-lidarr).
 
 - **Podcasts in Audiobookshelf:** Starr adds an approved podcast, has its newest episode downloaded if there is none yet, and turns on automatic downloads. If nobody wants it any more, Starr turns these off, but only where it had turned them on itself. It never deletes a podcast or an episode.
 - **Mixes in Navidrome:** for members who turned mixes on, Starr keeps private playlists in their own account. It deletes only playlists it made itself, and leaves one alone once the member has changed its name, its tracks or who can see it.
@@ -61,7 +61,7 @@ The [sound analysis](/plays-and-mixes/#sound-analysis) is off until you turn it 
 
 **From 0.17.0** you can have [music without Lidarr](/music-without-lidarr/). [Programs of your own](/own-service/) can get the open albums from Starr, each with a key you create; this part is experimental. A key opens only that service's albums and the reports about them, and nothing says who asked for an album.
 
-**Starr starts scans on your music server** once an album's files are in place, and when you select **Check library** under **Media stack → Services**. In Navidrome that is a quick scan, in Jellyfin and Emby a scan of the music libraries for new and changed files. Starr changes no setting there. This is on from the start, also while the server is **Plan only**. To stop it, switch off [**Scan for new albums**](/music-without-lidarr/#scans-on-your-music-server) in the settings of the service. With Lidarr as the source, Starr starts no scans.
+**Starr starts scans on your music server** once an album's files are in place, and when you select **Check library** under **Services**. In Navidrome that is a quick scan, in Jellyfin and Emby a scan of the music libraries for new and changed files. Starr changes no setting there. This is on from the start, also while the server is **Plan only**. To stop it, switch off [**Scan for new albums**](/music-without-lidarr/#scans-on-your-music-server) in the settings of the service. With Lidarr as the source, Starr starts no scans.
 
 Starr itself never gets access to your music folder. Only its [sorter](/sorter/) does, if you run that extra container: it adds albums you or your programs delivered, and never changes, replaces or deletes music you have.
 
@@ -99,6 +99,6 @@ So treat `config` and every [backup](/backups/) of it like a password. The full 
 
 ## If you remove a service, or Starr
 
-When you remove a service under **Media stack → Services**, Starr forgets the connection and its key. Nothing changes in the service itself: titles, accounts and playlists stay. It also goes on looking for what Starr gave it. In Starr, requests still open there fail, and the members who made them usually get a message; **from 0.17.0** Starr says before how many there are. It also names the first titles that are no longer wanted but not switched off there yet. For music, [move the open albums first](/leaving-lidarr/).
+When you remove a service under **Services**, Starr forgets the connection and its key. Nothing changes in the service itself: titles, accounts and playlists stay. It also goes on looking for what Starr gave it. In Starr, requests still open there fail, and the members who made them usually get a message; **from 0.17.0** Starr says before how many there are. It also names the first titles that are no longer wanted but not switched off there yet. For music, [move the open albums first](/leaving-lidarr/).
 
 The service also stays as it is if you stop using Starr. Then delete the API keys you made for it in your services.

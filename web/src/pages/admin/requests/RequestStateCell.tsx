@@ -89,6 +89,7 @@ const NEEDS: NonNullable<AdminRequestItem['needs']>[] = [
   'submit_again',
   'check_source',
   'answer',
+  'check_folder',
   'confirm_match',
   'check_server',
   'resume_sorter',

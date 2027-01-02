@@ -1223,6 +1223,7 @@ describe('admin Requests on the DataTable', () => {
 
   const NEEDS: [NonNullable<AdminRequestItem['needs']>, string][] = [
     ['answer', 'Waits for your answer'],
+    ['check_folder', 'No finished folder: check your service and the sorter'],
     ['confirm_match', 'Waits for your answer'],
     ['check_server', 'Not recognised on your music server'],
     ['resume_sorter', 'The sorter is paused: resume it'],
@@ -1246,7 +1247,9 @@ describe('admin Requests on the DataTable', () => {
     const sheet = within(await screen.findByRole('dialog'))
     expect(await sheet.findByText('Needs you')).toBeTruthy()
     // What its journey does not know is said there in the same words.
-    const beside = ['answer', 'confirm_match', 'check_server', 'resume_sorter', 'check_source']
+    const beside = NEEDS.map(([need]) => need).filter(
+      (n) => !/^(resume_writes|submit_again)$/.test(n),
+    )
     if (beside.includes(needs)) expect(sheet.getByText(line)).toBeTruthy()
   })
 

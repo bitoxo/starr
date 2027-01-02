@@ -141,8 +141,8 @@ async fn an_open_album_behind_hundreds_of_requests_is_picked() {
 async fn an_album_waits_for_files_only_while_no_service_brings_any() {
     let s = interface::setup().await;
     let request = s.listed(&s.noah, OK_COMPUTER).await;
-    let waits = ["listed", "listed"].map(str::to_owned);
-    let searched = ["searching", "searching"].map(str::to_owned);
+    let waits = ["coming", "listed"].map(str::to_owned);
+    let searched = ["coming", "searching"].map(str::to_owned);
     assert_eq!(s.both_see(request).await, waits);
     // A sorter brings nothing by itself.
     s.sorter().await;

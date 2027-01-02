@@ -387,10 +387,13 @@ async fn a_sorter_gets_what_was_delivered_and_nothing_else() {
         (&report["code"], &report["message"]),
         (&json!("several_editions"), &json!("two editions fit"))
     );
+    let note = async || s.journey(&s.noah).await["journey"]["steps"][1]["note"].clone();
+    assert_eq!(note().await, "takes_longer");
 
     s.says(&sorter, order, "sorted").await;
     s.at("waiting_for_server", Some("Sorter"), None).await;
     assert_eq!(s.view().await, ("onTheWay", Value::Null));
+    assert_eq!(note().await, Value::Null);
     assert_eq!(s.has(&sorter).await, NONE);
     assert!(s.entry("OK Computer").await["deliveredAt"].is_string());
     // Still nothing but the music server ends it.
@@ -577,6 +580,19 @@ async fn only_what_the_sorter_cannot_sort_waits_for_the_admin() {
     let rejected = json!({ "status": "rejected", "code": "other" });
     s.reported(&sorter.key, order, rejected, "open").await;
     assert_eq!(s.view().await, ("needsYou", json!("answer")));
+}
+
+/// The Inbox has no question about it either.
+#[tokio::test]
+async fn without_a_finished_folder_there_is_nothing_to_answer() {
+    let (s, order) = wanted().await;
+    let first = s.adapter("First").await;
+    s.says(&first, order, "delivered").await;
+    let sorter = s.sorter().await;
+    let rejected = json!({ "status": "rejected", "code": "no_files" });
+    s.reported(&sorter.key, order, rejected, "open").await;
+    assert_eq!(s.view().await, ("needsYou", json!("check_folder")));
+    assert_eq!(s.questions().await, [Value::Null; 0]);
 }
 
 #[tokio::test]

@@ -3,6 +3,7 @@ import {
   ArchiveIcon,
   BanIcon,
   CheckIcon,
+  CircleArrowRightIcon,
   CircleCheckIcon,
   CircleDashedIcon,
   CircleXIcon,
@@ -32,7 +33,9 @@ import { formatNumber, formatPercent } from '@/lib/format'
  * One state vocabulary: this table is the only place that names a request's state. Cover chips,
  * request rows, the journey, admin rows and the notification dots all map what the server says
  * (journey step, request or acquisition state, availability) onto it, so one state never has two
- * labels, tones or icons. The chip shows the **current** journey step.
+ * labels, tones or icons. Admins read the **current** journey step; members read one of three
+ * words, Requested, Coming or There, in every category and wherever a title stands, or how it
+ * ended. What a word leaves out is the line beside it (`lib/memberLine.ts`).
  */
 
 export type Journey = components['schemas']['JourneyDto']
@@ -54,6 +57,9 @@ export type StateKey =
   | 'needsYou'
   | 'requested'
   | 'requestedByOthers'
+  | 'coming'
+  | 'there'
+  | 'partlyThere'
   | 'awaitingApproval'
   | 'approved'
   | 'queued'
@@ -78,6 +84,9 @@ export const STATES: Record<StateKey, { tone: StateTone; icon: LucideIcon; outli
   needsYou: { tone: 'warn', icon: TriangleAlertIcon },
   requested: { tone: 'info', icon: ClockIcon },
   requestedByOthers: { tone: 'neutral', icon: UsersIcon },
+  coming: { tone: 'info', icon: CircleArrowRightIcon },
+  there: { tone: 'ok', icon: CircleCheckIcon },
+  partlyThere: { tone: 'ok', icon: CircleDashedIcon, outline: true },
   awaitingApproval: { tone: 'info', icon: HourglassIcon },
   approved: { tone: 'info', icon: CheckIcon },
   queued: { tone: 'info', icon: ListOrderedIcon },
@@ -113,11 +122,9 @@ export type StateView = {
   unit?: 'seasons' | 'tracks' | 'albums'
 }
 
-/** Partly available, for an album with how many of its tracks are there, as far as it is known. */
-export function partlyThere(tracks?: components['schemas']['TracksThere'] | null): StateView {
-  return tracks
-    ? { key: 'partlyAvailable', have: tracks.have, total: tracks.total, unit: 'tracks' }
-    : { key: 'partlyAvailable' }
+/** Whether there is something to open: all of it or a part is in the library. */
+export function isThere(view: StateView | null): boolean {
+  return view?.key === 'there' || view?.key === 'partlyThere'
 }
 
 /** The label of a state, e.g. "Downloading 35%", "Arriving in Jellyfin", "1 of 2 seasons". */
@@ -144,6 +151,11 @@ export function stateLabel(view: StateView): string {
   }
 }
 
+/** The same where a line beside it says what is missing: "There" alone. */
+export function stateWord(view: StateView): string {
+  return stateLabel(view.key === 'partlyThere' ? { key: 'there' } : view)
+}
+
 const LIVE: JourneyStep['status'][] = ['current', 'warning', 'failed', 'ended']
 
 /** The step a journey stands at: the live one, or the last one reached. */
@@ -158,7 +170,7 @@ export function focusStep(journey: Journey): JourneyStep | undefined {
 export function journeyState(journey: Journey, { admin = false } = {}): StateView | null {
   const step = focusStep(journey)
   if (!step) return null
-  return stepState(step, journey, admin)
+  return admin ? stepState(step, journey) : memberStepState(step)
 }
 
 /** The state of one thing; for admins what it waits for them for comes before its journey. */
@@ -173,17 +185,33 @@ export function unitState(unit: JourneyUnit, { admin = false } = {}): StateView 
     : state
 }
 
-/** The state a single step names (as if it were the current one). */
-export function stepState(step: JourneyStep, journey: Journey, admin = false): StateView {
+/** What a member reads at a step (as if it were the current one). */
+export function memberStepState({ step, status }: JourneyStep): StateView {
+  switch (step) {
+    case 'requested':
+    case 'awaiting_approval':
+      return { key: 'requested' }
+    case 'ready':
+      return { key: status === 'current' ? 'partlyThere' : 'there' }
+    case 'declined':
+    case 'revoked':
+    case 'removed':
+    case 'withdrawn':
+      return { key: step }
+    case 'cancelled':
+      return { key: 'withdrawn' }
+    default:
+      return { key: status === 'failed' ? 'failed' : 'coming' }
+  }
+}
+
+/** What an admin reads at a step (as if it were the current one). */
+export function stepState(step: JourneyStep, journey: Journey): StateView {
   const refused = step.step === 'declined' || step.step === 'revoked'
   // Paused writes are the reason it waits, not a fault of their own.
-  if (step.step === 'held') {
-    return admin ? { key: 'held', source: journey.source } : { key: 'approved' }
-  }
+  if (step.step === 'held') return { key: 'held', source: journey.source }
   if (step.status === 'warning') {
-    return step.step === 'importing' || step.note === 'stuck_at_import'
-      ? { key: 'stuckAtImport' }
-      : { key: 'needsAttention' }
+    return { key: step.step === 'importing' ? 'stuckAtImport' : 'needsAttention' }
   }
   if (step.status === 'failed' && !refused) return { key: 'failed' }
   switch (step.step) {
@@ -197,6 +225,7 @@ export function stepState(step: JourneyStep, journey: Journey, admin = false): S
     case 'listed':
       return { key: 'waitingForFiles' }
     case 'searching':
+    case 'coming':
       return { key: 'searching' }
     case 'getting_it':
       return step.status === 'done'
@@ -209,7 +238,7 @@ export function stepState(step: JourneyStep, journey: Journey, admin = false): S
     case 'arriving':
       return { key: 'arriving', library: journey.library }
     case 'ready':
-      return step.status === 'current' ? partlyThere(step.tracks) : { key: 'available' }
+      return step.status === 'current' ? partlyAvailable(step.tracks) : { key: 'available' }
     case 'declined':
       return { key: 'declined' }
     case 'withdrawn':
@@ -220,6 +249,13 @@ export function stepState(step: JourneyStep, journey: Journey, admin = false): S
     case 'removed':
       return { key: 'removed' }
   }
+}
+
+/** Partly available, for an album with how many of its tracks are there, as far as it is known. */
+function partlyAvailable(tracks: JourneyStep['tracks']): StateView {
+  return tracks
+    ? { key: 'partlyAvailable', have: tracks.have, total: tracks.total, unit: 'tracks' }
+    : { key: 'partlyAvailable' }
 }
 
 /**
@@ -246,26 +282,22 @@ const ENDED: StateKey[] = ['revoked', 'withdrawn', 'declined', 'removed']
 const READY: StateKey[] = ['available', 'partlyAvailable']
 
 function first(views: StateView[], order: StateKey[]): StateView | undefined {
-  return [...views].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))[0]
+  return views
+    .filter((v) => order.includes(v.key))
+    .sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))[0]
 }
 
 /** One state for several units (seasons of a series, albums of a request). */
-export function unitsState(
-  units: JourneyUnit[],
-  {
-    admin = false,
-    /** Whether the units stand for themselves: an artist is not "11 of 12 tracks". */
-    tracks = true,
-  } = {},
-): StateView | null {
+export function unitsState(units: JourneyUnit[], { admin = false } = {}): StateView | null {
   const views = units.flatMap((u) => unitState(u, { admin }) ?? [])
   if (views.length === 0) return null
+  if (!admin) return memberUnitsState(views)
   const live = views.filter((v) => PROGRESS.includes(v.key))
   if (live.length > 0) return first(live, PROGRESS) ?? null
   if (views.every((v) => v.key === 'available')) return { key: 'available' }
   if (views.some((v) => READY.includes(v.key))) {
     // A single album: how many of its tracks.
-    if (tracks && units.length === 1) return views[0] ?? null
+    if (units.length === 1) return views[0] ?? null
     // "1 of 2 seasons", "3 of 5 albums": one aggregate over the units.
     const unit = units.some((u) => u.album != null)
       ? 'albums'
@@ -280,18 +312,26 @@ export function unitsState(
   return first(views, ENDED) ?? null
 }
 
-/** What a cover or title shows: the member's current step, else what the library has. */
-export function cardState(
-  card: { kind?: string; status: Availability; requestedByMe?: boolean; journeys: JourneyUnit[] },
-  { admin = false } = {},
-): StateView | null {
-  const fromJourneys = unitsState(card.journeys, { admin, tracks: card.kind !== 'artist' })
-  const fromStatus = availabilityState(card.status, card.requestedByMe ?? false)
+const MEMBER_LIVE: StateKey[] = ['failed', 'requested', 'coming']
+
+/** As soon as a part is there it is there: what of it is missing stands beside the word. */
+function memberUnitsState(views: StateView[]): StateView | null {
+  if (views.every((v) => v.key === 'there')) return { key: 'there' }
+  if (views.some(isThere)) return { key: 'partlyThere' }
+  return first(views, views.some((v) => MEMBER_LIVE.includes(v.key)) ? MEMBER_LIVE : ENDED) ?? null
+}
+
+/** What a member reads on a cover or title: where their request is, else what the library has. */
+export function cardState(card: {
+  kind?: string
+  status: Availability
+  requestedByMe?: boolean
+  journeys: JourneyUnit[]
+}): StateView | null {
+  const fromJourneys = unitsState(card.journeys)
   // A finished or ended journey says less than what the library holds now.
-  if (fromJourneys && PROGRESS.includes(fromJourneys.key)) return fromJourneys
-  // The same, but with the number of tracks.
-  if (fromStatus?.key === 'partlyAvailable' && fromJourneys?.unit === 'tracks') return fromJourneys
-  return fromStatus ?? fromJourneys
+  if (fromJourneys && MEMBER_LIVE.includes(fromJourneys.key)) return fromJourneys
+  return availabilityState(card.status, card.requestedByMe ?? false) ?? fromJourneys
 }
 
 /** What the library has of a title, without a journey; null for new titles. */
@@ -302,9 +342,9 @@ export function availabilityState(status: Availability, requestedByMe = false): 
     case 'requested':
       return { key: requestedByMe ? 'requested' : 'requestedByOthers' }
     case 'partially_available':
-      return { key: 'partlyAvailable' }
+      return { key: 'partlyThere' }
     case 'available':
-      return { key: 'available' }
+      return { key: 'there' }
   }
 }
 
@@ -320,6 +360,21 @@ const REQUEST: Record<RequestState, StateKey> = {
   failed: 'failed',
   revoked: 'revoked',
   removed: 'removed',
+}
+
+const MEMBER_REQUEST: Record<RequestState, StateKey> = {
+  ...REQUEST,
+  pending_approval: 'requested',
+  approved: 'coming',
+  submitted: 'coming',
+  in_progress: 'coming',
+  partially_available: 'partlyThere',
+  available: 'there',
+}
+
+/** What a member reads of a request where no journey is at hand. */
+export function memberRequestState(state: RequestState): StateView {
+  return { key: MEMBER_REQUEST[state] }
 }
 
 /**
@@ -341,7 +396,7 @@ export function decisionOutcome(state: RequestState): StateKey | null {
   }
 }
 
-/** A request's state where no journey is at hand; `byHand`: only the admin brings its albums. */
+/** What an admin reads of a request where no journey is at hand; `byHand`: only the admin brings its albums. */
 export function requestState(
   state: RequestState,
   stage?: DownloadStage | null,

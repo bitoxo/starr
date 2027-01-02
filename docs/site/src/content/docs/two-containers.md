@@ -121,7 +121,7 @@ docker logs starr-web
 docker logs starr-worker
 ```
 
-**You see** "Starr started" in both logs. Sign in, open **Media stack → Services** and check one of your services: it answers without asking for its key.
+**You see** "Starr started" in both logs. Sign in, open **Services** and check one of your services: it answers without asking for its key.
 
 **If it goes wrong:** a line "created the secret key file", or a service that wants its key again, means that a key file is not where step 3 puts it. Run `docker compose down`, move the old file there in place of the new one, and start again. Don't type the API keys again before you have looked.
 

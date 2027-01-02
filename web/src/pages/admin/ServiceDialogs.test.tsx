@@ -377,7 +377,7 @@ describe('Removing a service with open requests', () => {
     fireEvent.change(screen.getByLabelText(/Type Lidarr/), { target: { value: 'Lidarr' } })
     expect(remove()).toHaveProperty('disabled', false)
 
-    const link = await screen.findByRole('link', { name: 'Go to “Open albums”' })
+    const link = await screen.findByRole('link', { name: 'Go to the open albums' })
     expect(link.getAttribute('href')).toBe('/admin/media/categories/music#open-albums')
     fireEvent.click(link)
     expect(onOpenChange).toHaveBeenCalledWith(false)
@@ -386,7 +386,9 @@ describe('Removing a service with open requests', () => {
   it('says to choose Starr before while Lidarr is still the source', async () => {
     serve([{ category: 'music', requests: 1, waiting: 1, underWay: 0 }], 'lidarr')
     removing('Lidarr')
-    expect(await screen.findByText(/choose “Starr” as the source, then move them/)).toBeTruthy()
+    expect(
+      await screen.findByText(/choose “Starr” as the source, then move the open albums/),
+    ).toBeTruthy()
     // Its block “Open albums” could still offer the way back to Lidarr.
     expect(
       screen.getByRole('link', { name: 'Go to the Music category' }).getAttribute('href'),

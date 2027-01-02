@@ -60,6 +60,19 @@ impl Released {
         let date = NaiveDate::parse_from_str(&full, "%Y-%m-%d").ok()?;
         (digits && date.year() >= 1900).then_some(Self { date, precision })
     }
+
+    /// Whether it may still come out after `today`: of "2027" or "March 2027"
+    /// only the whole year or month tells.
+    #[must_use]
+    pub fn still_to_come(&self, today: NaiveDate) -> bool {
+        match self.precision {
+            DatePrecision::Year => self.date.year() >= today.year(),
+            DatePrecision::Month => {
+                (self.date.year(), self.date.month()) >= (today.year(), today.month())
+            }
+            DatePrecision::Day => self.date > today,
+        }
+    }
 }
 
 impl std::fmt::Display for Released {
@@ -324,6 +337,22 @@ mod tests {
     use chrono::TimeZone;
 
     use super::*;
+
+    #[test]
+    fn a_month_or_year_is_still_to_come_until_it_is_over() {
+        let today = NaiveDate::from_ymd_opt(2027, 3, 2).unwrap();
+        for (release, to_come) in [
+            ("2027-03-03", true),
+            ("2027-03-02", false),
+            ("2027-03", true),
+            ("2027-02", false),
+            ("2027", true),
+            ("2026", false),
+        ] {
+            let released = Released::parse(release).unwrap();
+            assert_eq!(released.still_to_come(today), to_come, "{release}");
+        }
+    }
 
     #[test]
     fn a_member_sees_other_editions_and_versions() {

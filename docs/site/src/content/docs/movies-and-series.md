@@ -16,14 +16,14 @@ This page takes you to the first requested season, and says what Starr sends to 
 
 ### 1. Connect TMDB and Sonarr
 
-1. Under **Media stack → Services**, select **Add service** and connect **TMDB**, unless you did that for movies.
+1. Under **Services**, select **Add service** and connect **TMDB**, unless you did that for movies.
 2. Add **Sonarr** the same way, with its address and the API key from **Settings → General**.
 
 **You see** "Sonarr is connected". Starr sends nothing there yet.
 
 ### 2. Turn on the category
 
-1. Select **Set up Series**, or open **Media stack → Categories → Series**.
+1. Select **Set up Series**, or open **Settings → Series**.
 2. Turn on **Offer Series to members**.
 3. In the tab **Services**, choose TMDB under **Add a catalog** and select **Add**. Then choose Sonarr under **Set the source** and select **Add**.
 4. In the tab **Discover**, select **Save and turn on Discover**.

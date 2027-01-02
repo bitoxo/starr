@@ -196,6 +196,15 @@ async fn albums_arrive_until_navidrome_lists_their_release_group() {
     assert_eq!(unlisted.body[0]["releaseGroup"], OK_COMPUTER);
     assert_eq!(unlisted.body[0]["source"], "Lidarr");
     assert_eq!(unlisted.body[0]["libraries"], "Navidrome");
+    // The member reads that it takes longer, and not why.
+    let step = &s.my_request(&s.noah).await["items"][0]["journey"]["steps"][1];
+    assert_eq!(
+        (
+            &request["items"][0]["journey"]["steps"][1]["note"],
+            &step["note"]
+        ),
+        (&Value::Null, &json!("takes_longer"))
+    );
     let forbidden = s
         .as_member(&s.noah, get("/api/v1/admin/acquisitions/unlisted"))
         .await;

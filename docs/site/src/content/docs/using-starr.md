@@ -26,20 +26,21 @@ There is nothing to install: Starr opens in your browser.
 
 **You see** where your request stands, right there and under **Requests**.
 
-If somebody else asked for it already, you can request it too, to see how far it is. If it is there already, you see **Available** and a button to open it.
+If somebody else asked for it already, you can request it too, to see how far it is. If it is there already, you see **There** (before 0.17.0 **Available**) and a button to open it.
 
 **If it goes wrong:** "Requests in this category aren't open yet" means that your admin hasn't finished setting it up.
 
 ## What happens to your request
 
-Depending on your admin's settings, a request waits for approval or is approved at once. **Requests** sorts them:
+Depending on your admin's settings, a request waits for approval or is approved at once. **From 0.17.0** one word says where it is, the same for movies, series, music and podcasts:
 
-- **Waiting for approval**: your admin has to say yes. Until then you can select **Withdraw**.
-- **On its way**: approved. New or rare titles can take a while. You can stop it as long as it shows **Cancel request**.
-- **Ready**: it is there, all of it or a part. Select **Open in …**.
-- **Closed**: declined, withdrawn, or no longer there. If your admin declined it, you see the reason.
+- **Requested**: your admin has to say yes.
+- **Coming**: approved. New or rare titles can take a while.
+- **There**: it is there, all of it or a part. Select **Open**.
 
-If something gets stuck, Starr tells your admin.
+A second line appears only if there is more to say: when it comes out, that nothing has been found yet, which seasons or how many tracks are still missing. "Takes a little longer" means that it is stuck somewhere. You don't have to do anything.
+
+Under **Requests**, the menu **⋯** beside a request has the rest: **Withdraw** until it is approved, **Cancel request** as long as that is possible, and **Hide** once it is over. Declined and withdrawn requests, and what is no longer there, stand under **Closed**. If your admin declined it, you see the reason.
 
 ### Your allowance
 
@@ -74,7 +75,7 @@ To change your password, open **Profile → Account**. The new one also goes to 
 
 ## Open titles in your own app
 
-**Open in …** leads to the web page of the media server. **From 0.17.0** it can lead to your app instead: select **Use another app** beside it, or choose the app under **Profile → Preferences**. Your choice applies to this device only, with one app for movies and series and one for music. **In the browser** stays beside the button.
+**Open in …** leads to the web page of the media server. **From 0.17.0** it can lead to your app instead: select **Use another app** beside it, or choose the app under **Profile → Preferences**. Your choice applies to this device only, with one app for movies and series and one for music. **In the browser** stays beside the button; under **Requests** it is in the menu **⋯**.
 
 | App | Runs on | Opens |
 | --- | --- | --- |

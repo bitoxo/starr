@@ -1,4 +1,12 @@
-import { ExternalLinkIcon, RepeatIcon } from 'lucide-react'
+import {
+  ExternalLinkIcon,
+  EyeIcon,
+  EyeOffIcon,
+  PlayIcon,
+  RepeatIcon,
+  Undo2Icon,
+  XIcon,
+} from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -12,21 +20,22 @@ import {
 } from '@/api/discover'
 import { useApiErrorMessage } from '@/api/errors'
 import { usePrivateRequests } from '@/api/private'
-import { ActionButton } from '@/components/ActionButton'
 import { CategoryDot } from '@/components/CategoryDot'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Marker } from '@/components/Marker'
 import { Cover } from '@/components/Poster'
 import { PrivateFollowsSection } from '@/components/PrivateFollows'
 import { QueryError } from '@/components/QueryError'
-import { ProgressBar, RequestStateChip } from '@/components/RequestStatus'
+import { RowMenu, type RowMenuItem } from '@/components/RowMenu'
 import { Skeleton } from '@/components/Skeleton'
+import { StateChip } from '@/components/StateChip'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { MotionRow } from '@/components/MotionRow'
 import { waitingForApproval } from '@/lib/detail'
-import { formatDate, formatNumber } from '@/lib/format'
+import { formatNumber } from '@/lib/format'
+import { memberLines } from '@/lib/memberLine'
 import { privateToast } from '@/lib/privateGate'
 import { scenePath } from '@/lib/privateNav'
 import {
@@ -37,6 +46,7 @@ import {
 } from '@/lib/requestFilters'
 import { focusElement, useFocusNextOnRemoval } from '@/lib/returnFocus'
 import { type RowMotion, useRows } from '@/lib/rows'
+import { isThere, memberRequestState, stateWord, unitsState } from '@/lib/states'
 import { useUrlState } from '@/lib/urlState'
 import { cn } from '@/lib/utils'
 
@@ -51,7 +61,7 @@ const FILTERS = ['all', ...REQUEST_GROUPS] as const
 type Filter = 'all' | RequestGroup
 
 function filterOf(request: MyRequest): RequestGroup {
-  return requestGroup(request.state)
+  return requestGroup(request)
 }
 
 const ID = z.coerce.number().int().positive()
@@ -117,9 +127,10 @@ function RequestRow({
   const errorMessage = useApiErrorMessage()
   const { ref, arm, disarm } = useFocusNextOnRemoval<HTMLElement>(undefined, motion === 'leaving')
   const path = request.titleId ? scenePath(request.titleId) : null
-  const progress = request.items[0]?.progress
   const notifyError = (error: unknown) => privateToast(errorMessage(error), {}, 'error')
-  const waitingOnly = waitingForApproval(request)
+  const view = unitsState(request.items) ?? memberRequestState(request.state)
+  const lines = memberLines(request.items, stateWord(view))
+  const [opens, ...others] = isThere(view) ? request.openIn : []
   const title = useRef<HTMLAnchorElement>(null)
   useEffect(() => {
     if (!highlighted) return
@@ -136,12 +147,62 @@ function RequestRow({
     if (title.current) focusElement(title.current, { quiet: true })
   }, [request.state]) // eslint-disable-line react-hooks/exhaustive-deps
   const thumb = <Cover file={request.poster} title={request.title} sizes="168px" category="adult" />
+  const takeBack = () => {
+    arm()
+    withdrew.current = true
+    withdraw.mutate(request.id, {
+      onSuccess: () => privateToast(t('privateRequests.withdrawn')),
+      onError: (error) => {
+        withdrew.current = false
+        disarm()
+        notifyError(error)
+      },
+    })
+  }
+  const toggleHidden = () => {
+    arm()
+    hide.mutate(
+      { id: request.id, hidden: !request.hidden },
+      {
+        onSuccess: () => !request.hidden && privateToast(t('privateRequests.hidden')),
+        onError: (error) => {
+          disarm()
+          notifyError(error)
+        },
+      },
+    )
+  }
+  const menu: RowMenuItem[] = others.map((link) => ({
+    label: t('private.openIn', { name: link.name }),
+    icon: <ExternalLinkIcon aria-hidden />,
+    href: link.url,
+  }))
+  if (waitingForApproval(request)) {
+    menu.push({
+      label: t('requests.withdraw'),
+      icon: <Undo2Icon aria-hidden />,
+      onSelect: takeBack,
+    })
+  } else if (request.canCancel) {
+    menu.push({
+      label: t('requests.cancel'),
+      icon: <XIcon aria-hidden />,
+      onSelect: () => onCancel(request),
+    })
+  }
+  if (request.canHide) {
+    menu.push({
+      label: t(request.hidden ? 'requests.unhide' : 'requests.hide'),
+      icon: request.hidden ? <EyeIcon aria-hidden /> : <EyeOffIcon aria-hidden />,
+      onSelect: toggleHidden,
+    })
+  }
   return (
     <MotionRow
       ref={ref}
       motion={motion}
       data-highlighted={highlighted || undefined}
-      className="grid data-[highlighted]:rounded-card data-[highlighted]:bg-night-1 data-[highlighted]:px-3 grid-cols-[7.5rem_minmax(0,1fr)] items-start gap-4 py-5 sm:grid-cols-[10.5rem_minmax(0,1fr)_auto] sm:items-center sm:gap-5"
+      className="grid data-[highlighted]:rounded-card data-[highlighted]:bg-night-1 data-[highlighted]:px-3 grid-cols-[7.5rem_minmax(0,1fr)_auto] items-start gap-4 py-5 sm:grid-cols-[10.5rem_minmax(0,1fr)_auto] sm:items-center sm:gap-5"
     >
       {path ? (
         <Link
@@ -170,10 +231,7 @@ function RequestRow({
           )}
         </h2>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-text-3">
-          <RequestStateChip units={request.items} state={request.state} stage={request.stage} />
-          <span className="type-data">
-            {t('requests.requestedOn', { date: formatDate(request.createdAt) })}
-          </span>
+          <StateChip state={view} word />
           {request.follow && (
             <span className="flex items-center gap-1.5">
               <RepeatIcon aria-hidden className="size-3.5" strokeWidth={1.75} />
@@ -182,9 +240,11 @@ function RequestRow({
           )}
           {request.hidden && <StatusChip tone="neutral">{t('requests.hiddenChip')}</StatusChip>}
         </p>
-        {request.state === 'in_progress' && !request.stage && progress != null && (
-          <ProgressBar value={progress} />
-        )}
+        {lines.map((line) => (
+          <p key={line} className="text-sm text-text-2">
+            {line}
+          </p>
+        ))}
         {request.rejectReason && (
           <p className="max-w-prose border-l-2 border-line pl-3 text-sm text-text-2">
             {t('requests.rejectReason', { reason: request.rejectReason })}
@@ -196,74 +256,29 @@ function RequestRow({
           </p>
         )}
       </div>
-      <div className="col-span-2 -ml-3 flex flex-wrap gap-1 empty:hidden sm:col-span-1 sm:ml-0 sm:justify-end">
-        {request.state === 'available' &&
-          request.openIn.map((link) => (
-            <Button key={link.url} asChild size="sm" variant="ghost">
-              <a href={link.url} target="_blank" rel="noreferrer">
-                <ExternalLinkIcon aria-hidden />
-                {t('private.openIn', { name: link.name })}
-              </a>
-            </Button>
-          ))}
-        {waitingOnly ? (
-          <ActionButton
-            size="sm"
-            variant="ghost"
-            busy={withdraw.isPending}
-            doing="withdrawing"
-            aria-label={t('requests.withdrawLabel', { title: request.title })}
-            onClick={() => {
-              arm()
-              withdrew.current = true
-              withdraw.mutate(request.id, {
-                onSuccess: () => privateToast(t('privateRequests.withdrawn')),
-                onError: (error) => {
-                  withdrew.current = false
-                  disarm()
-                  notifyError(error)
-                },
-              })
-            }}
-          >
-            {t('requests.withdraw')}
-          </ActionButton>
-        ) : (
-          request.canCancel && (
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label={t('requests.cancelLabel', { title: request.title })}
-              onClick={() => onCancel(request)}
+      {/* Phone: the button below title and state, the menu at the right edge. */}
+      <div className="flex items-center gap-1 empty:hidden max-sm:contents sm:justify-end">
+        {opens && (
+          <Button asChild size="sm" className="max-sm:col-start-2 max-sm:justify-self-start">
+            <a
+              href={opens.url}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={t('requests.openLabel', { title: request.title, service: opens.name })}
             >
-              {t('requests.cancel')}
-            </Button>
-          )
+              <PlayIcon aria-hidden className="fill-current" />
+              {t('requests.open')}
+            </a>
+          </Button>
         )}
-        {request.canHide && (
-          <ActionButton
-            size="sm"
-            variant="ghost"
-            busy={hide.isPending}
-            aria-label={t(request.hidden ? 'requests.unhideLabel' : 'requests.hideLabel', {
-              title: request.title,
-            })}
-            onClick={() => {
-              arm()
-              hide.mutate(
-                { id: request.id, hidden: !request.hidden },
-                {
-                  onSuccess: () => !request.hidden && privateToast(t('privateRequests.hidden')),
-                  onError: (error) => {
-                    disarm()
-                    notifyError(error)
-                  },
-                },
-              )
-            }}
-          >
-            {t(request.hidden ? 'requests.unhide' : 'requests.hide')}
-          </ActionButton>
+        {menu.length > 0 && (
+          <div className="max-sm:col-start-3 max-sm:row-start-1 max-sm:-mr-2.5">
+            <RowMenu
+              label={t('requests.more', { title: request.title })}
+              items={menu}
+              busy={withdraw.isPending || hide.isPending}
+            />
+          </div>
         )}
       </div>
     </MotionRow>

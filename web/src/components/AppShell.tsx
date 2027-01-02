@@ -31,8 +31,7 @@ import { MenuPlaceProvider, MenuPlaceSlot } from '@/components/shell/menuPlace'
 import { AdminMenu, MemberMenu, MobileTopBar } from '@/components/shell/MobileNav'
 import {
   ADMIN_INBOX,
-  type AdminExtras,
-  adminNav,
+  ADMIN_PLACES,
   FOCUS_SEARCH,
   isBrowseCategory,
   memberNav,
@@ -42,6 +41,7 @@ import {
   useLessTransparency,
   useShortcutsEnabled,
 } from '@/components/shell/prefs'
+import { PlaceNav } from '@/components/shell/PlaceNav'
 import { useRouteTitle } from '@/components/shell/routeTitle'
 import { Sidebar, SidebarNav } from '@/components/shell/Sidebar'
 import { useSidebar, type SidebarState } from '@/components/shell/useSidebar'
@@ -117,15 +117,12 @@ function AdminTag() {
 
 /**
  * What waits for an admin: one count from the attention list for the sidebar badge, the menu,
- * the Inbox heading and counters, the bell and `document.title`. The same answer says which
- * pages have something to show.
+ * the Inbox heading and counters, the bell and `document.title`. The same answer says whether
+ * members miss albums.
  */
-function useInbox(): { count: number; extras: AdminExtras } {
+function useInbox(): { count: number; albumNotes: boolean } {
   const data = useAttention().data
-  return {
-    count: data?.total ?? 0,
-    extras: { albumNotes: data?.albumNotes ?? false },
-  }
+  return { count: data?.total ?? 0, albumNotes: data?.albumNotes ?? false }
 }
 
 function searchField(): HTMLInputElement | null {
@@ -199,20 +196,12 @@ function MemberSidebarNav({ rail }: { rail: boolean }) {
   return <SidebarNav label={t('nav.member')} groups={groups} rail={rail} />
 }
 
-function AdminSidebarNav({
-  rail,
-  inbox,
-  extras,
-}: {
-  rail: boolean
-  inbox: number
-  extras: AdminExtras
-}) {
+function AdminSidebarNav({ rail, inbox }: { rail: boolean; inbox: number }) {
   const { t } = useTranslation()
   return (
     <SidebarNav
       label={t('nav.admin')}
-      groups={adminNav(extras)}
+      groups={[{ id: 'places', items: ADMIN_PLACES }]}
       rail={rail}
       badges={{ [ADMIN_INBOX]: { count: inbox, label: t('nav.inboxBadge', { count: inbox }) } }}
     />
@@ -279,13 +268,18 @@ function MemberShell() {
 }
 
 function AdminShell() {
-  const { count: inbox, extras } = useInbox()
+  const { count: inbox, albumNotes } = useInbox()
   return (
     <Frame
       variant="admin"
-      nav={(rail) => <AdminSidebarNav rail={rail} inbox={inbox} extras={extras} />}
-      menu={<AdminMenu inbox={inbox} extras={extras} />}
-      header={<AdminGateBar />}
+      nav={(rail) => <AdminSidebarNav rail={rail} inbox={inbox} />}
+      menu={<AdminMenu inbox={inbox} />}
+      header={
+        <>
+          <AdminGateBar />
+          <PlaceNav albumNotes={albumNotes} />
+        </>
+      }
       titleCount={inbox}
     />
   )

@@ -39,6 +39,19 @@ afterEach(() => {
   document.title = ''
 })
 
+/** The admin's menu, in the sidebar and on phones alike. */
+const PLACES = [
+  ['Inbox', '/admin/inbox'],
+  ['Requests', '/admin/requests'],
+  ['People', '/admin/people/members'],
+  ['Services', '/admin/media/services'],
+  ['Settings', '/admin/media/categories'],
+]
+const places = (nav: HTMLElement) =>
+  within(nav)
+    .getAllByRole('link')
+    .map((a) => [a.textContent?.replace(/\d.*$/, ''), a.getAttribute('href')])
+
 const toggle = () => screen.getByRole('button', { name: /(Collapse|Expand) sidebar/ })
 
 describe('sidebar', () => {
@@ -213,7 +226,7 @@ describe('sidebar', () => {
     ).toBe('/discover/series')
   })
 
-  it('gives the admin the grouped navigation with the Inbox count as description', async () => {
+  it('gives the admin five places with the Inbox count as description', async () => {
     const attention = {
       total: 2,
       sections: { decide: 1, fix: 1, paused: 0, setup: 0 },
@@ -232,8 +245,7 @@ describe('sidebar', () => {
     renderWithProviders(<AppShell variant="admin" />, { path: '/admin/inbox' })
     const [nav] = await screen.findAllByRole('navigation', { name: 'Administration' })
     const scope = within(nav as HTMLElement)
-    for (const group of ['Requests', 'People', 'Media stack', 'System'])
-      expect(scope.getByRole('group', { name: group })).toBeTruthy()
+    expect(places(nav!)).toEqual(PLACES)
     const inbox = scope.getByRole('link', { name: 'Inbox' })
     expect(inbox.getAttribute('aria-current')).toBe('page')
     await waitFor(() => expect(inbox.getAttribute('aria-describedby')).toBeTruthy())
@@ -241,13 +253,10 @@ describe('sidebar', () => {
     expect(description?.textContent).toBe('2 items need you')
     // The same number leads the tab title.
     await waitFor(() => expect(document.title).toBe('(2) Inbox · Starr'))
-    expect(scope.getByRole('link', { name: 'Downloads' }).getAttribute('href')).toBe(
-      '/admin/downloads',
-    )
   })
 })
 
-describe('the albums members miss in the admin navigation', () => {
+describe('the pages within a place', () => {
   const attention = (albumNotes: boolean) => ({
     total: 0,
     wishlist: true,
@@ -255,26 +264,84 @@ describe('the albums members miss in the admin navigation', () => {
     sections: { decide: 0, fix: 0, paused: 0, setup: 0 },
     items: [],
   })
-  const requests = async () => {
-    const [nav] = await screen.findAllByRole('navigation', { name: 'Administration' })
-    return within(within(nav as HTMLElement).getByRole('group', { name: 'Requests' }))
+  const show = (path: string, albumNotes = false) => {
+    serve(ADMIN, { '/api/v1/admin/attention': attention(albumNotes) })
+    return renderWithProviders(<AppShell variant="admin" />, { path })
   }
+  const pages = async (name: string) =>
+    within(await screen.findByRole('navigation', { name }))
+      .getAllByRole('link')
+      .map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])
 
-  it('are there once somebody noted one', async () => {
-    serve(ADMIN, { '/api/v1/admin/attention': attention(true) })
-    renderWithProviders(<AppShell variant="admin" />, { path: '/admin/inbox' })
-    const link = await (await requests()).findByRole('link', { name: 'Missing albums' })
+  it('lead from requests to downloads, and to the albums members miss while there are any', async () => {
+    const first = show('/admin/downloads')
+    expect(await pages('Requests')).toEqual([
+      ['Requests', '/admin/requests', null],
+      ['Downloads', '/admin/downloads', 'page'],
+    ])
+    first.unmount()
+    show('/admin/requests', true)
+    const nav = await screen.findByRole('navigation', { name: 'Requests' })
+    const link = await within(nav).findByRole('link', { name: 'Missing albums' })
     expect(link.getAttribute('href')).toBe('/admin/album-notes')
   })
 
-  it('are nowhere before', async () => {
-    serve(ADMIN, { '/api/v1/admin/attention': attention(false) })
-    renderWithProviders(<AppShell variant="admin" />, { path: '/admin/inbox' })
-    const group = await requests()
-    expect(group.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
-      '/admin/requests',
-      '/admin/downloads',
+  it('name the albums members miss also when the last one is gone while it is open', async () => {
+    show('/admin/album-notes')
+    expect((await pages('Requests')).at(-1)).toEqual([
+      'Missing albums',
+      '/admin/album-notes',
+      'page',
     ])
+  })
+
+  it('have the accounts under People', async () => {
+    show('/admin/media/accounts')
+    expect(await pages('People')).toEqual([
+      ['Members', '/admin/people/members', null],
+      ['Invitations', '/admin/people/invitations', null],
+      ['Announcements', '/admin/people/announcements', null],
+      ['Accounts', '/admin/media/accounts', 'page'],
+      ['Admins', '/admin/people/admins', null],
+    ])
+  })
+
+  it('lead back to the settings from each of their pages, not from the list itself', async () => {
+    for (const path of ['/admin/media/categories/music', '/admin/system/runs']) {
+      const { unmount } = show(path)
+      const back = await screen.findByRole('link', { name: 'All settings' })
+      expect(back.getAttribute('href')).toBe('/admin/media/categories')
+      unmount()
+    }
+    show('/admin/media/categories')
+    await screen.findAllByRole('navigation', { name: 'Administration' })
+    expect(screen.queryByRole('link', { name: 'All settings' })).toBeNull()
+  })
+
+  it.each([
+    ['/admin/inbox', 'Inbox'],
+    ['/admin/requests', 'Requests'],
+    ['/admin/downloads', 'Requests'],
+    ['/admin/album-notes', 'Requests'],
+    ['/admin/people/members/3', 'People'],
+    ['/admin/people/announcements/new', 'People'],
+    ['/admin/people/admins', 'People'],
+    ['/admin/media/accounts', 'People'],
+    ['/admin/media/services', 'Services'],
+    ['/admin/media/categories', 'Settings'],
+    ['/admin/media/categories/music', 'Settings'],
+    ['/admin/system/notifications', 'Settings'],
+    ['/admin/system/security', 'Settings'],
+    ['/admin/system/runs', 'Settings'],
+    ['/admin/system/about', 'Settings'],
+  ])('%s belongs to %s, in the sidebar and on phones', async (path, place) => {
+    show(path)
+    const navs = await screen.findAllByRole('navigation', { name: 'Administration' })
+    expect(navs).toHaveLength(2)
+    for (const nav of navs) {
+      const current = nav.querySelectorAll('[aria-current="page"]')
+      expect(Array.from(current, (a) => a.textContent)).toEqual([place])
+    }
   })
 })
 
@@ -314,20 +381,15 @@ describe('the menu on phones', () => {
   const chosen = (nav: HTMLElement) =>
     nav.querySelector('[data-item] [data-chosen]')?.closest('a, button')
 
-  it('has the lens on "More" for the pages in it, and while it is open', async () => {
+  it('has the same five places for admins, with the lens on the one that is open', async () => {
     serve(ADMIN)
-    renderWithProviders(<AppShell variant="admin" />, { path: '/admin/media/services' })
-    const more = await screen.findByRole('button', { name: 'More admin pages' })
-    const nav = more.closest('nav') as HTMLElement
-    expect(chosen(nav)).toBe(more)
+    renderWithProviders(<AppShell variant="admin" />, { path: '/admin/system/runs' })
+    const nav = (await screen.findAllByRole('navigation', { name: 'Administration' })).at(-1)!
+    expect(places(nav)).toEqual(PLACES)
+    expect(screen.queryByRole('button', { name: /More/ })).toBeNull()
+    expect(chosen(nav)?.textContent).toBe('Settings')
     fireEvent.click(within(nav).getByRole('link', { name: 'People' }))
     await waitFor(() => expect(chosen(nav)?.textContent).toBe('People'))
-    // The touch alone may become a drag.
-    fireEvent.pointerDown(more, { button: 0 })
-    expect(screen.queryByRole('dialog')).toBeNull()
-    fireEvent.click(more)
-    expect(await screen.findByRole('dialog')).toBeTruthy()
-    expect(chosen(nav)).toBe(more)
   })
 
   it('makes room while a text field has the focus', async () => {
@@ -387,22 +449,6 @@ describe('the menu on phones', () => {
     expect(localStorage.getItem('starr.transparency')).toBe('less')
     // The detail view is outside of the shell: it has to be on the root.
     expect(document.documentElement.hasAttribute('data-solid')).toBe(true)
-  })
-
-  it('goes to the top from the active page of "More": the sheet closes, focus stays quiet', async () => {
-    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-    serve(ADMIN)
-    renderWithProviders(<AppShell variant="admin" />, { path: '/admin/media/services' })
-    const more = await screen.findByRole('button', { name: 'More admin pages' })
-    const focus = vi.spyOn(more, 'focus')
-    fireEvent.click(more)
-    const sheet = await screen.findByRole('dialog', { name: 'Administration' })
-    fireEvent.click(within(sheet).getByRole('link', { name: 'Services' }))
-    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ top: 0 }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    // Focusing would scroll the page, even to what sticks to the screen.
-    await waitFor(() => expect(focus).toHaveBeenLastCalledWith({ preventScroll: true }))
-    expect(document.activeElement).toBe(more)
   })
 
   it('has Discover, Requests, Profile, Private only while unlocked, and the search', async () => {
@@ -524,114 +570,6 @@ describe('the pills on phones', () => {
     await waitFor(() =>
       expect(api.PUT).toHaveBeenCalledWith('/api/v1/auth/private', { body: { unlocked: false } }),
     )
-  })
-})
-
-describe('the sheet behind "More"', () => {
-  const attention = (albumNotes: boolean) => ({
-    total: 3,
-    wishlist: true,
-    albumNotes,
-    sections: { decide: 3, fix: 0, paused: 0, setup: 0 },
-    items: [],
-  })
-  const entries = (nav: HTMLElement) =>
-    within(nav)
-      .getAllByRole('group')
-      .map((group) => [
-        document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent ??
-          group.getAttribute('aria-label'),
-        ...within(group)
-          .getAllByRole('link')
-          .map((a) => [a.textContent, a.getAttribute('href')]),
-      ])
-
-  it('has what the sidebar has, for every setup', async () => {
-    for (const albumNotes of [false, true]) {
-      serve(ADMIN, { '/api/v1/admin/attention': attention(albumNotes) })
-      const { unmount } = renderWithProviders(<AppShell variant="admin" />, {
-        path: '/admin/inbox',
-      })
-      const [sidebar] = await screen.findAllByRole('navigation', { name: 'Administration' })
-      await waitFor(() =>
-        expect(
-          within(sidebar!).getByRole('link', { name: 'Inbox' }).getAttribute('aria-describedby'),
-        ).toBeTruthy(),
-      )
-      const wanted = entries(sidebar!)
-      expect(JSON.stringify(wanted).includes('/admin/album-notes')).toBe(albumNotes)
-      fireEvent.click(screen.getByRole('button', { name: 'More admin pages' }))
-      const sheet = await screen.findByRole('dialog', { name: 'Administration' })
-      expect(entries(within(sheet).getByRole('navigation'))).toEqual(wanted)
-      const inbox = within(sheet).getByRole('link', { name: 'Inbox' })
-      const count = document.getElementById(inbox.getAttribute('aria-describedby') ?? '')
-      expect(count?.textContent).toBe('3 items need you')
-      unmount()
-    }
-  })
-
-  function admin(path: string) {
-    serve(ADMIN)
-    const page = { element: <AppShell variant="admin" /> }
-    const router = createMemoryRouter(
-      [
-        { path: '/before', element: null },
-        { path: '*', ...page },
-      ],
-      { initialEntries: ['/before', path] },
-    )
-    render(
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
-        <RouterProvider router={router} />
-      </QueryClientProvider>,
-    )
-    return router
-  }
-  const open = async () => {
-    const more = await screen.findByRole('button', { name: 'More admin pages' })
-    // Tapped twice in a hurry it is one step.
-    act(() => {
-      more.click()
-      more.click()
-    })
-    await screen.findByRole('dialog')
-    expect(more.getAttribute('aria-expanded')).toBe('true')
-    return more
-  }
-  const closed = async (more: HTMLElement) => {
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    await waitFor(() => expect(document.activeElement).toBe(more))
-    expect(more.getAttribute('aria-expanded')).toBe('false')
-  }
-
-  it('closes with Back and with Escape, which both leave the page as it was', async () => {
-    const router = admin('/admin/media/services?q=a')
-    let more = await open()
-    act(() => void router.navigate(-1))
-    await closed(more)
-    expect(router.state.location.pathname + router.state.location.search).toBe(
-      '/admin/media/services?q=a',
-    )
-    more = await open()
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
-    await closed(more)
-    expect(router.state.location.search).toBe('?q=a')
-    // Nothing of it is left behind: Back leaves the page.
-    act(() => void router.navigate(-1))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/before'))
-  })
-
-  it('goes with the page chosen in it, and Back does not open it again', async () => {
-    const router = admin('/admin/inbox')
-    await open()
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('link', { name: 'Categories' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(router.state.location.pathname).toBe('/admin/media/categories')
-    act(() => void router.navigate(-1))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/admin/inbox'))
-    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
 

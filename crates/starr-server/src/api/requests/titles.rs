@@ -300,6 +300,8 @@ pub async fn list_request_titles(
     if !(1..=PAGE_MAX).contains(&limit) {
         return Err(ApiError::Validation("validation.limit"));
     }
+    // As the Inbox does: both say the same of what an answer leaves open.
+    state.db.settle_answers(state.clock.now()).await?;
     let adult = privacy::adult_open(&state, &session).await?;
     let shown = match query.music {
         Some(music) => Some(music.shown(&state).await?),

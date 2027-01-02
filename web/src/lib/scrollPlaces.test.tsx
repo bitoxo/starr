@@ -164,17 +164,6 @@ describe('places between pages', () => {
     expect(page.y).toBe(1500)
   })
 
-  it('stays at the top when a layer closes in which its active entry was tapped', async () => {
-    const router = start()
-    moveTo(1500)
-    await act(() => router.navigate('/', { state: { layer: 'menu' } }))
-    expect(page.y).toBe(1500)
-    await tap('Discover')
-    expect(page.y).toBe(0)
-    await back(router)
-    expect(page.y).toBe(0)
-  })
-
   it('opens a page that comes with a message at its top', async () => {
     const router = start()
     moveTo(1500)

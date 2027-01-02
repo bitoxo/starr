@@ -156,6 +156,14 @@ function answer(routes: Record<string, unknown>) {
   )
 }
 
+/** Picks an entry from the menu of a request's row, by keyboard. */
+async function chooseFromMenu(title: string, entry: string) {
+  fireEvent.keyDown(await screen.findByRole('button', { name: `More for ${title}` }), {
+    key: 'Enter',
+  })
+  fireEvent.click(await screen.findByRole('menuitem', { name: entry }))
+}
+
 describe('private area', () => {
   beforeEach(() => {
     api.GET.mockReset()
@@ -679,7 +687,7 @@ describe('private area', () => {
     fireEvent.click(screen.getByRole('button', { name: /^On its way/ }))
     await waitFor(() => expect(location()).toBe('/private/requests?state=active'))
     expect(screen.queryByRole('heading', { name: 'Scene A' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel the request for Scene B' }))
+    await chooseFromMenu('Scene B', 'Cancel request')
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText('Cancel this scene request?')).toBeTruthy()
     expect(dialog.textContent).not.toMatch(/season/i)
@@ -709,11 +717,10 @@ describe('private area', () => {
     const closed = { ...waiting, state: 'cancelled', canWithdraw: false, items: [] }
     answer({ '/api/v1/private/requests': [waiting, other] })
     const { client } = area('/private/requests')
-    const button = await screen.findByRole('button', { name: /^Withdraw .*Scene A/ })
-    button.focus()
+    const button = await screen.findByRole('button', { name: 'More for Scene A' })
     answer({ '/api/v1/private/requests': [closed, other] })
     api.POST.mockResolvedValue(ok(closed))
-    fireEvent.click(button)
+    await chooseFromMenu('Scene A', 'Withdraw')
     await waitFor(() => expect(button.isConnected).toBe(false))
     expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Scene A' }))
 
@@ -1065,7 +1072,7 @@ describe('private scene page', () => {
     const links = within(list).getAllByRole('link')
     expect(links.map((l) => l.getAttribute('aria-label'))).toEqual([
       'Scene B, Performer P, Oct 30, 2026, 38 min',
-      'Scene C, Performer P, Oct 30, 2026, 30 min, Available',
+      'Scene C, Performer P, Oct 30, 2026, 30 min, There',
     ])
     expect(links.map((l) => l.getAttribute('href'))).toEqual([
       `/private/scenes/${SCENE_B}`,
@@ -1087,10 +1094,7 @@ describe('private scene page', () => {
       requestedByMe: true,
       requestable: true,
       journey: {
-        steps: [
-          { step: 'requested', status: 'done' },
-          { step: 'awaiting_approval', status: 'current', note: 'can_withdraw' },
-        ],
+        steps: [{ step: 'awaiting_approval', status: 'current' }],
       },
     }
     const mine = {

@@ -9,21 +9,18 @@ import {
   PlusIcon,
   Trash2Icon,
 } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import {
   type AcquisitionService,
-  type MusicQuality,
   useAcquisitionServices,
   useAddAcquisitionService,
   useChangeAcquisitionService,
-  useMusicQuality,
   useOrderAcquisitionServices,
   useRemoveAcquisitionService,
   useReplaceAcquisitionKey,
-  useSetMusicQuality,
 } from '@/api/acquisitionServices'
 import { useApiErrorMessage } from '@/api/errors'
 import { ActionButton } from '@/components/ActionButton'
@@ -48,17 +45,17 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Label } from '@/components/ui/label'
-import { NativeSelect } from '@/components/ui/native-select'
+import { useAnchor } from '@/lib/anchor'
 import { ElevationCancelled, useElevation } from '@/lib/elevation'
 import { formatDateTime, formatRelative } from '@/lib/format'
+import { OWN_SERVICES } from '@/lib/services'
 
 import { AdminDocsLink } from './AdminDocsLink'
 import { KeyDialog } from './KeyDialog'
+import { MusicQuality } from './MusicQuality'
 
 const ADDRESS = '/api/v1/acquisition/wanted'
 const NAME_MAX = 64
-const QUALITIES: MusicQuality[] = ['best', 'lossless', 'compact']
 
 export const SERVICE_TONE: Record<AcquisitionService['state'], StatusTone> = {
   connected: 'ok',
@@ -90,9 +87,12 @@ export function OwnService({ wishlist }: { wishlist: boolean }) {
   const [asking, setAsking] = useState<Asking | null>(null)
   /** Shown once, in the dialog; gone when it closes. */
   const [created, setCreated] = useState<string | null>(null)
+  // Starr's own sorter has its own place (`Sorter`).
+  const services = list.data?.filter((s) => s.role === 'adapter')
+  const block = useAnchor<HTMLElement>(OWN_SERVICES.hash, services != null)
   if (list.isError && !list.data) {
     return (
-      <div role="alert" className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+      <div role="alert" className="flex flex-wrap items-center gap-2 px-5 py-5">
         <p className="text-sm text-bad">{t('ownService.unavailable')}</p>
         <Button size="sm" onClick={() => void list.refetch()}>
           {t('common:actions.retry')}
@@ -100,8 +100,6 @@ export function OwnService({ wishlist }: { wishlist: boolean }) {
       </div>
     )
   }
-  // Starr's own sorter has its own place (`Sorter`).
-  const services = list.data?.filter((s) => s.role === 'adapter')
   if (!services || (!wishlist && services.length === 0)) return null
 
   const showError = (error: unknown) => {
@@ -125,13 +123,14 @@ export function OwnService({ wishlist }: { wishlist: boolean }) {
 
   return (
     <section
-      id="own-services"
+      ref={block}
+      id={OWN_SERVICES.hash.slice(1)}
       aria-label={t('ownService.title')}
-      className="flex flex-col gap-3 border-t border-line pt-3"
+      className="flex flex-col gap-3 px-5 py-5"
     >
       <div>
         <div className="flex flex-wrap items-center gap-2">
-          <h5 className="font-medium text-text">{t('ownService.title')}</h5>
+          <h3 className="text-base font-semibold text-text">{t('ownService.title')}</h3>
           <StatusChip tone="neutral">{t('ownService.experimental')}</StatusChip>
         </div>
         <p className="max-w-prose text-sm text-text-2">
@@ -169,7 +168,8 @@ export function OwnService({ wishlist }: { wishlist: boolean }) {
       </Button>
       {services.length > 0 && (
         <>
-          <Quality />
+          {/* With Starr as the source, music's settings ask for it. */}
+          {!wishlist && <MusicQuality />}
           <dl>
             <Secret
               name={t('ownService.dialog.address')}
@@ -345,43 +345,6 @@ function Row({
         </DropdownMenuContent>
       </DropdownMenu>
     </li>
-  )
-}
-
-/** In which quality music is wanted; every service is told. */
-function Quality() {
-  const { t } = useTranslation('admin')
-  const errorMessage = useApiErrorMessage()
-  const quality = useMusicQuality(true)
-  const set = useSetMusicQuality()
-  const id = useId()
-  if (!quality.data) return null
-  const value = set.isPending ? set.variables : quality.data.quality
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id}>{t('ownService.quality.label')}</Label>
-      <div className="grid sm:max-w-xs">
-        <NativeSelect
-          id={id}
-          value={value}
-          aria-describedby={`${id}-hint`}
-          onChange={(event) =>
-            set.mutate(event.target.value as MusicQuality, {
-              onError: (error) => toast.error(errorMessage(error)),
-            })
-          }
-        >
-          {QUALITIES.map((q) => (
-            <option key={q} value={q}>
-              {t(`ownService.quality.${q}`)}
-            </option>
-          ))}
-        </NativeSelect>
-      </div>
-      <p id={`${id}-hint`} className="max-w-prose text-sm text-text-3">
-        {t('ownService.quality.hint')}
-      </p>
-    </div>
   )
 }
 

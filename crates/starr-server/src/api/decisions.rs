@@ -44,7 +44,7 @@ pub struct SorterDelivery {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DatedDecision {
     at: DateTime<Utc>,
-    /// The admin's username, with `admin_chose` and `admin_replaced`; absent
+    /// The admin's username, with the kinds `admin_…`; absent
     /// if it was not kept.
     by: Option<String>,
     #[serde(flatten)]
@@ -87,8 +87,9 @@ impl From<PastDelivery> for SorterDelivery {
 /// `too_little`, `not_all_fit`, `wrong_album`, `damaged`, `no_audio`,
 /// `rejected_before` (the same files were not wanted for this album),
 /// `not_better` (better files than those there are wanted).
-/// `admin_chose` (the edition) and `admin_replaced` (the old files could go for
-/// the new ones: `old`) are an admin's word (`by`) and never the sorter's.
+/// `admin_chose` (the edition), `admin_replaced` (the old files could go for
+/// the new ones: `old`) and `admin_kept_old` (they stay instead of the new
+/// ones: `old`) are an admin's word (`by`) and never the sorter's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = SorterDecisionKind)]
@@ -112,6 +113,7 @@ pub enum DecisionKindDto {
     NotBetter,
     AdminChose,
     AdminReplaced,
+    AdminKeptOld,
 }
 
 /// A decision and what it rests on. What does not belong to its kind is
@@ -276,6 +278,7 @@ impl From<DecisionKindDto> for DecisionKind {
             DecisionKindDto::NotBetter => Self::NotBetter,
             DecisionKindDto::AdminChose => Self::AdminChose,
             DecisionKindDto::AdminReplaced => Self::AdminReplaced,
+            DecisionKindDto::AdminKeptOld => Self::AdminKeptOld,
         }
     }
 }
@@ -302,6 +305,7 @@ impl From<DecisionKind> for DecisionKindDto {
             DecisionKind::NotBetter => Self::NotBetter,
             DecisionKind::AdminChose => Self::AdminChose,
             DecisionKind::AdminReplaced => Self::AdminReplaced,
+            DecisionKind::AdminKeptOld => Self::AdminKeptOld,
         }
     }
 }

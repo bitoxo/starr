@@ -184,10 +184,19 @@ async fn an_album_a_scan_did_not_find_is_not_recognised_at_once() {
         .await;
     s.navidrome.state().scans.files.clear();
     assert_eq!(s.entry("OK Computer").await["notRecognised"], false);
+    let note = async || s.journey(&s.noah).await["journey"]["steps"][1]["note"].clone();
+    assert_eq!(note().await, Value::Null);
     s.tick().await;
 
     let entry = s.entry("OK Computer").await;
     assert_eq!(entry["notRecognised"], true, "{entry}");
+    // The member reads that it takes longer, in the list and on its page.
+    assert_eq!(note().await, "takes_longer");
+    let page = s
+        .as_member(&s.noah, get(&format!("/api/v1/albums/{OK_COMPUTER}")))
+        .await;
+    let coming = &page.body["journeys"][0]["journey"]["steps"][1];
+    assert_eq!(coming["note"], "takes_longer", "{}", page.raw);
     assert!(entry["scannedAt"].is_string(), "{entry}");
     assert_eq!(s.inbox("albums_not_recognised").await.unwrap()["count"], 1);
     // The same files are no reason for another scan.

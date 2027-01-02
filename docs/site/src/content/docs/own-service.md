@@ -16,10 +16,10 @@ With [music without Lidarr](/music-without-lidarr/), approved albums wait until 
 
 What you add to your library, and whether you may, is up to you.
 
-## Add a service
+## Connect your own service
 
-1. Open **Media stack → Categories → Music**, tab **Services**. Under **Source**, in the card **Starr**, find **Services you run**.
-2. Select **Add a service**, give it a name, and confirm with your admin password, and with a code if two-step verification is on.
+1. Open **Services**. Under **Get and sort music**, find **Services you run**. It is there once Starr is the [source of music](/music-without-lidarr/#set-it-up).
+2. Select **Connect your own service**, give it a name, and confirm with your admin password, and with a code if two-step verification is on.
 3. Copy both, the key and the **Address for your service**, into it.
 
 Starr shows the key once and stores only its hash. **New key** in the menu of a service makes the old one stop at once.
@@ -201,14 +201,14 @@ Content-Type: application/json
 
 | `status` | When | What members see |
 | --- | --- | --- |
-| `accepted` | You have taken the album on. | Searching |
-| `searching` | You are looking for it. | Searching |
-| `downloading` | It is on its way; with `progress` from 0 to 1 if you know it. | Downloading 60% |
-| `importing` | You are tagging or moving the files. | Importing |
-| `delivered` | The files are complete and [where they belong](#where-the-files-go). You are done. | Arriving in Navidrome (the name of your music server), until the server has it |
-| `not_found` | You found nothing now, maybe later. The next service gets the album. | Searching |
-| `unavailable` | You can't get this album at all. The next service gets it. | Searching |
-| `failed` | Something went wrong, and you will try again. The album stays yours. | Searching; admins also read your `message`, or that you reported a problem |
+| `accepted` | You have taken the album on. | Coming |
+| `searching` | You are looking for it. | Coming |
+| `downloading` | It is on its way; with `progress` from 0 to 1 if you know it. | Coming; the line of the request fills with it |
+| `importing` | You are tagging or moving the files. | Coming |
+| `delivered` | The files are complete and [where they belong](#where-the-files-go). You are done. | Coming, until your music server has it; after an hour "Takes a little longer" |
+| `not_found` | You found nothing now, maybe later. The next service gets the album. | Coming; "Not found yet" once no service found it |
+| `unavailable` | You can't get this album at all. The next service gets it. | Coming; "It can't be had at the moment" once no service can get it |
+| `failed` | Something went wrong, and you will try again. The album stays yours. | Coming, "Takes a little longer"; admins also read your `message`, or that you reported a problem |
 
 `message` is optional: one line of plain text, at most 200 characters, for admins only. Put no secrets in it. Other fields are refused.
 
@@ -254,7 +254,7 @@ In the list of services, each one is **Connected**, **Not used yet**, **Paused**
 
 The Inbox has entries under **Fix**. Each is one entry, however many albums it is about, and names up to five of them, with links to their requests:
 
-- **A service needs you or has a problem:** it said hello with `attention`, or reported `failed`. One entry for each service, with its latest `message`. It goes away with the next hello or report, or 24 hours after `failed`.
+- **A service needs you or has a problem:** it said hello with `attention`, or reported `failed`. One entry for each service, with its latest `message`. It goes away with the next hello or report, or 24 hours after `failed`. If you only reported `failed`, it is listed but not counted, as you try again by yourself.
 - **A service doesn't call:** albums wait, and it hasn't called for 24 hours, or never since it got its key. If you don't use it any more, pause or remove it. For Starr's sorter 10 minutes are enough. Remove it if you don't use it: while it is paused, delivered albums still wait for it.
 - **Albums not recognized on your music server:** your music server has scanned since `delivered` and shows nothing of them, or an hour has passed and Starr doesn't know of a scan. Usually the files have no [MusicBrainz tags](/music-without-lidarr/#tag-your-files). The request says whether the server has scanned.
 

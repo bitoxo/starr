@@ -95,6 +95,8 @@ function sentence(
       return t('decisions.sentence.lengths_believed', { count: decision.lengths?.length ?? 0 })
     case 'replaced_old':
       return t('decisions.sentence.replaced_old', { count: decision.old?.count ?? 0 })
+    case 'admin_kept_old':
+      return t('decisions.sentence.admin_kept_old', { ...names, count: decision.old?.count ?? 0 })
     case 'admin_replaced':
       return t('decisions.sentence.admin_replaced', { ...names, count: decision.old?.count ?? 0 })
     case 'kept_old':

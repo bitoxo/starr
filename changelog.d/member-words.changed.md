@@ -1,0 +1,1 @@
+- **Requests for members**: one word says where a request is: Requested, Coming or There, and a second line only where it says more. Cancel and hide are in a menu.

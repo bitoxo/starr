@@ -40,7 +40,7 @@ import { QuotaNote } from '@/components/Allowance'
 import { Disclosure, Glide } from '@/components/Disclosure'
 import { FramedImage } from '@/components/FadeImage'
 import { Cover } from '@/components/Poster'
-import { AvailabilityChip, RequestStateChip } from '@/components/RequestStatus'
+import { AvailabilityChip } from '@/components/RequestStatus'
 import { JourneyStatusChip } from '@/components/StatusJourney'
 import { QueryError } from '@/components/QueryError'
 import { Skeleton } from '@/components/Skeleton'
@@ -57,7 +57,7 @@ import {
 import { useJourneyTitle } from '@/lib/journey'
 import { focusElement } from '@/lib/returnFocus'
 import { seasonBlock, selectableSeasons, toggleAll } from '@/lib/seasons'
-import { cardState, requestState } from '@/lib/states'
+import { cardState } from '@/lib/states'
 import { cn } from '@/lib/utils'
 
 /** A movie or series in the detail overlay (A7). */
@@ -89,11 +89,7 @@ function TitleView({ details }: { details: TitleDetails }) {
   useDetailAmbient(details.backdrop ? tmdbImage(details.backdrop, 'w300') : null)
   useDetailDocumentTitle(details.title)
 
-  // Downloaded already but not in a journey of the member's: say how close it is.
-  const state =
-    details.journeys.length === 0 && details.status === 'requested' && details.stage
-      ? requestState('in_progress', details.stage, details.arrivingIn)
-      : cardState(details)
+  const state = cardState(details)
   const anyOpen =
     isSeries && details.requestable && details.seasons.some((s) => seasonBlock(s) === null)
   const canRequestMovie =
@@ -125,17 +121,15 @@ function TitleView({ details }: { details: TitleDetails }) {
 
   const note = !details.requestable
     ? t('title.notRequestable')
-    : details.status === 'available' && details.openIn.length === 0
-      ? t('title.isAvailable')
-      : details.status === 'requested' && !details.requestedByMe && details.journeys.length === 0
-        ? t('title.isRequestedByOthers')
-        : isSeries && selected.size > 0
-          ? t('detail.seasonsChosen', { count: selected.size })
-          : isSeries && anyOpen
-            ? t('detail.chooseSeasonsHint')
-            : canRequestMovie
-              ? t('detail.requestHint')
-              : null
+    : details.status === 'requested' && !details.requestedByMe && details.journeys.length === 0
+      ? t('title.isRequestedByOthers')
+      : isSeries && selected.size > 0
+        ? t('detail.seasonsChosen', { count: selected.size })
+        : isSeries && anyOpen
+          ? t('detail.chooseSeasonsHint')
+          : canRequestMovie
+            ? t('detail.requestHint')
+            : null
 
   const { trailer } = details
   // Turned off meanwhile: turned on again, it starts with a tap, not by itself.
@@ -744,12 +738,6 @@ function SeasonRow({
         <span className="col-start-2 justify-self-start sm:col-start-auto sm:justify-self-end">
           {journey ? (
             <JourneyStatusChip journey={journey.journey} />
-          ) : season.status === 'requested' && season.stage ? (
-            <RequestStateChip
-              state="in_progress"
-              stage={season.stage}
-              arrivingIn={details.arrivingIn}
-            />
           ) : block === 'mine' ? (
             <span className="text-sm text-text-3">{t('title.blockMine')}</span>
           ) : (

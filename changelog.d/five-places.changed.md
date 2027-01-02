@@ -1,0 +1,1 @@
+- **Five places for admins**: Inbox, Requests, People, Services and Settings, on phones too. Categories, runs and security are under Settings, accounts under People. Old addresses still work.

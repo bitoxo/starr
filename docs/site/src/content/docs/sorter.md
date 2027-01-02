@@ -29,7 +29,7 @@ None of them may lie inside another.
 
 Starr has to run for this. If you begin with the example from step 2 and have no Starr yet, put your address into `STARR_PUBLIC_URL` and create the folders as its first lines say. Then start Starr alone with `docker compose up -d starr`, and set it up.
 
-Open **Media stack → Categories → Music**, tab **Services**. Under **Source**, in the card **Starr**, find **Sorter** and select **Set up the sorter**. Confirm with **Create key**, and with your password if Starr asks for it. Starr shows the key once. You can pause or remove the sorter in the same place, or give it a new key.
+With [Starr as the source](/music-without-lidarr/#set-it-up) of music, open **Services**. Under **Get and sort music**, find **Sorter** and select **Set up the sorter**. Confirm with **Create key**, and with your password if Starr asks for it. Starr shows the key once. You can pause or remove the sorter in the same place, or give it a new key.
 
 Save the key in a file `sorter.key` beside your `compose.yaml`. The user the sorter runs as must be able to read it, and nobody else should.
 
@@ -144,7 +144,7 @@ If an album is no longer wanted while a service loads it, or the service gives u
 - the album was first requested after you added this sorter,
 - and nothing in the folder has changed for a day.
 
-If you sent back what the sorter asked you about, and nobody waits for the album any more, no service gets the folder again. Then it goes the same way, also after a day without a change. Only files you had [taken after all](#take-it-back) stay.
+If you sent back what the sorter asked you about, or kept the old files instead, and nobody waits for the album any more, no service gets the folder again. Then it goes the same way, also after a day without a change. Only files that had been in `.starr-returned` before stay.
 
 It never does this with your files in `incoming/own`. While the sorter is paused, everything stays. What it doesn't clear, you can delete yourself once nobody waits for the album any more.
 
@@ -231,6 +231,8 @@ If you don't want what your services brought, select **Get it again**, or start 
 | `name_taken` | A file with that name is there already and is no part of the album. | Rename it or move it away. |
 | `tagging_failed` | The tags could not be written, or not read back. | Try another file, or tag it yourself. |
 | `wrong_album`, `incomplete` | Files you put there or changed yourself are another album, are damaged, or hold no music Starr can sort. | Replace them, or delete the folder. |
+
+**Faults of the set-up mend themselves once the cause is gone:** the sorter looks for a missing folder every 30 seconds, and after another fault, such as a full disk, it tries again within 30 minutes. `POST /api/v1/admin/sorting/retry` with `{}` has it do so at once with the albums that wait for it. With `{ "acquisitionId": 12 }` it tries one album again, whatever the reason was.
 
 ### The files aren't right
 
@@ -346,8 +348,25 @@ A signed-in admin can also do it [with the API](/music-without-lidarr/#call-star
 | `GET /api/v1/admin/acquisitions/<id>/sorting` | Shows the `question`: its `id`, the `candidates`, and under `replacement` the old files in the way. |
 | `PUT /api/v1/admin/acquisitions/<id>/sorting/edition` with `{ "question": "…", "edition": "…" }` | Chooses a candidate by its `edition.id`. |
 | `POST /api/v1/admin/acquisitions/<id>/sorting/replace` with `{ "question": "…" }` | Lets the sorter replace the files that the question lists. |
+| `POST /api/v1/admin/sorting/answers` with `{ "answers": [ … ] }` | Answers for several albums [at once](#several-answers-at-once). |
 
 `<id>` is the number of the album, as in the name of its folder. If the answer is `sorting.outdated`, the sorter asks something else by now: look at the question again.
+
+### Several answers at once
+
+With the API, one call answers for up to 200 albums. Each answer is one of these:
+
+| Answer | What it does |
+| --- | --- |
+| `{ "answer": "take", "acquisitionId": 12, "question": "…", "edition": "…" }` | Takes the files as this edition, one of the `candidates`. |
+| `{ "answer": "again", "acquisitionId": 13, "delivery": 3 }` | It is another album: [back to your service](#it-goes-back-to-your-service). |
+| `{ "answer": "keep_old", "acquisitionId": 14, "question": "…" }` | Your old files stay instead of the new ones. |
+
+The reply says for each album whether the answer was `taken`, came too late (`outdated`), or is `impossible` and why. One that fails holds up no other. Replacing old files isn't among them: that can't be undone here.
+
+The answers count after 10 seconds, also if you close the page or restart Starr. Until then, `DELETE /api/v1/admin/sorting/answers/<id>` with the `undo.id` from the reply takes all of them back. Later it says `sorting.too_late`. If the question changes within that time, nothing comes of the answer, and you are asked again.
+
+**If you keep the old files,** they are right for Starr from then on, complete or not: the album is available, everyone who asked for it gets a message, and nobody searches for better files. Once the new files have been at rest for a day, the sorter puts them into `incoming/.starr-returned` for 30 days. Files you put there yourself stay where they are, and so do new files that had been in `.starr-returned` before.
 
 ### Replace old files
 
@@ -379,7 +398,7 @@ Only what a service delivered goes back. What was returned lies in `incoming/.st
 
 ## When the sorter needs you
 
-If the disk is full, a folder isn't mounted or can't be written to, no album is at fault. Then the block **Sorter** of the music category shows **Needs attention**, with the reason, and the Inbox has an entry. The same happens if files keep changing although `.done` is there. It tries again by itself, after one minute at first and every 30 minutes later.
+If the disk is full, a folder isn't mounted or can't be written to, no album is at fault. Then **Sorter** under **Services** shows **Needs attention**, with the reason, and the Inbox has an entry. The same happens if files keep changing although `.done` is there. It tries again by itself, after one minute at first and every 30 minutes later.
 
 ### When it is stopped
 

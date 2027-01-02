@@ -24,7 +24,9 @@ export function lineFill(steps: BeadStep[], index: number): number {
   if (step.status !== 'current') return 0
   if (step.step === 'importing') return 1
   // Without a known percentage nothing is filled: never an invented one.
-  return step.step === 'downloading' ? Math.min(1, Math.max(0, step.progress ?? 0)) : 0
+  return step.step === 'downloading' || step.step === 'coming'
+    ? Math.min(1, Math.max(0, step.progress ?? 0))
+    : 0
 }
 
 /** What loops at a step, if work is under way there. */
@@ -36,6 +38,10 @@ export function beadWork(step: JourneyStep): BeadWork | null {
       return step.note === 'not_found' ? null : 'pulse'
     case 'arriving':
       return 'pulse'
+    case 'coming':
+      // Members: a note says why it waits; only `not_found_yet` is still being looked for.
+      if (step.note && step.note !== 'not_found_yet') return null
+      return step.progress ? 'flow' : 'pulse'
     case 'downloading':
       return step.progress ? 'flow' : 'pulse'
     case 'importing':

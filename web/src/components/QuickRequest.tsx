@@ -102,7 +102,7 @@ export function QuickRequest({
           {
             onSuccess: ({ request }) => {
               const pending = request.state === 'pending_approval'
-              setDone({ key: pending ? 'awaitingApproval' : 'approved' })
+              setDone({ key: pending ? 'requested' : 'coming' })
               toast(
                 t(pending ? 'discover.card.requestedPending' : 'discover.card.requestedApproved', {
                   title: card.title,

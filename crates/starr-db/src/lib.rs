@@ -427,11 +427,36 @@ macro_rules! delivered_at {
 }
 
 /// SQL: the columns of an [`acquisition_interface::ReportRow`] from
-/// `acquisition_offer offer`.
+/// `acquisition_offer offer`. While the answer of an admin waits, nobody is
+/// asked: it reads as if the sorter had it.
 macro_rules! report_columns {
     () => {
-        "offer.status AS report_status, offer.progress AS report_progress,
-         offer.code AS report_code, offer.message AS report_text, offer.reported_at"
+        concat!(
+            "iif(",
+            answer_waits!("offer.acquisition_id"),
+            ", 'sorting', offer.status) AS report_status, offer.progress AS report_progress, iif(",
+            answer_waits!("offer.acquisition_id"),
+            ", NULL, offer.code) AS report_code, iif(",
+            answer_waits!("offer.acquisition_id"),
+            ", NULL, offer.message) AS report_text, offer.reported_at"
+        )
+    };
+}
+
+/// SQL: an admin has answered what the sorter asks about acquisition `$id`,
+/// but that can still be undone (`sorter_answer`).
+macro_rules! answer_waits {
+    ($id:literal) => {
+        concat!(
+            "EXISTS (SELECT 1 FROM sorter_answer w
+                     JOIN acquisition_sorting wq ON wq.acquisition_id = w.acquisition_id
+                          AND wq.question IS w.question AND wq.delivery = w.delivery
+                     JOIN acquisition_offer wo ON wo.acquisition_id = w.acquisition_id
+                          AND wo.status IN ('unclear', 'rejected', 'sorting')
+                     WHERE w.acquisition_id = ",
+            $id,
+            ")"
+        )
     };
 }
 
@@ -487,6 +512,7 @@ pub mod runs;
 pub mod service_accounts;
 pub mod services;
 pub mod settings;
+pub mod sorter_answers;
 pub mod sorter_corrections;
 pub mod sorter_questions;
 #[cfg(test)]

@@ -64,10 +64,10 @@ describe('from press to result', () => {
     fireEvent.click(button)
     expect(api.POST).toHaveBeenCalledTimes(1)
     // Nothing is claimed before the answer.
-    expect(screen.queryByText('Waiting for approval')).toBeNull()
+    expect(screen.queryByText('Requested')).toBeNull()
     expect(document.activeElement).toBe(button)
     respond(answer)
-    const state = await screen.findByText('Waiting for approval')
+    const state = await screen.findByText('Requested')
     expect(state.closest('.result-in')).not.toBeNull()
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Details' }))
   })
@@ -86,7 +86,7 @@ describe('from press to result', () => {
     elsewhere.focus()
     await waitFor(() => expect(api.POST).toHaveBeenCalled())
     respond(answer)
-    await screen.findByText('Waiting for approval')
+    await screen.findByText('Requested')
     expect(document.activeElement).toBe(elsewhere)
   })
 

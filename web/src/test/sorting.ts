@@ -94,9 +94,17 @@ export function question(patch: Partial<AlbumQuestion> = {}): AlbumQuestion {
     service: 'Service A',
     came: 'brought',
     searching: false,
+    retry: false,
     answer: {
       question: 'q1',
-      edition: { id: 'e-2017', tracks: 12, fit: 10, left: 1 },
+      edition: {
+        id: 'e-2017',
+        date: '2017',
+        tracks: 12,
+        fit: 10,
+        left: 1,
+        missing: { count: 2, first: ['11 Eleven', '12 Twelve'] },
+      },
       editions: 2,
     },
     ...patch,

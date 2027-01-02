@@ -245,7 +245,7 @@ async fn two_albums_of_a_new_artist_reach_lidarr_after_approval() {
         .await;
     assert_eq!(mine.body["requestedByMe"], true);
     assert_eq!(
-        mine.body["journeys"][0]["journey"]["steps"][1]["step"],
+        mine.body["journeys"][0]["journey"]["steps"][0]["step"],
         "awaiting_approval"
     );
     // The album page has that album's journey alone.
@@ -557,7 +557,7 @@ async fn paused_writes_hold_albums_until_the_admin_resumes() {
     assert_eq!(res.body["preview"][0]["album"], "OK Computer");
     assert_eq!(res.body["preview"][1]["album"], "A Moon Shaped Pool");
     let journey = &s.my_requests(&s.noah).await[0]["items"][0]["journey"];
-    // Members see "approved"; the hold is an admin detail.
+    // Members see that it takes longer; the hold is an admin detail.
     assert!(!journey.to_string().contains("held"), "{journey}");
 
     s.admin(put(
@@ -718,8 +718,10 @@ async fn progress_and_a_blocked_import_come_from_lidarrs_queue() {
     );
     let request = &s.my_requests(&s.noah).await[0];
     let journey = request["items"][0]["journey"].to_string();
-    assert!(journey.contains("stuck_at_import"), "{journey}");
-    assert!(!journey.contains("not close enough"), "{journey}");
+    assert!(journey.contains("takes_longer"), "{journey}");
+    for reason in ["not close enough", "import", "warning"] {
+        assert!(!journey.contains(reason), "{journey}");
+    }
 
     // Imported: available, the queue entry gone.
     {
@@ -1144,7 +1146,7 @@ async fn albums_not_found_are_said_to_the_member_and_the_admin() {
             .as_array()
             .unwrap()
             .iter()
-            .find(|s| s["step"] == "searching")
+            .find(|s| s["status"] == "current")
             .unwrap()
             .clone()
     };

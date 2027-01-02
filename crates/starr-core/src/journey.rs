@@ -4,19 +4,23 @@
 //! item from the request's decision and history and the acquisition's live
 //! state, the web only renders it.
 //!
-//! At most about five points: searching, downloading and importing collapse
-//! into one "getting it" step unless one of them is current. Branches are
+//! Members see three points, in every category: requested, coming, there. A
+//! [`Note`] adds what is worth knowing, for example that it takes longer.
+//! They never see other members, admins' names, source names, raw source
+//! errors, or why something is held up: [`member_steps`] leaves them out
+//! here, once.
+//!
+//! Admins see at most about five points: searching, downloading and
+//! importing collapse into one "getting it" step unless one of them is current. Branches are
 //! notes on a step, not extra paths: a declined or withdrawn item ends after
 //! "requested", a failed one ends at the affected step. Items ended after
 //! approval end after their last step: cancelled (muted), revoked (red, with
 //! the reason) or removed from the library (muted, "you can request it
 //! again").
-//!
-//! Members never see other members, admins' names, source names or raw
-//! source errors; [`Audience::Member`] leaves them out here, once.
 
 use chrono::{DateTime, Utc};
 
+use crate::album_notes::Released;
 use crate::requests::{
     AcquisitionState, Decision, DownloadStage, NotFound, SearchStop, TracksThere,
 };
@@ -54,6 +58,8 @@ pub enum Step {
     GettingIt,
     /// The source has the files, the media server does not list them yet.
     Arriving,
+    /// Members only: everything between the approval and the media server.
+    Coming,
     /// Music by the wishlist, and no service of the admin's brings albums:
     /// it waits for files until the media server has it.
     Listed,
@@ -89,12 +95,12 @@ pub enum Note {
     /// The request was made by the member's follow of a label: the album
     /// is new on it ([`JourneyStep::detail`] names the label).
     NewOnLabel,
-    /// Members can withdraw until it is approved.
-    CanWithdraw,
-    /// Failed or stuck: members are told the admin knows.
+    /// Members only: it failed, and the admin knows.
     AdminTold,
-    /// The source cannot import the finished download.
-    StuckAtImport,
+    /// Members only: it does not go on by itself as it should. Never why.
+    TakesLonger,
+    /// Members only: it comes out later ([`JourneyStep::release`]).
+    NotOutYet,
     /// Some episodes are watchable, more follow.
     PartlyReady,
     /// No longer in the library: it can be requested again.
@@ -122,7 +128,7 @@ pub struct JourneyStep {
     pub status: StepStatus,
     /// When it happened (done steps) or began (current steps), if known.
     pub at: Option<DateTime<Utc>>,
-    /// Downloading: downloaded fraction 0–1.
+    /// Downloading and coming: downloaded fraction 0–1.
     pub progress: Option<f64>,
     pub note: Option<Note>,
     /// Text shown as is: the reject reason (everyone), the source's message
@@ -142,6 +148,8 @@ pub struct JourneyStep {
     pub reported: Option<(ReportStatus, DateTime<Utc>)>,
     /// With [`Note::PartlyReady`]: how much of the album is there, if known.
     pub tracks: Option<TracksThere>,
+    /// With [`Note::NotOutYet`].
+    pub release: Option<Released>,
 }
 
 impl JourneyStep {
@@ -159,6 +167,7 @@ impl JourneyStep {
             not_found: None,
             reported: None,
             tracks: None,
+            release: None,
         }
     }
 
@@ -261,6 +270,7 @@ pub struct AcquisitionFacts<'a> {
 
 /// Everything the journey is derived from.
 #[derive(Debug, Clone, Copy)]
+#[allow(clippy::struct_excessive_bools)] // independent facts about one item
 pub struct JourneyFacts<'a> {
     pub audience: Audience,
     /// `None` for an acquisition on its own (the admin's acquisitions).
@@ -277,11 +287,15 @@ pub struct JourneyFacts<'a> {
     /// server has it, and how it gets there is what is reported
     /// ([`AcquisitionFacts::report`]).
     pub wishlist: bool,
-    /// With `wishlist`: a service the admin runs brings albums. Members only
-    /// see that it is searched for.
+    /// With `wishlist`: a service the admin runs brings albums.
     pub adapters: bool,
     /// With `wishlist`, once it is there.
     pub by_word: Option<ByWord>,
+    /// It waits for an admin, or for longer than it should. Admins read why
+    /// from the facts above.
+    pub stuck: bool,
+    /// When it comes out, if that is still ahead.
+    pub release: Option<Released>,
 }
 
 impl JourneyFacts<'_> {
@@ -335,22 +349,194 @@ fn phase(acquisition: Option<&AcquisitionFacts<'_>>) -> Phase {
 /// The journey of one item for `facts.audience`.
 #[must_use]
 pub fn journey(facts: &JourneyFacts<'_>) -> Journey {
-    let admin = facts.audience == Audience::Admin;
     let phase = phase(facts.acquisition.as_ref());
+    let admin = facts.audience == Audience::Admin;
+    Journey {
+        steps: if admin {
+            admin_steps(facts, &phase)
+        } else {
+            facts
+                .request
+                .map_or_else(Vec::new, |r| member_steps(&r, facts, &phase))
+        },
+        source: facts.source.filter(|_| admin).map(str::to_owned),
+        library: facts.library.map(str::to_owned),
+        wishlist: facts.wishlist,
+        by_word: facts.by_word,
+    }
+}
+
+/// Three points: requested, coming, there. What happens in between is the
+/// admins' business; a note says what a member wants to know of it.
+fn member_steps(r: &RequestFacts<'_>, facts: &JourneyFacts<'_>, phase: &Phase) -> Vec<JourneyStep> {
+    let acquisition = facts.acquisition.as_ref();
+    let requested = requested_step(r);
+    let coming = |status| JourneyStep::new(Step::Coming, status);
+    let ready = |status| JourneyStep::new(Step::Ready, status);
+    match r.decision {
+        Decision::PendingApproval => vec![
+            JourneyStep {
+                step: Step::AwaitingApproval,
+                status: StepStatus::Current,
+                ..requested
+            },
+            coming(StepStatus::Upcoming),
+            ready(StepStatus::Upcoming),
+        ],
+        Decision::Removed => vec![
+            requested,
+            coming(StepStatus::Done),
+            ready(StepStatus::Done).at(acquisition.and_then(|a| a.available_at)),
+            end_step(r, acquisition),
+        ],
+        Decision::Rejected | Decision::Cancelled | Decision::Revoked => {
+            vec![requested, end_step(r, acquisition)]
+        }
+        Decision::Approved => match phase {
+            Phase::Cancelled => vec![
+                requested,
+                JourneyStep::new(Step::Cancelled, StepStatus::Ended),
+            ],
+            Phase::Failed => vec![requested, coming(StepStatus::Failed).note(Note::AdminTold)],
+            Phase::PartlyReady => {
+                let mut partly = ready(StepStatus::Current).note(Note::PartlyReady);
+                partly.tracks = acquisition.and_then(|a| a.tracks);
+                vec![requested, coming(StepStatus::Done), partly]
+            }
+            Phase::Ready => vec![
+                requested,
+                coming(StepStatus::Done),
+                ready(StepStatus::Done)
+                    .at(since_approval(r, acquisition.and_then(|a| a.available_at))),
+            ],
+            Phase::Waiting { .. }
+            | Phase::Searching
+            | Phase::Downloading
+            | Phase::Importing
+            | Phase::StuckImport
+            | Phase::Arriving => {
+                let mut step =
+                    coming(StepStatus::Current).at(r.decided_at.filter(|at| *at != r.requested_at));
+                step.note = member_note(facts, phase);
+                if step.note == Some(Note::NotOutYet) {
+                    step.release = facts.release;
+                }
+                if step.note.is_none() {
+                    step.progress = loaded(facts, phase);
+                }
+                vec![requested, step, ready(StepStatus::Upcoming)]
+            }
+        },
+    }
+}
+
+/// How much of an item that is coming has been loaded, as far as it is known.
+fn loaded(facts: &JourneyFacts<'_>, phase: &Phase) -> Option<f64> {
+    let acquisition = facts.acquisition.as_ref()?;
+    match phase {
+        Phase::Downloading => acquisition.progress,
+        Phase::Importing | Phase::Arriving => Some(1.0),
+        Phase::Searching if facts.wishlist => match acquisition.report?.status {
+            ReportStatus::Downloading => acquisition.report?.progress,
+            ReportStatus::Importing
+            | ReportStatus::Delivered
+            | ReportStatus::Sorting
+            | ReportStatus::Sorted => Some(1.0),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// What there is to say to a member about an item that is coming.
+fn member_note(facts: &JourneyFacts<'_>, phase: &Phase) -> Option<Note> {
+    let acquisition = facts.acquisition.as_ref();
+    if facts.stuck {
+        return Some(Note::TakesLonger);
+    }
+    let report = acquisition
+        .and_then(|a| a.report)
+        .filter(|_| facts.wishlist)
+        .map(|r| r.status);
+    // A service has found it: it is out, whatever the date says ("2027").
+    let found = matches!(
+        report,
+        Some(
+            ReportStatus::Downloading
+                | ReportStatus::Importing
+                | ReportStatus::Delivered
+                | ReportStatus::Sorting
+                | ReportStatus::Sorted
+        )
+    );
+    if facts.release.is_some()
+        && !found
+        && matches!(phase, Phase::Waiting { .. } | Phase::Searching)
+    {
+        return Some(Note::NotOutYet);
+    }
+    let waits = match phase {
+        Phase::Waiting { held } => {
+            *held
+                || acquisition
+                    .is_some_and(|a| a.metadata_wait_day.is_some() || a.next_attempt_at.is_some())
+        }
+        Phase::StuckImport => true,
+        Phase::Downloading => acquisition.is_some_and(|a| a.source_message.is_some()),
+        _ => false,
+    };
+    if waits {
+        return Some(Note::TakesLonger);
+    }
+    if !matches!(phase, Phase::Searching) {
+        return None;
+    }
+    if !facts.wishlist {
+        return acquisition.and_then(|a| a.not_found).map(not_found_note);
+    }
+    match report {
+        // The services are asked again later.
+        Some(ReportStatus::NotFound) => Some(Note::NotFoundYet),
+        Some(ReportStatus::Unavailable) => Some(Note::Unavailable),
+        _ => None,
+    }
+}
+
+/// While writes are paused the source goes on looking at new releases
+/// itself; unmonitored, nobody looks.
+fn not_found_note(not_found: NotFound) -> Note {
+    if not_found.stopped == Some(SearchStop::Unmonitored) {
+        Note::NotFound
+    } else {
+        Note::NotFoundYet
+    }
+}
+
+/// `at`, unless it is from before the member asked or an admin approved.
+/// Shared acquisitions may predate both (attached to one running or
+/// available already), and the steps would read as if they went back in time.
+fn since_approval(r: &RequestFacts<'_>, at: Option<DateTime<Utc>>) -> Option<DateTime<Utc>> {
+    let since = r
+        .decided_at
+        .map_or(r.requested_at, |d| d.max(r.requested_at));
+    at.filter(|t| *t >= since)
+}
+
+fn admin_steps(facts: &JourneyFacts<'_>, phase: &Phase) -> Vec<JourneyStep> {
     let mut steps = Vec::with_capacity(6);
     // The decision step is current while the source has not got it yet.
     let decided = match phase {
-        Phase::Waiting { held } if !(held && admin) => StepStatus::Current,
+        Phase::Waiting { held: false } => StepStatus::Current,
         _ => StepStatus::Done,
     };
     let approved = if let Some(r) = facts.request {
-        request_steps(&r, facts, admin, decided, &mut steps)
+        request_steps(&r, facts, decided, &mut steps)
     } else {
         let at = facts.acquisition.map(|a| a.created_at);
         steps.push(JourneyStep::new(Step::Approved, decided).at(at));
         true
     };
-    if let (Phase::Waiting { held: false }, Some(a)) = (&phase, facts.acquisition)
+    if let (Phase::Waiting { held: false }, Some(a)) = (phase, facts.acquisition)
         && let Some(step) = steps.iter_mut().find(|s| s.status == StepStatus::Current)
     {
         if let Some(day) = a.metadata_wait_day {
@@ -358,26 +544,17 @@ pub fn journey(facts: &JourneyFacts<'_>) -> Journey {
             step.wait_day = Some(day);
         } else if let Some(next) = a.next_attempt_at {
             step.note = Some(Note::TryingAgain);
-            if admin {
-                step.next_at = Some(next);
-                step.detail = a.last_error.map(str::to_owned);
-            }
+            step.next_at = Some(next);
+            step.detail = a.last_error.map(str::to_owned);
         }
     }
     if approved {
-        acquisition_steps(facts, &phase, &mut steps);
+        acquisition_steps(facts, phase, &mut steps);
     }
     if facts.direct {
         steps.retain(|s| s.step != Step::Arriving);
     }
-    let library = facts.library.map(str::to_owned);
-    Journey {
-        steps,
-        source: facts.source.filter(|_| admin).map(str::to_owned),
-        library,
-        wishlist: facts.wishlist,
-        by_word: facts.by_word,
-    }
+    steps
 }
 
 /// What comes after the approval.
@@ -389,8 +566,17 @@ const fn ahead(facts: &JourneyFacts<'_>) -> &'static [Step] {
     }
 }
 
+fn requested_step(r: &RequestFacts<'_>) -> JourneyStep {
+    let requested = JourneyStep::new(Step::Requested, StepStatus::Done).at(Some(r.requested_at));
+    match r.by_label {
+        Some(label) if r.by_follow => requested.note(Note::NewOnLabel).detail(Some(label)),
+        _ if r.by_follow => requested.note(Note::ByFollow),
+        _ => requested,
+    }
+}
+
 /// The approval step: automatic (mode `auto`, attached) or by an admin.
-fn approved_step(r: &RequestFacts<'_>, admin: bool, status: StepStatus) -> JourneyStep {
+fn approved_step(r: &RequestFacts<'_>, status: StepStatus) -> JourneyStep {
     // Approved together with the request and by no admin: mode `auto`, or
     // attached to a running acquisition. `decided_at` is always written
     // with the decision; without it (no such rows today) the approval
@@ -400,11 +586,34 @@ fn approved_step(r: &RequestFacts<'_>, admin: bool, status: StepStatus) -> Journ
         JourneyStep::new(Step::ApprovedAutomatically, status)
     } else {
         let mut step = JourneyStep::new(Step::Approved, status);
-        step.actor = r.decided_by.filter(|_| admin).map(str::to_owned);
+        step.actor = r.decided_by.map(str::to_owned);
         step
     };
     approved.at = r.decided_at;
     approved
+}
+
+/// The end of an item declined, withdrawn, cancelled, revoked or removed,
+/// without who ended it.
+fn end_step(r: &RequestFacts<'_>, acquisition: Option<&AcquisitionFacts<'_>>) -> JourneyStep {
+    match r.decision {
+        Decision::Rejected => JourneyStep::new(Step::Declined, StepStatus::Failed)
+            .at(r.decided_at)
+            .detail(r.reject_reason),
+        // Withdrawn before approval: no acquisition was ever linked.
+        Decision::Cancelled if acquisition.is_none() => {
+            JourneyStep::new(Step::Withdrawn, StepStatus::Ended).at(r.ended_at.or(r.decided_at))
+        }
+        Decision::Revoked => JourneyStep::new(Step::Revoked, StepStatus::Failed)
+            .at(r.ended_at)
+            .detail(r.revoke_reason),
+        Decision::Removed => JourneyStep::new(Step::Removed, StepStatus::Ended)
+            .at(r.ended_at)
+            .note(Note::RequestAgain),
+        Decision::Cancelled | Decision::PendingApproval | Decision::Approved => {
+            JourneyStep::new(Step::Cancelled, StepStatus::Ended).at(r.ended_at)
+        }
+    }
 }
 
 /// "Requested" and the decision; `false` when the journey ends there
@@ -412,101 +621,55 @@ fn approved_step(r: &RequestFacts<'_>, admin: bool, status: StepStatus) -> Journ
 fn request_steps(
     r: &RequestFacts<'_>,
     facts: &JourneyFacts<'_>,
-    admin: bool,
     decided: StepStatus,
     steps: &mut Vec<JourneyStep>,
 ) -> bool {
     let acquisition = facts.acquisition.as_ref();
-    let mut requested =
-        JourneyStep::new(Step::Requested, StepStatus::Done).at(Some(r.requested_at));
-    if r.by_follow {
-        requested = match r.by_label {
-            Some(label) => requested.note(Note::NewOnLabel).detail(Some(label)),
-            None => requested.note(Note::ByFollow),
-        };
-    }
-    steps.push(requested);
-    let actor = r.decided_by.filter(|_| admin).map(str::to_owned);
+    steps.push(requested_step(r));
     match r.decision {
         Decision::PendingApproval => {
-            let mut waiting = JourneyStep::new(Step::AwaitingApproval, StepStatus::Current);
-            if !admin {
-                waiting = waiting.note(Note::CanWithdraw);
-            }
-            steps.push(waiting);
+            steps.push(JourneyStep::new(
+                Step::AwaitingApproval,
+                StepStatus::Current,
+            ));
             upcoming(steps, ahead(facts));
             false
         }
-        Decision::Rejected => {
-            let mut declined = JourneyStep::new(Step::Declined, StepStatus::Failed)
-                .at(r.decided_at)
-                .detail(r.reject_reason);
-            declined.actor = actor;
-            steps.push(declined);
-            false
-        }
-        // Withdrawn before approval: no acquisition was ever linked.
-        Decision::Cancelled if acquisition.is_none() => {
-            steps.push(
-                JourneyStep::new(Step::Withdrawn, StepStatus::Ended)
-                    .at(r.ended_at.or(r.decided_at)),
-            );
-            false
-        }
-        Decision::Cancelled | Decision::Revoked | Decision::Removed => {
-            ended_steps(r, acquisition, admin, steps);
-            false
-        }
         Decision::Approved => {
-            steps.push(approved_step(r, admin, decided));
+            steps.push(approved_step(r, decided));
             true
         }
-    }
-}
-
-/// The end of an item cancelled, revoked or removed: the approval when
-/// there was one, for a removed item the time it was ready, and the
-/// ending itself.
-fn ended_steps(
-    r: &RequestFacts<'_>,
-    acquisition: Option<&AcquisitionFacts<'_>>,
-    admin: bool,
-    steps: &mut Vec<JourneyStep>,
-) {
-    if acquisition.is_some() {
-        steps.push(approved_step(r, admin, StepStatus::Done));
-    }
-    let mut end = match r.decision {
-        Decision::Revoked => {
-            JourneyStep::new(Step::Revoked, StepStatus::Failed).detail(r.revoke_reason)
+        Decision::Rejected | Decision::Cancelled | Decision::Revoked | Decision::Removed => {
+            let mut end = end_step(r, acquisition);
+            end.actor = match end.step {
+                Step::Declined => r.decided_by,
+                Step::Withdrawn => None,
+                _ => r.ended_by,
+            }
+            .map(str::to_owned);
+            if acquisition.is_some() && r.decision != Decision::Rejected {
+                steps.push(approved_step(r, StepStatus::Done));
+            }
+            if r.decision == Decision::Removed {
+                steps.push(
+                    JourneyStep::new(Step::Ready, StepStatus::Done)
+                        .at(acquisition.and_then(|a| a.available_at)),
+                );
+            }
+            steps.push(end);
+            false
         }
-        Decision::Removed => {
-            steps.push(
-                JourneyStep::new(Step::Ready, StepStatus::Done)
-                    .at(acquisition.and_then(|a| a.available_at)),
-            );
-            JourneyStep::new(Step::Removed, StepStatus::Ended).note(Note::RequestAgain)
-        }
-        _ => JourneyStep::new(Step::Cancelled, StepStatus::Ended),
     }
-    .at(r.ended_at);
-    end.actor = r.ended_by.filter(|_| admin).map(str::to_owned);
-    steps.push(end);
 }
 
 /// The steps after approval, from the acquisition's live state.
 fn acquisition_steps(facts: &JourneyFacts<'_>, phase: &Phase, steps: &mut Vec<JourneyStep>) {
-    let admin = facts.audience == Audience::Admin;
     let acquisition = facts.acquisition.as_ref();
-    // Shared acquisitions may predate the member's request or its approval
-    // (attached to one running or available already); times before those
-    // would read as if the steps went back in time.
-    let since = facts.request.map(|r| {
-        r.decided_at
-            .map_or(r.requested_at, |d| d.max(r.requested_at))
-    });
-    let after = |at: Option<DateTime<Utc>>| at.filter(|t| since.is_none_or(|s| *t >= s));
-    let message = acquisition.and_then(|a| a.source_message).filter(|_| admin);
+    let after = |at| match facts.request {
+        Some(r) => since_approval(&r, at),
+        None => at,
+    };
+    let message = acquisition.and_then(|a| a.source_message);
     let stage_since = after(acquisition.and_then(|a| a.stage_since));
     let handed = if facts.waits_for_files() {
         Step::Listed
@@ -515,7 +678,7 @@ fn acquisition_steps(facts: &JourneyFacts<'_>, phase: &Phase, steps: &mut Vec<Jo
     };
     match *phase {
         Phase::Waiting { held } => {
-            if held && admin {
+            if held {
                 steps.push(JourneyStep::new(Step::Held, StepStatus::Warning));
             }
             upcoming(steps, ahead(facts));
@@ -523,20 +686,14 @@ fn acquisition_steps(facts: &JourneyFacts<'_>, phase: &Phase, steps: &mut Vec<Jo
         Phase::Searching if facts.wishlist => {
             let wanted = JourneyStep::new(handed, StepStatus::Current)
                 .at(after(acquisition.and_then(|a| a.submitted_at)));
-            wanted_steps(acquisition.and_then(|a| a.report), wanted, admin, steps);
+            wanted_steps(acquisition.and_then(|a| a.report), wanted, steps);
         }
         Phase::Searching => {
             let mut step = JourneyStep::new(Step::Searching, StepStatus::Current)
                 .at(after(acquisition.and_then(|a| a.submitted_at)));
             if let Some(not_found) = acquisition.and_then(|a| a.not_found) {
-                // While writes are paused the source goes on looking at new
-                // releases itself; unmonitored, nobody looks.
-                step = step.note(if not_found.stopped == Some(SearchStop::Unmonitored) {
-                    Note::NotFound
-                } else {
-                    Note::NotFoundYet
-                });
-                step.not_found = admin.then_some(not_found);
+                step = step.note(not_found_note(not_found));
+                step.not_found = Some(not_found);
             }
             current(steps, step, &[Step::Arriving, Step::Ready]);
         }
@@ -556,12 +713,7 @@ fn acquisition_steps(facts: &JourneyFacts<'_>, phase: &Phase, steps: &mut Vec<Jo
             &[Step::Arriving, Step::Ready],
         ),
         Phase::StuckImport => {
-            let step = JourneyStep::new(Step::Importing, StepStatus::Warning);
-            let step = if admin {
-                step.detail(message)
-            } else {
-                step.note(Note::StuckAtImport)
-            };
+            let step = JourneyStep::new(Step::Importing, StepStatus::Warning).detail(message);
             current(steps, step, &[Step::Arriving, Step::Ready]);
         }
         Phase::Arriving => {
@@ -592,26 +744,17 @@ fn acquisition_steps(facts: &JourneyFacts<'_>, phase: &Phase, steps: &mut Vec<Jo
         // Only a submission fails today (`record_submit_failure`), so the
         // failure belongs to "searching" (handing it to the source).
         Phase::Failed => {
-            let step = JourneyStep::new(handed, StepStatus::Failed);
-            steps.push(if admin {
-                step.detail(acquisition.and_then(|a| a.last_error))
-            } else {
-                step.note(Note::AdminTold)
-            });
+            steps.push(
+                JourneyStep::new(handed, StepStatus::Failed)
+                    .detail(acquisition.and_then(|a| a.last_error)),
+            );
         }
     }
 }
 
 /// An album on the wishlist: `wanted`, or where a service the admin runs
-/// reports it to be. Members see that like the progress of any other source:
-/// without the service's words, and without a failure, since the album is
-/// still wanted.
-fn wanted_steps(
-    report: Option<&ServiceReport>,
-    wanted: JourneyStep,
-    admin: bool,
-    steps: &mut Vec<JourneyStep>,
-) {
+/// reports it to be.
+fn wanted_steps(report: Option<&ServiceReport>, wanted: JourneyStep, steps: &mut Vec<JourneyStep>) {
     let next = |step: Step| -> &'static [Step] {
         match step {
             Step::Listed | Step::Arriving => &[Step::Ready],
@@ -625,11 +768,7 @@ fn wanted_steps(
     };
     let mut step = match report.status {
         ReportStatus::Failed => JourneyStep {
-            status: if admin {
-                StepStatus::Warning
-            } else {
-                StepStatus::Current
-            },
+            status: StepStatus::Warning,
             ..wanted
         },
         ReportStatus::Unavailable => {
@@ -645,7 +784,6 @@ fn wanted_steps(
         }
         ReportStatus::Downloading => JourneyStep::new(Step::Downloading, StepStatus::Current),
         ReportStatus::Importing => JourneyStep::new(Step::Importing, StepStatus::Current),
-        // Sorting is the admin's business: members see the album arriving.
         ReportStatus::Delivered
         | ReportStatus::Sorting
         | ReportStatus::Sorted
@@ -657,7 +795,7 @@ fn wanted_steps(
                 report.status,
                 ReportStatus::Unclear | ReportStatus::Rejected
             );
-            let status = if admin && stuck {
+            let status = if stuck {
                 StepStatus::Warning
             } else {
                 StepStatus::Current
@@ -666,10 +804,8 @@ fn wanted_steps(
         }
     };
     step.progress = report.progress;
-    if admin {
-        step.detail.clone_from(&report.text);
-        step.reported = Some((report.status, report.at));
-    }
+    step.detail.clone_from(&report.text);
+    step.reported = Some((report.status, report.at));
     let next = next(step.step);
     current(steps, step, next);
 }
@@ -695,7 +831,7 @@ mod tests {
 
     use AcquisitionState as A;
     use Step::{
-        Approved, ApprovedAutomatically, Arriving, AwaitingApproval, Declined, Downloading,
+        Approved, ApprovedAutomatically, Arriving, AwaitingApproval, Coming, Declined, Downloading,
         GettingIt, Held, Importing, Ready, Requested, Searching, Withdrawn,
     };
     use StepStatus::{Current, Done, Ended, Failed, Upcoming, Warning};
@@ -738,30 +874,28 @@ mod tests {
         ));
         assert_eq!(
             shape(&cancelled),
-            vec![(Requested, Done), (Approved, Done), (Cancelled, Ended)]
+            vec![(Requested, Done), (Cancelled, Ended)]
         );
-        assert_eq!(cancelled.steps[2].at, Some(t(50)));
+        assert_eq!(cancelled.steps[1].at, Some(t(50)));
         // Members never see who ended it.
         assert!(cancelled.steps.iter().all(|s| s.actor.is_none()));
 
         let mut revoked_facts = ended(Decision::Revoked, "root");
         revoked_facts.revoke_reason = Some("not for this server");
-        for audience in [Audience::Member, Audience::Admin] {
+        for (audience, before) in [
+            (Audience::Member, vec![(Requested, Done)]),
+            (Audience::Admin, vec![(Requested, Done), (Approved, Done)]),
+        ] {
             let revoked = journey(&facts(
                 audience,
                 Some(revoked_facts),
                 Some(acquisition(A::Downloading)),
             ));
-            assert_eq!(
-                shape(&revoked),
-                vec![(Requested, Done), (Approved, Done), (Revoked, Failed)]
-            );
+            assert_eq!(shape(&revoked), [before, vec![(Revoked, Failed)]].concat());
+            let end = revoked.steps.last().unwrap();
             // The reason is for everyone, like a reject reason.
-            assert_eq!(
-                revoked.steps[2].detail.as_deref(),
-                Some("not for this server")
-            );
-            let actor = revoked.steps[2].actor.as_deref();
+            assert_eq!(end.detail.as_deref(), Some("not for this server"));
+            let actor = end.actor.as_deref();
             assert_eq!(actor, (audience == Audience::Admin).then_some("root"));
         }
 
@@ -782,7 +916,7 @@ mod tests {
             shape(&removed),
             vec![
                 (Requested, Done),
-                (Approved, Done),
+                (Coming, Done),
                 (Ready, Done),
                 (Removed, Ended)
             ]
@@ -822,38 +956,27 @@ mod tests {
     #[test]
     fn a_report_shows_on_the_wishlist_with_its_words_to_admins_only() {
         use ReportStatus as R;
-        for (status, member, admin) in [
+        let arriving = |status| vec![(GettingIt, Done), (Arriving, status)];
+        for (status, admin, note) in [
             (R::Accepted, vec![(Searching, Current)], None),
             (R::Searching, vec![(Searching, Current)], None),
             (R::Downloading, vec![(Downloading, Current)], None),
             (R::Importing, vec![(Importing, Current)], None),
+            (R::Delivered, arriving(Current), None),
             (
-                R::Delivered,
-                vec![(GettingIt, Done), (Arriving, Current)],
-                None,
-            ),
-            (R::NotFound, vec![(Searching, Current)], None),
-            (R::Unavailable, vec![(Searching, Current)], None),
-            (
-                R::Sorting,
-                vec![(GettingIt, Done), (Arriving, Current)],
-                None,
-            ),
-            (
-                R::Sorted,
-                vec![(GettingIt, Done), (Arriving, Current)],
-                None,
-            ),
-            (
-                R::Unclear,
-                vec![(GettingIt, Done), (Arriving, Current)],
-                Some(vec![(GettingIt, Done), (Arriving, Warning)]),
-            ),
-            (
-                R::Failed,
+                R::NotFound,
                 vec![(Searching, Current)],
-                Some(vec![(Searching, Warning)]),
+                Some(Note::NotFoundYet),
             ),
+            (
+                R::Unavailable,
+                vec![(Searching, Current)],
+                Some(Note::Unavailable),
+            ),
+            (R::Sorting, arriving(Current), None),
+            (R::Sorted, arriving(Current), None),
+            (R::Unclear, arriving(Warning), None),
+            (R::Failed, vec![(Searching, Warning)], None),
         ] {
             let report = ServiceReport {
                 status,
@@ -876,22 +999,23 @@ mod tests {
             let mut f = facts(Audience::Member, Some(auto()), Some(listed));
             f.wishlist = true;
             f.adapters = true;
-            let j = journey(&f);
-            assert_eq!(reached(&j), member);
-            let step = told(&j);
+            let step = told(&journey(&f));
+            assert_eq!((step.step, step.status), (Coming, Current));
             assert_eq!((step.detail, step.reported), (None, None));
-            assert_eq!(step.progress, report.progress);
-            let note = match status {
-                R::NotFound => Some(Note::NotFound),
-                R::Unavailable => Some(Note::Unavailable),
-                _ => None,
-            };
             assert_eq!(step.note, note);
+            if status == R::Downloading {
+                assert_eq!(step.progress, Some(0.6));
+            }
+            // Delivered before, and not recognised: that is what holds it up.
+            f.stuck = true;
+            assert_eq!(told(&journey(&f)).note, Some(Note::TakesLonger));
+            f.stuck = false;
 
             f.audience = Audience::Admin;
             let j = journey(&f);
-            assert_eq!(reached(&j), admin.unwrap_or(member));
+            assert_eq!(reached(&j), admin);
             let step = told(&j);
+            assert_eq!(step.progress, report.progress);
             assert_eq!(step.detail.as_deref(), Some("no source"));
             assert_eq!(step.reported, Some((status, t(50))));
 
@@ -921,7 +1045,7 @@ mod tests {
         };
         let step = |a: AcquisitionFacts<'static>, audience| {
             let j = journey(&facts(audience, Some(auto()), Some(a)));
-            j.steps.into_iter().find(|s| s.step == Searching).unwrap()
+            j.steps.into_iter().find(|s| s.status == Current).unwrap()
         };
         assert_eq!(step(searching, Audience::Member).note, None);
         searching.not_found = Some(told);
@@ -951,25 +1075,23 @@ mod tests {
         let mut waiting = acquisition(A::Pending);
         waiting.metadata_wait_day = Some(3);
         waiting.last_error = Some("Lidarr's metadata does not know album x");
-        for audience in [Audience::Member, Audience::Admin] {
-            for request in [Some(auto()), None] {
-                let j = journey(&facts(audience, request, Some(waiting)));
-                let current: Vec<_> = j.steps.iter().filter(|s| s.status == Current).collect();
-                assert_eq!(current.len(), 1, "{j:?}");
-                assert_eq!(current[0].note, Some(Note::AwaitingMetadata));
-                assert_eq!(current[0].wait_day, Some(3));
-                // Waiting, not failed: no error shown.
-                assert!(
-                    j.steps
-                        .iter()
-                        .all(|s| s.status != Failed && s.detail.is_none())
-                );
-            }
+        for request in [Some(auto()), None] {
+            let j = journey(&facts(Audience::Admin, request, Some(waiting)));
+            let current: Vec<_> = j.steps.iter().filter(|s| s.status == Current).collect();
+            assert_eq!(current.len(), 1, "{j:?}");
+            assert_eq!(current[0].note, Some(Note::AwaitingMetadata));
+            assert_eq!(current[0].wait_day, Some(3));
+            // Waiting, not failed: no error shown.
+            assert!(
+                j.steps
+                    .iter()
+                    .all(|s| s.status != Failed && s.detail.is_none())
+            );
         }
         // Held (writes paused) says so instead; failed for good is a failure.
         let mut held = waiting;
         held.held = true;
-        let j = journey(&facts(Audience::Member, Some(auto()), Some(held)));
+        let j = journey(&facts(Audience::Admin, Some(auto()), Some(held)));
         assert!(
             j.steps
                 .iter()
@@ -977,7 +1099,7 @@ mod tests {
         );
         let mut failed = waiting;
         failed.state = A::Failed;
-        let j = journey(&facts(Audience::Member, Some(auto()), Some(failed)));
+        let j = journey(&facts(Audience::Admin, Some(auto()), Some(failed)));
         assert!(
             j.steps
                 .iter()
@@ -1001,7 +1123,7 @@ mod tests {
         assert_eq!(admin.detail.as_deref(), trying.last_error);
         // Members: that it takes longer, not why or when.
         let member = step(Audience::Member, trying).unwrap();
-        assert_eq!(member.note, Some(Note::TryingAgain));
+        assert_eq!(member.note, Some(Note::TakesLonger));
         assert_eq!((member.next_at, member.detail), (None, None));
         // The wait for metadata and a pause say so instead.
         let mut waiting = trying;
@@ -1012,7 +1134,107 @@ mod tests {
         );
         let mut held = trying;
         held.held = true;
-        assert_eq!(step(Audience::Member, held).unwrap().note, None);
+        assert_eq!(step(Audience::Admin, held), None);
+    }
+
+    #[test]
+    fn members_read_that_it_takes_longer_and_never_why() {
+        let with = |state, f: fn(&mut AcquisitionFacts<'static>)| {
+            let mut a = acquisition(state);
+            f(&mut a);
+            a
+        };
+        for (name, a) in [
+            ("writes paused", with(A::Pending, |a| a.held = true)),
+            (
+                "the source does not know it",
+                with(A::Pending, |a| a.metadata_wait_day = Some(3)),
+            ),
+            (
+                "not handed over",
+                with(A::Pending, |a| {
+                    a.next_attempt_at = Some(t(35));
+                    a.last_error = Some("connection refused");
+                }),
+            ),
+            (
+                "stalled download",
+                with(A::Downloading, |a| {
+                    a.progress = Some(0.3);
+                    a.source_message = Some("Stalled");
+                }),
+            ),
+            (
+                "import blocked",
+                with(A::Downloading, |a| {
+                    a.progress = Some(1.0);
+                    a.source_message = Some("Sample file");
+                }),
+            ),
+        ] {
+            let j = journey(&facts(Audience::Member, Some(approved_by_admin()), Some(a)));
+            let expected = JourneyStep::new(Coming, Current)
+                .at(Some(t(30)))
+                .note(Note::TakesLonger);
+            assert_eq!(j.steps[1], expected, "{name}");
+        }
+        // Nothing to say while all goes well, nor once it is there.
+        let mut f = facts(
+            Audience::Member,
+            Some(approved_by_admin()),
+            Some(acquisition(A::Downloading)),
+        );
+        assert_eq!(journey(&f).steps[1].note, None);
+        f.stuck = true;
+        assert_eq!(journey(&f).steps[1].note, Some(Note::TakesLonger));
+        f.acquisition = Some(acquisition(A::Available));
+        assert!(journey(&f).steps.iter().all(|s| s.note.is_none()));
+    }
+
+    #[test]
+    fn what_is_not_out_yet_says_when_instead_of_a_delay() {
+        let out = Released::parse("2027-03");
+        let mut waiting = acquisition(A::Pending);
+        waiting.metadata_wait_day = Some(3);
+        for a in [None, Some(waiting), Some(acquisition(A::Submitted))] {
+            let mut f = facts(Audience::Member, Some(auto()), a);
+            f.release = out;
+            let step = journey(&f).steps.remove(1);
+            assert_eq!((step.note, step.release), (Some(Note::NotOutYet), out));
+        }
+        // Some of it is there already, or it came early.
+        for state in [A::PartiallyAvailable, A::Available, A::Failed] {
+            let mut f = facts(Audience::Member, Some(auto()), Some(acquisition(state)));
+            f.release = out;
+            assert!(journey(&f).steps.iter().all(|s| s.release.is_none()));
+        }
+        // A service has found it: only the year was known.
+        let mut report = ServiceReport {
+            status: ReportStatus::Downloading,
+            progress: Some(0.6),
+            code: None,
+            text: None,
+            at: t(50),
+        };
+        for (status, note) in [
+            (ReportStatus::Downloading, None),
+            (ReportStatus::Sorted, None),
+            (ReportStatus::Searching, Some(Note::NotOutYet)),
+            (ReportStatus::NotFound, Some(Note::NotOutYet)),
+        ] {
+            report.status = status;
+            let mut listed = acquisition(A::Submitted);
+            listed.report = Some(&report);
+            let mut f = facts(Audience::Member, Some(auto()), Some(listed));
+            f.wishlist = true;
+            f.release = Released::parse("2027");
+            assert_eq!(journey(&f).steps[1].note, note, "{status:?}");
+        }
+        // Somebody has to do something: the date explains nothing then.
+        let mut f = facts(Audience::Member, Some(auto()), Some(waiting));
+        f.release = out;
+        f.stuck = true;
+        assert_eq!(journey(&f).steps[1].note, Some(Note::TakesLonger));
     }
 
     fn facts<'a>(
@@ -1030,6 +1252,8 @@ mod tests {
             wishlist: false,
             adapters: false,
             by_word: None,
+            stuck: false,
+            release: None,
         }
     }
 
@@ -1051,7 +1275,7 @@ mod tests {
     fn a_direct_source_has_no_arriving_step() {
         // Podcasts: Audiobookshelf is source and library in one.
         for acquisition in [None, Some(acquisition(A::Submitted))] {
-            let mut f = facts(Audience::Member, Some(auto()), acquisition);
+            let mut f = facts(Audience::Admin, Some(auto()), acquisition);
             f.direct = true;
             assert!(
                 journey(&f).steps.iter().all(|s| s.step != Arriving),
@@ -1111,14 +1335,12 @@ mod tests {
             ),
             (None, Some(failed), vec![(Approved, Done), (Listed, Failed)]),
         ];
-        for audience in [Audience::Member, Audience::Admin] {
-            for (request, acquisition, expected) in &cases {
-                let mut f = facts(audience, *request, *acquisition);
-                f.wishlist = true;
-                let j = journey(&f);
-                assert_eq!(shape(&j), *expected);
-                assert!(j.wishlist);
-            }
+        for (request, acquisition, expected) in &cases {
+            let mut f = facts(Audience::Admin, *request, *acquisition);
+            f.wishlist = true;
+            let j = journey(&f);
+            assert_eq!(shape(&j), *expected);
+            assert!(j.wishlist);
         }
     }
 
@@ -1152,6 +1374,7 @@ mod tests {
             Option<RequestFacts<'static>>,
             Option<AcquisitionFacts<'static>>,
             Vec<(Step, StepStatus)>,
+            Vec<(Step, StepStatus)>,
         );
         let with = |state, f: fn(&mut AcquisitionFacts<'static>)| {
             let mut a = acquisition(state);
@@ -1170,17 +1393,24 @@ mod tests {
                     (Arriving, Upcoming),
                     (Ready, Upcoming),
                 ],
+                vec![
+                    (AwaitingApproval, Current),
+                    (Coming, Upcoming),
+                    (Ready, Upcoming),
+                ],
             ),
             (
                 "declined ends after requested",
                 Some(request(Decision::Rejected, Some(t(30)))),
                 None,
                 vec![(Requested, Done), (Declined, Failed)],
+                vec![(Requested, Done), (Declined, Failed)],
             ),
             (
                 "withdrawn ends quietly",
                 Some(request(Decision::Cancelled, Some(t(30)))),
                 None,
+                vec![(Requested, Done), (Withdrawn, Ended)],
                 vec![(Requested, Done), (Withdrawn, Ended)],
             ),
             (
@@ -1194,6 +1424,7 @@ mod tests {
                     (Arriving, Upcoming),
                     (Ready, Upcoming),
                 ],
+                vec![(Requested, Done), (Coming, Current), (Ready, Upcoming)],
             ),
             (
                 "auto mode",
@@ -1206,18 +1437,21 @@ mod tests {
                     (Arriving, Upcoming),
                     (Ready, Upcoming),
                 ],
+                vec![(Requested, Done), (Coming, Current), (Ready, Upcoming)],
             ),
             (
-                "members never see held",
+                "writes paused",
                 Some(approved_by_admin()),
                 with(A::Pending, |a| a.held = true),
                 vec![
                     (Requested, Done),
-                    (Approved, Current),
+                    (Approved, Done),
+                    (Held, Warning),
                     (GettingIt, Upcoming),
                     (Arriving, Upcoming),
                     (Ready, Upcoming),
                 ],
+                vec![(Requested, Done), (Coming, Current), (Ready, Upcoming)],
             ),
             (
                 "searching",
@@ -1230,6 +1464,7 @@ mod tests {
                     (Arriving, Upcoming),
                     (Ready, Upcoming),
                 ],
+                vec![(Requested, Done), (Coming, Current), (Ready, Upcoming)],
             ),
             (
                 "downloading",
@@ -1242,6 +1477,7 @@ mod tests {
                     (Arriving, Upcoming),
                     (Ready, Upcoming),
                 ],
+                vec![(Requested, Done), (Coming, Current), (Ready, Upcoming)],
             ),
             (
                 "importing",
@@ -1254,6 +1490,7 @@ mod tests {
                     (Arriving, Upcoming),
                     (Ready, Upcoming),
                 ],
+                vec![(Requested, Done), (Coming, Current), (Ready, Upcoming)],
             ),
             (
                 "import blocked by the source",
@@ -1269,6 +1506,7 @@ mod tests {
                     (Arriving, Upcoming),
                     (Ready, Upcoming),
                 ],
+                vec![(Requested, Done), (Coming, Current), (Ready, Upcoming)],
             ),
             (
                 "arriving",
@@ -1281,6 +1519,7 @@ mod tests {
                     (Arriving, Current),
                     (Ready, Upcoming),
                 ],
+                vec![(Requested, Done), (Coming, Current), (Ready, Upcoming)],
             ),
             (
                 "partly ready",
@@ -1292,6 +1531,7 @@ mod tests {
                     (GettingIt, Done),
                     (Ready, Current),
                 ],
+                vec![(Requested, Done), (Coming, Done), (Ready, Current)],
             ),
             (
                 "ready",
@@ -1303,23 +1543,22 @@ mod tests {
                     (GettingIt, Done),
                     (Ready, Done),
                 ],
+                vec![(Requested, Done), (Coming, Done), (Ready, Done)],
             ),
             (
                 "failed at the source",
                 Some(approved_by_admin()),
                 with(A::Failed, |a| a.last_error = Some("Radarr refused")),
                 vec![(Requested, Done), (Approved, Done), (Searching, Failed)],
+                vec![(Requested, Done), (Coming, Failed)],
             ),
         ];
-        for (name, request, acquisition, expected) in cases {
+        for (name, request, acquisition, admins, members) in cases {
+            let j = journey(&facts(Audience::Admin, request, acquisition));
+            assert_eq!(shape(&j), admins, "{name}");
             let j = journey(&facts(Audience::Member, request, acquisition));
-            assert_eq!(shape(&j), expected, "{name}");
-            assert!(j.steps.len() <= 5, "{name}: at most five points");
-            let current = j
-                .steps
-                .iter()
-                .filter(|s| matches!(s.status, Current | Warning))
-                .count();
+            assert_eq!(shape(&j), members, "{name}");
+            let current = j.steps.iter().filter(|s| s.status == Current).count();
             assert!(current <= 1, "{name}: one current step");
         }
     }
@@ -1331,7 +1570,6 @@ mod tests {
         let j = journey(&facts(Audience::Member, Some(r), None));
         assert_eq!(j.steps[0].note, Some(Note::ByFollow));
         assert_eq!(j.steps[0].at, Some(t(10)));
-        assert_eq!(j.steps[1].note, Some(Note::CanWithdraw));
 
         // A label follow's request names the label it is new on.
         r.by_label = Some("Nordlicht Records");
@@ -1348,13 +1586,21 @@ mod tests {
         let mut a = acquisition(A::Downloading);
         a.progress = Some(0.42);
         let j = journey(&facts(Audience::Member, Some(approved_by_admin()), Some(a)));
-        assert_eq!(j.steps[2].progress, Some(0.42));
+        assert_eq!(j.steps[1].progress, Some(0.42));
+        assert_eq!(j.steps[1].at, Some(t(30)));
+        // All of it is loaded: nothing of the way is left but waiting.
+        a.stage = Some(DownloadStage::Importing);
+        let j = journey(&facts(Audience::Member, Some(approved_by_admin()), Some(a)));
+        assert_eq!(j.steps[1].progress, Some(1.0));
+        // Approved on request: not a second time of its own.
+        let j = journey(&facts(Audience::Member, Some(auto()), Some(a)));
+        assert_eq!(j.steps[1].at, None);
 
         // Ready: the time it became available.
         let mut a = acquisition(A::Available);
         a.available_at = Some(t(50));
         let j = journey(&facts(Audience::Member, Some(approved_by_admin()), Some(a)));
-        assert_eq!(j.steps[3].at, Some(t(50)));
+        assert_eq!(j.steps[2].at, Some(t(50)));
         assert_eq!(j.library.as_deref(), Some("Jellyfin"));
 
         let j = journey(&facts(
@@ -1362,7 +1608,7 @@ mod tests {
             Some(approved_by_admin()),
             Some(acquisition(A::PartiallyAvailable)),
         ));
-        assert_eq!(j.steps[3].note, Some(Note::PartlyReady));
+        assert_eq!(j.steps[2].note, Some(Note::PartlyReady));
     }
 
     #[test]
@@ -1370,10 +1616,10 @@ mod tests {
         // Another member's acquisition was submitted before this request.
         let mut a = acquisition(A::Submitted);
         a.submitted_at = Some(t(5));
-        let j = journey(&facts(Audience::Member, Some(auto()), Some(a)));
+        let j = journey(&facts(Audience::Admin, Some(auto()), Some(a)));
         assert_eq!(j.steps[2].at, None);
         a.submitted_at = Some(t(15));
-        let j = journey(&facts(Audience::Member, Some(auto()), Some(a)));
+        let j = journey(&facts(Audience::Admin, Some(auto()), Some(a)));
         assert_eq!(j.steps[2].at, Some(t(15)));
     }
 
@@ -1383,14 +1629,16 @@ mod tests {
         // admin approved Mia's request at :30 (it attached then).
         let mut a = acquisition(A::Submitted);
         a.submitted_at = Some(t(20));
-        let j = journey(&facts(Audience::Member, Some(approved_by_admin()), Some(a)));
+        let j = journey(&facts(Audience::Admin, Some(approved_by_admin()), Some(a)));
         assert_eq!(j.steps[1].at, Some(t(30)));
         assert_eq!(j.steps[2].at, None);
         // Attached to an acquisition that was available already.
         let mut a = acquisition(A::Available);
         a.available_at = Some(t(25));
-        let j = journey(&facts(Audience::Member, Some(approved_by_admin()), Some(a)));
-        assert_eq!(j.steps[3].at, None);
+        for audience in [Audience::Admin, Audience::Member] {
+            let j = journey(&facts(audience, Some(approved_by_admin()), Some(a)));
+            assert_eq!(j.steps.last().unwrap().at, None);
+        }
     }
 
     #[test]
@@ -1425,20 +1673,7 @@ mod tests {
             Some(approved_by_admin()),
             Some(failed),
         ));
-        assert_eq!(j.steps[2].note, Some(Note::AdminTold));
-        let j = journey(&facts(
-            Audience::Member,
-            Some(approved_by_admin()),
-            Some(stuck),
-        ));
-        assert_eq!(j.steps[2].note, Some(Note::StuckAtImport));
-        // A warning while still loading stays "downloading" for members.
-        let j = journey(&facts(
-            Audience::Member,
-            Some(approved_by_admin()),
-            Some(warn),
-        ));
-        assert_eq!((j.steps[2].step, j.steps[2].status), (Downloading, Current));
+        assert_eq!(j.steps[1].note, Some(Note::AdminTold));
     }
 
     #[test]
@@ -1516,13 +1751,6 @@ mod tests {
         declined.reject_reason = Some("No");
         let j = journey(&facts(Audience::Admin, Some(declined), None));
         assert_eq!(j.steps[1].actor.as_deref(), Some("root"));
-        // No withdraw hint for admins.
-        let j = journey(&facts(
-            Audience::Admin,
-            Some(request(Decision::PendingApproval, None)),
-            None,
-        ));
-        assert_eq!(j.steps[1].note, None);
     }
 
     #[test]

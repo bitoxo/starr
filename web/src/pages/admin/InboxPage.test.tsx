@@ -20,7 +20,7 @@ import {
 import { ATTENTION_KEY } from '@/lib/attention'
 import { docsLinks } from '@/test/docs'
 import { expectFocusNotOnBody } from '@/test/focus'
-import { NO_JOURNEY, fail, ok, renderWithProviders } from '@/test/render'
+import { nothingAt, NO_JOURNEY, fail, ok, renderWithProviders } from '@/test/render'
 import { setWidth } from '@/test/width'
 
 import { question } from '@/test/sorting'
@@ -216,8 +216,7 @@ function serve(
     if (path in answers) return Promise.resolve(ok(answers[path]))
     if (path === '/api/v1/services') return Promise.resolve(ok(SERVICES))
     if (path === '/api/v1/accounts/matrix') return Promise.resolve(ok(matrixOf()))
-    if (path === '/api/v1/categories') return Promise.resolve(ok([]))
-    return Promise.resolve(ok([]))
+    return Promise.resolve(ok(nothingAt(path)))
   })
   return {
     set(next: AttentionItem[]) {
@@ -426,10 +425,30 @@ describe('Inbox', () => {
     const paused = screen.getByText('The sorter is paused')
     expect(row(paused).getByText(/2 albums are waiting\. .*until you resume it/)).toBeTruthy()
     for (const title of [failed, needs, silent, never]) {
-      expect(
-        row(title).getByRole('link', { name: 'Open the music category' }).getAttribute('href'),
-      ).toBe('/admin/media/categories/music')
+      expect(row(title).getByRole('link', { name: 'Open services' }).getAttribute('href')).toBe(
+        '/admin/media/services#own-services',
+      )
     }
+  })
+
+  it('still lists what settles itself when nothing else is there', async () => {
+    const item: AttentionItem = {
+      id: 'own-service-failed:1',
+      kind: 'own_service_failed',
+      section: 'fix',
+      since: '2026-11-04T10:00:00Z',
+      redacted: false,
+      settlesItself: true,
+      ownService: 'First',
+      ownServiceRole: 'adapter',
+      count: 3,
+    }
+    const sections = { decide: 0, fix: 0, paused: 0, setup: 0 }
+    serve([item], {}, { total: 0, sections })
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    expect(await screen.findByText('First has a problem with 3 albums')).toBeTruthy()
+    expect(screen.getByText('Nothing needs you right now')).toBeTruthy()
+    expect(screen.queryByText('All clear')).toBeNull()
   })
 
   it('calls the sorter by what it is and leads to its own place', async () => {
@@ -466,12 +485,12 @@ describe('Inbox', () => {
     expect(screen.queryByText(/raw words|the service reports/)).toBeNull()
     for (const title of [silent, paused, needs, files]) {
       expect(row(title).getByRole('link', { name: 'Go to the sorter' }).getAttribute('href')).toBe(
-        '/admin/media/categories/music#sorter',
+        '/admin/media/services#sorter',
       )
     }
     expect(screen.queryByText(/My tagger/)).toBeNull()
     const other = screen.getByText('First no longer calls')
-    expect(row(other).getByRole('link', { name: 'Open the music category' })).toBeTruthy()
+    expect(row(other).getByRole('link', { name: 'Open services' })).toBeTruthy()
   })
 
   it('asks about one album in one card, which goes at once when it is answered', async () => {
@@ -1423,6 +1442,24 @@ describe('Inbox', () => {
     expect(await screen.findByText('OK Computer · Radiohead')).toBeTruthy()
   })
 
+  it.each([
+    ['music', '/admin/media/categories/music?section=services#open-in'],
+    ['series', '/admin/media/categories/series'],
+  ] as const)('leads a stale %s library to where it is mapped', async (category, href) => {
+    serve([
+      {
+        id: 'library_stale:1',
+        kind: 'library_stale',
+        section: 'setup',
+        redacted: false,
+        staleLibrary: { category, libraryId: 'lib-1', serviceId: 1, serviceName: 'Server' },
+      } as AttentionItem,
+    ])
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    const link = await screen.findByRole('link', { name: 'Map again' })
+    expect(link.getAttribute('href')).toBe(href)
+  })
+
   it('says so when ?open= names something already done', async () => {
     serve([approval(INCEPTION)])
     renderWithProviders(<InboxPage />, { path: '/admin/inbox?open=approval%3A99' })
@@ -1667,67 +1704,44 @@ describe('Inbox', () => {
   })
 })
 
-describe('Inbox: the sound analysis', () => {
-  const hinted = (items: AttentionItem[], shown = true) =>
+describe('Inbox: on the way out of Lidarr', () => {
+  const step = (name: string, status: string) => ({ step: name, status, blockedBy: [] })
+  const serve = (wishlist: 'done' | 'open') =>
     api.GET.mockImplementation((path: string) =>
       Promise.resolve(
         ok(
           path === '/api/v1/admin/attention'
-            ? { ...attention(items), soundAnalysisHint: shown }
-            : [],
+            ? { ...attention([]), soundAnalysisHint: true }
+            : path === '/api/v1/admin/leaving-lidarr'
+              ? {
+                  steps: [step('wishlist', wishlist), step('sorter', 'open')],
+                  musicServers: [],
+                  adapters: [],
+                  openAlbums: [],
+                  lidarr: [{ id: 5, name: 'Lidarr', artists: {} }],
+                }
+              : nothingAt(path),
         ),
       ),
     )
-  const hint = () => screen.queryByRole('region', { name: 'Good to know: the sound analysis' })
 
-  beforeEach(() => {
-    for (const mock of [api.GET, api.DELETE, toast, toast.error]) mock.mockReset()
-  })
-
-  it('invites to it below everything else, without a count', async () => {
-    hinted([])
+  it('names the next step in a line that does not count', async () => {
+    serve('done')
     renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
-    expect(await screen.findByText('Nothing needs you right now')).toBeTruthy()
+    const line = within(await screen.findByRole('region', { name: 'Leave Lidarr' }))
+    expect(line.getByText('Leave Lidarr, next: Sorter')).toBeTruthy()
+    expect(line.getByRole('link').getAttribute('href')).toBe('/admin/media/categories/music')
     expect(screen.getByText('All clear')).toBeTruthy()
-    const link = within(hint() as HTMLElement).getByRole('link', { name: 'Have a look' })
-    expect(link.getAttribute('href')).toBe('/admin/media/categories/music?section=mixes')
-    expect(document.querySelector('.bg-polaris')).toBeNull()
+    // That hint has its place at the mixes.
+    expect(screen.queryByText('Good to know: the sound analysis')).toBeNull()
   })
 
-  it('is gone once dismissed, and the focus goes to the heading', async () => {
-    hinted([FAILING])
-    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
-    const button = await screen.findByRole('button', { name: "Don't show again" })
-    api.DELETE.mockImplementation(() => {
-      hinted([FAILING], false)
-      // As slow as a server: the hint is gone by the time its own callbacks would run.
-      return new Promise((resolve) => setTimeout(() => resolve(ok(undefined, 204)), 50))
-    })
-    button.focus()
-    fireEvent.click(button)
-    // Not disabled: a browser would take the focus from it.
-    await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'))
-    expect((button as HTMLButtonElement).disabled).toBe(false)
-    await waitFor(() => expect(hint()).toBeNull())
-    expect(api.DELETE).toHaveBeenCalledWith('/api/v1/audio-analysis/hint')
-    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Inbox' }))
-    expect(toast).toHaveBeenCalledWith(
-      'You find the sound analysis under Categories, Music, Mixes.',
-    )
-    expect(screen.getByText('1 thing needs you')).toBeTruthy()
-  })
-
-  it('stays when dismissing fails, and is not there when it is not offered', async () => {
-    hinted([])
-    const { unmount } = renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
-    api.DELETE.mockResolvedValue(fail('unavailable', 500))
-    fireEvent.click(await screen.findByRole('button', { name: "Don't show again" }))
-    await waitFor(() => expect(toast.error).toHaveBeenCalled())
-    expect(hint()).toBeTruthy()
-    unmount()
-    hinted([], false)
+  it('says nothing while Lidarr brings the albums', async () => {
+    serve('open')
     renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
     await screen.findByText('All clear')
-    expect(hint()).toBeNull()
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith('/api/v1/admin/leaving-lidarr'))
+    await act(() => new Promise((done) => setTimeout(done, 20)))
+    expect(screen.queryByText(/Leave Lidarr/)).toBeNull()
   })
 })

@@ -10,7 +10,7 @@ import { OpenInAnchor, OpenInMore, useOpenTargets } from '@/components/OpenIn'
 import { QuickRequest } from '@/components/QuickRequest'
 import { TitleFacts } from '@/components/TitleFacts'
 import { Button } from '@/components/ui/button'
-import { cardState } from '@/lib/states'
+import { cardState, isThere } from '@/lib/states'
 
 /**
  * Info strip (A3; keyboard and touch): under a lane, the lane's current cover with its image,
@@ -31,7 +31,7 @@ export function InfoStrip({
   const { t } = useTranslation('member')
   const details = useRef<HTMLButtonElement>(null)
   const state = cardState(card)
-  const openIn = useOpenIn(card, state?.key === 'available' || state?.key === 'partlyAvailable')
+  const openIn = useOpenIn(card, isThere(state))
   const [target] = useOpenTargets(openIn.links)
   const image = card.backdrop
     ? tmdbImage(card.backdrop, 'w300')

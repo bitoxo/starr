@@ -26,7 +26,7 @@ MetaBrainz publishes the official setup as [musicbrainz-docker](https://github.c
 1. Set up the mirror as its README describes, **with search indexes**.
 2. Turn on replication, which keeps the database current, by default once a day. It needs an access token from MetaBrainz.
 3. Rebuild the search indexes regularly, for example every week. Replication doesn't include them, and without this new albums show up late in Starr. The README calls live indexing not stable yet.
-4. In Starr, open **Media stack → Services**, edit **MusicBrainz** and enter the address of the mirror as the **URL**, such as `http://192.168.1.10:5000`, without `/ws/2`. 5000 is the mirror's default port. Starr must be able to reach it from its container.
+4. In Starr, open **Services**, edit **MusicBrainz** and enter the address of the mirror as the **URL**, such as `http://192.168.1.10:5000`, without `/ws/2`. 5000 is the mirror's default port. Starr must be able to reach it from its container.
 
 **You see** that the service is connected: Starr has read one artist from the mirror. There is nothing else to switch on.
 

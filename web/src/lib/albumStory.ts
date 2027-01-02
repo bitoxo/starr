@@ -39,6 +39,7 @@ const OUTCOME: Record<SorterDecisionKind, 'sorted' | 'kept' | 'returned' | 'admi
   not_better: 'returned',
   admin_chose: 'admin',
   admin_replaced: 'admin',
+  admin_kept_old: 'admin',
 }
 /** Of several decisions about one delivery, the first of these says most: the order above. */
 const WEIGHT = Object.keys(OUTCOME) as SorterDecisionKind[]

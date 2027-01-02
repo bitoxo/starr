@@ -238,19 +238,19 @@ pub(crate) async fn is_there(conn: &mut SqliteConnection, id: i64) -> Result<boo
     Ok(arrived && wanted(conn, id).await?)
 }
 
-/// The admin `by` put back the files album `id` had: with them it has
-/// arrived, if it stands on the list.
-pub(crate) async fn arrive_put_back(
+/// The admin `by` decided which files album `id` has: with them it has
+/// arrived, if it stands on the list. `how` as in [`arrive`].
+pub(crate) async fn arrive_with(
     conn: &mut SqliteConnection,
     id: i64,
     by: &str,
+    how: &str,
     now: DateTime<Utc>,
 ) -> Result<(), DbError> {
     let actor = Actor {
         trigger: EventTrigger::Admin,
         name: by,
     };
-    let how = "is there with the files an admin put back";
     if let Some((album, _)) = arrive(conn, id, by, how, actor, now).await? {
         album_matches::forget(conn, album).await?;
     }

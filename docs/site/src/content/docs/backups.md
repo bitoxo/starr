@@ -137,7 +137,7 @@ docker logs starr
 
 ### 5. Check it
 
-Sign in with the password from the time of the backup. Open **Media stack → Services**: your services answer without asking for their keys. Posters appear again as somebody looks at them.
+Sign in with the password from the time of the backup. Open **Services**: your services answer without asking for their keys. Posters appear again as somebody looks at them.
 
 Starr now has the state of the backup and knows nothing of what came later:
 
@@ -185,7 +185,7 @@ With two containers, move the keys to `worker-key` and `web-key` instead, and gi
 
 If you have the database but not the keys, Starr can't open what was encrypted with them. Members, passwords, requests and settings are all there.
 
-- **Without `secret.key`** Starr starts with a new key, and every service asks for its API key or password again. Enter them under **Media stack → Services**. The password of your mail server and the addresses of webhooks and Discord must be entered again too.
+- **Without `secret.key`** Starr starts with a new key, and every service asks for its API key or password again. Enter them under **Services**. The password of your mail server and the addresses of webhooks and Discord must be entered again too.
 - **Without `web.key`** the tokens for TMDB and other catalogs must be entered again. If an admin uses two-step verification, Starr doesn't start at all, and the log says "web.key does not match the key that sealed the stored TOTP secrets". If the file is really gone, turn two-step verification off for each admin who had it, here `admin`. With two containers, the service is `starr-web` instead of `starr`:
 
 ```sh
@@ -202,7 +202,7 @@ If you find an old key file later, you can put it back in place of the new one, 
 2. Copy the archive to the new machine and restore it as above, from step 2 on.
 3. If the address changes, change `STARR_PUBLIC_URL` in `compose.yaml` before the first start. Under the old one, Starr refuses the sign-in.
 4. If Docker works differently there, for example rootless, give `config` to [the right owner](/install/#who-must-own-the-folder).
-5. Check the addresses under **Media stack → Services**: container names such as `http://radarr:7878` work only if Radarr is in the same Docker network there too.
+5. Check the addresses under **Services**: container names such as `http://radarr:7878` work only if Radarr is in the same Docker network there too.
 6. If a music server sends plays to Starr, or your proxy points at the old machine, change the address there.
 
 ## Before you try out a copy

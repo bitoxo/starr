@@ -8,12 +8,37 @@ import type { Follow } from '@/api/follows'
 import { DetailViewHost } from '@/components/DetailView'
 import { loadLanguage } from '@/lib/language'
 import { expectFocusNotOnBody } from '@/test/focus'
-import { fail, NO_JOURNEY, ok, renderWithProviders } from '@/test/render'
+import { fail, ok, renderWithProviders } from '@/test/render'
 
 import RequestsPage from './RequestsPage'
 
 const api = vi.hoisted(() => ({ POST: vi.fn(), GET: vi.fn(), DELETE: vi.fn(), PUT: vi.fn() }))
 vi.mock('@/api/client', () => ({ api }))
+
+type Journey = MyRequest['items'][number]['journey']
+type Step = Journey['steps'][number]
+
+/** A journey that stands at `step`, as the server sends it to members. */
+const at = (step: Step['step'], more: Partial<Step> = {}): Journey => ({
+  steps: [
+    { step: 'requested', status: 'done' },
+    { step, status: 'current', ...more },
+  ],
+})
+
+const JOURNEY: Record<MyRequest['state'], Journey> = {
+  pending_approval: at('awaiting_approval'),
+  approved: at('coming'),
+  submitted: at('coming'),
+  in_progress: at('coming'),
+  partially_available: at('ready'),
+  available: at('ready', { status: 'done' }),
+  failed: at('coming', { status: 'failed', note: 'admin_told' }),
+  rejected: at('declined', { status: 'failed' }),
+  cancelled: at('withdrawn', { status: 'ended' }),
+  revoked: at('revoked', { status: 'failed' }),
+  removed: at('removed', { status: 'ended', note: 'request_again' }),
+}
 
 type ItemPatch = Omit<MyRequest['items'][number], 'journey'> &
   Partial<Pick<MyRequest['items'][number], 'journey'>>
@@ -41,7 +66,7 @@ function request(
     createdAt: '2026-11-01T12:00:00Z',
     updatedAt: '2026-11-01T12:00:00Z',
     items: (items ?? [{ season: null, state: patch.state ?? 'pending_approval' }]).map((item) => ({
-      journey: NO_JOURNEY,
+      journey: JOURNEY[item.state],
       ...item,
     })),
     openIn: [],
@@ -123,6 +148,26 @@ function row(title: string) {
   return screen.getByRole('heading', { name: new RegExp(title) }).closest('li') as HTMLElement
 }
 
+/** The row's menu, opened by keyboard; its entries. */
+async function openMenu(title: string) {
+  fireEvent.keyDown(within(row(title)).getByRole('button', { name: `More for ${title}` }), {
+    key: 'Enter',
+  })
+  return within(await screen.findByRole('menu')).getAllByRole('menuitem')
+}
+
+/** What the row's menu offers; closed again. */
+async function offered(title: string) {
+  const entries = (await openMenu(title)).map((entry) => entry.textContent)
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+  return entries
+}
+
+async function choose(title: string, entry: string) {
+  fireEvent.click((await openMenu(title)).find((e) => e.textContent === entry) as HTMLElement)
+}
+
 describe('Requests page', () => {
   beforeEach(() => {
     api.GET.mockReset()
@@ -131,138 +176,126 @@ describe('Requests page', () => {
     serve(MINE)
   })
 
-  it('shows each state, progress, the rejection reason and follows', async () => {
-    renderWithProviders(<RequestsPage />)
-    await screen.findByRole('heading', { name: /Inception/ })
-    expect(within(row('Inception')).getByText('Waiting for approval')).toBeTruthy()
-    expect(within(row('Inception')).getByText(/withdraw it until an admin approves/)).toBeTruthy()
-    // On its way: the journey bar with the step and the share.
-    const bar = within(row('Dune')).getByRole('img', { name: 'step 3 of 4, 42%' })
-    expect(bar).toBeTruthy()
-    expect(within(row('Dune')).getByText('42%')).toBeTruthy()
-    // Failed reads in the member's words.
-    expect(within(row('Tenet')).getByText('Failed')).toBeTruthy()
-    expect(within(row('Tenet')).getByText(/Your admin has been told/)).toBeTruthy()
-    // Partly there: a pill per season, the ready ones marked.
-    const got = row('Game of Thrones')
-    expect(within(got).getByText('Following new seasons')).toBeTruthy()
-    // Ready names what is there, not the season still on its way.
-    expect(within(got).getByText('1 of 2 seasons')).toBeTruthy()
-    const seasons = within(got).getByRole('list', { name: 'Seasons of Game of Thrones' })
-    expect(within(seasons).getByText('S1')).toBeTruthy()
-    expect(within(seasons).getByText('Season 1: Available')).toBeTruthy()
-    expect(within(seasons).getByText('· 50%')).toBeTruthy()
-    // Closed starts collapsed; opened it shows the reason.
-    expect(screen.queryByRole('heading', { name: /Cats/ })).toBeNull()
-    openClosed()
-    expect(within(row('Cats')).getByText('Declined')).toBeTruthy()
-    expect(within(row('Cats')).getByText('Reason: Not on our server, sorry')).toBeTruthy()
-    // Only pending requests can be withdrawn; no gold in the rows.
-    expect(screen.getAllByRole('button', { name: /Withdraw/ })).toHaveLength(1)
-    for (const item of screen.getAllByRole('listitem')) {
-      for (const control of within(item).queryAllByRole('button')) {
-        expect(control.className).not.toContain('bg-polaris')
-      }
-    }
-  })
-
-  it('shows the way as a small still string of beads, filled to the known share', async () => {
-    const way = (id: number, title: string, item: ItemPatch) =>
-      request(id, title, { state: item.state, items: [item] })
-    serve([
-      way(1, 'Arrival', { state: 'submitted' }),
-      way(2, 'Dune', { state: 'in_progress', progress: 0.42 }),
-      way(3, 'Verity', { state: 'in_progress' }),
-      way(4, 'Tenet', { state: 'in_progress', stage: 'importing', progress: 1 }),
-    ])
-    renderWithProviders(<RequestsPage />)
-    await screen.findByRole('heading', { name: /Arrival/ })
-    const beads = (title: string) => {
-      const string = row(title).querySelector('.beads') as HTMLElement
-      expect(string.closest('[aria-hidden]')).toBe(string)
-      // Nothing loops in a list.
-      expect(string.querySelector('[data-work]')).toBeNull()
-      return Array.from(string.children, (li) => [
-        li.getAttribute('data-status'),
-        (li as HTMLElement).style.getPropertyValue('--fill'),
-      ])
-    }
-    const passed = ['done', '1']
-    const ahead = ['upcoming', '0']
-    expect(beads('Arrival')).toEqual([passed, ['current', '0'], ahead, ahead])
-    expect(beads('Dune')).toEqual([passed, passed, ['current', '0.42'], ahead])
-    // No percentage known: none invented.
-    expect(beads('Verity')).toEqual([passed, passed, ['current', '0'], ahead])
-    expect(beads('Tenet')).toEqual([passed, passed, ['current', '1'], ahead])
-  })
-
-  it('lays every row out alike: one thumb slot, chip over detail, one action column', async () => {
+  it('says in one word where each request is, and more only where there is more', async () => {
     serve([
       ...MINE,
       request(6, 'Arrival', {
         state: 'submitted',
-        canCancel: true,
-        items: [{ state: 'submitted' }],
+        items: [{ state: 'submitted', journey: at('coming', { note: 'takes_longer' }) }],
       }),
-      request(7, 'Verity', { state: 'available', canHide: true, openIn: OPEN_IN }),
+      request(7, 'Verity', { state: 'available' }),
     ])
     renderWithProviders(<RequestsPage />)
     await screen.findByRole('heading', { name: /Inception/ })
+    const said = (title: string) => {
+      const cell = row(title).querySelector('[data-state-cell]') as HTMLElement
+      return Array.from(cell.children, (el) => el.textContent)
+    }
+    expect(said('Inception')).toEqual(['Requested', 'Waiting for approval'])
+    expect(said('Dune')).toEqual(['Coming'])
+    expect(said('Arrival')).toEqual([
+      'Coming',
+      "Takes a little longer. You don't have to do anything.",
+    ])
+    expect(said('Tenet')).toEqual(['Failed', "It didn't work out. Your admin has been told."])
+    expect(said('Verity')).toEqual(['There'])
+    expect(said('Game of Thrones')).toEqual(['There', 'Season 2: Coming'])
+    expect(within(row('Game of Thrones')).getByText('Seasons 1, 2')).toBeTruthy()
+    expect(within(row('Game of Thrones')).getByText('Following new seasons')).toBeTruthy()
+    // No percentage, no step, no bar.
+    expect(document.body.textContent).not.toMatch(/%|step \d/)
+    expect(document.querySelector('.beads')).toBeNull()
+    // Closed starts collapsed; opened it shows the reason.
+    expect(screen.queryByRole('heading', { name: /Cats/ })).toBeNull()
     openClosed()
+    expect(said('Cats')).toEqual(['Declined', 'Reason: Not on our server, sorry'])
+  })
+
+  it('has "Open" as the one button of a row and the rest in its menu', async () => {
+    serve([
+      request(1, 'Inception', { canWithdraw: true }),
+      request(6, 'Arrival', { state: 'submitted', canCancel: true }),
+      request(7, 'Verity', { state: 'available', canHide: true, openIn: OPEN_IN }),
+      request(8, 'Dune', { state: 'submitted' }),
+    ])
+    renderWithProviders(<RequestsPage />)
+    await screen.findByRole('heading', { name: /Inception/ })
     const following = await screen.findByRole('region', { name: 'Following' })
     await within(following).findByRole('heading', { name: /Breaking Bad/ })
-    const rows = screen.getAllByRole('heading', { level: 3 }).map((h) => h.closest('li'))
-    expect(rows).toHaveLength(8)
-    for (const item of rows as HTMLElement[]) {
+    const actions = (title: string) => row(title).querySelector('[data-actions]') as HTMLElement
+    for (const item of ['Inception', 'Arrival', 'Verity', 'Dune', 'Breaking Bad'].map(row)) {
       // The same 48 × 72 slot everywhere, whatever the section or the cover's shape.
       const slot = item.querySelector('[data-thumb]') as HTMLElement
       expect(slot.className).toContain('h-18')
       expect(slot.className).toContain('w-12')
-      // One action column with the hide slot reserved, even without a hide action.
-      const actions = item.querySelector('[data-actions]') as HTMLElement
-      expect(actions.querySelector('[data-hide-slot]')).not.toBeNull()
-      // Every action is quiet, with an icon and a label; never gold.
-      const controls = [
-        ...within(actions).queryAllByRole('button'),
-        ...within(actions).queryAllByRole('link'),
-      ]
-      for (const control of controls) {
-        expect(control.className).not.toContain('bg-polaris')
-        expect(control.querySelector('svg')).not.toBeNull()
-      }
+      // The menu's place is kept in every row; rows are of equal rank, so never gold.
+      expect(item.querySelector('[data-actions] [data-menu-slot]')).not.toBeNull()
+      expect(item.querySelector('[data-actions] [class*="bg-polaris"]')).toBeNull()
     }
-    // Without a hide action the slot stays, empty.
-    const inceptionActions = row('Inception').querySelector('[data-actions]') as HTMLElement
-    expect(inceptionActions.querySelector('[data-hide-slot]')?.childElementCount).toBe(0)
-    // On its way: the state chip on top (it opens the journey, like the other sections'), the
-    // journey bar below, named by its step and share.
-    expect(within(row('Dune')).getByRole('button', { name: /Downloading/ })).toBeTruthy()
-    expect(within(row('Dune')).getByRole('img', { name: 'step 3 of 4, 42%' })).toBeTruthy()
-    expect(within(row('Arrival')).getByText('Searching')).toBeTruthy()
-    // The actions keep their labels and sit in the action column.
-    const actionsOf = (title: string) => row(title).querySelector('[data-actions]') as HTMLElement
-    expect(
-      within(actionsOf('Arrival')).getByRole('button', { name: /Cancel the request/ }),
-    ).toBeTruthy()
-    expect(within(actionsOf('Inception')).getByRole('button', { name: /Withdraw/ })).toBeTruthy()
-    expect(within(actionsOf('Verity')).getByRole('link', { name: /Open in Kino/ })).toBeTruthy()
-    // Hide is the rightmost slot: an icon button with a name.
-    const hide = within(actionsOf('Verity')).getByRole('button', {
-      name: 'Hide Verity from this list',
-    })
-    expect(hide.closest('[data-hide-slot]')).not.toBeNull()
-    // Its tooltip says what it does, on keyboard focus too.
-    act(() => hide.focus())
-    expect(await screen.findByRole('tooltip', { name: 'Hide from this list' })).toBeTruthy()
-    expect(
-      within(following)
-        .getByRole('button', { name: 'Stop following Breaking Bad' })
-        .closest('[data-actions]'),
-    ).not.toBeNull()
+    const open = within(actions('Verity')).getByRole('link', { name: 'Open Verity in Kino' })
+    expect(open.textContent).toBe('Open')
+    expect(open.getAttribute('href')).toBe('https://watch.example.com/v')
+    expect(within(actions('Inception')).queryByRole('link')).toBeNull()
+    expect(await offered('Inception')).toEqual(['Withdraw'])
+    expect(await offered('Arrival')).toEqual(['Cancel request'])
+    expect(await offered('Verity')).toEqual(['Hide'])
+    // Nothing to offer: no menu that opens empty.
+    expect(within(actions('Dune')).queryByRole('button')).toBeNull()
   })
 
-  it('says how many tracks of an album are there, under a heading that fits music', async () => {
-    const ready = { step: 'ready', status: 'current', note: 'partly_ready' } as const
+  it('opens the menu by touch too, and closes it with the focus back on its button', async () => {
+    serve([request(1, 'Inception', { canWithdraw: true })])
+    renderWithProviders(<RequestsPage />)
+    const more = await screen.findByRole('button', { name: 'More for Inception' })
+    fireEvent.pointerDown(more, { button: 0, ctrlKey: false, pointerType: 'touch' })
+    const menu = await screen.findByRole('menu', { name: 'More for Inception' })
+    fireEvent.keyDown(menu, { key: 'Escape' })
+    await waitFor(() => expect(document.activeElement).toBe(more))
+    expect(api.POST).not.toHaveBeenCalled()
+  })
+
+  it('keeps a request with a part that is there and one that failed with what is there', async () => {
+    serve([
+      request(5, 'Game of Thrones', {
+        kind: 'series',
+        category: 'series',
+        state: 'failed',
+        openIn: OPEN_IN,
+        items: [
+          { season: 1, state: 'available' },
+          { season: 2, state: 'failed' },
+        ],
+      }),
+    ])
+    renderWithProviders(<RequestsPage />)
+    await screen.findByRole('heading', { name: /Game of Thrones/ })
+    expect(sections()).toEqual(['There, 1'])
+    const item = within(row('Game of Thrones'))
+    expect(
+      item.getByText("Season 2: Failed · It didn't work out. Your admin has been told."),
+    ).toBeTruthy()
+    expect(item.getByRole('link', { name: 'Open Game of Thrones in Kino' })).toBeTruthy()
+  })
+
+  it('still says a part was declined when the member took back the rest', async () => {
+    serve([
+      request(5, 'Game of Thrones', {
+        kind: 'series',
+        category: 'series',
+        state: 'cancelled',
+        items: [
+          { season: 1, state: 'rejected' },
+          { season: 2, state: 'cancelled' },
+        ],
+      }),
+    ])
+    renderWithProviders(<RequestsPage />)
+    await screen.findByRole('button', { name: /^Closed/ })
+    openClosed()
+    expect(within(row('Game of Thrones')).getByText('Season 1: Declined')).toBeTruthy()
+  })
+
+  it('says how many tracks of an album are missing', async () => {
     const partly = (id: number, title: string, tracks?: { have: number; total: number }) =>
       request(id, 'The Placeholders', {
         kind: 'artist',
@@ -272,20 +305,20 @@ describe('Requests page', () => {
           {
             album: { id: title, title },
             state: 'partially_available',
-            journey: { steps: [{ ...ready, tracks }] },
+            journey: at('ready', { note: 'partly_ready', tracks }),
           },
         ],
       })
     serve([partly(9, 'First Light', { have: 11, total: 12 }), partly(10, 'Still Water')])
     renderWithProviders(<RequestsPage />)
     await screen.findByRole('heading', { name: /First Light/ })
-    expect(sections()).toEqual(['Ready, 2'])
-    expect(within(row('First Light')).getByText('11 of 12 tracks')).toBeTruthy()
+    expect(sections()).toEqual(['There, 2'])
+    expect(within(row('First Light')).getByText('1 track still missing')).toBeTruthy()
     // Not known: without a number.
-    expect(within(row('Still Water')).getByText('Partly available')).toBeTruthy()
+    expect(within(row('Still Water')).getByText('Part of it is still missing')).toBeTruthy()
   })
 
-  it('lists a music request by album, with a square cover', async () => {
+  it('names the albums of a music request that are not where the others are', async () => {
     serve([
       request(9, 'Radiohead', {
         kind: 'artist',
@@ -294,33 +327,27 @@ describe('Requests page', () => {
         state: 'partially_available',
         items: [
           { album: { id: 'ok', title: 'OK Computer', year: 1997 }, state: 'available' },
-          { album: { id: 'pool', title: 'A Moon Shaped Pool' }, state: 'submitted' },
-        ],
-      }),
-      request(10, 'Björk', {
-        kind: 'artist',
-        category: 'music',
-        state: 'pending_approval',
-        items: [
-          { album: { id: 'h', title: 'Homogenic' }, state: 'pending_approval' },
-          { album: { id: 'v', title: 'Vespertine' }, state: 'pending_approval' },
+          {
+            album: { id: 'pool', title: 'A Moon Shaped Pool' },
+            state: 'submitted',
+            journey: at('coming', { note: 'not_found_yet' }),
+          },
         ],
       }),
     ])
     renderWithProviders(<RequestsPage />)
     await screen.findByRole('heading', { name: /Radiohead/ })
-    const albums = within(row('Radiohead')).getByRole('list', { name: 'Albums of Radiohead' })
-    expect(within(albums).getByText('OK Computer')).toBeTruthy()
-    expect(within(albums).getByText(/Available/)).toBeTruthy()
-    expect(within(albums).getByText('A Moon Shaped Pool')).toBeTruthy()
+    expect(within(row('Radiohead')).getByText('There')).toBeTruthy()
+    expect(
+      within(row('Radiohead')).getByText(
+        'A Moon Shaped Pool: Coming · Not found yet. Starr keeps looking.',
+      ),
+    ).toBeTruthy()
     const cover = row('Radiohead').querySelector('img')
     expect(cover?.getAttribute('src')).toBe(
       '/api/v1/images/caa/500/b1392450-e666-3926-a536-22c65f834433',
     )
     expect(cover?.parentElement?.className).toContain('aspect-square')
-    // All albums where the request is: one line with their titles.
-    expect(within(row('Björk')).getByRole('link', { name: 'Homogenic' })).toBeTruthy()
-    expect(within(row('Björk')).getByRole('link', { name: 'Vespertine' })).toBeTruthy()
   })
 
   it('opens the album of a one-album request, named by the album', async () => {
@@ -358,7 +385,7 @@ describe('Requests page', () => {
     ])
     renderWithProviders(<RequestsPage />)
     await screen.findByRole('heading', { name: /OK Computer/ })
-    fireEvent.click(within(row('OK Computer')).getByRole('button', { name: /Waiting/ }))
+    fireEvent.click(within(row('OK Computer')).getByRole('button', { name: 'Requested' }))
     const card = screen.getByRole('dialog', { name: 'Status of OK Computer · Radiohead' })
     expect(within(card).getByText('OK Computer · Radiohead')).toBeTruthy()
   })
@@ -376,7 +403,7 @@ describe('Requests page', () => {
     ])
     renderWithProviders(<RequestsPage />)
     await screen.findByRole('heading', { name: /Radiohead/ })
-    fireEvent.click(within(row('Radiohead')).getByRole('button', { name: /Waiting/ }))
+    fireEvent.click(within(row('Radiohead')).getByRole('button', { name: 'Requested' }))
     const card = screen.getByRole('dialog', { name: 'Status of Radiohead · Artist' })
     expect(within(card).getByRole('heading', { name: 'OK Computer' })).toBeTruthy()
     expect(within(card).getByRole('heading', { name: 'A Moon Shaped Pool' })).toBeTruthy()
@@ -433,50 +460,9 @@ describe('Requests page', () => {
         `/?title=album-${id}`,
       )
     }
-    // Albums with their own state: the album names link too.
-    const albums = within(row('Radiohead')).getByRole('list', { name: 'Albums of Radiohead' })
-    expect(within(albums).getByRole('link', { name: 'OK Computer' }).getAttribute('href')).toBe(
-      '/?title=album-ok',
-    )
-  })
-
-  it('says a downloaded title is almost ready instead of downloading at 100%', async () => {
-    serve([
-      request(1, 'Verity', {
-        state: 'in_progress',
-        stage: 'arriving',
-        arrivingIn: 'Jellyfin',
-        items: [{ state: 'in_progress', progress: 1, stage: 'arriving' }],
-      }),
-      request(2, 'Dune', {
-        state: 'in_progress',
-        stage: 'importing',
-        items: [{ state: 'in_progress', progress: 1, stage: 'importing' }],
-      }),
-      request(3, 'Game of Thrones', {
-        kind: 'series',
-        category: 'series',
-        state: 'in_progress',
-        arrivingIn: 'Jellyfin',
-        items: [
-          { season: 1, state: 'in_progress', progress: 1, stage: 'arriving' },
-          { season: 2, state: 'in_progress', progress: 0.3 },
-        ],
-      }),
-    ])
-    renderWithProviders(<RequestsPage />)
-    await screen.findByRole('heading', { name: /Verity/ })
-    expect(within(row('Verity')).getByText('Arriving in Jellyfin')).toBeTruthy()
-    expect(within(row('Verity')).queryByRole('progressbar')).toBeNull()
-    expect(within(row('Verity')).queryByText('Downloading')).toBeNull()
-    expect(within(row('Dune')).getByText('Importing')).toBeTruthy()
-    expect(within(row('Dune')).queryByRole('progressbar')).toBeNull()
-    // Per season: one almost ready, one still loading with its bar.
-    const seasons = within(row('Game of Thrones')).getByRole('list', {
-      name: 'Seasons of Game of Thrones',
-    })
-    expect(within(seasons).getByText('Arriving in Jellyfin')).toBeTruthy()
-    expect(within(seasons).getAllByRole('progressbar')).toHaveLength(1)
+    expect(
+      within(row('Radiohead')).getByRole('link', { name: 'OK Computer' }).getAttribute('href'),
+    ).toBe('/?title=album-ok')
   })
 
   it('has one link per request with a readable name', async () => {
@@ -498,17 +484,12 @@ describe('Requests page', () => {
       { path: '/requests' },
     )
     await screen.findByRole('heading', { name: /Inception/ })
-    expect(sections()).toEqual([
-      'On its way, 2',
-      'Waiting for approval, 1',
-      'Ready, 1',
-      'Closed, 1',
-    ])
+    expect(sections()).toEqual(['On its way, 3', 'There, 1', 'Closed, 1'])
     // Failed counts as on its way (requestFilters.ts); closed rows wait behind their toggle.
     expect(titles()).toEqual([
+      'Inception (2010)',
       'Tenet (2010)',
       'Dune (2010)',
-      'Inception (2010)',
       'Game of Thrones (2010)',
     ])
     const jump = screen.getByRole('navigation', { name: 'Jump to a group' })
@@ -516,7 +497,7 @@ describe('Requests page', () => {
       within(jump)
         .getAllByRole('link')
         .map((l) => l.textContent),
-    ).toEqual(['2 on its way', '1 waiting for approval', '1 ready', '1 closed'])
+    ).toEqual(['3 on its way', '1 there', '1 closed'])
     // Jumping to "Closed" opens it and moves focus to its toggle.
     fireEvent.click(within(jump).getByRole('link', { name: '1 closed' }))
     const toggle = screen.getByRole('button', { name: /^Closed/ })
@@ -562,56 +543,20 @@ describe('Requests page', () => {
     expect(titles()).toHaveLength(4)
   })
 
-  it('tells the member when and what in their words', async () => {
-    const at = (step: string, status: 'done' | 'ended' | 'current' | 'warning', when?: string) => ({
-      step,
-      status,
-      at: when ?? null,
-    })
-    const journey = (steps: ReturnType<typeof at>[]) =>
-      ({ steps }) as MyRequest['items'][number]['journey']
+  it('says when a request was withdrawn', async () => {
     serve([
-      request(1, 'Arrival', {
-        state: 'submitted',
-        canCancel: true,
-        items: [{ state: 'submitted' }],
-      }),
-      request(2, 'Verity', {
-        state: 'in_progress',
-        items: [
-          {
-            state: 'in_progress',
-            progress: 1,
-            journey: journey([at('downloading', 'warning')]),
-          },
-        ],
-      }),
-      request(3, 'Tenet', {
-        state: 'available',
-        canHide: true,
-        items: [
-          {
-            state: 'available',
-            journey: journey([at('ready', 'done', '2026-10-29T10:00:00Z')]),
-          },
-        ],
-      }),
       request(4, 'Cats', {
         state: 'cancelled',
-        canHide: true,
         items: [
           {
             state: 'cancelled',
-            journey: journey([at('withdrawn', 'ended', '2026-10-16T10:00:00Z')]),
+            journey: at('withdrawn', { status: 'ended', at: '2026-10-16T10:00:00Z' }),
           },
         ],
       }),
     ])
     renderWithProviders(<RequestsPage />)
-    await screen.findByRole('heading', { name: /Arrival/ })
-    expect(within(row('Arrival')).getByRole('img', { name: 'step 2 of 4' })).toBeTruthy()
-    expect(within(row('Verity')).getByText(/Taking longer than usual/)).toBeTruthy()
-    expect(within(row('Tenet')).getByText(/^Ready since Oct 29/)).toBeTruthy()
+    await screen.findByRole('button', { name: /^Closed/ })
     openClosed()
     expect(within(row('Cats')).getByText(/^You withdrew it on Oct 16/)).toBeTruthy()
   })
@@ -702,9 +647,8 @@ describe('Requests page', () => {
   it('withdraws a pending request', async () => {
     api.POST.mockResolvedValueOnce(ok({ ...MINE[0], state: 'cancelled', canWithdraw: false }))
     renderWithProviders(<RequestsPage />)
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Withdraw the pending part of Inception' }),
-    )
+    await screen.findByRole('heading', { name: /Inception/ })
+    await choose('Inception', 'Withdraw')
     await waitFor(() =>
       expect(api.POST).toHaveBeenCalledWith('/api/v1/requests/{id}/withdraw', {
         params: { path: { id: 1 } },
@@ -727,18 +671,15 @@ describe('Requests page', () => {
     ])
     renderWithProviders(<RequestsPage />)
     await screen.findByRole('heading', { name: /Severance/ })
-    const card = row('Severance')
-    expect(
-      within(card).getByRole('button', { name: 'Withdraw the pending part of Severance' }),
-    ).toBeTruthy()
-    expect(within(card).queryByRole('button', { name: /Cancel/ })).toBeNull()
+    expect(await offered('Severance')).toEqual(['Withdraw'])
   })
 
   it('cancels an approved request only after confirming', async () => {
     serve([request(8, 'Verity', { state: 'submitted', canCancel: true })])
     api.POST.mockResolvedValueOnce(ok({ state: 'cancelled' }))
     renderWithProviders(<RequestsPage />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Cancel the request for Verity' }))
+    await screen.findByRole('heading', { name: /Verity/ })
+    await choose('Verity', 'Cancel request')
     const dialog = await screen.findByRole('dialog', { name: 'Cancel Verity?' })
     expect(within(dialog).getByText(/Nothing is deleted/)).toBeTruthy()
     expect(api.POST).not.toHaveBeenCalled()
@@ -746,7 +687,11 @@ describe('Requests page', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(api.POST).not.toHaveBeenCalled()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel the request for Verity' }))
+    // The focus is back where the dialog was opened from.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'More for Verity' })),
+    )
+    await choose('Verity', 'Cancel request')
     const again = await screen.findByRole('dialog', { name: 'Cancel Verity?' })
     fireEvent.click(within(again).getByRole('button', { name: 'Cancel request' }))
     await waitFor(() =>
@@ -765,7 +710,7 @@ describe('Requests page', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Closed/ }))
     expect(await screen.findByText('Revoked by an admin. Reason: Not on this server')).toBeTruthy()
     expect(within(row('Cats')).getByText('Revoked')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Hide Cats from this list' }))
+    await choose('Cats', 'Hide')
     await waitFor(() =>
       expect(api.PUT).toHaveBeenCalledWith('/api/v1/requests/{id}/hidden', {
         params: { path: { id: 9 } },
@@ -788,7 +733,7 @@ describe('Requests page', () => {
     )
     expect(await screen.findByText('Hidden')).toBeTruthy()
     // The row's own "Show again" (the section stays open while the list reloads).
-    expect(screen.getByRole('button', { name: 'Show Cats in this list again' })).toBeTruthy()
+    expect(await offered('Cats')).toEqual(['Show again'])
   })
 
   it('moves focus on to the next section after hiding its last row', async () => {
@@ -799,10 +744,8 @@ describe('Requests page', () => {
     renderWithProviders(<RequestsPage />)
     await screen.findByRole('button', { name: /^Closed/ })
     openClosed()
-    const hideTenet = screen.getByRole('button', { name: 'Hide Tenet from this list' })
-    act(() => hideTenet.focus())
     serve([cats])
-    fireEvent.click(hideTenet)
+    await choose('Tenet', 'Hide')
     await waitFor(() => expect(screen.queryByRole('heading', { name: /Tenet/ })).toBeNull())
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Closed/ }))
     expectFocusNotOnBody()
@@ -815,33 +758,31 @@ describe('Requests page', () => {
     api.PUT.mockResolvedValueOnce(ok({ hidden: true }))
     renderWithProviders(<RequestsPage />)
     fireEvent.click(await screen.findByRole('button', { name: /^Closed/ }))
-    const hideCats = await screen.findByRole('button', { name: 'Hide Cats from this list' })
-    act(() => hideCats.focus())
+    await screen.findByRole('heading', { name: /Cats/ })
     serve([dune])
-    fireEvent.click(hideCats)
+    await choose('Cats', 'Hide')
     await waitFor(() => expect(screen.queryByRole('heading', { name: /Cats/ })).toBeNull())
     expect(row('Dune').contains(document.activeElement)).toBe(true)
     expectFocusNotOnBody()
   })
 
   it('sends a withdrawal at once; the row then goes, and opens its place under "Closed"', async () => {
-    const [dune, cats] = [request(2, 'Dune', { state: 'submitted' }), MINE[2] as MyRequest]
-    serve([request(1, 'Inception', { canWithdraw: true }), dune, cats])
+    const cats = MINE[2] as MyRequest
+    serve([request(1, 'Inception', { canWithdraw: true }), cats])
     api.POST.mockResolvedValueOnce(ok({ state: 'cancelled' }))
     renderWithProviders(<RequestsPage />)
     await screen.findByRole('button', { name: /^Closed/ })
     openClosed()
-    serve([request(1, 'Inception', { state: 'cancelled' }), dune, cats])
-    fireEvent.click(screen.getByRole('button', { name: 'Withdraw the pending part of Inception' }))
-    await act(async () => undefined)
-    expect(api.POST).toHaveBeenCalledTimes(1)
-    // It was the only one waiting: the section goes with it, and nobody hears of either.
+    serve([request(1, 'Inception', { state: 'cancelled' }), cats])
+    await choose('Inception', 'Withdraw')
+    await waitFor(() => expect(api.POST).toHaveBeenCalledTimes(1))
+    // It was the only one on its way: the section goes with it, and nobody hears of either.
     await waitFor(() =>
-      expect(document.getElementById('requests-waiting')?.hasAttribute('inert')).toBe(true),
+      expect(document.getElementById('requests-active')?.hasAttribute('inert')).toBe(true),
     )
     expect(screen.getAllByRole('heading', { name: /Inception/ })).toHaveLength(1)
     expect(row('Inception').closest('section')?.id).toBe('requests-closed')
-    await waitFor(() => expect(document.getElementById('requests-waiting')).toBeNull())
+    await waitFor(() => expect(document.getElementById('requests-active')).toBeNull())
     expectFocusNotOnBody()
   })
 
@@ -1040,37 +981,28 @@ describe('Request card texts', () => {
     items: [{ album: { id: 's', title: 'Chase the Tear' }, state: 'pending_approval' }],
   })
 
-  it('says what the button of a request with albums in mixed states does', async () => {
+  it('offers a request with albums in mixed states to be cancelled, and says where each is', async () => {
     serve([mixed])
     renderWithProviders(<RequestsPage />)
     await screen.findByRole('heading', { name: /Björk/ })
     const card = row('Björk')
-    expect(within(card).getByRole('button', { name: /Cancel the request/ })).toBeTruthy()
-    expect(within(card).queryByRole('button', { name: /Withdraw/ })).toBeNull()
-    expect(within(card).queryByText(/withdraw/i)).toBeNull()
-    expect(within(card).getByText("You can cancel what isn't downloading yet.")).toBeTruthy()
+    expect(within(card).getByText('Requested')).toBeTruthy()
+    expect(within(card).getByText('Homogenic: Waiting for approval')).toBeTruthy()
+    expect(within(card).getByText('Vespertine: Coming')).toBeTruthy()
+    expect(await offered('Björk')).toEqual(['Cancel request'])
   })
 
-  it('says what the button of a request with albums in mixed states does, in German', async () => {
+  it('says it in German, too', async () => {
     await loadLanguage('de')
     await i18n.changeLanguage('de')
     serve([mixed])
     renderWithProviders(<RequestsPage />)
     await screen.findByRole('heading', { name: /Björk/ })
     const card = row('Björk')
-    expect(within(card).getByText('Anfrage abbrechen')).toBeTruthy()
-    expect(within(card).queryByText(/zurückzieh/)).toBeNull()
-    expect(
-      within(card).getByText('Du kannst abbrechen, was noch nicht heruntergeladen wird.'),
-    ).toBeTruthy()
-  })
-
-  // Defensive: the server never sends a waiting request that can't be cancelled.
-  it('names no hint when nothing can be withdrawn or cancelled', async () => {
-    serve([{ ...mixed, canWithdraw: false, canCancel: false }])
-    renderWithProviders(<RequestsPage />)
-    await screen.findByRole('heading', { name: /Björk/ })
-    expect(within(row('Björk')).queryByText(/withdraw|cancel/i)).toBeNull()
+    expect(within(card).getByText('Angefragt')).toBeTruthy()
+    expect(within(card).getByText('Homogenic: Wartet auf Freigabe')).toBeTruthy()
+    expect(within(card).getByText('Vespertine: Kommt')).toBeTruthy()
+    expect(within(card).getByRole('button', { name: 'Mehr zu Björk' })).toBeTruthy()
   })
 
   it('does not call a single from a follow an album', async () => {

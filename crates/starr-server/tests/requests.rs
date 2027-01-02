@@ -770,19 +770,16 @@ async fn journeys_show_the_way_without_other_members_names() {
     assert_eq!(
         steps(journey),
         pairs(&[
-            ("requested", "done"),
             ("awaiting_approval", "current"),
-            ("getting_it", "upcoming"),
-            ("arriving", "upcoming"),
+            ("coming", "upcoming"),
             ("ready", "upcoming"),
         ])
     );
-    assert_eq!(journey["steps"][1]["note"], "can_withdraw");
     assert!(journey["steps"][0]["at"].is_string());
 
     let noah = s.request_movie(&s.noah).await;
     let journey = &noah.body["request"]["items"][0]["journey"];
-    assert_eq!(journey["steps"][1]["step"], "approved_automatically");
+    assert_eq!(journey["steps"][1]["step"], "coming");
     assert_eq!(journey["steps"][1]["status"], "current");
 
     s.admin(post(
@@ -794,7 +791,7 @@ async fn journeys_show_the_way_without_other_members_names() {
     // Members: approved, without the admin's name, the source or Noah.
     let mine = s.as_member(&s.mia, get("/api/v1/requests")).await;
     let journey = &mine.body[0]["items"][0]["journey"];
-    assert_eq!(journey["steps"][1]["step"], "approved");
+    assert_eq!(journey["steps"][1]["step"], "coming");
     assert_eq!(journey["steps"][1]["actor"], Value::Null);
     assert_eq!(journey["source"], Value::Null);
     for name in ["noah", common::ADMIN_USER, "radarr"] {
@@ -848,7 +845,7 @@ async fn declined_journeys_end_with_the_reason_and_held_is_for_admins() {
         common::ADMIN_USER
     );
 
-    // Paused writes: admins see "held", the member an approved request.
+    // Paused writes: admins see "held", the member that it takes longer.
     let res = s
         .admin(put(
             &format!("/api/v1/services/{}/writes-paused", s.radarr),
@@ -859,11 +856,15 @@ async fn declined_journeys_end_with_the_reason_and_held_is_for_admins() {
     let noah = s.request_movie(&s.noah).await;
     let noah_id = noah.body["request"]["id"].as_i64().unwrap();
     let journey = &noah.body["request"]["items"][0]["journey"];
-    assert!(
-        !steps(journey).iter().any(|(step, _)| step == "held"),
-        "{journey}"
+    assert_eq!(
+        steps(journey),
+        pairs(&[
+            ("requested", "done"),
+            ("coming", "current"),
+            ("ready", "upcoming")
+        ])
     );
-    assert_eq!(journey["steps"][1]["status"], "current");
+    assert_eq!(journey["steps"][1]["note"], "takes_longer");
     let detail = s
         .admin(get(&format!("/api/v1/admin/requests/{noah_id}")))
         .await;

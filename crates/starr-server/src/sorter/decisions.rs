@@ -18,7 +18,7 @@ use super::findings::{count, names, short};
 const MAX_TAG: usize = 80;
 
 /// What there is to say about the album besides the files.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Wanted {
     title: String,
     artist: String,
@@ -37,10 +37,15 @@ impl Wanted {
         }
     }
 
+    /// When edition `id` came out, if the catalog says it.
+    pub fn date(&self, id: Uuid) -> Option<String> {
+        self.dates.get(&id).map(ToString::to_string)
+    }
+
     fn edition(&self, id: Uuid, tracks: usize, fit: usize) -> DecidedEdition {
         DecidedEdition {
             id,
-            date: self.dates.get(&id).map(ToString::to_string),
+            date: self.date(id),
             tracks: count(tracks),
             fit: count(fit),
         }

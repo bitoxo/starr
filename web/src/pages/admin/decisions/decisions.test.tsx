@@ -137,6 +137,7 @@ const KINDS: SorterDecisionKind[] = [
   'not_better',
   'admin_chose',
   'admin_replaced',
+  'admin_kept_old',
 ]
 const REASONS = [
   'incomplete',
@@ -206,6 +207,12 @@ describe('the sentence', () => {
     const old = (count: number) => ({ by: 'mira', old: { count, first: [] } })
     expect(sentence('admin_replaced', old(9))).toBe('mira allowed 9 old files to be replaced.')
     expect(sentence('admin_replaced', old(1))).toBe('mira allowed one old file to be replaced.')
+    expect(sentence('admin_kept_old', old(9))).toBe(
+      'mira kept the 9 old files. The new ones are not needed.',
+    )
+    expect(sentence('admin_kept_old', old(1))).toBe(
+      'mira kept the old file. The new ones are not needed.',
+    )
   })
 
   it('says of a delivery that went back what became of it, until new files are at work', () => {

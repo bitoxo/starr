@@ -19,7 +19,7 @@ If you buy or rip your music yourself, follow [Music without Lidarr](/music-with
 
 ### 1. Connect MusicBrainz
 
-Under **Media stack → Services**, select **Add service**, choose **MusicBrainz** and select **Connect and check**. The address is filled in.
+Under **Services**, select **Add service**, choose **MusicBrainz** and select **Connect and check**. The address is filled in.
 
 **You see** "MusicBrainz is connected". Select **Done**.
 
@@ -35,20 +35,22 @@ Add **Lidarr** the same way, with its address and API key.
 2. Select **Go to libraries**. If Starr asks for the categories, choose those the server is for, **Music** among them. Then select **Read libraries**.
 3. Assign your music libraries to **Music** and select **Save libraries**.
 
-**You see** that the server is set up. Starr has created no accounts there; you decide about that under **Media stack → Accounts**.
+**You see** that the server is set up. Starr has created no accounts there; you decide about that under **People → Accounts**.
 
 ### 4. Turn on music
 
-1. Open **Media stack → Categories → Music** and turn on **Offer Music to members**.
-2. In the tab **Services**, under **Catalog**, choose MusicBrainz and select **Add**.
-3. Under **Source**, choose Lidarr and select **Add**.
-4. In the tab **Discover**, select **Save and turn on Discover**. Albums and EPs are chosen; search finds the other types too.
+1. Open **Settings → Music** and turn on **Offer Music to members**.
+2. Open **Catalogs and music servers**. Under **Catalog**, choose MusicBrainz and select **Add**.
+3. Under **Who brings the albums?**, choose Lidarr and select **Add**.
+4. Open **Discover** and select **Save and turn on Discover**. Albums and EPs are chosen; search finds the other types too.
+
+Up to 0.16.0 you find these in the tabs **Services** and **Discover**.
 
 **You see** "Discover ready" and "Requests closed" at the top.
 
 ### 5. Open requests
 
-In the tab **Source**, choose what Starr gives Lidarr with every album, then select **Save source settings**:
+Under **Which quality?** (up to 0.16.0 the tab **Source**), choose what Starr gives Lidarr with every album, then select **Save source settings**:
 
 - **Quality profile**: what Lidarr looks for.
 - **Metadata profile**: which release types Lidarr keeps for an artist. Take one that allows albums, EPs and studio releases. With a narrower one Lidarr may remove a requested album again, and Starr warns you.
@@ -68,7 +70,7 @@ Starr recognizes an album on your music server by the MusicBrainz ID in its file
 
 To be sure that files Lidarr already has get their tags, select **Preview Retag** on the artist's page and confirm. That works with every setting.
 
-Without this, a finished album stays at "Arriving in Navidrome" (the name of your music server) for the member. After about an hour the Inbox lists it under "Albums no music library lists".
+Without this, a finished album stays at "Coming" for the member. After about an hour it says that it takes a little longer, and the Inbox lists it under "Albums no music library lists".
 
 ### 7. Request the first album
 
@@ -76,7 +78,7 @@ Without this, a finished album stays at "Arriving in Navidrome" (the name of you
 2. As the member, search for an album, open it and select **Request album**.
 3. If the member's requests need your approval, approve it in the **Inbox**.
 
-**You see** the album in Lidarr, monitored and searched for. The rest of the artist stays as it was. If the artist was in Lidarr before and isn't monitored, [the request fails](/what-starr-touches/#radarr-sonarr-and-lidarr): turn on monitoring of the artist in Lidarr, then submit the request again in the **Inbox**. Once Lidarr has the files and your music server has scanned them, the member's request changes to **Available**, with a link to open it.
+**You see** the album in Lidarr, monitored and searched for. The rest of the artist stays as it was. If the artist was in Lidarr before and isn't monitored, [the request fails](/what-starr-touches/#radarr-sonarr-and-lidarr): turn on monitoring of the artist in Lidarr, then submit the request again in the **Inbox**. Once Lidarr has the files and your music server has scanned them, the member's request changes to **There** (before 0.17.0 **Available**), with a link to open it.
 
 **If it goes wrong:** an album Lidarr doesn't know yet is tried again once a day for 30 days. **From 0.17.0** Starr also has Lidarr search again for albums it didn't find: after 1, 3, 7, 14 and 30 days, then every 30 days.
 
@@ -86,7 +88,7 @@ Without this, a finished album stays at "Arriving in Navidrome" (the name of you
 - **Search** for artists, albums and songs.
 - **Artist pages** with albums and similar artists. Members can follow an artist; Starr then requests what comes out, by the member's usual approval and quota.
 - **For you**: what they listened to, and playlists made from it. See [Plays, mixes and sound analysis](/plays-and-mixes/) for your part.
-- **Available** or **Partly available** on albums you have. An album counts as partly available while your server has fewer tracks than most releases of it at MusicBrainz.
+- **There** on albums you have, or **There, in part** (before 0.17.0 **Available** and **Partly available**). An album is there in part while your server has fewer tracks than most releases of it at MusicBrainz.
 
 ## Music you already have
 
@@ -96,7 +98,7 @@ Albums without MusicBrainz tags look as if they were missing, and members can re
 
 MusicBrainz alone is enough. Its public server answers only about one request per second, so an artist page or a search that nobody opened before takes a second or two. Deezer's public API is faster, and adds a lane with its album charts to Discover. Another way is [your own MusicBrainz mirror](/musicbrainz-mirror/).
 
-Add **Deezer** under **Media stack → Services** and accept its terms: it may be used [for private, non-commercial purposes only](https://developers.deezer.com/termsofuse). Then add it under **Catalog** as in step 4. **Make priority 1** decides which of the two comes first:
+Add **Deezer** under **Services** and accept its terms: it may be used [for private, non-commercial purposes only](https://developers.deezer.com/termsofuse). Then add it under **Catalog** as in step 4. **Make priority 1** decides which of the two comes first:
 
 - **Deezer first:** search and the pages of albums and artists ask Deezer, and MusicBrainz if Deezer fails.
 - **MusicBrainz first:** Deezer steps in while MusicBrainz is overloaded or can't be reached: in search, and on the pages of albums and artists Starr has matched to Deezer before.

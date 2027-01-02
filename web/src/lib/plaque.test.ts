@@ -15,37 +15,43 @@ describe('plaqueDetail (A4)', () => {
   it('names the server, and since when only from a journey that arrived there', () => {
     vi.useFakeTimers({ now: new Date('2026-11-07T10:00:00Z') })
     const ready = [{ step: 'ready', status: 'done', at: '2026-11-03T10:00:00Z' }] as const
-    expect(plaqueDetail({ key: 'available' }, [], 'Jellyfin')).toBe('in Jellyfin')
-    expect(plaqueDetail({ key: 'available' }, [unit([...ready], 'Jellyfin')], 'Jellyfin')).toBe(
+    expect(plaqueDetail({ key: 'there' }, [], 'Jellyfin')).toBe('in Jellyfin')
+    expect(plaqueDetail({ key: 'there' }, [unit([...ready], 'Jellyfin')], 'Jellyfin')).toBe(
       'in Jellyfin since Nov 3',
     )
     // Another server's arrival says nothing about this one.
-    expect(plaqueDetail({ key: 'available' }, [unit([...ready], 'Emby')], 'Jellyfin')).toBe(
+    expect(plaqueDetail({ key: 'there' }, [unit([...ready], 'Emby')], 'Jellyfin')).toBe(
       'in Jellyfin',
     )
-    expect(plaqueDetail({ key: 'available' }, [unit([...ready], 'Jellyfin')])).toBeNull()
-    expect(plaqueDetail({ key: 'partlyAvailable' }, [], 'Jellyfin')).toBe('in Jellyfin')
+    expect(plaqueDetail({ key: 'there' }, [unit([...ready], 'Jellyfin')])).toBeNull()
+    expect(plaqueDetail({ key: 'partlyThere' }, [], 'Jellyfin')).toBe('in Jellyfin')
   })
 
   it('gives an old date its year', () => {
     vi.useFakeTimers({ now: new Date('2026-11-07T10:00:00Z') })
     const old = unit([{ step: 'requested', status: 'done', at: '2025-11-02T10:00:00Z' }])
-    expect(plaqueDetail({ key: 'awaitingApproval' }, [old])).toBe('requested Nov 2, 2025')
+    expect(plaqueDetail({ key: 'requested' }, [old])).toBe('requested Nov 2, 2025')
   })
 
-  it('says when a step began, or nothing when it is unknown', () => {
+  it('says more about the word, else when it was requested', () => {
     vi.useFakeTimers({ now: new Date('2026-11-07T10:00:00Z') })
-    const searching = unit([
-      { step: 'requested', status: 'done', at: '2026-11-01T10:00:00Z' },
-      { step: 'searching', status: 'current', at: '2026-11-05T10:00:00Z' },
-    ])
-    const importing = unit([{ step: 'importing', status: 'current', at: '2026-11-06T10:00:00Z' }])
-    expect(plaqueDetail({ key: 'searching' }, [searching])).toBe('since Nov 5')
-    expect(plaqueDetail({ key: 'importing' }, [importing])).toBe('since Nov 6')
-    expect(plaqueDetail({ key: 'searching' }, [])).toBeNull()
-    expect(plaqueDetail({ key: 'requestedByOthers' }, [searching])).toBeNull()
-    expect(plaqueDetail({ key: 'available' }, [])).toBeNull()
-    expect(plaqueDetail({ key: 'downloading', percent: 0.62 }, [])).toBe('62% downloaded')
-    expect(plaqueDetail({ key: 'downloading' }, [])).toBeNull()
+    const requested = { step: 'requested', status: 'done', at: '2026-11-01T10:00:00Z' } as const
+    const coming = unit([requested, { step: 'coming', status: 'current' }])
+    const late = unit([requested, { step: 'coming', status: 'current', note: 'takes_longer' }])
+    const waiting = unit([{ step: 'awaiting_approval', status: 'current' }])
+    const ended = unit([{ step: 'cancelled', status: 'ended', at: '2026-11-05T10:00:00Z' }])
+    expect(plaqueDetail({ key: 'coming' }, [coming])).toBe('requested Nov 1')
+    expect(plaqueDetail({ key: 'coming' }, [late])).toBe(
+      "Takes a little longer. You don't have to do anything.",
+    )
+    expect(plaqueDetail({ key: 'requested' }, [waiting])).toBe('Waiting for approval')
+    expect(plaqueDetail({ key: 'withdrawn' }, [ended])).toBe('since Nov 5')
+    const failed = unit([requested, { step: 'coming', status: 'failed', note: 'admin_told' }])
+    expect(plaqueDetail({ key: 'failed' }, [failed])).toBe(
+      "It didn't work out. Your admin has been told.",
+    )
+    expect(plaqueDetail({ key: 'coming' }, [])).toBeNull()
+    expect(plaqueDetail({ key: 'requestedByOthers' }, [coming])).toBeNull()
+    expect(plaqueDetail({ key: 'there' }, [])).toBeNull()
   })
 })

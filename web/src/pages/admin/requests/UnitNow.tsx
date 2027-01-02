@@ -15,6 +15,7 @@ export const itemState = (item: AdminRequestItem): StateView =>
 function neededBeside({ needs, sourceMessage }: AdminRequestItem) {
   switch (needs) {
     case 'answer':
+    case 'check_folder':
     case 'confirm_match':
     case 'check_server':
     case 'resume_sorter':
@@ -57,7 +58,7 @@ export function UnitNow({
           <p className="border-l-2 border-bad pl-2.5 text-sm">{failure}</p>
         </>
       ) : journey.steps.length > 0 && item.decision !== 'pending_approval' ? (
-        <JourneyNow journey={journey} music={listen || item.album != null} admin lead />
+        <JourneyNow journey={journey} music={listen || item.album != null} lead />
       ) : (
         <p>{stateLabel(state)}</p>
       )}

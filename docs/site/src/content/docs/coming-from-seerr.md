@@ -44,7 +44,7 @@ Follow the [quick start](/quick-start/). Use the Radarr you already have. Nothin
 1. Add Sonarr and [set up series](/movies-and-series/).
 2. Add your media server and [assign its libraries](/jellyfin-and-emby/).
 
-**You see**, as a member, **Available** on titles you have.
+**You see**, as a member, **There** (before 0.17.0 **Available**) on titles you have.
 
 **If it goes wrong:** Starr goes by IDs, and reads the libraries every hour. See [How Starr recognizes a title](/jellyfin-and-emby/#how-starr-recognizes-a-title).
 
@@ -54,7 +54,7 @@ Follow the [quick start](/quick-start/). Use the Radarr you already have. Nothin
 
 **You see** the person under **People → Members** once they joined.
 
-**If it goes wrong:** for somebody who joined without that, link the account under **Media stack → Accounts**.
+**If it goes wrong:** for somebody who joined without that, link the account under **People → Accounts**.
 
 ### 4. Go live, if Starr should manage accounts
 
@@ -63,7 +63,7 @@ Once a server is live, a linked account sees **only** the libraries of its membe
 :::
 
 1. Allow each member the categories they should keep, under **People → Members**.
-2. Under **Media stack → Accounts**, look at the plan of a server. Accounts you don't assign to a member stay as they are.
+2. Under **People → Accounts**, look at the plan of a server. Accounts you don't assign to a member stay as they are.
 3. [Go live](/accounts/#go-live), one server at a time.
 
 You can leave out this step: requests work without it.

@@ -1,29 +1,16 @@
-import {
-  CompassIcon,
-  EllipsisIcon,
-  InboxIcon,
-  LockOpenIcon,
-  UserIcon,
-  UsersIcon,
-  ClapperboardIcon,
-} from 'lucide-react'
-import { useRef, type ReactNode } from 'react'
+import { CompassIcon, InboxIcon, LockOpenIcon, UserIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router'
 
 import { Logo } from '@/components/Logo'
 import { NotificationBell } from '@/components/NotificationBell'
-import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
-import { useLayerEntry } from '@/lib/layerEntry'
-import { focusTrigger } from '@/lib/returnFocus'
 import { pillRoom } from '@/lib/pillRoom'
 import { useNavTap } from '@/lib/scrollPlaces'
 
 import { AccountMenu, type ShellVariant } from './AccountMenu'
 import { GlassMenu, type MenuItem, type MenuSearch } from './GlassMenu'
-import { ADMIN_INBOX, type AdminExtras, adminNav, FOR_YOU, isActive } from './nav'
-import { SidebarNav } from './Sidebar'
-import { DESKTOP, useMediaQuery } from './useSidebar'
+import { ADMIN_INBOX, ADMIN_PLACES, FOR_YOU, isActive } from './nav'
 
 /**
  * Below 1024 px, over the page: the wordmark, and the bell with the account menu, each on glass.
@@ -129,97 +116,19 @@ export function MemberMenu({
   return <GlassMenu label={t('nav.member')} items={items} search={search} />
 }
 
-/** Admin pages with an item of their own; for the others the lens is on More. */
-const TABBED = [ADMIN_INBOX, '/admin/requests', '/admin/people/members']
-
-/**
- * The admin menu below 1024 px: Inbox with its count, Requests, People, and More, a sheet with all
- * admin pages as the sidebar has them. Back closes it.
- */
-export function AdminMenu({ inbox, extras }: { inbox: number; extras: AdminExtras }) {
+/** The admin menu below 1024 px: the five places of the sidebar, the Inbox with its count. */
+export function AdminMenu({ inbox }: { inbox: number }) {
   const { t } = useTranslation()
   const { pathname } = useLocation()
-  const items: MenuItem[] = [
-    {
-      to: '/admin/inbox',
-      icon: InboxIcon,
-      label: t('nav.inbox'),
-      active: pathname === '/admin/inbox',
+  const items = ADMIN_PLACES.map((place): MenuItem => ({
+    to: place.to,
+    icon: place.icon,
+    label: t(place.label as 'nav.inbox'),
+    active: isActive(place, pathname),
+    ...(place.to === ADMIN_INBOX && {
       badge: inbox > 0 ? (inbox > 9 ? '9+' : String(inbox)) : null,
       badgeLabel: t('nav.inboxBadge', { count: inbox }),
-    },
-    {
-      to: '/admin/requests',
-      icon: ClapperboardIcon,
-      label: t('nav.adminRequests'),
-      active: pathname === '/admin/requests',
-    },
-    {
-      to: '/admin/people/members',
-      icon: UsersIcon,
-      label: t('nav.people'),
-      active: pathname.startsWith('/admin/people/members'),
-    },
-  ]
-  const [isMoreOpen, setMoreOpen] = useLayerEntry('admin-menu')
-  const desktop = useMediaQuery(DESKTOP)
-  const more = useRef<HTMLButtonElement>(null)
-  const groups = adminNav(extras)
-  const inMore = groups
-    .flatMap((group) => group.items)
-    .some((entry) => !TABBED.includes(entry.to) && isActive(entry, pathname))
-  items.push({
-    to: 'more',
-    icon: EllipsisIcon,
-    label: t('nav.more'),
-    active: inMore,
-    open: isMoreOpen,
-    control: (face, className) => (
-      <button
-        key="more"
-        ref={more}
-        type="button"
-        data-item="more"
-        aria-label={t('nav.moreLabel')}
-        aria-current={inMore ? 'true' : undefined}
-        aria-haspopup="dialog"
-        aria-expanded={isMoreOpen}
-        onClick={() => setMoreOpen(true)}
-        className={className}
-      >
-        <span aria-hidden className="contents">
-          {face}
-        </span>
-      </button>
-    ),
-  })
-  return (
-    <>
-      <GlassMenu label={t('nav.admin')} items={items} />
-      <Sheet open={isMoreOpen && !desktop} onOpenChange={setMoreOpen}>
-        <SheetContent
-          side="bottom"
-          aria-describedby={undefined}
-          onCloseAutoFocus={(event) => focusTrigger(event, more.current)}
-        >
-          <span aria-hidden className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-text-3/60" />
-          <SheetTitle className="type-display shrink-0 pt-2 pr-14 pb-2 pl-7 text-xl font-bold">
-            {t('nav.admin')}
-          </SheetTitle>
-          <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-[max(--spacing(4),var(--safe-bottom))]">
-            <SidebarNav
-              label={t('nav.admin')}
-              groups={groups}
-              rail={false}
-              badges={{
-                [ADMIN_INBOX]: { count: inbox, label: t('nav.inboxBadge', { count: inbox }) },
-              }}
-              onStay={() => setMoreOpen(false)}
-              className="sm:block sm:columns-2 sm:gap-6 sm:*:break-inside-avoid"
-            />
-          </div>
-        </SheetContent>
-      </Sheet>
-    </>
-  )
+    }),
+  }))
+  return <GlassMenu label={t('nav.admin')} items={items} />
 }

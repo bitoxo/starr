@@ -1,1 +1,1 @@
-- **Sorter on the music page**: set up Starr's sorter with its key, see how it is, and pause or remove it.
+- **Sorter under Services**: set up Starr's sorter with its key, see how it is, and pause or remove it.

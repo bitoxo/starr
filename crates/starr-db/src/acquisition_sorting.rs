@@ -121,7 +121,7 @@ pub struct Sorting {
 pub enum Answer {
     Edition {
         id: Uuid,
-        /// When it came out, for the history: the question does not say it.
+        /// When it came out, for the history, if the question does not say it.
         date: Option<String>,
     },
     /// The old files named in the question go to the bin.
@@ -217,83 +217,11 @@ impl Database {
         now: DateTime<Utc>,
     ) -> Result<Answered, DbError> {
         let mut tx = self.begin_write().await?;
-        let found = match read(&mut tx, id).await? {
-            Some(row) if is_wanted(&mut tx, id).await? => row.read(),
-            _ => return Ok(Answered::NotFound),
-        };
-        let Some((_, findings)) = found.question.filter(|(open, _)| open == question) else {
-            return Ok(Answered::Outdated);
-        };
-        let (edition, replacement, decision) = match answer {
-            Answer::Edition { id, date } => {
-                let Some(chosen) = findings.candidates.iter().find(|c| c.edition == id) else {
-                    return Ok(Answered::NotOffered);
-                };
-                let (tracks, fit) = (chosen.tracks, chosen.fit);
-                let decision = SorterDecision {
-                    edition: Some(DecidedEdition {
-                        id,
-                        date,
-                        tracks,
-                        fit,
-                    }),
-                    left: chosen.left.clone(),
-                    ..SorterDecision::new(DecisionKind::AdminChose, fit + chosen.left.count)
-                };
-                (Some(id), None, decision)
-            }
-            Answer::Replace => match findings.replacement {
-                // The question came up with the edition chosen before.
-                Some(replacement) => {
-                    let decision = SorterDecision {
-                        old: Names {
-                            count: u32::try_from(replacement.files.len()).unwrap_or(u32::MAX),
-                            first: replacement
-                                .files
-                                .iter()
-                                .take(MAX_FIRST_NAMES)
-                                .cloned()
-                                .collect(),
-                        },
-                        // The question does not say how many came.
-                        ..SorterDecision::new(DecisionKind::AdminReplaced, 0)
-                    };
-                    (found.edition, Some(replacement), decision)
-                }
-                None => return Ok(Answered::NotOffered),
-            },
-        };
-        sqlx::query(
-            "UPDATE acquisition_sorting SET decision = question, basis = ?, edition = ?,
-                 replace = ?, decided_at = ? WHERE acquisition_id = ?",
-        )
-        .bind(&findings.basis)
-        .bind(edition.map(|edition| edition.to_string()))
-        .bind(replacement.as_ref().map(|r| &r.token))
-        .bind(ts(now))
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
-        sqlx::query(
-            "UPDATE acquisition_offer SET status = 'sorting', code = NULL, message = NULL,
-                 reported_at = ? WHERE acquisition_id = ?",
-        )
-        .bind(ts(now))
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
-        let decision = SorterDecision {
-            by: Some(by.to_owned()),
-            ..decision
-        };
-        keep_decision(&mut tx, id, &decision, now).await?;
-        if decision.kind == DecisionKind::AdminChose {
-            // The rules may see other files of it in another light now.
-            forget_own_refusals(&mut tx, id).await?;
+        let answered = take_answer(&mut tx, id, question, answer, by, now).await?;
+        if matches!(answered, Answered::Taken(_)) {
+            tx.commit().await?;
         }
-        to_the_end(&mut tx, id).await?;
-        tx.commit().await?;
-        Ok(Answered::Taken(replacement))
+        Ok(answered)
     }
 
     /// What was delivered for these acquisitions and what was decided about
@@ -355,6 +283,103 @@ impl Database {
         }
         Ok(past.into_values().flatten().collect())
     }
+}
+
+/// Where the sorter is with order `id`, if somebody still wants it.
+pub(crate) async fn open_sorting(
+    conn: &mut SqliteConnection,
+    id: i64,
+) -> Result<Option<Sorting>, DbError> {
+    Ok(match read(conn, id).await? {
+        Some(row) if is_wanted(conn, id).await? => Some(row.read()),
+        _ => None,
+    })
+}
+
+/// The old files a question is about, for the history.
+pub(crate) fn old_names(old: &Replacement) -> Names {
+    Names {
+        count: u32::try_from(old.files.len()).unwrap_or(u32::MAX),
+        first: old.files.iter().take(MAX_FIRST_NAMES).cloned().collect(),
+    }
+}
+
+/// See [`Database::answer_sorter`]. Changes nothing but for [`Answered::Taken`].
+pub(crate) async fn take_answer(
+    conn: &mut SqliteConnection,
+    id: i64,
+    question: &str,
+    answer: Answer,
+    by: &str,
+    now: DateTime<Utc>,
+) -> Result<Answered, DbError> {
+    let Some(found) = open_sorting(conn, id).await? else {
+        return Ok(Answered::NotFound);
+    };
+    let Some((_, findings)) = found.question.filter(|(open, _)| open == question) else {
+        return Ok(Answered::Outdated);
+    };
+    let (edition, replacement, decision) = match answer {
+        Answer::Edition { id, date } => {
+            let Some(chosen) = findings.candidates.iter().find(|c| c.edition == id) else {
+                return Ok(Answered::NotOffered);
+            };
+            let (tracks, fit) = (chosen.tracks, chosen.fit);
+            let decision = SorterDecision {
+                edition: Some(DecidedEdition {
+                    id,
+                    date: chosen.date.clone().or(date),
+                    tracks,
+                    fit,
+                }),
+                left: chosen.left.clone(),
+                ..SorterDecision::new(DecisionKind::AdminChose, fit + chosen.left.count)
+            };
+            (Some(id), None, decision)
+        }
+        Answer::Replace => match findings.replacement {
+            // The question came up with the edition chosen before.
+            Some(replacement) => {
+                let decision = SorterDecision {
+                    old: old_names(&replacement),
+                    // The question does not say how many came.
+                    ..SorterDecision::new(DecisionKind::AdminReplaced, 0)
+                };
+                (found.edition, Some(replacement), decision)
+            }
+            None => return Ok(Answered::NotOffered),
+        },
+    };
+    sqlx::query(
+        "UPDATE acquisition_sorting SET decision = question, basis = ?, edition = ?,
+             replace = ?, decided_at = ? WHERE acquisition_id = ?",
+    )
+    .bind(&findings.basis)
+    .bind(edition.map(|edition| edition.to_string()))
+    .bind(replacement.as_ref().map(|r| &r.token))
+    .bind(ts(now))
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "UPDATE acquisition_offer SET status = 'sorting', code = NULL, message = NULL,
+             reported_at = ? WHERE acquisition_id = ?",
+    )
+    .bind(ts(now))
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    let decision = SorterDecision {
+        by: Some(by.to_owned()),
+        ..decision
+    };
+    keep_decision(conn, id, &decision, now).await?;
+    if decision.kind == DecisionKind::AdminChose {
+        // The rules may see other files of it in another light now.
+        forget_own_refusals(conn, id).await?;
+    }
+    to_the_end(conn, id).await?;
+    Ok(Answered::Taken(replacement))
 }
 
 /// Keep a decision about the files order `id` has now.
@@ -448,7 +473,8 @@ pub(crate) async fn remember(
     }
     if !word.decisions.is_empty() {
         sqlx::query(
-            "DELETE FROM sorter_decision WHERE acquisition_id = ?1 AND kind NOT IN ('admin_chose', 'admin_replaced')
+            "DELETE FROM sorter_decision WHERE acquisition_id = ?1 AND kind NOT IN
+                 ('admin_chose', 'admin_replaced', 'admin_kept_old')
                  AND delivery = (SELECT delivery FROM acquisition_sorting
                                  WHERE acquisition_id = ?1)",
         )
@@ -599,7 +625,9 @@ async fn read(conn: &mut SqliteConnection, id: i64) -> Result<Option<Row>, DbErr
         "SELECT c.title, ",
         mb_release_group_key!("c.id"),
         " AS release_group, coalesce(q.delivery, 0) AS delivery, o.status, o.code, o.message,
-                o.reported_at, q.question, q.findings, q.decision, q.edition, q.replace,
+                o.reported_at, iif(",
+        answer_waits!("o.acquisition_id"),
+        ", NULL, q.question) AS question, q.findings, q.decision, q.edition, q.replace,
                 q.decided_at, q.revived
          FROM acquisition_offer o
          JOIN acquisition a ON a.id = o.acquisition_id

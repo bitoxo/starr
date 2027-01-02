@@ -4,11 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CategorySettings } from '@/api/categories'
 import type { Service } from '@/api/services'
-import { nothingAt, ok, renderWithProviders } from '@/test/render'
+import { fail, nothingAt, ok, renderWithProviders } from '@/test/render'
 
 import CategoriesPage from './CategoriesPage'
 
-const api = vi.hoisted(() => ({ GET: vi.fn(), PUT: vi.fn() }))
+const api = vi.hoisted(() => ({ GET: vi.fn(), PUT: vi.fn(), DELETE: vi.fn() }))
 vi.mock('@/api/client', () => ({ api }))
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }))
 vi.mock('sonner', () => ({ toast }))
@@ -74,15 +74,15 @@ function show(
 }
 const playlists = () => screen.findByRole('region', { name: 'Playlists of mixes' })
 
-describe('Categories, Music, Mixes', () => {
+describe('Settings, Music, Mixes', () => {
   beforeEach(() => {
-    for (const mock of [api.GET, api.PUT, toast, toast.error]) mock.mockReset()
+    for (const mock of [api.GET, api.PUT, api.DELETE, toast, toast.error]) mock.mockReset()
   })
 
   it('is a section of music alone, with the sound analysis', async () => {
     show([server()])
-    const tab = await screen.findByRole('tab', { name: 'Mixes' })
-    expect(tab.getAttribute('aria-selected')).toBe('true')
+    const row = await screen.findByRole('button', { name: /^Mixes/ })
+    expect(row.getAttribute('aria-expanded')).toBe('true')
     expect(await screen.findByRole('switch', { name: 'Sound analysis' })).toBeTruthy()
     expect(screen.queryByText(/It needs a music server/)).toBeNull()
   })
@@ -90,7 +90,7 @@ describe('Categories, Music, Mixes', () => {
   it('does not exist for movies', async () => {
     show([server()], { path: 'movies?section=mixes' })
     await screen.findByRole('tablist', { name: 'Movies settings' })
-    expect(screen.queryByRole('tab', { name: 'Mixes' })).toBeNull()
+    expect(screen.queryByText('Mixes')).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Sound analysis' })).toBeNull()
   })
 
@@ -103,9 +103,9 @@ describe('Categories, Music, Mixes', () => {
   it('leads to the choice of a server that is not chosen, and keeps the focus', async () => {
     show([server()], { chosen: false })
     fireEvent.click(await screen.findByRole('link', { name: 'Choose the server' }))
-    const tab = await screen.findByRole('tab', { name: 'Services' })
-    await waitFor(() => expect(tab.getAttribute('aria-selected')).toBe('true'))
-    expect(document.activeElement).toBe(tab)
+    const row = await screen.findByRole('button', { name: /^Catalogs and music servers/ })
+    await waitFor(() => expect(row.getAttribute('aria-expanded')).toBe('true'))
+    expect(document.activeElement).toBe(row)
   })
 
   it.each([
@@ -200,5 +200,64 @@ describe('Categories, Music, Mixes', () => {
     const row = within(await playlists())
     expect(row.getByText('No mixes yet')).toBeTruthy()
     expect(row.queryByRole('button')).toBeNull()
+  })
+
+  describe('the hint at the sound analysis', () => {
+    const hint = () => screen.queryByRole('note', { name: 'Good to know: the sound analysis' })
+    const offer = (offered: boolean) => {
+      show([server()])
+      const others = api.GET.getMockImplementation()!
+      api.GET.mockImplementation((path: string) =>
+        path === '/api/v1/admin/attention'
+          ? Promise.resolve(ok({ total: 0, items: [], soundAnalysisHint: offered }))
+          : others(path),
+      )
+    }
+
+    it('stands above it, and marks the folded row', async () => {
+      offer(true)
+      await waitFor(() => expect(hint()).toBeTruthy())
+      const row = screen.getByRole('button', { name: /^Mixes/ })
+      fireEvent.click(row)
+      await waitFor(() => expect(hint()).toBeNull())
+      expect(within(row).getByText('New')).toBeTruthy()
+    })
+
+    it('is gone once dismissed, and the focus goes to what it was about', async () => {
+      offer(true)
+      const button = await screen.findByRole('button', { name: "Don't show again" })
+      // As slow as a server: the hint is gone by the time its own callbacks would run.
+      api.DELETE.mockImplementation(() => {
+        const others = api.GET.getMockImplementation()!
+        api.GET.mockImplementation((path: string) =>
+          path === '/api/v1/admin/attention'
+            ? Promise.resolve(ok({ total: 0, items: [], soundAnalysisHint: false }))
+            : others(path),
+        )
+        return new Promise((resolve) => setTimeout(() => resolve(ok(undefined, 204)), 50))
+      })
+      button.focus()
+      fireEvent.click(button)
+      // Not disabled: a browser would take the focus from it.
+      await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'))
+      expect((button as HTMLButtonElement).disabled).toBe(false)
+      await waitFor(() => expect(hint()).toBeNull())
+      expect(api.DELETE).toHaveBeenCalledWith('/api/v1/audio-analysis/hint')
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Sound analysis' }))
+    })
+
+    it('stays when dismissing fails', async () => {
+      offer(true)
+      api.DELETE.mockResolvedValue(fail('unavailable', 500))
+      fireEvent.click(await screen.findByRole('button', { name: "Don't show again" }))
+      await waitFor(() => expect(toast.error).toHaveBeenCalled())
+      expect(hint()).toBeTruthy()
+    })
+
+    it('is not there when it is not offered', async () => {
+      offer(false)
+      await screen.findByRole('switch', { name: 'Sound analysis' })
+      expect(hint()).toBeNull()
+    })
   })
 })

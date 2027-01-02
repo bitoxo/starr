@@ -26,9 +26,10 @@ describe('download stage chips', () => {
     expect(screen.getByText('Available')).toBeTruthy()
     rerender(<RequestStateChip state="in_progress" stage="arriving" arrivingIn="Kino" admin />)
     expect(screen.getByText('Arriving in Kino')).toBeTruthy()
+    // Members read no step of it.
     rerender(<RequestStateChip state="in_progress" stage="arriving" arrivingIn="Kino" />)
-    expect(screen.getByText('Arriving in Kino')).toBeTruthy()
-    rerender(<RequestStateChip state="in_progress" />)
+    expect(screen.getByText('Coming')).toBeTruthy()
+    rerender(<RequestStateChip state="in_progress" admin />)
     expect(screen.getByText('Downloading')).toBeTruthy()
   })
 })
