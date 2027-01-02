@@ -481,13 +481,16 @@ describe('Services: the table on narrow windows', () => {
     serve({ total: 0, preview: [], stopTotal: 0, stops: [] })
   })
 
-  it.each([768, 1024, 1280, 1359])('has address and version below the name at %i px', async (width) => {
-    setWidth(width)
-    renderWithProviders(<ServicesPage />)
-    await resumeSwitch()
-    expect(headers()).toEqual(['Name', 'Status', 'Writes', 'Actions'])
-    expect(nameCell()).toBe('SonarrSonarr · 4.0.20http://sonarr:8989')
-  })
+  it.each([768, 1024, 1280, 1359])(
+    'has address and version below the name at %i px',
+    async (width) => {
+      setWidth(width)
+      renderWithProviders(<ServicesPage />)
+      await resumeSwitch()
+      expect(headers()).toEqual(['Name', 'Status', 'Writes', 'Actions'])
+      expect(nameCell()).toBe('SonarrSonarr · 4.0.20http://sonarr:8989')
+    },
+  )
 
   it.each([390, 1360, 1440])('has them in columns of their own at %i px', async (width) => {
     setWidth(width)
