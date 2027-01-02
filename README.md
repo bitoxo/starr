@@ -23,60 +23,35 @@
 
 <p align="center">
   <a href="https://bitoxo.github.io/starr/"><strong>Documentation</strong></a> ·
-  <a href="https://bitoxo.github.io/starr/quick-start/">Quick start</a> ·
-  <a href="https://bitoxo.github.io/starr/troubleshooting/">Troubleshooting</a> ·
   <a href="https://github.com/bitoxo/starr/discussions">Discussions</a>
 </p>
 
-> [!NOTE]
-> Starr 0.16.0 is young and pre-1.0 (GPL-3.0-or-later): one maintainer, first commit in November 2026, running against my own production stack. 1.0 comes once it has run stably in real installs for a while.
+[![Discover in Starr: the trending film Spring as a full-width hero with a request button, and a row of film posters below](docs/images/discover.webp)](docs/images/discover.webp)
 
-![Discover in Starr: a full-width hero with this week's top 10, and rows of covers below](docs/images/discover.webp)
+<p align="center">
+  <a href="docs/images/detail.webp"><img alt="Detail view of the film Sintel with its poster, rating, description and a request button" src="docs/images/detail.webp" width="49%"></a>
+  <a href="docs/images/inbox.webp"><img alt="Admin Inbox: suggestions for four albums to accept in one go, and three requests to approve" src="docs/images/inbox.webp" width="49%"></a>
+</p>
 
-<details>
-<summary>More screenshots</summary>
-
-**Preview card.** Hover a cover for the essentials and the next step.
-
-![Preview card of a movie over a row of covers, with rating, genres and a request button](docs/images/hover-card.webp)
-
-**Detail overlay.** Everything about a title, and a request button that says what happens next.
-
-![Detail overlay of a movie with its poster, tagline and the request button](docs/images/detail.webp)
-
-**Albums.** From MusicBrainz, with the tracklist, sent to Lidarr, or [without Lidarr](https://bitoxo.github.io/starr/music-without-lidarr/) from your own files and services (from 0.17.0).
-
-![Album overlay with tracklist and a request button](docs/images/album.webp)
-
-**Admin inbox.** Approvals and anything that failed, in one list.
-
-![Admin inbox with requests to approve and failed downloads to fix](docs/images/admin-inbox.webp)
-
-**Accounts.** Who has which account on which server, and what Starr would do, before anything is written.
-
-![Accounts matrix: members against Emby, Jellyfin and Navidrome with planned steps](docs/images/accounts.webp)
-
-</details>
-
-<sub>Member screenshots come from a real install, admin screenshots from a demo environment with fake services and placeholder data. Posters and artwork via TMDB and Cover Art Archive.</sub>
+<sub>Starr 0.17.0-beta.1 in a demo with placeholder data. Artwork: Blender Foundation and Blender Studio (CC BY), old film posters and paintings in the public domain; [sources and licences](docs/images/CREDITS.md).</sub>
 
 ## What it does
 
 **For your members**
 
-- Request movies and series (TMDB, to Radarr and Sonarr) and albums (MusicBrainz, to Lidarr, or [without it](https://bitoxo.github.io/starr/music-without-lidarr/) (from 0.17.0)), and podcasts (Apple's directory, to Audiobookshelf).
+- Request movies and series (TMDB, to Radarr and Sonarr) and albums (MusicBrainz, to Lidarr or, from 0.17.0, without it), and podcasts (Apple's directory, to Audiobookshelf).
 - Follow a series or an artist; new seasons and releases get requested in their name.
-- Watch each request go from approval to "ready to watch", then open it in Jellyfin, Emby, Navidrome or Audiobookshelf, or in [your own app](https://bitoxo.github.io/starr/using-starr/#open-titles-in-your-own-app) (from 0.17.0).
+- Watch each request go from approval to "ready to watch", then open it in Jellyfin, Emby, Navidrome or Audiobookshelf, or in an app such as Infuse or Finamp (from 0.17.0).
 
 **For you**
 
 - One invite creates a member's accounts on Jellyfin, Emby, Navidrome and Audiobookshelf, with one password and the right libraries. Suspend or remove them in one place.
 - Request quotas per category, with exceptions per member: over the quota a request waits for your approval instead of being refused, and members see their allowance before they ask.
-- Accounts are plan-only until you go live: Starr shows what it would change on each media server and changes no account before you say so. Requests and the playlists of [mixes](https://bitoxo.github.io/starr/plays-and-mixes/#mixes-on-navidrome) don't wait for that: a request, once approved by you or automatically, goes straight to the service that gets it, such as Radarr.
+- Accounts are plan-only until you go live: Starr shows what it would change on each media server and changes no account before you say so. Requests and the playlists of mixes don't wait for that: a request, once approved by you or automatically, goes straight to the service that gets it, such as Radarr.
 - API keys encrypted at rest, optional web/worker split so the internet-facing part can't read them, TOTP, audit log, no telemetry.
 - One Rust binary with SQLite and the UI built in. Rolling back one release is changing the image tag. A fresh install idles at about 20 MB of RAM; the image is about 175 MB.
 
-Starr sits on top of your stack: it doesn't download, index or stream, never deletes media files, and has no generative AI. Switch it off and everything keeps working as before. Optional and off by default: a [private category](https://bitoxo.github.io/starr/private-category/) for Whisparr and StashDB that only members you allow can see.
+Starr sits on top of your stack: it doesn't download, index or stream, never deletes media files, and has no generative AI. Switch it off and everything keeps working as before. Optional and off by default: a private category for Whisparr and StashDB that only members you allow can see.
 
 ## Quick start
 
@@ -99,64 +74,31 @@ services:
 2. Run `docker compose up -d` and copy the one-time `SETUP TOKEN` from `docker logs starr`.
 3. Open exactly that address and create the first admin. The Inbox then walks you through the rest.
 
-The **[quick start in the docs](https://bitoxo.github.io/starr/quick-start/)** goes on from there to the first approved request, and says at each step what you should see.
+From there to the first approved request, the **[docs](https://bitoxo.github.io/starr/)** say at each step what you should see.
+
+<a id="good-to-know"></a><a id="coming-from-seerr"></a><a id="running-it"></a><a id="volume-ownership"></a><a id="build-from-source"></a><a id="reverse-proxy"></a><a id="hardened-setup"></a><a id="backups"></a><a id="updates"></a><a id="missing-albums"></a><a id="trailers"></a><a id="announcements"></a><a id="live-plays"></a><a id="mixes"></a><a id="sound-analysis"></a><a id="own-apps"></a><a id="supported-services"></a>
 
 ## Documentation
 
-<a id="good-to-know"></a>
-
-**[bitoxo.github.io/starr](https://bitoxo.github.io/starr/)** has a search and these pages:
-
-| Page | What it covers |
-|---|---|
-| [Quick start](https://bitoxo.github.io/starr/quick-start/) | From an empty folder to a member's first approved movie request |
-| <a id="coming-from-seerr"></a>[Coming from Seerr](https://bitoxo.github.io/starr/coming-from-seerr/) | How the two compare, and how to switch |
-| <a id="running-it"></a><a id="volume-ownership"></a><a id="build-from-source"></a>[Install with Docker](https://bitoxo.github.io/starr/install/) | Image tags, who must own `/config` (LXC and rootless too), building the image yourself |
-| <a id="reverse-proxy"></a>[Reverse proxy and HTTPS](https://bitoxo.github.io/starr/reverse-proxy/) | nginx, Caddy, Traefik, large uploads, a LAN address beside the public one |
-| <a id="hardened-setup"></a>[Web and worker as two containers](https://bitoxo.github.io/starr/two-containers/) | Keep your services' API keys away from the part that is open to the internet |
-| <a id="backups"></a>[Backups and restore](https://bitoxo.github.io/starr/backups/) | What to back up, how to restore it, moving to another machine |
-| <a id="updates"></a>[Updates and rollback](https://bitoxo.github.io/starr/updates/) | Updating, going back one release or further, and [trying a beta](https://bitoxo.github.io/starr/updates/#try-a-beta) |
-| [Movies and series](https://bitoxo.github.io/starr/movies-and-series/) | TMDB, Radarr and Sonarr, and what Starr sends them |
-| [Jellyfin and Emby](https://bitoxo.github.io/starr/jellyfin-and-emby/) | Libraries, links for your members, how Starr recognizes a title |
-| [Music](https://bitoxo.github.io/starr/music/) | MusicBrainz, Lidarr, your music server and Deezer, up to a member's first album |
-| <a id="missing-albums"></a>[Music without Lidarr](https://bitoxo.github.io/starr/music-without-lidarr/) | Files you add yourself, and albums MusicBrainz doesn't have yet (from 0.17.0) |
-| [Your own MusicBrainz mirror](https://bitoxo.github.io/starr/musicbrainz-mirror/) | When it is worth it, what it costs, how to connect it |
-| [Podcasts](https://bitoxo.github.io/starr/podcasts/) | Audiobookshelf and Apple's directory, and what Starr does with audiobooks |
-| <a id="trailers"></a>[Categories](https://bitoxo.github.io/starr/categories/) | What you offer your members, why Discover or requests stay closed, and [trailers in Starr](https://bitoxo.github.io/starr/categories/#let-trailers-play-in-starr) (from 0.17.0) |
-| [Members and requests](https://bitoxo.github.io/starr/members/) | Invitations, quotas, the Inbox, suspending and deleting |
-| [Accounts on your servers](https://bitoxo.github.io/starr/accounts/) | Deciding who gets which account, going live, holding, pausing, what each server can do |
-| <a id="announcements"></a>[Notifications and announcements](https://bitoxo.github.io/starr/notifications/) | Email, Discord and webhooks, and telling your members something (from 0.17.0) |
-| <a id="live-plays"></a><a id="mixes"></a><a id="sound-analysis"></a>[Plays, mixes and sound analysis](https://bitoxo.github.io/starr/plays-and-mixes/) | Plays from Navidrome, playlists made from them, what you can see of it, and measuring how your music sounds |
-| [Private category](https://bitoxo.github.io/starr/private-category/) | Optional, for adult content, off by default |
-| <a id="own-apps"></a>[Using Starr](https://bitoxo.github.io/starr/using-starr/) | For your members: joining, requesting, following, and opening titles in their own app (from 0.17.0) |
-| [Your listening and mixes](https://bitoxo.github.io/starr/your-listening/) | For your members: importing past plays, and what each mix is |
-| <a id="supported-services"></a>[Services and versions](https://bitoxo.github.io/starr/services/) | What Starr works with, from which version, and which key it needs |
-| [What Starr touches](https://bitoxo.github.io/starr/what-starr-touches/) | What it reads and writes, what it never deletes, what leaves your house |
-| [Connect a service you run](https://bitoxo.github.io/starr/own-service/) | Programs of yours get the wanted albums and report progress (experimental, from 0.17.0) |
-| [Build your own adapter](https://bitoxo.github.io/starr/build-an-adapter/) | Such a program in 15 minutes, with a sample and a check (experimental, from 0.17.0) |
-| [Let Starr sort the files](https://bitoxo.github.io/starr/sorter/) | A container that tags what your programs deliver and puts it into your music folder (experimental, from 0.17.0) |
-| [Troubleshooting](https://bitoxo.github.io/starr/troubleshooting/) | Sorted by what you see, from the first start to being locked out |
-| [Configuration](https://bitoxo.github.io/starr/configuration/) | Every environment variable |
+Everything else is at **[bitoxo.github.io/starr](https://bitoxo.github.io/starr/)**, with a search: installing Starr, the reverse proxy, backups, updates and rollback, connecting each service, and troubleshooting. There is a guide for your members too, and a comparison for those coming from Seerr.
 
 Something wrong or missing there? [Tell me](https://github.com/bitoxo/starr/issues/new?template=bug_report.yml).
 
 ## FAQ
 
-**Is it safe against my production servers?** That's what it's built for: Starr changes no account on a media server until you go live there, and never deletes media files. Approved requests and the playlists of [mixes](https://bitoxo.github.io/starr/plays-and-mixes/#mixes-on-navidrome) do go out before that. [What Starr touches](https://bitoxo.github.io/starr/what-starr-touches/) has the details, the limits, and what happens if you stop using it.
+**Is it safe against my production servers?** That's what it's built for: Starr changes no account on a media server until you go live there, and never deletes media files. Approved requests and the playlists of mixes do go out before that. The [docs](https://bitoxo.github.io/starr/) list what Starr reads and writes, the limits, and what happens if you stop using it.
 
 **Why no OIDC or SSO login?** Most of your people don't watch in a browser. Infuse, Swiftfin, the Emby apps and Subsonic clients log in to each server directly, and OIDC doesn't reach them. So every member gets one password, the same on every server.
 
-**Does it phone home?** No telemetry, no update check, no analytics. [Every host Starr contacts](SECURITY.md#what-starr-connects-to) is listed; browsers only talk to Starr, unless you let [trailers](https://bitoxo.github.io/starr/categories/#let-trailers-play-in-starr) play in it (from 0.17.0).
+**Does it phone home?** No telemetry, no update check, no analytics. [Every host Starr contacts](SECURITY.md#what-starr-connects-to) is listed; browsers only talk to Starr, unless you let trailers play in it (from 0.17.0).
 
-**AI?** No generative AI, and nothing goes to AI services. The optional [sound analysis](https://bitoxo.github.io/starr/plays-and-mixes/#sound-analysis) uses a small neural network that runs on your server. Any AI beyond that will be opt-in, off by default, and work with a model you host yourself.
+**AI?** No generative AI, and nothing goes to AI services. The optional sound analysis uses a small neural network that runs on your server. Any AI beyond that will be opt-in, off by default, and work with a model you host yourself.
 
-**API?** The OpenAPI description is at `/api/openapi.json`. To connect a program that gets albums (from 0.17.0), see [a service you run](https://bitoxo.github.io/starr/own-service/).
-
-In the docs: [locked out](https://bitoxo.github.io/starr/troubleshooting/#locked-out-as-admin) · [music pages are slow](https://bitoxo.github.io/starr/troubleshooting/#music-pages-are-slow) · [an album I have can still be requested](https://bitoxo.github.io/starr/troubleshooting/#an-album-i-have-can-still-be-requested)
+**API?** The OpenAPI description is at `/api/openapi.json`. With music without Lidarr, programs of yours can also get the wanted albums and report progress (experimental, from 0.17.0).
 
 ## Roadmap
 
-New in 0.16.0: members **follow the artists they play most** in one go and keep an edition of a [mix](https://bitoxo.github.io/starr/plays-and-mixes/#mixes-on-navidrome) they like; admins can turn on a [sound analysis](https://bitoxo.github.io/starr/plays-and-mixes/#sound-analysis). Earlier versions: [changelog](CHANGELOG.md) and [releases](https://github.com/bitoxo/starr/releases).
+New in 0.16.0: members **follow the artists they play most** in one go and keep an edition of a mix they like; admins can turn on a sound analysis. Earlier versions: [changelog](CHANGELOG.md) and [releases](https://github.com/bitoxo/starr/releases).
 
 Next, in the order you vote for them: [audiobook requests](https://github.com/bitoxo/starr/issues/68) · more personal settings · kids accounts · your own logo and colours · a nerd corner with uptimes and read-only SQL · a second music metadata source · an iOS app · opt-in AI: requests from listening history, a monthly "new for you" letter.
 
@@ -166,13 +108,13 @@ Plex is not planned. Creating and managing each member's accounts is core to Sta
 
 ## How it's built
 
-One maintainer, with Claude Code writing the code. Every feature starts as a written spec, every structural choice as an architecture decision record, and work lands in small slices with tests first. Each slice is reviewed by a separate review agent and by me, and passes the same checks as CI (run locally with `just ci`) before it merges, including a check that the previous release still runs on the new schema.
+Claude Code writes the code. Every feature starts as a written spec, every structural choice as an architecture decision record, and work lands in small slices with tests first. Each slice is reviewed by a separate review agent and by a human, and passes the same checks as CI (run locally with `just ci`) before it merges, including a check that the previous release still runs on the new schema.
 
 That catches a lot, not everything. No independent security review has happened yet; more eyes on the security-relevant parts are the most useful contribution.
 
 ## Contributing
 
-Starr has one maintainer, which is a risk for you and a limit for the project. Wanted: a **co-maintainer**, **adapter owners** who run Emby or Navidrome, **testers** for release candidates, **security reviewers**, later **translators**. Say hello in [Discussions](https://github.com/bitoxo/starr/discussions).
+Wanted: a **co-maintainer**, **adapter owners** who run Emby or Navidrome, **testers** for release candidates, **security reviewers**, later **translators**. Say hello in [Discussions](https://github.com/bitoxo/starr/discussions).
 
 Ideas go to a [feature request](https://github.com/bitoxo/starr/issues/new?template=feature_request.yml); bugs, questions, security and how code gets in: [CONTRIBUTING.md](CONTRIBUTING.md).
 
