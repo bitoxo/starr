@@ -9,6 +9,7 @@ import { ActionButton } from '@/components/ActionButton'
 import { Button } from '@/components/ui/button'
 import { answersTo } from '@/lib/albumQuestion'
 import type { Collected, TakenEdition } from '@/lib/inbox'
+import { SORTER } from '@/lib/services'
 import { cn } from '@/lib/utils'
 
 import { OwnFilesButton } from '../decisions/AnswerDialog'
@@ -147,11 +148,11 @@ export function AlbumDetails({
 /** The sorter gave up on the files; the admin has put right what was in its way. */
 export function RetrySorting({
   question: { acquisitionId, title },
-  main = false,
+  variant = 'ghost',
   onResolved,
 }: {
   question: AlbumQuestion
-  main?: boolean
+  variant?: 'primary' | 'secondary' | 'ghost'
   onResolved: () => void
 }) {
   const { t } = useTranslation('admin')
@@ -161,7 +162,7 @@ export function RetrySorting({
     <>
       <ActionButton
         size="sm"
-        variant={main ? 'secondary' : 'ghost'}
+        variant={variant}
         busy={retry.isPending}
         aria-label={t('inbox.retry.label', { title })}
         onClick={() => {
@@ -184,6 +185,16 @@ export function RetrySorting({
         </p>
       )}
     </>
+  )
+}
+
+/** To where Starr's own sorter is set up. */
+export function SorterLink() {
+  const { t } = useTranslation('admin')
+  return (
+    <Button asChild size="sm" variant="ghost">
+      <Link to={SORTER.pathname + SORTER.hash}>{t('inbox.ownSilent.toSorter')}</Link>
+    </Button>
   )
 }
 
@@ -239,7 +250,9 @@ export function AlbumActions({
   return (
     <Actions>
       {own && <OwnFilesButton question={question} variant="secondary" />}
-      {question.retry && <RetrySorting question={question} main onResolved={onResolved} />}
+      {question.retry && (
+        <RetrySorting question={question} variant="secondary" onResolved={onResolved} />
+      )}
       {shown.map((word, index) => (
         <AnswerButton
           key={word}

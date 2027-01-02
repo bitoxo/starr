@@ -1271,6 +1271,10 @@
       "blocked": "Später"
     },
     "first": "Zuerst: {{steps}}.",
+    "before": {
+      "text": "Wenn du willst, verbinde vorher einen Dienst, der Alben bringt, oder richte den Sortierer ein.",
+      "to": "Dienste öffnen"
+    },
     "steps": {
       "music_server": {
         "title": "Musikserver",
@@ -2082,6 +2086,13 @@
       },
       "noReasons": "Mehr ist dazu nicht festgehalten.",
       "label": "{{answer}}: {{title}}",
+      "short": {
+        "again": "Was gekommen ist, geht zurück, und deine Dienste suchen noch einmal.",
+        "goesOn": "Was gekommen ist, geht zurück, und die Suche nach besseren Dateien geht weiter.",
+        "nobody": "Was gekommen ist, geht zurück, aber gerade sucht keiner deiner Dienste nach dem Album.",
+        "nobodyThere": "Was gekommen ist, geht zurück, und gerade sucht keiner deiner Dienste nach besseren Dateien.",
+        "back": "Was gekommen ist, geht zurück, und niemand sucht andere Dateien."
+      },
       "take": {
         "action": "So nehmen",
         "title": "„{{title}}“ so nehmen?",

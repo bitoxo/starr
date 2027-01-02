@@ -1271,6 +1271,10 @@
       "blocked": "Later"
     },
     "first": "First: {{steps}}.",
+    "before": {
+      "text": "If you like, first connect a service that brings albums, or set up the sorter.",
+      "to": "Open services"
+    },
     "steps": {
       "music_server": {
         "title": "Music server",
@@ -2082,6 +2086,13 @@
       },
       "noReasons": "There is nothing more on record.",
       "label": "{{answer}}: {{title}}",
+      "short": {
+        "again": "What came goes back, and your services look once more.",
+        "goesOn": "What came goes back, and the search for better files goes on.",
+        "nobody": "What came goes back, but none of your services looks for the album right now.",
+        "nobodyThere": "What came goes back, and none of your services looks for better files right now.",
+        "back": "What came goes back, and nobody looks for other files."
+      },
       "take": {
         "action": "Take as is",
         "title": "Take “{{title}}” as is?",

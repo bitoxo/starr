@@ -9,6 +9,7 @@ import { fail, ok, renderWithProviders } from '@/test/render'
 import { question } from '@/test/sorting'
 
 import { AskedAnswers, AskedText, AskedWhy } from './AskedAlbum'
+import { QuestionBlock } from './QuestionBlock'
 
 const api = vi.hoisted(() => ({ POST: vi.fn(), GET: vi.fn(), PUT: vi.fn() }))
 vi.mock('@/api/client', () => ({ api }))
@@ -322,6 +323,12 @@ describe('"Take as is"', () => {
   })
 })
 
+/** As the opened request shows it. */
+const open = (patch: Partial<AlbumQuestion> = {}) =>
+  renderWithProviders(<QuestionBlock question={question(patch)} onAnswered={onAnswered} />)
+const described = (button: HTMLElement) =>
+  document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent
+
 describe('"Get it again"', () => {
   const AGAIN = 'Get it again: Night Bus'
 
@@ -334,13 +341,10 @@ describe('"Get it again"', () => {
       }),
     )
     show()
-    expect(
-      screen.getByText(/^Get it again: What came goes back\. Files in your music folder stay/),
-    ).toBeTruthy()
-    expect(screen.getByText(/services look once more\. Nobody gets a message/)).toBeTruthy()
     const again = screen.getByRole('button', { name: AGAIN })
-    const described = document.getElementById(again.getAttribute('aria-describedby') ?? '')
-    expect(described?.textContent).toContain('The same files are not taken for this album again.')
+    expect(described(again)).toBe(
+      'Get it again: What came goes back, and your services look once more.',
+    )
     fireEvent.click(again)
     await waitFor(() => expect(onAnswered).toHaveBeenCalledOnce())
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -353,7 +357,9 @@ describe('"Get it again"', () => {
   it('promises no search where nobody looks', async () => {
     services = [{ ...ADAPTER, state: 'paused' }, SORTER]
     show()
-    expect(await screen.findByText(/none of your services brings albums right now/)).toBeTruthy()
+    expect(
+      await screen.findByText(/none of your services looks for the album right now/),
+    ).toBeTruthy()
     expect(screen.queryByText(/services look once more/)).toBeNull()
   })
 
@@ -367,9 +373,74 @@ describe('"Get it again"', () => {
     expect(screen.queryByRole('button', { name: AGAIN })).toBeNull()
     expect(screen.getByRole('button', { name: 'Send it back: Night Bus' })).toBeTruthy()
     expect(
-      screen.getByText(/^Send it back: .*The album stays as it is\. Nobody looks for other files/),
+      screen.getByText('Send it back: What came goes back, and nobody looks for other files.'),
     ).toBeTruthy()
     expect(screen.queryByText(/search for better files goes on/)).toBeNull()
+  })
+
+  it('promises nothing either where better files are wanted and nobody looks', async () => {
+    services = [SORTER]
+    show({ available: true, searching: true })
+    expect(
+      await screen.findByText(/none of your services looks for better files right now/),
+    ).toBeTruthy()
+  })
+
+  it('has everything that comes of it under "Why?"', async () => {
+    open()
+    const all = 'The same files are not taken for this album again.'
+    expect(screen.queryByText(all)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Why? Night Bus' }))
+    const list = screen.getByRole('list', { name: 'Get it again: What happens then' })
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([
+      'What came goes back. Files in your music folder stay as they are.',
+      'The request is open again, and your services look once more. Nobody gets a message.',
+      all,
+    ])
+  })
+
+  it('says nothing of it where it is no answer', () => {
+    open({ came: 'own', service: null })
+    fireEvent.click(screen.getByRole('button', { name: 'Why? Night Bus' }))
+    expect(screen.queryByText(/What happens then/)).toBeNull()
+  })
+})
+
+describe('an album the sorter gave up', () => {
+  const RETRY = 'Sort Night Bus again'
+  const names = () =>
+    screen.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)
+  const gold = () =>
+    screen
+      .getAllByRole('button')
+      .filter((b) => b.className.includes('bg-polaris'))
+      .map((b) => b.getAttribute('aria-label'))
+
+  it('can be tried again first, where the admin had to do something by hand', async () => {
+    api.POST.mockResolvedValue(ok({ albums: 1 }))
+    open({ code: 'no_editions', needs: 'add_edition', answer: null, retry: true })
+    expect(names().slice(0, 2)).toEqual([RETRY, 'Get it again: Night Bus'])
+    expect(gold()).toEqual([RETRY])
+    fireEvent.click(screen.getByRole('button', { name: RETRY }))
+    await waitFor(() => expect(onAnswered).toHaveBeenCalledOnce())
+    expect(api.POST).toHaveBeenCalledWith('/api/v1/admin/sorting/retry', {
+      body: { acquisitionId: 5 },
+    })
+  })
+
+  it('leaves the gold to what Starr suggests', () => {
+    open({ code: 'unreadable', answer: null, retry: true })
+    expect(gold()).toEqual(['Get it again: Night Bus'])
+    expect(names()).toContain(RETRY)
+  })
+
+  it('has no such button while the sorter only asks', () => {
+    open({ code: 'no_editions', needs: 'add_edition', answer: null })
+    expect(screen.queryByRole('button', { name: RETRY })).toBeNull()
   })
 })
 

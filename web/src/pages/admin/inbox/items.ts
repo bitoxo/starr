@@ -24,7 +24,7 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import type { AttentionItem, AttentionKind } from '@/api/attention'
-import { type CategoryName, seasonLabel } from '@/api/requests'
+import { type AdminRequest, type CategoryName, seasonLabel, unitsLabel } from '@/api/requests'
 import { type AdminDocsTopic, serviceErrorTopic } from '@/lib/docs/admin'
 import { formatDateTime } from '@/lib/format'
 import { failureOf } from '@/lib/services'
@@ -65,10 +65,19 @@ export function useCategoryLabel() {
     category === 'adult' ? t('requests.filters.private') : t(`common:categories.${category}`)
 }
 
+/** The albums of a music request that wait for approval: its title is only the artist. */
+export const waitingAlbums = (request: AdminRequest) =>
+  request.category === 'music' && !request.redacted
+    ? unitsLabel(request.items.filter((i) => i.decision === 'pending_approval'))
+    : null
+
 /** "Severance S03", "Radiohead – OK Computer", or the neutral line of a private item. */
 function itemTitle(item: AttentionItem, t: (key: string, o?: object) => string): string {
   const { request, acquisition } = item
-  if (request) return request.title
+  if (request) {
+    const albums = waitingAlbums(request)
+    return albums ? `${request.title} – ${albums}` : request.title
+  }
   if (acquisition) {
     const unit = acquisition.album?.title ?? seasonLabel([acquisition.season])
     return unit && !acquisition.redacted

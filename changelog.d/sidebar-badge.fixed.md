@@ -1,0 +1,1 @@
+- **Sidebar**: the number beside notifications lines up with the others, also where the word is long.

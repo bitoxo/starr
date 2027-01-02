@@ -272,6 +272,35 @@ describe('Inbox', () => {
     expect(document.querySelector('.bg-polaris')).toBeNull()
   })
 
+  it('puts the album first, as the list of requests does, and the artist below', async () => {
+    const pending = { decision: 'pending_approval', state: 'pending_approval' } as const
+    const album = (id: number, title: string) => ({
+      ...INCEPTION.items[0]!,
+      ...pending,
+      id,
+      album: { id: `rg-${id}`, title } as never,
+    })
+    const music = (items: AdminRequest['items']): AdminRequest => ({
+      ...INCEPTION,
+      id: 7,
+      category: 'music',
+      title: 'Radiohead',
+      year: null,
+      items,
+    })
+    serve([
+      approval(music([album(1, 'Kid A'), { ...album(2, 'Amnesiac'), decision: 'approved' }])),
+      approval({ ...music([]), id: 8, title: 'No Album' }),
+    ])
+    renderWithProviders(<InboxPage />, { path: '/admin/inbox' })
+    const title = await screen.findByText('Kid A')
+    expect(title.className).toContain('font-semibold')
+    expect(screen.getByText('Radiohead').className).not.toContain('font-semibold')
+    expect(screen.getByRole('checkbox', { name: 'Select Radiohead – Kid A' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Approve Radiohead – Kid A' })).toBeTruthy()
+    expect(screen.getByText('No Album').className).toContain('font-semibold')
+  })
+
   it('tells a fault that settles itself in a line that does not count', async () => {
     const quiet: AttentionItem = {
       id: 'own-service-failed:3',

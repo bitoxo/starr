@@ -153,7 +153,12 @@ export function NotificationBell({
       </span>
       {layout === 'row' && (
         <>
-          <span aria-hidden className="flex-1 text-left">
+          <span
+            aria-hidden
+            // Long in some languages: beside the badge it is cut off like the other entries.
+            title={t('notifications.bell')}
+            className="min-w-0 flex-1 truncate text-left"
+          >
             {t('notifications.bell')}
           </span>
           {badge && (

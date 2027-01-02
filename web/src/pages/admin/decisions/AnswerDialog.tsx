@@ -387,6 +387,16 @@ export function useAgainEffects() {
   ]
 }
 
+/** The same in one sentence, for where it is given at once: what goes, and who looks again. */
+export function useAgainInShort() {
+  const { t } = useTranslation('admin')
+  return (question: AlbumQuestion, searched: boolean): string => {
+    if (onlyBack(question)) return t('decisions.asked.short.back')
+    if (searched) return t(`decisions.asked.short.${question.available ? 'goesOn' : 'again'}`)
+    return t(`decisions.asked.short.${question.available ? 'nobodyThere' : 'nobody'}`)
+  }
+}
+
 interface Own {
   acquisitionId: number
   title: string
