@@ -170,7 +170,7 @@ export function RequestsView() {
       id: 'title',
       header: t('requests.columns.title'),
       sortValue: () => null,
-      className: 'min-w-64',
+      className: 'min-w-48',
       cell: (title) => {
         const [first] = title.requests
         if (!first) return null
@@ -202,7 +202,7 @@ export function RequestsView() {
       id: 'member',
       header: t('requests.columns.member'),
       sortValue: () => null,
-      className: 'w-56',
+      className: 'w-56 min-w-27 wrap-anywhere',
       cell: (title) => <Members requests={title.requests} />,
     },
     {

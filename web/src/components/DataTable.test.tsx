@@ -43,6 +43,14 @@ const names = () =>
     .map((r) => within(r).getAllByRole('cell')[0]?.textContent)
 
 describe('DataTable', () => {
+  it('leaves out a stacked column but still sorts by it', () => {
+    const columns = COLUMNS.map((c) => (c.id === 'requests' ? { ...c, stacked: true } : c))
+    table({ columns, sort: { column: 'requests', direction: 'asc' }, onSortChange: () => {} })
+    const heads = screen.getAllByRole('columnheader').map((h) => h.textContent)
+    expect(heads).toEqual(['Name', 'Actions'])
+    expect(names()).toEqual(['anna', 'Cara', 'Ben'])
+  })
+
   it('is a labelled table with a count', () => {
     table()
     expect(screen.getByRole('table', { name: 'Members' })).toBeTruthy()

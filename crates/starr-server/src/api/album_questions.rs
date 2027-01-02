@@ -15,6 +15,7 @@ use utoipa::ToSchema;
 use super::catalog::file_name;
 use super::decisions::DecisionKindDto;
 use super::sorting::NamesDto;
+use super::stations::AdminNeed;
 use super::wishlist::WishlistReport;
 
 /// The sorter reported this about an album that was delivered, while there is
@@ -82,6 +83,8 @@ pub struct AlbumQuestion {
     cover: Option<String>,
     /// Why, as a short word.
     code: Option<String>,
+    /// `answer`, or what has to be done by hand.
+    needs: AdminNeed,
     /// The sorter's own words, in English.
     message: Option<String>,
     /// The album is there. These are other files for it, and it stays
@@ -194,6 +197,7 @@ impl From<AskedAlbum> for AlbumQuestion {
         Self {
             album,
             cover: file_name(asked.poster_path),
+            needs: AdminNeed::of_sorter(asked.report.code.as_deref()),
             code: asked.report.code,
             message: asked.report.text,
             available: asked.available,

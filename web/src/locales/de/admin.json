@@ -48,6 +48,7 @@
       "created": "Erstellt",
       "actions": "Aktionen"
     },
+    "created": "Erstellt am {{date}}",
     "by": "von {{name}}",
     "ended": {
       "accepted": "Angenommen am {{date}}",
@@ -1741,6 +1742,9 @@
     "selectionMixed": "Einige ausgewählte Anfragen haben keine gemeinsame Aktion; jede Schaltfläche nennt, auf wie viele sie wirkt.",
     "needs": {
       "answer": "Wartet auf deine Antwort",
+      "add_edition": "Bei MusicBrainz fehlt eine Ausgabe: trag sie ein",
+      "check_music_file": "Datei im Musikordner nicht lesbar: sieh sie dir an",
+      "rename_file": "Dateiname schon vergeben: benenn die andere Datei um",
       "check_folder": "Kein fertiger Ordner: Dienst und Sortierer prüfen",
       "confirm_match": "Wartet auf deine Antwort",
       "check_server": "Auf deinem Musikserver nicht erkannt",
@@ -2071,9 +2075,9 @@
         "again": "Vorschlag: neu holen."
       },
       "byHand": {
-        "no_editions": "Trag bei MusicBrainz eine Ausgabe ein oder sortier das Album von Hand. Der Sortierer versucht es zweimal am Tag noch einmal.",
-        "library_unreadable": "Sieh dir diese Datei im Musikordner an, der Sortierer rührt sie nicht an. Er versucht es zweimal am Tag noch einmal.",
-        "name_taken": "Benenn die andere Datei um oder verschieb sie. Der Sortierer versucht es zweimal am Tag noch einmal.",
+        "add_edition": "Trag bei MusicBrainz eine Ausgabe ein oder sortier das Album von Hand. Der Sortierer versucht es zweimal am Tag noch einmal.",
+        "check_music_file": "Sieh dir diese Datei im Musikordner an, der Sortierer rührt sie nicht an. Er versucht es zweimal am Tag noch einmal.",
+        "rename_file": "Benenn die andere Datei um oder verschieb sie. Der Sortierer versucht es zweimal am Tag noch einmal.",
         "old": "Starr kann die alten Dateien hier nicht ersetzen: Den neuen fehlt ein Track, oder es sind zu viele alte. Verschieb die alten selbst."
       },
       "noReasons": "Mehr ist dazu nicht festgehalten.",
@@ -2107,14 +2111,12 @@
       },
       "again": {
         "action": "Neu holen",
-        "title": "„{{title}}“ neu holen?",
         "text": "Du sagst damit: Was gekommen ist, stimmt nicht.",
         "nobody": "Das Album bleibt gewünscht, aber gerade bringt keiner deiner Dienste Alben. Füg einen hinzu, setz einen fort oder leg die Dateien selbst ab.",
         "nobodyThere": "Das Album bleibt verfügbar. Gerade sucht keiner deiner Dienste nach besseren Dateien."
       },
       "back": {
         "action": "Zurückschicken",
-        "title": "Zurückschicken, was für „{{title}}“ gekommen ist?",
         "nobody": "Das Album bleibt, wie es ist. Niemand sucht andere Dateien."
       },
       "own": {

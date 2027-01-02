@@ -49,6 +49,8 @@ export type JourneyUnit = {
   album?: unknown
   /** What it waits for an admin for (admins only). */
   needs?: components['schemas']['AdminNeed'] | null
+  /** What an admin answered the sorter, while it can be undone (admins only). */
+  answered?: components['schemas']['AnswerGiven'] | null
 }
 
 export type StateTone = 'ok' | 'info' | 'warn' | 'bad' | 'neutral'
@@ -179,6 +181,12 @@ export function unitState(unit: JourneyUnit, { admin = false } = {}): StateView 
     return { key: unit.needs === 'approval' ? 'awaitingApproval' : 'needsYou' }
   }
   const state = journeyState(unit.journey, { admin })
+  // The journey has it with the sorter until the answer counts.
+  if (admin && unit.answered === 'keep_old') return { key: 'available' }
+  // One that is there stays there, whatever goes back.
+  if (admin && unit.answered === 'again' && state && /^(importing|arriving)$/.test(state.key)) {
+    return { key: 'searching' }
+  }
   // A service reported a problem, but it is asked again without them.
   return admin && unit.needs === null && state?.key === 'needsAttention'
     ? { key: 'searching' }

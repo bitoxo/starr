@@ -12,7 +12,7 @@ import { PosterThumb } from '@/components/PosterThumb'
 import { UnderWay } from '@/components/Spinner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { onlyBack } from '@/lib/albumQuestion'
+import { answersTo, onlyBack } from '@/lib/albumQuestion'
 import {
   answerOf,
   type Collected,
@@ -27,9 +27,15 @@ import { pressSubject } from '@/lib/pressGuard'
 import { commonMotion, type RowMotion, useRows } from '@/lib/rows'
 import { toastsAbove } from '@/lib/toastsAbove'
 
-import { AnswerDialog, Editions, SorterStopped, useAgainEffects } from '../decisions/AnswerDialog'
+import {
+  Editions,
+  OwnFilesButton,
+  SorterStopped,
+  TakeDialog,
+  useAgainEffects,
+} from '../decisions/AnswerDialog'
 import { Choice, EffectBox } from '../decisions/parts'
-import { AlbumDetails, Fresh, More, OwnFiles, RetrySorting, useAlbumWords } from './albums'
+import { AlbumDetails, Fresh, More, RetrySorting, useAlbumWords } from './albums'
 import { albumName } from './items'
 import { InboxEntry, useActionError } from './useActionError'
 import { useAnswers } from './useAnswers'
@@ -367,13 +373,13 @@ function LineDetails({
             {t('decisions.asked.take.action')}
           </Button>
         )}
-        <OwnFiles question={question} looks={looks} />
+        {answersTo(question, looks).offered.includes('own') && (
+          <OwnFilesButton question={question} variant="ghost" />
+        )}
         {question.retry && <RetrySorting question={question} onResolved={onResolved} />}
       </AlbumDetails>
-      <AnswerDialog
-        answer="take"
+      <TakeDialog
         question={seen}
-        searched={looks}
         open={replacing}
         onClose={() => setReplacing(false)}
         onAnswered={() => {

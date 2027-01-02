@@ -8,6 +8,7 @@ import { StateCell } from '@/components/RowCells'
 import { StateChip } from '@/components/StateChip'
 import { formatRelative } from '@/lib/format'
 import { overQuotaOf } from '@/lib/quota'
+import { cn } from '@/lib/utils'
 import { focusStep, requestState, unitsState } from '@/lib/states'
 
 import { useFailureText } from '../failureText'
@@ -76,7 +77,7 @@ export function RequestStateCell({
     )
   }
   return (
-    <StateCell className={className}>
+    <StateCell className={cn('md:max-w-52', className)}>
       {/* The bar below carries the share, so the chip names the state alone. */}
       <StateChip state={progress != null ? { key: 'downloading' } : view} />
       {detail}
@@ -89,6 +90,9 @@ const NEEDS: NonNullable<AdminRequestItem['needs']>[] = [
   'submit_again',
   'check_source',
   'answer',
+  'add_edition',
+  'check_music_file',
+  'rename_file',
   'check_folder',
   'confirm_match',
   'check_server',
@@ -180,6 +184,11 @@ function albumLine(items: AdminRequest['items'], t: TFunction<['admin', 'common'
   }
   const rest = at.flatMap((a) => (a.station === 'partly_there' && a.nextTryAt) || []).sort()[0]
   if (rest) return t('requests.row.partly_next', { when: whenNext(rest) })
-  if (is('sorting')) return t('common:journey.reported.sorting')
+  const sorting = items.filter((i) => i.whereabouts?.station === 'sorting')
+  if (sorting.length > 0) {
+    // Answered, but it can be undone: the sorter does nothing with these yet.
+    const answered = sorting.every((i) => i.answered) && sorting[0]?.answered
+    return t(answered ? `common:journey.answered.${answered}` : 'common:journey.reported.sorting')
+  }
   return is('not_out_yet') ? t('requests.row.notOut') : null
 }

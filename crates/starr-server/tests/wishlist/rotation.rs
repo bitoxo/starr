@@ -1164,6 +1164,19 @@ async fn the_list_marks_what_the_inbox_sends_the_admin_for() {
         assert_eq!(s.questions().await.len(), 1, "{status}");
         assert!(marked().await, "{status}");
     }
+    // What no answer helps with, both call the same.
+    for (code, need) in [
+        ("no_editions", "add_edition"),
+        ("library_unreadable", "check_music_file"),
+        ("name_taken", "rename_file"),
+        ("not_all_fit", "answer"),
+    ] {
+        let stuck = json!({ "status": "rejected", "code": code });
+        s.reported(&sorter.key, order, stuck, "open").await;
+        assert_eq!(s.view().await, ("needsYou", json!(need)), "{code}");
+        let asked = &s.questions().await[0]["albumQuestion"];
+        assert_eq!(asked["needs"], need, "{code}");
+    }
     // Arrived by the admin's word: nothing is left to do.
     assert_eq!(s.mark("OK Computer").await.status, StatusCode::NO_CONTENT);
     assert_eq!(s.own_items().await, NO_ITEMS);

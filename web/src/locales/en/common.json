@@ -620,6 +620,7 @@
       "ready_music_in": "Every track is in {{library}}.",
       "byWord": {
         "marked": "An admin says it's there. Starr doesn't recognise it in {{library}}, or not all of it.",
+        "kept": "The old files stay. With them, the album counts as there.",
         "matched": "Available in {{library}}.",
         "gone": "It was in {{library}}, but Starr can't find it there right now."
       },
@@ -644,6 +645,11 @@
       "search_failing": "The last search could not be sent to {{source}}.",
       "search_unmonitored": "{{source}} doesn't monitor the album or its artist, so Starr doesn't search for it again.",
       "search_writes_paused": "Writes to {{source}} are paused. Starr searches again once they are resumed."
+    },
+    "answered": {
+      "take": "The files are taken as they are.",
+      "again": "What came goes back.",
+      "keep_old": "The old files stay. With them, the album counts as there."
     },
     "reported": {
       "accepted": "Your service has taken it on.",

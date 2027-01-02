@@ -57,6 +57,7 @@ export function TitleCell({
   year,
   category,
   extra,
+  below,
   mark,
   onOpen,
   openLabel,
@@ -66,6 +67,8 @@ export function TitleCell({
   year?: number | null
   category: CategoryName
   extra?: string | null
+  /** What has no column of its own now. */
+  below?: string | false
   mark?: ReactNode
   onOpen: () => void
   openLabel: string
@@ -82,21 +85,24 @@ export function TitleCell({
           type="button"
           onClick={onOpen}
           aria-label={openLabel}
-          className="cursor-pointer truncate text-left font-semibold text-text hover:underline"
+          className="line-clamp-2 cursor-pointer text-left font-semibold wrap-anywhere text-text hover:underline"
         >
           {title}
           {year != null && (
             <span className="type-data ml-2 text-sm font-normal text-text-3">{year}</span>
           )}
         </button>
-        <span className="flex items-center gap-2 text-sm text-text-2">
+        <span className="flex flex-wrap items-center gap-x-2 text-sm text-text-2">
           <CategoryDot category={category} />
-          {label(category)}
+          <span className="shrink-0">{label(category)}</span>
           {extra && (
-            <span className={cn('text-text-3', category !== 'music' && 'type-data')}>{extra}</span>
+            <span className={cn('wrap-anywhere text-text-3', category !== 'music' && 'type-data')}>
+              {extra}
+            </span>
           )}
           {mark}
         </span>
+        {below && <span className="text-sm wrap-anywhere text-text-3">{below}</span>}
       </div>
     </div>
   )

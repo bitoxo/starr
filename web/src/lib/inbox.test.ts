@@ -58,7 +58,7 @@ describe('what is collected', () => {
     expect(
       collectedAnswer(question({ code: 'already_there', answer: undefined }), LOOKS),
     ).toBeNull()
-    expect(collectedAnswer(question({ code: 'name_taken' }), LOOKS)).toBeNull()
+    expect(collectedAnswer(question({ needs: 'rename_file' }), LOOKS)).toBeNull()
     // Nobody would look: the admin has to bring files.
     expect(collectedAnswer(question({ answer: undefined }), false)).toBeNull()
   })
@@ -69,7 +69,7 @@ describe('the place of an entry', () => {
     const place = (i: AttentionItem) => placeOf(i, LOOKS)
     expect(place(asked())).toBe('suggested')
     expect(place(asked({ came: 'own' }))).toBe('yours')
-    expect(place(asked({ code: 'no_editions' }))).toBe('stuck')
+    expect(place(asked({ needs: 'add_edition' }))).toBe('stuck')
     expect(place(item('approval', { section: 'decide' }))).toBe('approve')
     expect(place(item('albums_matched', { section: 'decide' }))).toBe('yours')
     expect(place(item('album_suggested', { section: 'decide' }))).toBe('yours')

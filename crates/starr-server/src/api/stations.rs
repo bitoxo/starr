@@ -11,6 +11,7 @@ use starr_core::service_report::LibraryLook;
 use starr_core::station::{NextStep, Station};
 use starr_core::turns::ServiceRole;
 use starr_db::requests::{RequestItemRecord, RequestRecord};
+use starr_db::sorter_answers::Given;
 use starr_db::wishlist::WishlistEntry;
 use utoipa::ToSchema;
 
@@ -75,6 +76,13 @@ pub enum AdminNeed {
     Approval,
     /// The sorter asks what the files are, or cannot sort them.
     Answer,
+    /// `MusicBrainz` has no edition of it with its tracks: no answer helps
+    /// before there is one.
+    AddEdition,
+    /// The sorter cannot read a file the album has in the music folder.
+    CheckMusicFile,
+    /// Another file in the music folder has a name the album needs.
+    RenameFile,
     /// It was delivered, but the sorter found no finished folder: a fault of
     /// the set-up.
     CheckFolder,
@@ -90,6 +98,42 @@ pub enum AdminNeed {
     CheckSource,
     /// It failed.
     SubmitAgain,
+}
+
+impl AdminNeed {
+    /// What the sorter waits for, by the `code` of its report: most questions
+    /// have an answer, these need something done outside of Starr.
+    pub(super) fn of_sorter(code: Option<&str>) -> Self {
+        match code {
+            Some(NO_FILES) => Self::CheckFolder,
+            Some("no_editions") => Self::AddEdition,
+            Some("library_unreadable") => Self::CheckMusicFile,
+            Some("name_taken") => Self::RenameFile,
+            _ => Self::Answer,
+        }
+    }
+}
+
+/// What an admin answered the sorter, while it can still be undone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AnswerGiven {
+    /// The files are taken as they are.
+    Take,
+    /// What came goes back.
+    Again,
+    /// The old files stay, and the album is there with them.
+    KeepOld,
+}
+
+impl From<Given> for AnswerGiven {
+    fn from(given: Given) -> Self {
+        match given {
+            Given::Take => Self::Take,
+            Given::Again => Self::Again,
+            Given::KeepOld => Self::KeepOld,
+        }
+    }
 }
 
 /// Where an album is, who has it and what comes next.
@@ -186,6 +230,8 @@ pub(super) struct Stations {
     albums: HashMap<i64, AlbumWhereabouts>,
     /// The sorter waits for the admin with them, maybe though they are there.
     asked: HashMap<i64, AdminNeed>,
+    /// An admin answered that, and it does not count yet.
+    answered: HashMap<i64, Given>,
     /// An album on a music server may be one of these, whatever else there is.
     to_confirm: BTreeSet<i64>,
 }
@@ -209,11 +255,12 @@ impl Stations {
                 .collect(),
             asked: asked
                 .into_iter()
-                .map(|album| match album.report.code.as_deref() {
-                    Some(NO_FILES) => (album.id, AdminNeed::CheckFolder),
-                    _ => (album.id, AdminNeed::Answer),
+                .map(|album| {
+                    let code = album.report.code.as_deref();
+                    (album.id, AdminNeed::of_sorter(code))
                 })
                 .collect(),
+            answered: state.db.waiting_answers().await?.into_iter().collect(),
             to_confirm: albums
                 .iter()
                 .filter(|e| e.match_asked.is_some())
@@ -239,6 +286,12 @@ impl Stations {
             }
             _ => None,
         }
+    }
+
+    /// What an admin answered about it, while that can still be undone.
+    pub(super) fn answered(&self, i: &RequestItemRecord) -> Option<AnswerGiven> {
+        let id = i.acquisition.as_ref()?.id;
+        self.answered.get(&id).copied().map(Into::into)
     }
 
     /// What an item waits for an admin for; `None` while it goes on by itself,

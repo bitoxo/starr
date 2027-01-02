@@ -13,6 +13,7 @@ import { PosterThumb } from '@/components/PosterThumb'
 import i18n from '@/i18n'
 import { loadLanguage } from '@/lib/language'
 import { NO_JOURNEY, ok, renderWithProviders } from '@/test/render'
+import { setWidth } from '@/test/width'
 import { day, decision, delivery, detail, question } from '@/test/sorting'
 
 import RequestsPage from './RequestsPage'
@@ -1223,6 +1224,9 @@ describe('admin Requests on the DataTable', () => {
 
   const NEEDS: [NonNullable<AdminRequestItem['needs']>, string][] = [
     ['answer', 'Waits for your answer'],
+    ['add_edition', 'MusicBrainz lacks an edition: add one'],
+    ['check_music_file', "A file in the music folder can't be read: look at it"],
+    ['rename_file', 'File name taken: rename the other file'],
     ['check_folder', 'No finished folder: check your service and the sorter'],
     ['confirm_match', 'Waits for your answer'],
     ['check_server', 'Not recognised on your music server'],
@@ -1231,6 +1235,37 @@ describe('admin Requests on the DataTable', () => {
     ['check_source', 'Stuck: check it at the source'],
     ['submit_again', 'Failed: submit it again'],
   ]
+  it.each([
+    ['take', 'Importing', 'The files are taken as they are.'],
+    ['again', 'Searching', 'What came goes back.'],
+    ['keep_old', 'Available', 'The old files stay. With them, the album counts as there.'],
+  ] as const)('says what becomes of it while an answer can be undone: %s', async (...given) => {
+    const [answered, chip, line] = given
+    // Its journey and its station have it with the sorter.
+    const at = {
+      step: answered === 'take' ? 'importing' : 'arriving',
+      status: 'current',
+      reported: { status: 'sorting', at: '2026-11-01T12:00:00Z' },
+    }
+    const one = {
+      decision: 'approved',
+      state: 'in_progress',
+      acquisitionId: 5,
+      answered,
+      journey: { wishlist: true, steps: [at] } as never,
+      whereabouts: { station: 'sorting' },
+    } as const
+    serve([request(5, 'Tenet', { items: [item(50, one)] })])
+    page()
+    const open = await screen.findByRole('button', { name: 'Open Tenet' })
+    const row = open.closest('tr')?.querySelector('[data-state-cell]')
+    expect(row?.textContent).toBe(`${chip}${line}`)
+    fireEvent.click(open)
+    const sheet = within(await screen.findByRole('dialog'))
+    expect(await sheet.findByText(line)).toBeTruthy()
+    expect(sheet.queryByText(/tagged|sorted/)).toBeNull()
+  })
+
   it.each(NEEDS)('says "Needs you" of what waits for the admin: %s', async (needs, line) => {
     // Its journey sounds as if all went well, in the row and once it is opened.
     const arriving = {
@@ -1481,6 +1516,19 @@ describe('Downloads (held, failed, stuck filters)', () => {
     expect(where()).toContain('show=attention')
     fireEvent.click(screen.getByRole('radio', { name: 'Stuck' }))
     await waitFor(() => expect(screen.getByText('1 entry')).toBeTruthy())
+  })
+
+  it.each([390, 768, 1024])('says the source of a download once at %i px', async (width) => {
+    setWidth(width)
+    api.GET.mockImplementation((path: string) =>
+      Promise.resolve(ok(path === '/api/v1/admin/acquisitions' ? [acquisition(1, {})] : null)),
+    )
+    page('/admin/downloads')
+    expect(await screen.findByText('1 entry')).toBeTruthy()
+    const heads = screen.getAllByRole('columnheader').map((h) => h.textContent)
+    expect(heads.includes('Source')).toBe(width !== 768)
+    expect(screen.queryAllByText('Radarr · 1 request')).toHaveLength(width === 768 ? 1 : 0)
+    expect(screen.queryAllByText('Radarr')).toHaveLength(width === 768 ? 0 : 1)
   })
 
   it('keeps the cover of a music download square in its details', async () => {

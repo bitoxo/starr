@@ -25,6 +25,7 @@ import {
   type WishlistReport,
 } from '@/api/requests'
 import type { AlbumQuestion } from '@/api/sorting'
+import { outsideOf } from '@/lib/albumQuestion'
 import { type AlbumStory, choices, isLookedFor, isWanted } from '@/lib/albumStory'
 import { inboxLink } from '@/lib/attention'
 import { formatDateTime, formatDay, formatRelative, formatReleaseDay } from '@/lib/format'
@@ -117,6 +118,7 @@ export function AlbumDecisions({
     wanted && headline?.type === 'question' && question && question.code !== 'no_files'
       ? question
       : undefined
+  const outside = asked && outsideOf(asked)
   const isOpen = listed && wanted && !listed.marked && !pending
 
   const own: (Change | false | null | undefined)[] = [
@@ -210,7 +212,7 @@ export function AlbumDecisions({
           report={report}
           asked={
             asked
-              ? t('requests.opened.asked')
+              ? t(outside ? `requests.needs.${outside}` : 'requests.opened.asked')
               : wanted && headline?.type === 'question' && text.headline(headline, false)
           }
         />

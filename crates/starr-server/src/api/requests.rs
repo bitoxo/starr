@@ -60,7 +60,7 @@ use super::journey::{
 };
 use super::notifications;
 use super::privacy;
-use super::stations::{AdminNeed, AlbumWhereabouts, Stations};
+use super::stations::{AdminNeed, AlbumWhereabouts, AnswerGiven, Stations};
 use super::wishlist::MusicShown;
 use crate::AppState;
 use crate::auth::{AdminSession, MemberSession, Session};
@@ -1660,6 +1660,10 @@ pub struct AdminRequestItem {
     /// What it waits for an admin for; `null` while it goes on by itself, is
     /// there or has ended.
     needs: Option<AdminNeed>,
+    /// What an admin answered the sorter about it, while that can still be
+    /// undone. Absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    answered: Option<AnswerGiven>,
 }
 
 /// A request with its owner (lists of others' records show the owner per
@@ -1718,7 +1722,11 @@ impl AdminRequest {
         redacted: bool,
     ) -> Option<Self> {
         // Read before the source's message is left out.
-        let needs: Vec<_> = r.items.iter().map(|i| stations.need(i)).collect();
+        let needs: Vec<_> = r
+            .items
+            .iter()
+            .map(|i| (stations.need(i), stations.answered(i)))
+            .collect();
         if redacted {
             privacy::redact_request(&mut r);
         }
@@ -1763,7 +1771,7 @@ impl AdminRequest {
                 .zip(journeys)
                 .zip(whereabouts)
                 .zip(needs)
-                .map(|(((i, journey), whereabouts), needs)| {
+                .map(|(((i, journey), whereabouts), (needs, answered))| {
                     let item_stage = stage(&i);
                     let item_progress = progress(&i);
                     let (acquisition_id, error_code, last_error, source_message, library) =
@@ -1796,6 +1804,7 @@ impl AdminRequest {
                         over_quota: i.over_quota.map(Into::into),
                         whereabouts,
                         needs,
+                        answered,
                     }
                 })
                 .collect(),

@@ -24,7 +24,6 @@ import { ActionButton } from '@/components/ActionButton'
 import { PageHeader } from '@/components/AppShell'
 import { type Column, DataTable } from '@/components/DataTable'
 import { EmptyState } from '@/components/EmptyState'
-import { useMediaQuery } from '@/components/shell/useSidebar'
 import {
   ServiceNotices,
   ServiceStatusChip,
@@ -32,6 +31,7 @@ import {
 } from '@/components/ServiceStatusChip'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
+import { useStackedTable } from '@/components/useStackedTable'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { serviceErrorTopic } from '@/lib/docs/admin'
 import { focusElement } from '@/lib/returnFocus'
@@ -47,9 +47,8 @@ import { DeleteServiceDialog, ServiceFormDialog } from './ServiceDialogs'
 import { OwnMusic } from './OwnMusic'
 import { WritesControl } from './WritesControl'
 
-/** From here all six columns fit beside the expanded sidebar; below `md` the rows are cards. */
+/** From here all six columns fit beside the expanded sidebar. */
 const ALL_COLUMNS = '(min-width: 85rem)'
-const TABLE = '(min-width: 48rem)'
 
 export default function ServicesPage() {
   const { t } = useTranslation(['admin', 'common'])
@@ -60,9 +59,8 @@ export default function ServicesPage() {
   const [adding, setAdding] = useState(false)
   const [deleting, setDeleting] = useState<Service | null>(null)
   const [sort, setSort] = useUrlSort()
-  const allColumns = useMediaQuery(ALL_COLUMNS)
-  // Between the two, address and version stand below the name instead of in columns of their own.
-  const stacked = useMediaQuery(TABLE) && !allColumns
+  // Address and version then stand below the name.
+  const stacked = useStackedTable(ALL_COLUMNS)
   // Checks queued from the table: service id → job id, until the run finished.
   const [checking, setChecking] = useState<Record<number, number>>({})
   const finishCheck = (serviceId: number) => {
@@ -85,11 +83,11 @@ export default function ServicesPage() {
 
   // Fixed widths so an error sentence never reflows the table; long names and addresses break
   // anywhere, so they never widen it either.
-  const every: Column<Service>[] = [
+  const columns: Column<Service>[] = [
     {
       id: 'name',
       header: t('services.columns.name'),
-      className: cn('wrap-anywhere md:max-lg:px-3', stacked ? 'w-72 min-w-32' : 'w-40 min-w-40'),
+      className: cn('wrap-anywhere', stacked ? 'w-72 min-w-32' : 'w-40 min-w-40'),
       sortValue: (s) => s.name,
       cell: (service) => (
         <div className="min-w-0">
@@ -112,6 +110,7 @@ export default function ServicesPage() {
     },
     {
       id: 'url',
+      stacked,
       header: t('services.columns.url'),
       className: 'w-40 max-w-40',
       cell: (service) => (
@@ -122,6 +121,7 @@ export default function ServicesPage() {
     },
     {
       id: 'version',
+      stacked,
       header: t('services.columns.version'),
       className: 'w-24',
       cell: (service) => (
@@ -133,7 +133,7 @@ export default function ServicesPage() {
     {
       id: 'status',
       header: t('services.columns.status'),
-      className: 'w-48 min-w-48 wrap-anywhere md:max-lg:px-3',
+      className: 'w-48 min-w-48 wrap-anywhere',
       sortValue: (s) => serviceStatus(s),
       cell: (service) => (
         <div className="flex flex-col items-start gap-1">
@@ -155,14 +155,14 @@ export default function ServicesPage() {
     {
       id: 'writes',
       header: t('services.columns.writes'),
-      className: 'w-48 min-w-46 wrap-anywhere md:max-lg:px-3',
+      className: 'w-48 min-w-46 wrap-anywhere',
       cell: (service) => <WritesControl service={service} />,
     },
     {
       id: 'actions',
       header: t('services.columns.actions'),
       align: 'end',
-      className: 'w-32 md:max-lg:px-3',
+      className: 'w-32',
       cell: (service) => (
         <div className="flex justify-end gap-0.5">
           <IconAction
@@ -203,7 +203,6 @@ export default function ServicesPage() {
       ),
     },
   ]
-  const columns = stacked ? every.filter((c) => c.id !== 'url' && c.id !== 'version') : every
 
   return (
     <>

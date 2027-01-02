@@ -64,7 +64,7 @@ export default function AlbumNotesPage() {
       id: 'album',
       header: t('albumNotes.columns.album'),
       sortValue: (n) => `${n.artist} ${n.title ?? ''}`,
-      className: 'min-w-44 xl:min-w-64',
+      className: 'min-w-44 wrap-anywhere xl:min-w-64',
       cell: (n) => (
         <div className="flex min-w-0 flex-col leading-tight">
           <span className="font-semibold text-text">{titleOf(n)}</span>
@@ -76,7 +76,7 @@ export default function AlbumNotesPage() {
     {
       id: 'members',
       header: t('albumNotes.columns.members'),
-      className: 'w-56',
+      className: 'w-56 min-w-32 wrap-anywhere',
       cell: (n) => (
         <ul className="flex flex-col gap-0.5 max-md:text-right">
           {n.members.map((m) => (

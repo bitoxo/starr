@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { CATEGORY_FLOWS, ok, renderWithProviders } from '@/test/render'
+import { setWidth } from '@/test/width'
 
 import InvitationsPage from './InvitationsPage'
 
@@ -38,6 +39,17 @@ describe('Invitations', () => {
     expect(within(revoked).queryByRole('button', { name: /Revoke/ })).toBeNull()
     const open = screen.getByText('dora@example.org').closest('tr') as HTMLElement
     expect(within(open).getByText('Nov 3, 2026')).toBeTruthy()
+  })
+
+  it.each([390, 768, 1024])('shows each value once at %i px', async (width) => {
+    setWidth(width)
+    api.GET.mockResolvedValue(ok([invitation(3, { presetEmail: 'dora@example.org' })]))
+    renderWithProviders(<InvitationsPage />, { path: '/admin/people/invitations' })
+    const row = (await screen.findByText('dora@example.org')).closest('tr') as HTMLElement
+    const heads = screen.getAllByRole('columnheader').map((h) => h.textContent)
+    expect(heads.includes('Created')).toBe(width !== 768)
+    expect(within(row).getAllByText(/Nov 3, 2026/)).toHaveLength(1)
+    expect(within(row).queryAllByText('Created Nov 3, 2026')).toHaveLength(width === 768 ? 1 : 0)
   })
 
   it('asks before revoking', async () => {

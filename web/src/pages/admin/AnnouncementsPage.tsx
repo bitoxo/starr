@@ -13,6 +13,7 @@ import { type Column, DataTable } from '@/components/DataTable'
 import { EmptyState } from '@/components/EmptyState'
 import { StatusChip } from '@/components/StatusChip'
 import { Button } from '@/components/ui/button'
+import { useStackedTable } from '@/components/useStackedTable'
 import { formatAndList, formatDate } from '@/lib/format'
 import { useUrlSort } from '@/lib/urlState'
 
@@ -83,11 +84,12 @@ export default function AnnouncementsPage() {
     </Button>
   )
 
+  const stacked = useStackedTable()
   const columns: Column<Announcement>[] = [
     {
       id: 'announcement',
       header: t('announcements.columns.announcement'),
-      className: 'min-w-64',
+      className: 'min-w-44',
       sortValue: (a) => a.title,
       cell: (a) => (
         <div className="flex max-w-md flex-col items-start leading-snug wrap-anywhere">
@@ -99,13 +101,18 @@ export default function AnnouncementsPage() {
             {a.title}
           </button>
           <span className="line-clamp-2 text-sm text-text-3">{a.text}</span>
+          {stacked && (
+            <span className="type-data text-sm text-text-3">
+              {formatDate(a.sentAt)} · {t('announcements.by', { name: a.sentBy })}
+            </span>
+          )}
         </div>
       ),
     },
     {
       id: 'recipients',
       header: t('announcements.columns.recipients'),
-      className: 'min-w-40',
+      className: 'min-w-32',
       sortValue: (a) => a.recipients,
       cell: (a) => (
         <div className="flex flex-col leading-snug">
@@ -125,8 +132,9 @@ export default function AnnouncementsPage() {
     },
     {
       id: 'sent',
+      stacked,
       header: t('announcements.columns.sent'),
-      className: 'w-36',
+      className: 'w-36 wrap-anywhere',
       sortValue: (a) => a.sentAt,
       cell: (a) => (
         <div className="flex flex-col leading-snug">
